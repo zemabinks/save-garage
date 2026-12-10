@@ -42,7 +42,7 @@ MODULE = between(JS, '  // GarlicSaves limits the jobs it takes', '  const IPV4_
 
 def node(body):
     script = STUBS + MODULE + '\n' + body
-    out = subprocess.run(['node', '-e', script], capture_output=True, text=True)
+    out = subprocess.run(['node', '-'], input=script, capture_output=True, encoding='utf-8')
     if out.returncode:
         raise AssertionError(out.stderr[-2000:])
     return json.loads(out.stdout)

@@ -97,7 +97,7 @@ class RealCurl(unittest.TestCase):
         d = e.detail
         self.assertIn('curl exit code: 7', d)               # couldn't connect
         self.assertIn('curl said: curl: (7)', d)
-        self.assertRegex(d, r'(?m)^curl: \S*curl \(curl \d+\.\d+')
+        self.assertRegex(d, r'(?m)^curl: .*?curl(?:\.exe)? \(curl \d+\.\d+')
         self.assertIn('proxy: yes, http, from config.json', d)
         for leak in ('127.0.0.1', 'secret', 'user:'):
             self.assertNotIn(leak, d)
@@ -115,13 +115,13 @@ class RealCurl(unittest.TestCase):
         with self.assertRaises(garlic.SignInError) as c:
             first_code(g)
         d = c.exception.detail
-        self.assertIn('curl exit code: none (curl could not be started: No such file or directory)', d)
+        self.assertRegex(d, r'curl exit code: none \(curl could not be started: [^\n]+\)')
         self.assertIn('curl: /nonexistent/curl (curl --version gave nothing)', d)
 
 
 class Proxy(unittest.TestCase):
     def detect(self, server='https://garlicsaves.com', **env):
-        with patch.dict(os.environ, dict(NO_PROXY_ENV, **env)):
+        with patch.dict(os.environ, {**{k: v for k, v in NO_PROXY_ENV.items() if k.lower() not in {n.lower() for n in env}}, **env}):
             for k in [k for k, v in os.environ.items() if k.lower().endswith('_proxy') and not v]:
                 del os.environ[k]
             return garlic.Garlic.detect_proxy(server, with_source=True)

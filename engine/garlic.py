@@ -77,7 +77,7 @@ def curl_env():
 # What Show details may say about curl's own words: no address, host name (but GarlicSaves'), user name or token.
 _IPV4 = re.compile(r'(?<![\w.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![\w.])')
 _IPV6 = re.compile(r'(?<![\w:])(?=[0-9A-Fa-f:]*[0-9A-Fa-f])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[\w.-]+)?(?![\w:])')
-_HOST = re.compile(r'(?<![\w./-])((?:[A-Za-z0-9-]+\.)+[A-Za-z][A-Za-z0-9-]*[A-Za-z])(?![\w-])')
+_HOST = re.compile(r'(?<![\w./\\-])((?:[A-Za-z0-9-]+\.)+[A-Za-z][A-Za-z0-9-]*[A-Za-z])(?![\w-])')
 _USERINFO = re.compile(r'(://)[^/\s@]*@')
 
 
