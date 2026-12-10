@@ -41,7 +41,13 @@ def smoke(command, version):
             assert state['version']==version.split('-')[0]
             assert not state.get('hasSession') and not state.get('localEdit') and not state.get('slots')
             assert state['update']['mode']=='notify' and state['update']['why']=='fork_manual' and state['update']['auto'] is False
-            html=get('/').decode()
+            with urllib.request.urlopen(base+'/',timeout=10) as response:
+                html=response.read().decode('utf-8'); policy=response.headers['Content-Security-Policy']
+            # HTML normalizes CRLF before applying CSP hashes. Verify the exact browser interpretation.
+            import base64, hashlib, re
+            scripts=re.findall(r'<script type="importmap">(.*?)</script>',html.replace('\r\n','\n'),re.S)
+            assert scripts and all('sha256-'+base64.b64encode(hashlib.sha256(x.encode()).digest()).decode() in policy for x in scripts)
+            assert "script-src 'self' 'sha256-" in policy and "script-src 'self' 'unsafe-inline'" not in policy
             assert 'Garage Development Build' in html and 'art/development-mark.svg' in html
             assert 'Based on Save Garage by NotHGM' in html and 'https://savegarage.dev/support' in html
             js=get('/app.js').decode()

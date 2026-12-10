@@ -40,6 +40,7 @@ class DesktopDistribution(unittest.TestCase):
         meta=json.loads((self.stage/'fork-build.json').read_text(encoding='utf-8'))
         self.assertFalse(meta['official']); self.assertEqual(meta['updates'],'manual')
         page=(self.stage/'ui/index.html').read_text(encoding='utf-8')
+        self.assertNotIn(b'\r', (self.stage/'ui/index.html').read_bytes())
         self.assertIn('Garage Development Build',page)
         self.assertIn('art/development-mark.svg',page)
         self.assertIn('Based on Save Garage by NotHGM',page)
