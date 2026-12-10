@@ -5,6 +5,14 @@
   const errors = {
     checksum: 'The download did not match the release checksum. No models were installed. Please retry.',
     download_failed: 'The model download could not finish. Check your connection and try again.',
+    download_tls: 'The secure connection to the model server could not be verified. Check your computer’s date, time and system updates, or download the zip in your browser and import it below.',
+    download_proxy: 'The configured network proxy could not be reached. Check the proxy connection, or download the zip in your browser and import it below.',
+    download_dns: 'The model server’s address could not be found. Check your internet connection, or download the zip in your browser and import it below.',
+    download_timeout: 'The model server did not respond in time after retrying. Try again, or download the zip in your browser and import it below.',
+    download_http: 'The model server refused the download or is temporarily unavailable. Try again later, or download the zip in your browser and import it below.',
+    download_client: 'The system download client could not be started. Download the zip in your browser and import it below.',
+    storage_permission: 'The app could not write to its model storage folder. Check the folder’s write permissions and any security-software notification, then retry.',
+    storage_failed: 'The app could not write the model files. Check that the storage drive is connected and writable, then retry.',
     disk_space: 'There is not enough free space for this model pack. Free some space and try again.',
     too_large: 'This archive is larger than the supported model pack limits.',
     cancelled: 'Model setup was cancelled. Your saves and existing models are unchanged.',
@@ -33,6 +41,7 @@
       <p class="note">1.93 GiB download. Extracted models need additional space. Models stay on this computer; your saves are not read or changed.</p>
       <div class="cm-progress" role="status" aria-live="polite"></div>
       <div class="cm-actions"><button type="button" class="btn primary" data-cm-download>Download and install models</button><button type="button" class="btn quiet" data-cm-import>Import an existing zip or folder</button><button type="button" class="btn quiet" data-cm-cancel hidden>Cancel setup</button></div>
+      <p class="note">If the in-app download is unavailable, <a href="https://github.com/expcodes/save-garage/releases/download/v1.56.0-mymods.3/mm-hq.zip" target="_blank" rel="noopener">download mm-hq.zip in your browser</a>, then choose Import an existing zip or folder above.</p>
       <p class="note">Car Editor Studio by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. <a href="https://github.com/expcodes/save-garage/releases/tag/v1.56.0-mymods.3" target="_blank" rel="noopener">Model pack release</a>. Game models and artwork remain the property of their respective owners.</p>`;
     document.body.append(dialog);
     dialog.querySelector('[data-cm-close]').addEventListener('click', () => dialog.close());
@@ -87,7 +96,7 @@
     if (example) line.textContent = 'Leave the editor preview to install models using the 3D models button in the main window. The preview can use models already installed on this computer.';
     else if (failure) line.textContent = errors[failure] || errors.failed;
     else if (running) {
-      const stages = {download: 'Downloading models', verify: 'Checking the download', scan: 'Checking model files', files: 'Importing models', index: 'Preparing parts and fitment lists'};
+      const stages = {download: 'Downloading models', retry: 'Connection interrupted · retrying download', verify: 'Checking the download', scan: 'Checking model files', files: 'Importing models', index: 'Preparing parts and fitment lists'};
       line.textContent = (stages[j.stage] || 'Preparing models') + (j.stage === 'download' || j.stage === 'verify' ? ` · ${bytes(j.done)} / ${bytes(j.total)}` : ` · ${j.done || 0} / ${j.total || 0}`);
       const progress = document.createElement('progress'); progress.max = Math.max(1, j.total || 1); progress.value = j.done || 0;
       progress.setAttribute('aria-label', stages[j.stage] || 'Model setup'); message.append(progress);
@@ -95,6 +104,8 @@
     else if (j.have?.cars) line.textContent = `${j.have.cars} cars ready · ${j.have.files} model and metadata files installed. Car Editor Studio is ready to use.`;
     else line.textContent = 'Models are optional. You can keep using Save Garage and install them later.';
     message.prepend(line);
+    const code = failure || (j.state === 'error' ? j.error : '');
+    if (errors[code]) { const detail = document.createElement('p'); detail.className = 'note'; detail.textContent = `Error code: ${code}`; message.append(detail); }
     const download = dialog.querySelector('[data-cm-download]');
     download.disabled = example || running;
     download.textContent = j.have?.cars ? 'Check and reinstall model pack' : 'Download and install models';
