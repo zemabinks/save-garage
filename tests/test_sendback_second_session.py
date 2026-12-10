@@ -116,15 +116,20 @@ class FakePS5:
 
     def __init__(self, command_port):
         self.command_port = command_port
+        self.sockets = contextlib.ExitStack()
         self.advertised = []                                # the data address of each answer
         self.unreached = []
         self.files = {}                                     # path -> bytes received
 
-    def connect_data(self, address, sockets):
+    def connect_control(self):
+        sock = self.sockets.enter_context(socket.create_connection(('127.0.0.1', self.command_port), timeout=10))
+        return Channel(sock, data=False)
+
+    def connect_data(self, address):
         if address != REACHABLE:                            # anything but the address that worked can't be reached
             self.unreached.append(address)
             raise ConnectionRefusedError('the PS5 cannot reach %s' % ipaddress.ip_address(address))
-        sock = sockets.enter_context(socket.create_connection(('::1', dt_source.DATA_PORT), timeout=10))
+        sock = self.sockets.enter_context(socket.create_connection(('::1', dt_source.DATA_PORT), timeout=10))
         return Channel(sock, data=True)
 
     def answer(self, ctl, cmd, sub):
@@ -138,15 +143,11 @@ class FakePS5:
         return info
 
     def run(self):
-        with contextlib.ExitStack() as sockets:
-            self.transfer(sockets)
-
-    def transfer(self, sockets):
         # 1. control connection over IPv4: the power request, answered with the IPv6 data address
-        ctl = Channel(sockets.enter_context(socket.create_connection(('127.0.0.1', self.command_port), timeout=10)), data=False)
+        ctl = self.connect_control()
         self.answer(ctl, 0x91, 0)
         # 2. first data connection: the catalogue, then the Echo
-        data = self.connect_data(self.advertised[-1], sockets)
+        data = self.connect_data(self.advertised[-1])
         data.request(0xa0, 2, bytes.fromhex('0b00000000000000'))
         assert [data.header().result for _ in range(7)] == [0x23] * 6 + [0]
         data.request(0xb2, 3, struct.pack('<II', 1, 1).ljust(96, b'\0'))
@@ -168,10 +169,10 @@ class FakePS5:
         assert ctl.header().cmd == 0xb0
         ctl.sock.close()
         # 4. a new control connection: 0x93 asks again for the newer answer (data over IPv6)
-        ctl = Channel(sockets.enter_context(socket.create_connection(('127.0.0.1', self.command_port), timeout=10)), data=False)
+        ctl = self.connect_control()
         self.answer(ctl, 0x93, 7)
         # 5. second data connection: the files. Where this one never came, the PS5 stopped at 99 % (NW-102248-7)
-        data = self.connect_data(self.advertised[-1], sockets)
+        data = self.connect_data(self.advertised[-1])
         data.request(0xb1, 8, bytes.fromhex('0800000000000000'))
         assert data.header().cmd == 0xb1
         data.request(0xb2, 9, struct.pack('<II', 2, ENTRY).ljust(96, b'\0'))
@@ -278,7 +279,8 @@ class SecondDataSession(unittest.TestCase):
             worker = threading.Thread(target=command_loop, daemon=True)
             worker.start()
             try:
-                ps5.run()
+                with ps5.sockets:
+                    ps5.run()
             except ConnectionRefusedError as exc:
                 error = exc
             finally:
