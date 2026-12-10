@@ -992,7 +992,7 @@ def start_job(kind, fn):
                    started=time.time(), stageSince=time.time(), timings=[])
         JOB.pop('worker', None)                 # what the user's own PS5 did, only once it did something (own_did)
         CANCEL.clear()
-    t0 = time.monotonic()
+    t0 = time.perf_counter()
 
     def clock_first(code, detail):
         """1.55.0: when one of Save Garage's relays refused a request of this job for this computer's clock (HTTP 401,
@@ -2933,7 +2933,7 @@ def _decrypt_item(item):
     sess, name = Path(item['session']), item['file']
     f = sess / 'lib' / 'Saves' / str(item['owner']) / str(item['title']) / name
     log('Decrypting %s (%s)' % (name, 'likely to be opened next' if item['prefetch'] else 'opened on the page'))
-    t0 = time.monotonic()
+    t0 = time.perf_counter()
     got = why = error = None
     try:
         cache = slotreuse.scope(Path(item['console']), item['owner'], item['title'], name)

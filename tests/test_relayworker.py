@@ -66,7 +66,7 @@ class Relay(unittest.TestCase):
     def test_a_clock_out_of_the_window_is_the_clock_not_the_sign_in(self):
         # 1.55.0: the relay's 401 is this computer's clock (the request's time outside its window), never "sign in again"
         slow = SimpleNamespace(time=lambda: time.time() - 7 * 60)
-        t0 = time.monotonic()
+        t0 = time.perf_counter()
         with patch.object(relayworker, 'time', slow):                           # this computer's clock only, not the relay's
             with self.assertRaises(relayworker.BackupClockError) as e:
                 self.worker().derive('00' * 16, '11' * 16)
@@ -75,7 +75,7 @@ class Relay(unittest.TestCase):
         self.assertAlmostEqual(e.exception.skew, 7 * 60, delta=5)               # from the answer's Date header
         self.assertIn('refused the key request (HTTP 401, the clock is about 7 minutes behind)', str(e.exception))
         self.assertIs(garlic.clock_refused_since(t0), e.exception)              # noted for the job
-        self.assertIsNone(garlic.clock_refused_since(time.monotonic() + 1))
+        self.assertIsNone(garlic.clock_refused_since(time.perf_counter() + 1))
 
     def test_an_oracle_relay_says_when_the_relay_refused_for_the_clock(self):
         import socket, secrets

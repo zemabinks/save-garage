@@ -121,7 +121,7 @@ class RealCurl(unittest.TestCase):
 
 class Proxy(unittest.TestCase):
     def detect(self, server='https://garlicsaves.com', **env):
-        with patch.dict(os.environ, {**{k: v for k, v in NO_PROXY_ENV.items() if k.lower() not in {n.lower() for n in env}}, **env}):
+        with patch.dict(os.environ, NO_PROXY_ENV), patch.dict(os.environ, env):
             for k in [k for k, v in os.environ.items() if k.lower().endswith('_proxy') and not v]:
                 del os.environ[k]
             return garlic.Garlic.detect_proxy(server, with_source=True)
@@ -133,14 +133,14 @@ class Proxy(unittest.TestCase):
 
     def test_https_proxy_is_used_and_named(self):
         self.assertEqual(self.detect(https_proxy='10.0.0.1:3128'), ('http://10.0.0.1:3128', 'https_proxy'))
-        self.assertEqual(self.detect(HTTPS_PROXY='socks5h://10.0.0.1:1080'), ('socks5h://10.0.0.1:1080', 'HTTPS_PROXY'))
+        self.assertEqual(self.detect(HTTPS_PROXY='socks5h://10.0.0.1:1080'), ('socks5h://10.0.0.1:1080', 'https_proxy' if os.name == 'nt' else 'HTTPS_PROXY'))
 
     def test_an_http_server_uses_http_proxy(self):
         self.assertEqual(self.detect('http://127.0.0.1:8080', http_proxy='http://10.0.0.1:3128'),
                          ('http://10.0.0.1:3128', 'http_proxy'))
 
     def test_the_garlic_keeps_where_its_proxy_came_from(self):
-        with patch.dict(os.environ, dict(NO_PROXY_ENV, https_proxy='http://10.0.0.1:3128')):
+        with patch.dict(os.environ, NO_PROXY_ENV), patch.dict(os.environ, https_proxy='http://10.0.0.1:3128'):
             g = garlic.Garlic()
         self.assertEqual((g.proxy, g.proxy_from), ('http://10.0.0.1:3128', 'https_proxy'))
         self.assertEqual(garlic.Garlic(proxy='http://10.0.0.2:8080').proxy_from, 'config.json')
