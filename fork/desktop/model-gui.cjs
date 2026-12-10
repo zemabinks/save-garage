@@ -51,11 +51,18 @@ async function run() {
     };
     const openStudio = async () => {
       await page.locator('[data-view="edit"]').first().click();
-      const f = await (await page.locator('.ep-frame iframe').elementHandle()).contentFrame();
-      await f.locator('[data-act="tab"][data-tab="garage"]').first().click();
-      await f.locator('#ga-tab-car-editor').click();
-      await f.locator('[data-st]').waitFor();
-      return f;
+      const iframe = page.locator('.ep-frame[open] iframe');
+      const studio = iframe.contentFrame();
+      try {
+        await studio.locator('[data-act="tab"][data-tab="garage"]').first().click();
+        await studio.locator('#ga-tab-car-editor').click();
+        await studio.locator('[data-st]').waitFor();
+      } catch (error) {
+        console.error('Editor preview failed to open', {errors, frames: page.frames().map(f => f.url()),
+          visible: await studio.locator('body').innerText({timeout:5000}).catch(() => '(frame unavailable)')});
+        throw error;
+      }
+      return (await iframe.elementHandle()).contentFrame();
     };
     let frame;
     const initial = await read('/api/mymods/hq');
