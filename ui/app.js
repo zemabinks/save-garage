@@ -12862,7 +12862,7 @@
     const nMg = hq && hq !== 'wait' ? hq.merged.length : 0;
     const nCat = k => k === 'merge' ? nMg : CH ? CH.cats.filter(x => x.sec === k && (x.changed || x.mod)).length : (byCat[k] || []).filter(([, sl]) => info.changed(sl)).length;
     const writes = pmWrites(s.file, car);
-    const effect = canSave => esc(T(!globalThis.SG_EDITOR_EXAMPLE && car.kind !== 'model' && canSave ? 'Pending save edit' : 'Preview only'));
+    const effect = canSave => esc(T(!globalThis.SG_EDITOR_EXAMPLE && car.kind !== 'model' && canSave ? 'Applied with Save edits' : 'Preview only'));
     const rail = ST_CATS.map(([k, label, icon]) => `<button type="button" class="st-rail-b${ST.cat === k ? ' is-on' : ''}" data-act="st-cat" data-cat="${k}" aria-pressed="${ST.cat === k}">
         <span class="st-rail-ic">${ic(icon)}</span><span class="st-rail-t">${esc(T(label === 'Lights & windows' ? 'Lights' : label))}</span>${nCat(k) ? `<span class="st-dot">${nCat(k)}</span>` : ''}</button>`).join('');
     const row = sl => `<button type="button" class="st-row${info.changed(sl) ? ' is-changed' : ''}" data-act="st-open" data-slot="${esc(sl.slot)}">

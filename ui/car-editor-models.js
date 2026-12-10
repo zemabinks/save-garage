@@ -44,7 +44,7 @@
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'failed');
-    if (!action && result.installerProtocol !== 2) throw new Error('outdated');
+    if (!action && result.installerProtocol !== 3) throw new Error('outdated');
     return result;
   };
   function makeDialog() {

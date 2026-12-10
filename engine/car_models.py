@@ -117,7 +117,7 @@ def app_info():
     frozen = bool(getattr(sys, 'frozen', False))
     kind = ('installed' if (Path(sys.executable).parent / 'unins000.exe').is_file() else 'portable') if frozen and os.name == 'nt' else 'app bundle' if frozen and sys.platform == 'darwin' else 'packaged' if frozen else 'source'
     return {'appBuild': version, 'os': platform.system(), 'osRelease': platform.release(),
-            'architecture': platform.machine(), 'buildKind': kind, 'installerProtocol': 2}
+            'architecture': platform.machine(), 'buildKind': kind, 'installerProtocol': 3}
 
 
 def diagnostics(data):
@@ -146,7 +146,7 @@ def status(data):
     out['ready'] = bool(committed)
     out['cachedArchive'] = (store(data) / 'cache' / PACK['name']).is_file()
     out['pack'] = dict(PACK)
-    out['installerProtocol'] = 2
+    out['installerProtocol'] = 3
     out['storage'] = dict(DIAGNOSTIC.get('storage') or {})
     return out
 

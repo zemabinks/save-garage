@@ -12,9 +12,9 @@ async function checkErrorFeedback(browser) {
   const context = await browser.newContext({permissions:['clipboard-read', 'clipboard-write']});
   try {
     const page = await context.newPage();
-    const report = {installerProtocol:2, stage:'download', network:'curl_60', error:'download_tls'};
+    const report = {installerProtocol:3, stage:'download', network:'curl_60', error:'download_tls'};
     await page.route(base + '/api/mymods/hq', route => route.fulfill({json:{
-      state:'error', error:'download_tls', installerProtocol:2, have:{cars:0,files:0}, ready:false
+      state:'error', error:'download_tls', installerProtocol:3, have:{cars:0,files:0}, ready:false
     }}));
     await page.route(base + '/api/mymods/hq/diagnostics', route => route.fulfill({json:report}));
     await page.goto(base);
