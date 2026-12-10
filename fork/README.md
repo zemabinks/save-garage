@@ -1,14 +1,19 @@
-# Personal development workflow
+# Save Garage contribution workflow
 
-This fork exists to improve the original Save Garage and to use pending contributions privately. Official releases and support remain with [NotHGM/save-garage](https://github.com/NotHGM/save-garage). The personal app is identified as **Garage Workshop**, with a separate generic garage mark, to comply with NOTICE. The original project, copyright, legal terms and support links remain credited.
+This is `zemabinks/save-garage`, a contribution and development fork of [NotHGM/save-garage](https://github.com/NotHGM/save-garage). Work here develops, tests and prepares improvements for eventual upstream integration. Official authorship, releases and support remain with NotHGM. No independent releases or installers are published.
+
+The personal app has only generic **Development build** identification, a subtitle saying **Save Garage contributions · unofficial**, and a neutral code icon. It clearly states that it is modified and is not made, checked or supported by NotHGM. The mandatory attribution, all copyright and credits, and [official support](https://savegarage.dev/support) stay visible.
+
+[NOTICE](../NOTICE) requires a different name and logo for distributed modified versions. Clean upstream and independent contribution source branches preserve the original branding for review and eventual integration. They are not independent application distributions; do not package or distribute them under the official marks. Fork-only identification belongs only in the development/maintenance branches. No trademark permission or exception is inferred from keeping a source contribution branch.
 
 ## Branches
 
 | Branch | Purpose |
 | --- | --- |
 | `main` | Clean upstream mirror; fast-forward updates only |
-| `develop` | Personal enhanced version and fork-only maintenance; fork default branch |
+| `develop` | Combined contributions for personal development/testing and fork-only maintenance; fork default branch |
 | `feature/bulk-license-plates` | Independent bulk-plate contribution based on clean upstream |
+| `feature/editor-preview` | Independent save-free access to the actual Edit pages, based on clean upstream |
 | `automation/upstream-sync` | Fork-only workflow, identification and maintenance documentation |
 | `enhanced/last-known-working` | Last candidate that passed the entire automated compatibility gate |
 
@@ -30,10 +35,12 @@ The local launcher opens the dedicated personal checkout, separate from the offi
 
 GitHub Actions runs in GitHub and does not change a running local app. Conflict resolution, rebasing or merging individual contribution branches, interpreting changed requirements, further development, code review and PS5 testing require an active session or a person. Scheduled jobs do not replace physical console tests or final PR approval.
 
-## Current contribution
+## Current contributions
 
 Bulk plates use `gaPlateField`, upstream validation and individual `{key, from, to}` draft edits. The engine is unchanged. Scope covers all garages or one chosen garage. New picks are deliberately left alone. Unsupported cars and vehicles being removed or replaced are skipped. Placeholder and street-form records retain the existing warning. Undo restores only the latest unsaved bulk operation, preserving later individual edits; saving ends its undo history.
 
-The feature remains **Not tested on a console** and awaits genuine human code and design review. Pull requests are currently paused upstream. Passing automated checks alone does not make it submission-ready.
+Save-free Editor Preview opens the actual Edit application against a deterministic, built-in example generated entirely in memory. It reuses the original pages, categories, controls and pictures. Example edits remain isolated in memory; save, export and transfer are disabled. No sign-in, pairing, download or personal save is needed. Its contribution branch contains no bulk-plate or fork-only branding changes.
+
+The bulk-plate feature remains **Not tested on a console** and awaits genuine human code and design review. Pull requests are currently paused upstream. Passing automated checks alone does not make it submission-ready.
 
 See [PS5 Pro verification](PS5-PRO-TEST.md) and [AI disclosure and review guide](REVIEW.md).
