@@ -43,7 +43,7 @@ def js_function(text, name, body):
 def stage(version):
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+', version):
         raise ValueError('Use an explicit development version, e.g. 1.56.0-dev.1')
-    upstream = re.search(r"^VERSION = '([^']+)'", (ROOT / 'engine/app.py').read_text(), re.M).group(1)
+    upstream = re.search(r"^VERSION = '([^']+)'", (ROOT / 'engine/app.py').read_text(encoding='utf-8'), re.M).group(1)
     if version.split('-')[0] != upstream:
         raise ValueError('Build version must identify its actual upstream base')
     target = BUILD / 'stage'
@@ -63,37 +63,37 @@ def stage(version):
             shutil.copyfile(ROOT / p, dst)
     shutil.copyfile(ROOT / 'fork/desktop/manual_updates.py', target / 'engine/fork_release.py')
     p = target / 'engine/app.py'
-    s = change(p.read_text(), "DATA = APP_SUPPORT / 'SaveGarage' if DESKTOP else ROOT / 'data'",
+    s = change(p.read_text(encoding='utf-8'), "DATA = APP_SUPPORT / 'SaveGarage' if DESKTOP else ROOT / 'data'",
                "DATA = Path(os.environ.get('GARAGEDEV_DATA_DIR') or (APP_SUPPORT / 'GarageDevBuild'))")
     s = change(s, "PORT = int(os.environ.get('SAVEGARAGE_PORT', '7283'))", "PORT = int(os.environ.get('SAVEGARAGE_PORT', '7387'))")
     start = s.index('UPDATER = updater.Updater(')
     end = s.index("\nRESTART =", start)
     s = s[:start] + 'from fork_release import ManualUpdater\nUPDATER = ManualUpdater(VERSION)' + s[end:]
     s = s.replace('<title>Save Garage</title>', '<title>Garage Development Build</title>')
-    p.write_text(s)
+    p.write_text(s, encoding='utf-8')
     p = target / 'engine/winfirewall.py'
-    firewall = change(p.read_text(), "RULE_TCP = 'Save Garage PS5 TCP 1004-1005'", "RULE_TCP = 'Garage Development Build PS5 TCP 1004-1005'")
-    p.write_text(change(firewall, "RULE_UDP = 'Save Garage PS5 UDP 1006'", "RULE_UDP = 'Garage Development Build PS5 UDP 1006'"))
+    firewall = change(p.read_text(encoding='utf-8'), "RULE_TCP = 'Save Garage PS5 TCP 1004-1005'", "RULE_TCP = 'Garage Development Build PS5 TCP 1004-1005'")
+    p.write_text(change(firewall, "RULE_UDP = 'Save Garage PS5 UDP 1006'", "RULE_UDP = 'Garage Development Build PS5 UDP 1006'"), encoding='utf-8')
     p = target / 'engine/main.py'
-    p.write_text(change(p.read_text(), '        bootstrap.run(BASE)', '        pass  # Fork packages use manual downloads; never install official updates.'))
+    p.write_text(change(p.read_text(encoding='utf-8'), '        bootstrap.run(BASE)', '        pass  # Fork packages use manual downloads; never install official updates.'), encoding='utf-8')
     p = target / 'ui/index.html'
-    s = p.read_text().replace('Unofficial development build — Save Garage contributions', DISPLAY + ' — unofficial Save Garage contributions')
+    s = p.read_text(encoding='utf-8').replace('Unofficial development build — Save Garage contributions', DISPLAY + ' — unofficial Save Garage contributions')
     s = change(s, '<strong>Development build</strong>', '<strong>' + DISPLAY + '</strong>')
-    p.write_text(s)
+    p.write_text(s, encoding='utf-8')
     p = target / 'ui/app.js'
-    s = js_function(p.read_text(), 'renderUpdate',
+    s = js_function(p.read_text(encoding='utf-8'), 'renderUpdate',
         "    renderUpdatePill();\n    const box = $('#update'); if (!box) return;\n"
         + "    box.innerHTML = " + json.dumps('<a href="' + RELEASES + '" target="_blank" rel="noopener">Download development builds</a> · Manual updates') + ";\n    box.hidden = false;")
     s = js_function(s, 'renderUpdatePill',
         "    const pill = $('#update-pill'); if (!pill) return;\n    pill.textContent = " + json.dumps(version + ' · Downloads', ensure_ascii=False)
         + ";\n    pill.hidden = false; pill.title = 'Unofficial development downloads';")
     s = js_function(s, 'openUpdate', "    window.open(" + json.dumps(RELEASES) + ", '_blank', 'noopener');")
-    p.write_text(s)
+    p.write_text(s, encoding='utf-8')
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     metadata = dict(name=DISPLAY, version=version, upstreamVersion=upstream, sourceCommit=commit,
                     source='https://github.com/zemabinks/save-garage', official=False,
                     updates='manual', platform=sys.platform, architecture=platform.machine(), python=platform.python_version())
-    (target / 'fork-build.json').write_text(json.dumps(metadata, indent=2) + '\n')
+    (target / 'fork-build.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
     (target / 'START-HERE.txt').write_text(f'''{DISPLAY} {version} — UNOFFICIAL DEVELOPMENT BUILD
 {ATTRIBUTION}
 Modified by contributors in zemabinks/save-garage; not made, checked or supported by NotHGM.
@@ -115,7 +115,7 @@ Licence: GPL-3.0 with the additional terms in NOTICE. Original copyright and sup
 Corresponding source and all build scripts: repository tag v{version}; SOURCE is available on the release page.
 Official project: https://github.com/NotHGM/save-garage
 Support the original project: https://savegarage.dev/support
-''')
+''', encoding='utf-8')
     return target
 
 
@@ -140,7 +140,7 @@ def licenses(target):
     with urllib.request.urlopen(url,timeout=30) as response: license_text=response.read(2*1024*1024)
     if b'PYTHON SOFTWARE FOUNDATION' not in license_text.upper(): raise ValueError('Missing Python distribution licence')
     (folder/'Python-LICENSE.txt').write_bytes(license_text)
-    (folder/'VERSIONS.txt').write_text('Python '+platform.python_version()+'\n'+'\n'.join(versions)+'\n')
+    (folder/'VERSIONS.txt').write_text('Python '+platform.python_version()+'\n'+'\n'.join(versions)+'\n', encoding='utf-8')
 
 
 def icons():

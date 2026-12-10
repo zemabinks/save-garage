@@ -8,7 +8,7 @@ import sys
 import unittest
 
 ROOT=Path(__file__).resolve().parents[2]
-VERSION=re.search(r"^VERSION = '([^']+)'", (ROOT/'engine/app.py').read_text(), re.M).group(1)+'-dev.1'
+VERSION=re.search(r"^VERSION = '([^']+)'", (ROOT/'engine/app.py').read_text(encoding='utf-8'), re.M).group(1)+'-dev.1'
 spec=importlib.util.spec_from_file_location('desktop_build',ROOT/'fork/desktop/build.py')
 build=importlib.util.module_from_spec(spec); spec.loader.exec_module(build)
 
@@ -21,12 +21,12 @@ class DesktopDistribution(unittest.TestCase):
 
     def test_isolated_runtime_and_original_source_preserved(self):
         self.assertEqual((ROOT/'engine/app.py').read_bytes(),self.source)
-        app=(self.stage/'engine/app.py').read_text()
+        app=(self.stage/'engine/app.py').read_text(encoding='utf-8')
         self.assertIn("APP_SUPPORT / 'GarageDevBuild'",app)
         self.assertNotIn("DATA = APP_SUPPORT / 'SaveGarage'",app)
         self.assertIn('UPDATER = ManualUpdater(VERSION)',app)
-        self.assertIn("RULE_TCP = 'Garage Development Build",(self.stage/'engine/winfirewall.py').read_text())
-        self.assertNotIn('bootstrap.run(BASE)',(self.stage/'engine/main.py').read_text())
+        self.assertIn("RULE_TCP = 'Garage Development Build",(self.stage/'engine/winfirewall.py').read_text(encoding='utf-8'))
+        self.assertNotIn('bootstrap.run(BASE)',(self.stage/'engine/main.py').read_text(encoding='utf-8'))
 
     def test_notices_credits_models_and_private_files(self):
         for p in ['LICENSE','NOTICE','CREDITS.md']:
@@ -37,9 +37,9 @@ class DesktopDistribution(unittest.TestCase):
         self.assertFalse((self.stage/'.git').exists())
         self.assertTrue((self.stage/'engine/car_models.py').is_file())
         self.assertTrue((self.stage/'engine/editor_example.py').is_file())
-        meta=json.loads((self.stage/'fork-build.json').read_text())
+        meta=json.loads((self.stage/'fork-build.json').read_text(encoding='utf-8'))
         self.assertFalse(meta['official']); self.assertEqual(meta['updates'],'manual')
-        page=(self.stage/'ui/index.html').read_text()
+        page=(self.stage/'ui/index.html').read_text(encoding='utf-8')
         self.assertIn('Garage Development Build',page)
         self.assertIn('art/development-mark.svg',page)
         self.assertIn('Based on Save Garage by NotHGM',page)

@@ -33,11 +33,11 @@ def smoke(command, version):
             with urllib.request.urlopen(urllib.request.Request(base+path,data=b'{}',headers={'Content-Type':'application/json'}),timeout=10) as r: return r.read()
         try:
             for _ in range(120):
-                if p.poll() is not None: raise AssertionError('Packaged process exited: '+log.read_text(errors='replace'))
+                if p.poll() is not None: raise AssertionError('Packaged process exited: '+log.read_text(errors='replace', encoding='utf-8'))
                 try:
                     state=json.loads(get('/api/state')); break
                 except (OSError,ValueError): time.sleep(.5)
-            else: raise AssertionError('Packaged app did not start: '+log.read_text(errors='replace'))
+            else: raise AssertionError('Packaged app did not start: '+log.read_text(errors='replace', encoding='utf-8'))
             assert state['version']==version.split('-')[0]
             assert not state.get('hasSession') and not state.get('localEdit') and not state.get('slots')
             assert state['update']['mode']=='notify' and state['update']['why']=='fork_manual' and state['update']['auto'] is False
@@ -64,7 +64,7 @@ def smoke(command, version):
             result=dict(status='passed',version=version,platform=sys.platform,nativeExecutable=str(command[0]),
                         checks=['startup','isolated disposable data','unofficial identity and legal credits','manual updates only',
                                 'model installer','bulk plates','actual in-memory Edit and garage','example writes blocked','empty real session'])
-            (work/'smoke-result.json').write_text(json.dumps(result,indent=2)+'\n')
+            (work/'smoke-result.json').write_text(json.dumps(result,indent=2)+'\n', encoding='utf-8')
             print(json.dumps(result,indent=2))
         finally:
             if p.poll() is None:
@@ -74,7 +74,7 @@ def smoke(command, version):
                 except subprocess.TimeoutExpired:
                     p.kill(); p.wait(timeout=10)
             if p.returncode not in (0,None):
-                print('Process diagnostic:',log.read_text(errors='replace'),file=sys.stderr)
+                print('Process diagnostic:',log.read_text(errors='replace', encoding='utf-8'),file=sys.stderr)
 
 
 if __name__=='__main__':
