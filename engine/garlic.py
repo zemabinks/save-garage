@@ -1419,7 +1419,14 @@ class OracleRelay:
 
     def _loop(self):
         while True:
-            c, _ = self.sock.accept()
+            try:
+                c, _ = self.sock.accept()
+            except OSError as exc:
+                if self.sock.fileno() < 0:
+                    return
+                if isinstance(exc, ConnectionAbortedError):
+                    continue
+                raise
             threading.Thread(target=self._handle, args=(c,), daemon=True).start()
 
     def paused(self):
