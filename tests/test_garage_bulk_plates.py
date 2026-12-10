@@ -215,6 +215,16 @@ class BulkPlates(unittest.TestCase):
           assert.equal(gaBulkPlateUndo('save'),0);
         """)
 
+    def test_changing_scope_does_not_narrow_the_operation_being_undone(self):
+        self.run_ui("""
+          const first = plan.spots.get(G.vehicles[0].spotId).garage.pid;
+          const other = plan.spots.get(G.vehicles[2].spotId).garage.pid;
+          set('ZE','MAN'); assert.equal(apply(),3);
+          b.scope = first; assert.equal(undo(),3); assert.deepEqual(g.plates,{});
+          set('ZE','MAN',first); assert.equal(apply(),2);
+          b.scope = other; assert.equal(undo(),2); assert.deepEqual(g.plates,{});
+        """)
+
     def test_saving_the_plate_edits_ends_pending_undo_history(self):
         self.run_ui("""
           set('ZE','MAN'); apply(); assert.equal(b.undo.length,1);
