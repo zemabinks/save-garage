@@ -143,9 +143,14 @@ async function run() {
     await canvas.waitFor();
     const asset = idx.cars[donor.m];
     assert(bodies.has('/mm-hq/' + asset + '.glb'), 'Studio did not load the chosen installed body');
-    const before = await canvas.screenshot({timeout:120000});
+    const box = await canvas.boundingBox();
+    assert(box && box.width > 20 && box.height > 20);
+    // Capture the browser's composited pixels without asking a live WebGL canvas
+    // to stop animating or enabling preserveDrawingBuffer in the shipped viewer.
+    const capture = () => page.screenshot({clip:box, timeout:120000});
+    const before = await capture();
     await activate(frame.locator('.st-cams [data-do="left"]'));
-    const after = await canvas.screenshot({timeout:120000});
+    const after = await capture();
     assert(before.length > 2000 && !before.equals(after), 'Rotating the HQ vehicle did not change its rendered pixels');
     await activate(frame.locator('[data-act="st-cat"][data-cat="wheels"]'));
     const offsets = frame.locator('[data-act="st-chopen"][data-cat="' + donor.cat + '"]');
