@@ -6382,6 +6382,14 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=item_catalog())
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
+        if path == '/api/garage/catalog':             # static vehicle reference; no session, save or ownership
+            try:
+                if 'garage' not in ITEM_CATALOG:
+                    import garage
+                    ITEM_CATALOG['garage'] = json.dumps(garage.catalog(), ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+                return self._send(200, raw=ITEM_CATALOG['garage'])
+            except Exception as e:
+                return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
         if path == '/api/garments':                    # the clothing catalogue (static, no save needed, nothing written)
             try:
                 return self._send(200, raw=garment_catalog())

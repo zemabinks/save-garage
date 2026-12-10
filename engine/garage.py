@@ -5831,11 +5831,11 @@ def _verify_shared(out, objects):
 
 
 # ---------------------------------------------------------------- read
-def read(b):
+def read(b, *, _catalogue_only=False):
     """What the Garage part can do with a save: its vehicles, its garages and their spots, every property with its
     kind and whether the save owns it, the catalogue with each model's tag and donor, the edition cars, the budgets."""
-    s = fl.Save(b)
-    out = {'feature': FEATURE, 'problem': None, 'risk': 'experimental', 'size': len(b), 'autosaveMax': AUTOSAVE_MAX,
+    s = None if _catalogue_only else fl.Save(b)
+    out = {'feature': FEATURE, 'problem': None, 'risk': 'experimental', 'size': 0 if _catalogue_only else len(b), 'autosaveMax': AUTOSAVE_MAX,
            'itemLimit': ITEM_LIMIT, 'itemReserve': ITEM_RESERVE, 'itemMax': ITEM_BUDGET, 'itemHeadroom': ITEM_HEADROOM,
            'itemSeen': getattr(money, 'ITEM_SEEN', ITEM_BUDGET), 'maxVehicles': MAX_VEHICLES,
            'upgrades': {'supported': list(UPGRADE_ORDER),
@@ -5878,8 +5878,8 @@ def read(b):
                                  **({'mission': fl.hexid(mi[0]), 'dropped': mi[1]}
                                     if (mi := standout.mission(mh, preset)) else {'mission': None, 'dropped': 0})})
     try:
-        v = _view(s.text(SEC_INV))
-        ctx = _context(s, v)
+        v = None if _catalogue_only else _view(s.text(SEC_INV))
+        ctx = None if _catalogue_only else _context(s, v)
     except fl.FeatureError as e:
         out['problem'] = str(e)
         v = ctx = None
@@ -6134,8 +6134,17 @@ def read(b):
                     'garageOnly': mh in EDITION_GARAGE_ONLY})
     out['editionCars'] = eds
     out['tags'] = dict(Counter(m['tag'] for m in MODELS.values()))
-    out['tracker'] = gt.read(b)                          # TRACKER REMOVAL: 'available', 'unlocked', 'done', 'too_early' or 'layout'
+    out['tracker'] = None if _catalogue_only else gt.read(b)  # tracker eligibility needs a save
     return out
+
+
+def catalog():
+    """Static editor reference; never opens or manufactures a save, nor reports ownership."""
+    source = read(None, _catalogue_only=True)
+    models = [{k: v for k, v in row.items() if k not in ('owned', 'editionMissing')}
+              for row in source['catalogue']]
+    return {'catalogue': models, **{k: source[k] for k in
+            ('standouts', 'policeLooks', 'upgrades', 'plates', 'crashWarnText')}}
 
 
 def fill_plan(b, models=None, unseen=False):
