@@ -20172,8 +20172,8 @@
   });
 
   window.addEventListener('beforeunload', e => {
-    if (globalThis.SG_EDITOR_EXAMPLE) return;
     if (reloading) return;                       // reloadForVersion: the edits come back after the reload
+    if (globalThis.SG_EDITOR_EXAMPLE) return;
     const s = S.state?.slots?.find(x => editCount(draftOf(x.file), x.file) && dirty(x));
     if (s) { e.preventDefault(); e.returnValue = ''; }
   });
