@@ -237,13 +237,18 @@
     return;
   }
   // Offer setup once per browser, without requiring a save, sign-in or console connection.
-  request().then(j => {
-    current = j; paint();
-    if (j.state === 'running') timer = setTimeout(poll, 700);
-    let offered = false; try { offered = localStorage.getItem('sg-car-models-offered') === '1'; } catch { offered = true; }
-    if ((!j.have?.cars && !offered) || new URLSearchParams(location.search).get('model-setup') === '1') {
-      try { localStorage.setItem('sg-car-models-offered', '1'); } catch { /* setup remains available in the header */ }
-      open();
-    }
-  }).catch(() => { /* the 3D models button remains available to retry */ });
+  const offerSetup = () => {
+    if (document.documentElement.dataset.editorLoadFailed) return;
+    request().then(j => {
+      current = j; paint();
+      if (j.state === 'running') timer = setTimeout(poll, 700);
+      let offered = false; try { offered = localStorage.getItem('sg-car-models-offered') === '1'; } catch { offered = true; }
+      if ((!j.have?.cars && !offered) || new URLSearchParams(location.search).get('model-setup') === '1') {
+        try { localStorage.setItem('sg-car-models-offered', '1'); } catch { /* setup remains available in the header */ }
+        open();
+      }
+    }).catch(() => { /* the 3D models button remains available to retry */ });
+  };
+  if (document.readyState === 'complete') offerSetup();
+  else window.addEventListener('DOMContentLoaded', offerSetup, {once: true});
 })();

@@ -6052,6 +6052,11 @@ def content_disposition(name):
     return 'attachment; filename="%s"; filename*=UTF-8\'\'%s' % (plain, quote(name))
 
 
+class LocalThreadingHTTPServer(ThreadingHTTPServer):
+    # The main page and the embedded editor can request their scripts at the same time.
+    request_queue_size = 128
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "SaveGarage"
 
@@ -7172,7 +7177,7 @@ def main():
     car_models.recover_on_start(DATA)
     load_signin()                               # and a config.json holding a sign-in that others could read is made private
     keep_limits()                               # GarlicSaves' rate limit and pauses from before a restart (1.56.0)
-    srv = ThreadingHTTPServer((BIND, PORT), H)
+    srv = LocalThreadingHTTPServer((BIND, PORT), H)
     SRV['s'] = srv
     print('Save Garage running: ' + url, flush=True)
     if DEV_KEY:

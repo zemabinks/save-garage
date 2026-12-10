@@ -28,6 +28,29 @@ async function checkErrorFeedback(browser) {
   } finally { await context.close(); }
 }
 
+async function checkInterruptedEditorLoad(browser) {
+  const context = await browser.newContext();
+  try {
+    let interrupted = 0;
+    await context.route('**/platform-choice.js*', route => {
+      if (route.request().frame().parentFrame() && interrupted < 2) {
+        interrupted++;
+        return route.abort('failed');
+      }
+      return route.continue();
+    });
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.locator('[data-view="edit"]').first().click();
+    const frame = page.frameLocator('.ep-frame iframe');
+    await frame.locator('[data-act="tab"][data-tab="garage"]').first().waitFor({timeout:60000});
+    assert.equal(interrupted, 2);
+    assert(await frame.locator('body').evaluate(() => window.SG_EDITOR_EXAMPLE === true &&
+      !new URL(location.href).searchParams.has('editor-retry')));
+    result.recoveredInterruptedPreviewScripts = true;
+  } finally { await context.close(); }
+}
+
 async function run() {
   const browser = await chromium.launch({channel: 'chrome', headless: true,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
@@ -208,6 +231,7 @@ async function run() {
     assert.deepEqual(errors, []);
     const diagnostics = await read('/api/mymods/hq/diagnostics');
     if (result.pausedAt) assert.equal(diagnostics.resumeOffset, result.pausedAt);
+    await checkInterruptedEditorLoad(browser);
     if (process.platform === 'linux') await checkErrorFeedback(browser);
     Object.assign(result, {status:'passed', cars:final.have.cars, files:final.have.files, renderedAsset:asset,
       changedPixelsAfterRotation:true, rimOffsetRows, visibleProgress:sawProgress,
