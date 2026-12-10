@@ -8,6 +8,10 @@ on:
       version:
         description: Development version
         required: true
+      universal:
+        description: Build and verify a dual-architecture macOS fallback on Intel
+        type: boolean
+        default: false
       artifacts_run:
         description: Native build run with the Windows and Linux packages (leave empty for macOS 15 ARM)
         required: false
@@ -16,7 +20,7 @@ permissions:
   actions: read
 jobs:
   mac:
-    if: github.repository == 'zemabinks/save-garage' && inputs.artifacts_run == ''
+    if: github.repository == 'zemabinks/save-garage' && inputs.artifacts_run == '' && !inputs.universal
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -127,3 +131,44 @@ jobs:
             build_out/fork/native-host.json
             build_out/fork/package-sha256.txt
             build_out/fork/host-os-release.txt
+
+  universal:
+    if: github.repository == 'zemabinks/save-garage' && inputs.universal
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.source_ref }}
+          path: package
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Build universal2, execute the Intel slice, audit all Apple Silicon slices
+        working-directory: package
+        env:
+          SHA: ${{ inputs.source_ref }}
+          BUILD_VERSION: ${{ inputs.version }}
+        run: |
+          python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt delocate==0.13.0
+          npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
+          python ../control/fork/desktop/universal.py "$BUILD_VERSION" "$SHA"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: development-macos-universal2
+          path: package/build_out/fork/release/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: universal-check-macos
+          path: |
+            package/build_out/fork/model-gui-*.json
+            package/build_out/fork/smoke-result*.json
+            package/build_out/fork/stage/fork-build.json
+            package/build_out/fork/universal-audit.json
