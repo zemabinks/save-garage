@@ -11,6 +11,10 @@ on:
       mac_images:
         description: Comma-separated Intel and ARM64 producing run IDs for disk-image verification
         required: false
+      existing_models:
+        description: Verify the shipped app, folder selection and import while the publisher returns 404
+        type: boolean
+        default: false
       arm_runner:
         description: Native ARM runner pool
         type: choice
@@ -42,10 +46,18 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: inputs.existing_models
+        with:
+          path: qa-control
+          sparse-checkout: fork/desktop/existing-model-import.cjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Verify the source and build native Apple Silicon packages
         env:
           SHA: ${{ inputs.source_ref }}
           BUILD_VERSION: ${{ inputs.version }}
+          EXISTING_MODELS: ${{ inputs.existing_models }}
         run: |
           test "$(git rev-parse HEAD)" = "$SHA"
           test "$(uname -m)" = arm64
@@ -55,6 +67,12 @@ jobs:
           mkdir -p "Retrieved Studio Å"
           ditto -x -k "build_out/fork/release/GarageDevBuild-$BUILD_VERSION-macos-arm64.zip" "Retrieved Studio Å"
           git diff --exit-code
+          if [[ "$EXISTING_MODELS" = true ]]; then
+            # The normal full-network acceptance job stays independent of this diagnostic case.
+            PYTHONPATH=tests python -c "from pathlib import Path; from test_car_models import pack; pack(Path('local-models.zip'))"
+            node qa-control/fork/desktop/existing-model-import.cjs "$PWD" "$PWD/Retrieved Studio Å/Garage Development Build.app/Contents/MacOS/GarageDevBuild" "$PWD/local-models.zip" 1 6 "$PWD/build_out/fork/existing-model-import.json"
+            exit 0
+          fi
           python - <<'PYTEST'
           from pathlib import Path
           p = Path('fork/desktop/model-gui.cjs')
@@ -88,6 +106,7 @@ jobs:
         with:
           name: additional-check-macos-arm64
           path: |
+            build_out/fork/existing-model-import.json
             build_out/fork/model-gui-*.json
             build_out/fork/smoke-result*.json
             build_out/fork/stage/fork-build.json
@@ -239,7 +258,11 @@ jobs:
                 test "$(jq -r .event <<< "$meta")" = workflow_dispatch
                 gh run download "$id" --repo zemabinks/save-garage -n additional-check-macos-arm64 --dir arm-proof
                 jq -e --arg sha "$SHA" '.sourceCommit == $sha and .official == false' arm-proof/stage/fork-build.json
-                jq -e '.status == "passed" and .cars == 184 and .files == 3954' arm-proof/model-gui-mac.json
+                if [[ -f arm-proof/model-gui-mac.json ]]; then
+                  jq -e '.status == "passed" and .cars == 184 and .files == 3954' arm-proof/model-gui-mac.json
+                else
+                  jq -e '.status == "passed" and .publisherHttp == 404 and .graphicalImport and .customLocationRemembered and .importedCars == 1' arm-proof/existing-model-import.json
+                fi
                 ;;
               *) exit 1 ;;
             esac
