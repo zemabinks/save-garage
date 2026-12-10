@@ -18,7 +18,7 @@ def output(*cmd):
     return subprocess.check_output(list(map(str, cmd)), text=True).strip()
 assert platform.machine() == 'x86_64' and output('git', 'rev-parse', 'HEAD') == commit
 from PyInstaller.depend.bindepend import get_python_library_path
-run('lipo', '-verify_arch', 'x86_64', 'arm64', get_python_library_path())
+run('lipo', get_python_library_path(), '-verify_arch', 'x86_64', 'arm64')
 records = {}
 with tempfile.TemporaryDirectory() as work:
     for dist in ('cffi', 'psutil', 'Pillow'):
@@ -63,7 +63,7 @@ for p in app.rglob('*'):
     if p.is_symlink() or not p.is_file(): continue
     with p.open('rb') as f:
         if f.read(4) not in magic: continue
-    run('lipo','-verify_arch','arm64','x86_64',p)
+    run('lipo',p,'-verify_arch','arm64','x86_64')
     entries = output('otool','-arch','arm64','-L',p).splitlines()[1:]
     paths = re.findall(r'cmd LC_RPATH\s+cmdsize \d+\s+path (.*?) \(offset', output('otool','-arch','arm64','-l',p))
     def expand(v):
