@@ -21,7 +21,7 @@
   const reads = new Set(['state', 'slot', 'stats', 'items', 'garage', 'world', 'completion', 'completion/reapply',
     'trophies', 'savedata', 'outfit-editor', 'story-hair', 'tattoos', 'outfit-art', 'drafts']);
   const shared = new Set(['items/catalog', 'garage/catalog', 'garage/mods', 'garage/partswap', 'garments', 'garment-names',
-    'models3d', 'modded-looks', 'barber/catalog']);
+    'models3d', 'modded-looks', 'barber/catalog', 'mymods/hq']);
   const originalFetch = window.fetch.bind(window);
   const refused = () => new Response(JSON.stringify({error: 'preview_read_only', detail: 'Built-in example. Nothing can be saved or sent.'}), {status: 403, headers: {'Content-Type': 'application/json'}});
   window.fetch = (input, options) => {
