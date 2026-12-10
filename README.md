@@ -1,3 +1,15 @@
+# Garage Workshop — personal development build
+
+This is zemabinks’ personal enhanced development version of Save Garage, maintained as a workspace for independent upstream contributions. It is not the official version and is not made, checked or supported by NotHGM. No unofficial installers or public binary releases are provided here.
+
+Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+
+[Original project and official releases](https://github.com/NotHGM/save-garage) · [Support the original project](https://savegarage.dev/support) · [Fork workflow and contribution status](fork/README.md)
+
+`main` stays a clean upstream mirror. `develop` combines verified upstream changes and personal improvements. Individual `feature/*` and `fix/*` branches stay suitable for independent review. Fork-only identity and automation changes do not belong in upstream contribution branches.
+
+---
+
 <h1 align="center">
   <img src="assets/banner.png" alt="Save Garage: edit your GTA VI story save on PS5. No jailbreak." width="100%">
 </h1>
