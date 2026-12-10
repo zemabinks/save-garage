@@ -8,6 +8,9 @@ on:
       version:
         description: Development version
         required: true
+      mac_images:
+        description: Comma-separated Intel and ARM64 producing run IDs for disk-image verification
+        required: false
       arm_runner:
         description: Native ARM runner pool
         type: choice
@@ -28,7 +31,7 @@ permissions:
   actions: read
 jobs:
   mac:
-    if: github.repository == 'zemabinks/save-garage' && inputs.artifacts_run == '' && !inputs.universal
+    if: github.repository == 'zemabinks/save-garage' && inputs.artifacts_run == '' && !inputs.universal && inputs.mac_images == ''
     runs-on: ${{ inputs.arm_runner }}
     timeout-minutes: 90
     steps:
@@ -206,3 +209,46 @@ jobs:
             package/build_out/fork/smoke-result*.json
             package/build_out/fork/stage/fork-build.json
             package/build_out/fork/universal-audit.json
+
+  disk_images:
+    if: github.repository == 'zemabinks/save-garage' && inputs.mac_images != ''
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    env:
+      SHA: ${{ inputs.source_ref }}
+      IDS: ${{ inputs.mac_images }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify the exact retrieved disk images and zipped applications
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$IDS" =~ ^[0-9]+,[0-9]+$ ]]
+          for arch in x64 arm64; do
+            id="${IDS%,*}"; native=x86_64
+            if [[ "$arch" = arm64 ]]; then id="${IDS#*,}"; native=arm64; fi
+            test "$(gh run view "$id" --repo zemabinks/save-garage --json headSha --jq .headSha)" = "$SHA"
+            gh run download "$id" --repo zemabinks/save-garage -n "development-macos-$arch" --dir "$arch"
+            (
+              cd "$arch"
+              dmg=( *.dmg ); zip=( *.zip )
+              hdiutil verify "${dmg[0]}"
+              mkdir mounted extracted
+              hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mounted" "${dmg[0]}"
+              trap 'hdiutil detach "$PWD/mounted"' EXIT
+              ditto -x -k "${zip[0]}" extracted
+              for kind in mounted extracted; do
+                app="$kind/Garage Development Build.app"
+                codesign --verify --all-architectures --deep --strict "$app"
+                test "$(lipo "$app/Contents/MacOS/GarageDevBuild" -archs)" = "$native"
+                test "$(jq -r .sourceCommit "$app/Contents/Resources/fork-build.json")" = "$SHA"
+              done
+              diff -qr "mounted/Garage Development Build.app" "extracted/Garage Development Build.app"
+              shasum -a 256 "${dmg[0]}" "${zip[0]}" > ../"$arch-sha256.txt"
+            )
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: mac-disk-image-verification
+          path: '*-sha256.txt'
+          if-no-files-found: error
