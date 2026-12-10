@@ -10840,7 +10840,7 @@
     if (b.saved !== saved) { b.saved = saved; b.undo = []; }  // Save edits ends this pending action's undo history
     return b;
   }
-  function gaBulkPlateInfo(file, plan) {
+  function gaBulkPlateInfo(file, plan, scope = gaBulkPlateState(file).scope) {
     const g = gaDraft(file), b = gaBulkPlateState(file), eligible = [], change = [];
     const parked = new Map([...plan.spots.values()].filter(o => o.car?.v).map(o => [o.car.v, o]));
     const going = new Set([...Object.entries(g.remove), ...Object.entries(g.replace)].flatMap(([k, r]) => [k, r.ident]));
@@ -10850,12 +10850,12 @@
     let skipped = 0, already = 0, untested = 0;
     for (const v of S.garage[file]?.vehicles || []) {
       const o = parked.get(v);
-      if (b.scope && o?.garage.pid !== b.scope && !v.spotId?.startsWith(b.scope + ':')) continue;
+      if (scope && o?.garage.pid !== scope && !v.spotId?.startsWith(scope + ':')) continue;
       if (!o || !v.plateEdit || !v.key || [v.key, v.spotId, o.id].some(k => k && going.has(k))) { skipped++; continue; }
       eligible.push(v);
       if (v.plateTested === false) untested++;
       if (!problem) {
-        if (gaPlateNorm(g.plates[v.key]?.to ?? v.plate) === text) already++;
+        if ((g.plates[v.key]?.to ?? v.plate) === text) already++;
         else change.push(v);
       }
     }
@@ -10872,7 +10872,7 @@
     const action = [];
     for (const v of info.change) {
       const before = g.plates[v.key];
-      if (gaPlateNorm(v.plate) === info.text) delete g.plates[v.key];
+      if (v.plate === info.text) delete g.plates[v.key];
       else g.plates[v.key] = {key: v.key, from: v.plate || '', to: info.text};
       action.push({key: v.key, before, after: g.plates[v.key]});
     }
@@ -10881,7 +10881,7 @@
   }
   function gaBulkPlateUndo(file) {
     const g = gaDraft(file), b = gaBulkPlateState(file), action = b.undo.pop() || [];
-    const eligible = new Set(gaBulkPlateInfo(file, gaPlan(file)).eligible.map(v => v.key));
+    const eligible = new Set(gaBulkPlateInfo(file, gaPlan(file), '').eligible.map(v => v.key));
     let restored = 0;
     for (const e of action) {
       if (e.touched || !eligible.has(e.key) || g.plates[e.key] !== e.after) continue;
@@ -10912,7 +10912,7 @@
       <label class="ga-sel"><span>Scope</span><select data-ga-bulk-scope><option value=""${b.scope ? '' : ' selected'}>All garages</option>
         ${groups.map(grp => `<option value="${esc(grp.pid)}"${b.scope === grp.pid ? ' selected' : ''}>${esc(gaPropText(grp.head.prop))}${grp.pid === S.ga.garageKey ? ' (selected garage)' : ''}</option>`).join('')}</select></label></div>
       ${gaPlateErr('ga-bulk-error')}<div class="ga-bulk-counts" data-ga-bulk-counts role="status" aria-live="polite">${gaBulkPlateCounts(info)}</div>
-      <p class="note" id="ga-bulk-warning">Bulk plate editing is not tested on a console. This stages changes only; use Save edits when ready. Undo is for unsaved bulk changes and keeps later individual edits.</p>
+      <p class="note" id="ga-bulk-warning">Bulk plate editing is not tested on a console. This stages changes only; use Save edits when ready. Undo works in this editing session until saving or reloading, and keeps later individual edits.</p>
       <div class="ga-up-bar-acts"><button type="button" class="btn small primary" data-act="ga-plates-apply"${info.problem || !info.change.length ? ' disabled' : ''}>Apply to all eligible vehicles</button>${undo}
         <button type="button" class="btn small quiet" data-act="ga-plates-close">Close</button></div></section>`;
   }
