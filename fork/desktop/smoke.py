@@ -14,7 +14,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def smoke(command, version):
+def smoke(command, version, models=False):
     work=ROOT/'build_out/fork'; work.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='smoke-',dir=work) as td:
         data=Path(td)/'runtime'
@@ -55,8 +55,8 @@ def smoke(command, version):
             assert 'Car Editor Studio' in js and 'Change all plates' in js
             assert 'editor-example-runtime.js' in html and 'car-editor-models.js' in html
             get('/car-editor-models.js'); get('/editor-preview.js'); get('/viewer3d.js')
-            models=json.loads(get('/api/mymods/hq'))
-            assert models.get('state')!='running' and models.get('have',{}).get('cars',0)==0
+            model_status=json.loads(get('/api/mymods/hq'))
+            assert model_status.get('state')!='running' and model_status.get('have',{}).get('cars',0)==0
             example=json.loads(get('/api/editor-example/state')); assert example['hasSession'] and len(example['slots'])>=1
             garage=json.loads(get('/api/editor-example/garage')); assert isinstance(garage,dict) and 'error' not in garage
             try: post('/api/editor-example/patch')
@@ -65,11 +65,44 @@ def smoke(command, version):
             try: post('/api/update/install')
             except urllib.error.HTTPError as error: assert error.code>=400
             else: raise AssertionError('A fork package must never install an official update')
+            if models:
+                # Opt-in native release gate: use the actual packaged API and the pinned public archive.
+                # Disposable model data belongs to this test only; a user's profile is never opened.
+                post('/api/mymods/hq/download')
+                deadline=time.monotonic()+1200
+                last=None; report_at=0
+                while True:
+                    model_status=json.loads(get('/api/mymods/hq'))
+                    stage=(model_status['state'],model_status.get('stage'))
+                    if stage!=last or time.monotonic()>=report_at:
+                        print('Model installation:',json.dumps({k:model_status.get(k) for k in ('state','stage','done','total','error','have')}),flush=True)
+                        last=stage; report_at=time.monotonic()+20
+                    if model_status['state']!='running': break
+                    assert p.poll() is None, 'Packaged app exited during model installation'
+                    assert time.monotonic()<deadline, 'Native model installation timed out'
+                    time.sleep(.5)
+                assert model_status['state']=='done', 'Native model installation failed: '+str(model_status.get('error'))
+                assert model_status['have']=={'cars':184,'files':3954}, model_status['have']
+                index=json.loads(get('/mm-hq/index.json'))
+                assert index['fitment']['rim_offset']['n']==6
+                assert all(x in index['fitment'] for x in ('rim_offset_f','rim_offset_r','camber','rim_size'))
+                asset=index['cars'][index['fitment']['rim_offset']['m']]
+                assert get('/mm-hq/'+asset+'.glb')[:4]==b'glTF'
+                cached=data/'car-editor/cache/mm-hq.zip'
+                assert cached.stat().st_size==2070175919
+                digest=hashlib.sha256()
+                with cached.open('rb') as archive:
+                    while chunk:=archive.read(1<<20): digest.update(chunk)
+                assert digest.hexdigest()=='2754ea9ad9a89999b2c5b0ca96c5056a0071ee8f74b10e9aa05b315852383bf9'
             final=json.loads(get('/api/state')); assert not final.get('hasSession') and not final.get('slots')
             assert data.is_dir(), 'Runtime data override was not used'
             result=dict(status='passed',version=version,platform=sys.platform,nativeExecutable=str(command[0]),
                         checks=['startup','isolated disposable data','unofficial identity and legal credits','manual updates only',
                                 'model installer','bulk plates','actual in-memory Edit and garage','example writes blocked','empty real session'])
+            if models:
+                result['checks']+=['live HTTPS model download through packaged API','complete pinned archive size and SHA-256',
+                                   '184 cars and 3954 files imported','front/rear fitment and six rim offsets indexed','installed GLB served']
+                result['models']={'cars':184,'files':3954,'archiveBytes':cached.stat().st_size,'sha256':digest.hexdigest()}
             (work/'smoke-result.json').write_text(json.dumps(result,indent=2)+'\n', encoding='utf-8')
             print(json.dumps(result,indent=2))
         finally:
@@ -86,5 +119,7 @@ def smoke(command, version):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(); target=parser.add_mutually_exclusive_group(required=True)
     target.add_argument('--exe',type=Path); target.add_argument('--source',type=Path)
-    parser.add_argument('--version',required=True); a=parser.parse_args()
-    smoke([a.exe] if a.exe else [sys.executable,a.source],a.version)
+    parser.add_argument('--version',required=True)
+    parser.add_argument('--models',action='store_true',help='Download and fully install the pinned 1.93 GiB model pack in disposable test data')
+    a=parser.parse_args()
+    smoke([a.exe] if a.exe else [sys.executable,a.source],a.version,a.models)
