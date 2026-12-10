@@ -34,7 +34,7 @@ async function run() {
   try {
     const context = await browser.newContext({viewport: {width: 1360, height: 900}, reducedMotion:'reduce'});
     const page = await context.newPage();
-    page.setDefaultTimeout(45000);
+    page.setDefaultTimeout(120000);
     const writes = [], errors = [], bodies = new Set();
     page.on('pageerror', error => errors.push(error.message));
     page.on('request', req => {
@@ -125,23 +125,31 @@ async function run() {
     assert.equal(Object.keys(idx.paint).length, 181);
     const donor = idx.fitment.rim_offset;
     for (const k of ['rim_offset', 'rim_offset_f', 'rim_offset_r']) assert.equal(idx.fitment[k].n, 6);
-    await frame.locator('.st-strip [data-act="st-all"]').click();
+    // Studio replaces its controls as model loads finish. Keyboard activation remains
+    // reliable when a software-rendered browser takes a long time between animation frames.
+    // The setup entry and the actual pink download button above are both pointer clicks.
+    const activate = async control => {
+      await control.waitFor({state:'visible'});
+      assert(await control.isEnabled());
+      await control.press('Enter');
+    };
+    await activate(frame.locator('.st-strip [data-act="st-all"]'));
     const choice = frame.locator('[data-act="st-pickcar"][data-m="' + donor.m + '"]');
     assert.match(await choice.innerText(), /HQ/);
-    await choice.click();
+    await activate(choice);
     await frame.locator('.st-title .st-pill').filter({hasText:'High quality'}).waitFor();
     await frame.locator('.st-cams [data-do="left"]:enabled').waitFor({timeout:180000});
     const canvas = frame.locator('[data-ge3d-host] canvas').first();
     await canvas.waitFor();
     const asset = idx.cars[donor.m];
     assert(bodies.has('/mm-hq/' + asset + '.glb'), 'Studio did not load the chosen installed body');
-    const before = await canvas.screenshot({timeout:90000});
-    await frame.locator('.st-cams [data-do="left"]').click();
-    const after = await canvas.screenshot({timeout:90000});
+    const before = await canvas.screenshot({timeout:120000});
+    await activate(frame.locator('.st-cams [data-do="left"]'));
+    const after = await canvas.screenshot({timeout:120000});
     assert(before.length > 2000 && !before.equals(after), 'Rotating the HQ vehicle did not change its rendered pixels');
-    await frame.locator('[data-act="st-cat"][data-cat="wheels"]').click();
+    await activate(frame.locator('[data-act="st-cat"][data-cat="wheels"]'));
     const offsets = frame.locator('[data-act="st-chopen"][data-cat="' + donor.cat + '"]');
-    await offsets.click();
+    await activate(offsets);
     const rows = frame.locator('[data-act="st-chpick"][data-w]:not([data-w=""])');
     assert((await rows.count()) >= 6, 'Expected six usable rim offsets in Studio');
     for (const path of ['patch', 'local/export', 'upload', 'mymods/hq/download']) {

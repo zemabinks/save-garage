@@ -81,11 +81,14 @@ class StudioMount(unittest.TestCase):
     def test_switching_inline_and_studio_reloads_without_hq_models(self):
         code = r"""
 const ST = {on:true};
+const MMHQ = {state:'wait'};
+let setupPrompt = false;
 const E = {want:true,sel:'car'};
 const S = {slot:0,ga:{sub:'car-editor',ge:E},garage:{save:{}}};
 const GE = {viewer:null,el:null,key:'',fail:'',busy:false};
 const host = {}, car = {id:'car',kind:'model',model:'test'};
-const main = {querySelector:s => s === '[data-ge3d-host]' ? host : s === '.st' && ST.on ? {} : null};
+const main = {querySelector:s => s === '[data-ge3d-host]' ? host
+  : (s === '.st' && ST.on || s === '[data-st-ask]' && setupPrompt) ? {} : null};
 const document = {body:{classList:{toggle(){}}}};
 const requestAnimationFrame = f => f();
 const pmPin = () => {}, pmApply = () => {}, pmThumbs = () => {}, mmCarsKeep = () => {};
@@ -96,6 +99,10 @@ const pmList = () => [], m3dQuality = () => 'web', loads = [];
 const geLoad = (car,src,view,key) => { loads.push({studio:ST.on,key}); GE.key=key; };
 """ + cut('  async function geMount(', '  async function geLoad(') + r"""
 (async () => {
+ await geMount();
+ MMHQ.state='none'; setupPrompt=true; await geMount();
+ require('node:assert/strict').equal(loads.length, 0, 'Defer the viewer while setup is pending or covers Studio');
+ setupPrompt=false;
  await geMount(); await geMount();
  ST.on=false; S.ga.sub='merge'; await geMount(); await geMount();
  ST.on=true; S.ga.sub='car-editor'; await geMount();
