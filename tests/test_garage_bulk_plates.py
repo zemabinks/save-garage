@@ -18,7 +18,7 @@ NODE = shutil.which('node')
 SCRIPT = r"""
 const assert = require('node:assert/strict');
 const src = require('node:fs').readFileSync(process.argv[1], 'utf8');
-const [G, body] = JSON.parse(process.argv[2]);
+const [G, body] = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 const take = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert(i >= 0 && j > i, a); return src.slice(i, j); };
 const S = {drafts: {save: {}}, garage: {save: G}, ga: {garageKey: '', mineQ: ''}};
 const draftOf = file => S.drafts[file];
@@ -55,7 +55,8 @@ class BulkPlates(unittest.TestCase):
     def run_ui(self, body, data=None):
         view = garage.read(self.data if data is None else data)
         self.assertIsNone(view['problem'])
-        run = subprocess.run([NODE, '-e', SCRIPT, str(UI), json.dumps([view, body])],
+        # The real catalogue exceeds Linux's per-argument size limit. Stream it rather than put save data in argv.
+        run = subprocess.run([NODE, '-e', SCRIPT, str(UI)], input=json.dumps([view, body]),
                              capture_output=True, text=True, timeout=30)
         self.assertEqual(run.returncode, 0, run.stderr)
         return json.loads(run.stdout) if run.stdout.strip() else None
