@@ -170,6 +170,7 @@
   // garage.py edition_not_owned (GitHub #196): the add-on's car the save shows no sign of; the Garage's pick says it too
   const GA_ED_MISSING_NOTE = 'This car comes with an add-on that this save shows no sign of: none of its edition cars and not its garage. Save Garage can’t see what your account owns, so either the add-on isn’t on this account or the game hasn’t given it out in this save yet. Save Garage adds the car anyway only with Experimental on. That isn’t tested: the game may not show a car from an add-on the account doesn’t have.';
   const ERR = {
+    preview_read_only: 'Preview is read-only. Leave preview to work with a save.',
     garlic_unreachable: 'Check your internet connection, then try again. The decryption service (garlicsaves.com) can’t be reached.',
     cancelled: 'You cancelled this task.',
     not_paired: 'This PS5 isn’t paired yet. Pair it first.',
@@ -928,7 +929,7 @@
   // the panels opened or closed by hand (<details data-keep>: advanced and experimental options, More help), kept across starts
   const KEEP_KEY = 'save-garage-open';
   const S = {
-    state: null, failures: 0, offline: false, manualView: null, consoles: null, searching: false, mainKey: '',
+    state: null, failures: 0, offline: false, manualView: null, consoles: null, searching: false, mainKey: '', editorPreview: false,
     slot: null, tab: 'overview', detail: {}, stats: {}, comp: {}, trophies: {}, world: {}, sd: {}, stuntSel: {}, stuntKeys: {}, drafts: {}, sig: '', deleted: false, reviewOpen: false,
     preview: {}, compExp: {}, keep: (() => { try { return JSON.parse(localStorage.getItem(KEEP_KEY)) || {}; } catch { return {}; } })(), items: {}, catalog: null, garments: null, outfitArt: null,
     gunsExp: null,
@@ -961,6 +962,9 @@
   }
   async function api(path, body) {
     const post = body !== undefined;
+    if (post && typeof S !== 'undefined' && S.editorPreview) {
+      throw Object.assign(new Error('Preview is read-only. Leave preview to work with a save.'), {code: 'preview_read_only'});
+    }
     const binary = body instanceof Blob;
     let r;
     if (post) {
@@ -1071,6 +1075,7 @@
   const xboxUI = () => window.SGPlatformChoice?.getPlatform() === 'xbox';
   const viewFor = st => SIDE.includes(S.manualView) ? S.manualView : flowView(st);
   function flowView(st) {
+    if (S.editorPreview) return 'edit';
     if (xboxUI()) return window.SGXboxFlow.getStep();
     if (st.xboxCloudSession && S.manualView === 'connect') return 'connect';
     if (st.localEdit) return 'edit';
@@ -1089,6 +1094,7 @@
   }
 
   function available(id, st) {
+    if (S.editorPreview && id === 'edit') return true;
     if (st.localEdit) return id === 'edit';
     return {connect: true, signin: !!st.garlic, pair: !!st.console, download: !!(st.console && st.paired), edit: !!st.hasSession, send: !!st.hasSession}[id];
   }
@@ -1380,10 +1386,10 @@
     if (xboxUI()) { window.SGXboxFlow.renderRoute(routeEl); placeSun(); mastArt(view); return; }
     const idx = steps.findIndex(x => x[0] === view);
     const html = steps.map(([id, name], i) => {
-      const done = st.localEdit ? false            // a file open on its own went through none of the steps
+      const done = st.localEdit || S.editorPreview ? false // preview has not completed any connection steps
         : id === 'signin' ? !!(st.garlic?.signedIn && !st.garlic.refused)
         : i < idx || (id === 'pair' && st.paired) || (id === 'connect' && st.console) || (id === 'download' && st.hasSession);
-      return `<li><button class="step ${id === view ? 'current' : done ? 'done' : ''}" data-act="go" data-view="${id}" ${available(id, st) && !running() ? '' : 'disabled'} aria-current="${id === view ? 'step' : 'false'}"><span class="n">${i + 1}</span>${name}</button></li>`;
+      return `<li><button class="step ${id === view ? 'current' : done ? 'done' : ''}" data-act="go" data-view="${id}" ${(id === 'edit' || available(id, st)) && !running() ? '' : 'disabled'} aria-current="${id === view ? 'step' : 'false'}"><span class="n">${i + 1}</span>${name}</button></li>`;
     }).join('');
     const ol = routeEl.querySelector('ol');
     if (ol.dataset.html !== html) {             // only real changes: a step button keeps its focus between polls
@@ -1610,9 +1616,15 @@
   function renderMain() {
     const st = S.state;
     const view = viewFor(st);
+    if (S.editorPreview && view === 'edit') {
+      S.mainKey = ''; S.shownView = 'editor-preview';
+      editorPreview.mount(main);
+      return;
+    }
     if (xboxUI() && !SIDE.includes(view) && (view !== 'edit' || !st.xboxCloud?.editorActive)) {
       S.shownView = 'xbox-' + view; S.mainKey = '';
       window.SGXboxFlow.renderInto(main);
+      if (['connect', 'signin', 'pair', 'download'].includes(view)) main.insertAdjacentHTML('afterbegin', editorPreview.entry());
       return;
     }
     const job = st.job || {};
@@ -1633,6 +1645,7 @@
     S.mainKey = key; S.shownView = view;
     const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null;
     main.innerHTML = (xboxUI() && view === 'edit' ? window.SGXboxFlow.editorNav() : '') + ({connect: viewConnect, signin: viewSignin, pair: viewPair, download: viewDownload, edit: viewEdit, send: viewSend, credits: viewCredits, help: viewHelp, usage: viewUsage})[view]();
+    if (['connect', 'signin', 'pair', 'download'].includes(view)) main.insertAdjacentHTML('afterbegin', editorPreview.entry());
     if (xboxUI() && view === 'edit') main.insertAdjacentHTML('beforeend', window.SGXboxFlow.editorSend());
     const kept = editor ? editor() : false;      // the wardrobe editor: the same elements, patched (keepEditor), before anything mounts in it
     const recent = main.querySelector('[data-local-recent]');
@@ -18389,6 +18402,7 @@
   // the bar, drawn; if drawing it fails, a plain bar that still saves and says what went wrong (1.52.0: an exception
   // here left the bar as it was, so a save's progress or its error never showed)
   function renderPending() {
+    if (S.editorPreview) { hideBar(false); return; }
     try { renderPendingBar(); } catch (e) { pendingFallback(e); }
   }
   function pendingFallback(e) {
@@ -18778,6 +18792,9 @@
     if (a === 'lightbox-close') { lightboxDlg?.close(); return; }
     if (a === 'go') {
       const v = b.dataset.view;
+      if (v === 'edit' && !S.state.hasSession && !S.state.localEdit) { setEditorPreview(true); return; }
+      if (S.editorPreview && v === 'edit') return;
+      if (S.editorPreview) S.editorPreview = false;
       // Send back opens at once, and a full check of the backup follows (about a second for a whole download), which
       // redraws it if the backup doesn't match; sending checks it again on the server anyway (pull request #34)
       if (v === 'send') api('/api/state?verifyBackup=1').then(st => { if (S.manualView === 'send') onState(st); }).catch(() => {});
@@ -20259,6 +20276,25 @@
   });
 
   // ------------------------------------------------------------ start
+  function setEditorPreview(active) {
+    S.editorPreview = active; S.mainKey = '';
+    renderRoute(); renderMain(); renderPending(); renderJob();
+    main.focus({preventScroll: true});
+  }
+  const editorPreview = window.SGEditorPreview.create({api, esc, ic, sections: SECTIONS, tasks: TASKS, art: ART,
+    close: () => setEditorPreview(false),
+    gear: async () => {
+      if (!S.catalog || S.catalog.failed) { S.catalog = await api('/api/items/catalog'); WDX = null; }
+      return [...wdIndex().byId.values()].filter(e => e.cat === 'gear' || e.cat === 'weapons');
+    },
+    view3d: async (info, from) => {
+      await m3dLoad(!!(S.models3d?.failed || S.models3d?.error));
+      if (S.editorPreview && from.isConnected) openM3d(info, from);
+    }
+  });
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-editor-preview]')) setEditorPreview(true);
+  });
   const openHash = () => { if (location.hash === '#usage') { S.manualView = 'usage'; S.mainKey = ''; renderMain(); renderStatus?.(); } };
   window.addEventListener('hashchange', openHash);
   takeCarry();                                   // after a reload for a new version: the edits, save, tab and PS5 it had
