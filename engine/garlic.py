@@ -135,14 +135,14 @@ _CLOCK_LOCK = threading.Lock()
 
 
 def note_clock(error):
-    """Remember a ClockRefused just raised, with when (time.monotonic(): the clock that is wrong doesn't move it)."""
+    """Remember a ClockRefused just raised, with when (time.perf_counter(): the clock that is wrong doesn't move it)."""
     with _CLOCK_LOCK:
-        _CLOCK['at'], _CLOCK['error'] = time.monotonic(), error
+        _CLOCK['at'], _CLOCK['error'] = time.perf_counter(), error
     return error
 
 
 def clock_refused_since(t0):
-    """The latest ClockRefused noted at or after t0 (a time.monotonic() value), or None."""
+    """The latest ClockRefused noted at or after t0 (a time.perf_counter() value), or None."""
     with _CLOCK_LOCK:
         return _CLOCK['error'] if _CLOCK['at'] is not None and _CLOCK['at'] >= t0 else None
 
