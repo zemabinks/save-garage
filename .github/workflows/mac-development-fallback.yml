@@ -227,7 +227,22 @@ jobs:
           for arch in x64 arm64; do
             id="${IDS%,*}"; native=x86_64
             if [[ "$arch" = arm64 ]]; then id="${IDS#*,}"; native=arm64; fi
-            test "$(gh run view "$id" --repo zemabinks/save-garage --json headSha --jq .headSha)" = "$SHA"
+            meta=$(gh api "repos/zemabinks/save-garage/actions/runs/$id")
+            workflow=$(jq -r .path <<< "$meta")
+            case "$workflow" in
+              .github/workflows/development-downloads.yml)
+                test "$(jq -r .head_sha <<< "$meta")" = "$SHA"
+                ;;
+              .github/workflows/mac-development-fallback.yml)
+                test "$arch" = arm64
+                test "$(jq -r .head_branch <<< "$meta")" = ci/studio-native-platforms
+                test "$(jq -r .event <<< "$meta")" = workflow_dispatch
+                gh run download "$id" --repo zemabinks/save-garage -n additional-check-macos-arm64 --dir arm-proof
+                jq -e --arg sha "$SHA" '.sourceCommit == $sha and .official == false' arm-proof/stage/fork-build.json
+                jq -e '.status == "passed" and .cars == 184 and .files == 3954' arm-proof/model-gui-mac.json
+                ;;
+              *) exit 1 ;;
+            esac
             gh run download "$id" --repo zemabinks/save-garage -n "development-macos-$arch" --dir "$arch"
             (
               cd "$arch"
@@ -241,6 +256,8 @@ jobs:
                 app="$kind/Garage Development Build.app"
                 codesign --verify --all-architectures --deep --strict "$app"
                 test "$(lipo "$app/Contents/MacOS/GarageDevBuild" -archs)" = "$native"
+                main=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+                test "$(lipo "$app/Contents/MacOS/$main" -archs)" = "$native"
                 test "$(jq -r .sourceCommit "$app/Contents/Resources/fork-build.json")" = "$SHA"
               done
               diff -qr "mounted/Garage Development Build.app" "extracted/Garage Development Build.app"
