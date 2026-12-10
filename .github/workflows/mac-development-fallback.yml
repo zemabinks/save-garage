@@ -1,29 +1,24 @@
-name: Mac development fallback
+name: Additional model installer platforms
 on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: Exact validated source commit to package
+        description: Exact package source commit
         required: true
       version:
-        description: Unofficial development version
+        description: Development version
         required: true
-        default: 1.56.0-dev.3
+      artifacts_run:
+        description: Native build run with the Windows and Linux packages (leave empty for macOS 15 ARM)
+        required: false
 permissions:
   contents: read
+  actions: read
 jobs:
   mac:
-    if: github.repository == 'zemabinks/save-garage'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-26-intel
-            name: macos-x64
-          - os: xcode-27
-            name: macos-arm64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 80
+    if: github.repository == 'zemabinks/save-garage' && inputs.artifacts_run == ''
+    runs-on: macos-15
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -32,28 +27,103 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - name: Verify the exact source and install build dependencies
+      - name: Verify the source and build native Apple Silicon packages
         env:
-          SOURCE_REF: ${{ inputs.source_ref }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$SOURCE_REF"
-          python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt
-      - name: Install browser test driver for the image's existing Chrome
-        run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
-      - name: Build and exercise the real graphical model installer
-        env:
+          SHA: ${{ inputs.source_ref }}
           BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/build.py --model-gui --version "$BUILD_VERSION"
+        run: |
+          test "$(git rev-parse HEAD)" = "$SHA"
+          test "$(uname -m)" = arm64
+          python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt
+          npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
+          python fork/desktop/build.py --model-gui --version "$BUILD_VERSION"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: development-${{ matrix.name }}
+          name: development-macos-arm64
           path: build_out/fork/release/*
           if-no-files-found: error
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
-          name: fallback-check-${{ matrix.name }}
+          name: additional-check-macos-arm64
           path: |
             build_out/fork/model-gui-*.json
             build_out/fork/smoke-result*.json
             build_out/fork/stage/fork-build.json
+  distributed:
+    if: github.repository == 'zemabinks/save-garage' && inputs.artifacts_run != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-11-arm
+            package: windows-x64
+          - os: ubuntu-24.04
+            package: linux-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    env:
+      SOURCE_SHA: ${{ inputs.source_ref }}
+      BUILD_VERSION: ${{ inputs.version }}
+      ARTIFACT_RUN: ${{ inputs.artifacts_run }}
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - name: Fetch the actual downloadable package and check its producing commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_RUN" =~ ^[0-9]+$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(gh run view "$ARTIFACT_RUN" --repo zemabinks/save-garage --json headSha --jq .headSha)" = "$SOURCE_SHA"
+          gh run download "$ARTIFACT_RUN" --repo zemabinks/save-garage -n "development-$PACKAGE" --dir retrieved
+          npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
+      - name: Run the x64 installer and portable package on Windows 11 ARM
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $os = (Get-CimInstance Win32_OperatingSystem).Caption
+          $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          if ($os -notmatch 'Windows 11' -or $arch -ne 'Arm64') { throw "Unexpected host $os $arch" }
+          $dir = Join-Path $env:RUNNER_TEMP 'Installed Studio Å'
+          $zip = Get-Item "retrieved/GarageDevBuild-$env:BUILD_VERSION-windows-x64.zip"
+          $setup = Get-Item "retrieved/GarageDevBuild-$env:BUILD_VERSION-windows-x64-setup.exe"
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath 'Portable Studio Å'
+          python fork/desktop/smoke.py --gui main --evidence portable --version "$env:BUILD_VERSION" --exe "Portable Studio Å/GarageDevBuild/GarageDevBuild.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $p = Start-Process -Wait -PassThru -FilePath $setup.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=`"$dir`"")
+          if ($p.ExitCode -ne 0) { throw "Installer exit $($p.ExitCode)" }
+          try {
+            python fork/desktop/smoke.py --gui preview --evidence installed --version "$env:BUILD_VERSION" --exe "$dir/GarageDevBuild.exe"
+            if ($LASTEXITCODE -ne 0) { throw "GUI exit $LASTEXITCODE" }
+          } finally {
+            Start-Process -Wait -FilePath "$dir/unins000.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
+          }
+          @{ hostOS=$os; hostArchitecture=$arch; packageArchitecture='x64'; zipSHA256=(Get-FileHash $zip.FullName).Hash; setupSHA256=(Get-FileHash $setup.FullName).Hash } | ConvertTo-Json | Set-Content -Encoding utf8 build_out/fork/native-host.json
+      - name: Run the distributed Ubuntu 22.04 package on Ubuntu 24.04
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="retrieved/GarageDevBuild-$BUILD_VERSION-linux-x64.tar.gz"
+          mkdir 'Portable Studio Å'
+          tar -xzf "$file" -C 'Portable Studio Å'
+          python3 fork/desktop/smoke.py --gui preview --evidence linux --version "$BUILD_VERSION" --exe 'Portable Studio Å/GarageDevBuild/GarageDevBuild'
+          sha256sum "$file" > build_out/fork/package-sha256.txt
+          cp /etc/os-release build_out/fork/host-os-release.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: distributed-check-${{ matrix.os }}
+          path: |
+            build_out/fork/model-gui-*.json
+            build_out/fork/smoke-result*.json
+            build_out/fork/native-host.json
+            build_out/fork/package-sha256.txt
+            build_out/fork/host-os-release.txt
