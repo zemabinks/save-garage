@@ -1,0 +1,224 @@
+"""Build native, separately identified fork packages from tracked source only (GPL-3.0 + NOTICE)."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+NAME = 'GarageDevBuild'
+DISPLAY = 'Garage Development Build'
+RELEASES = 'https://github.com/zemabinks/save-garage/releases'
+ATTRIBUTION = 'Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)'
+BUILD = ROOT / 'build_out' / 'fork'
+OUT = BUILD / 'release'
+
+
+def run(*args, **kw):
+    subprocess.run([str(x) for x in args], check=True, **kw)
+
+
+def change(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError('Packaging overlay no longer matches upstream: ' + old[:80])
+    return text.replace(old, new)
+
+
+def js_function(text, name, body):
+    pattern = r'  function ' + re.escape(name) + r'\([^\n]*\) \{\n.*?\n  \}\n'
+    text, count = re.subn(pattern, lambda _: '  function ' + name + '() {\n' + body + '\n  }\n', text, flags=re.S)
+    if count != 1:
+        raise ValueError('Packaging UI overlay no longer matches: ' + name)
+    return text
+
+
+def stage(version):
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+', version):
+        raise ValueError('Use an explicit development version, e.g. 1.56.0-dev.1')
+    upstream = re.search(r"^VERSION = '([^']+)'", (ROOT / 'engine/app.py').read_text(), re.M).group(1)
+    if version.split('-')[0] != upstream:
+        raise ValueError('Build version must identify its actual upstream base')
+    target = BUILD / 'stage'
+    if target.exists():
+        shutil.rmtree(target)
+    target.mkdir(parents=True)
+    tracked = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
+    roots = {'engine', 'ui', 'vendor', 'docs'}
+    files = {'LICENSE', 'NOTICE', 'CREDITS.md', 'README.md', 'requirements.txt'}
+    for name in filter(None, tracked):
+        p = Path(name)
+        if p.parts[0] in roots or name in files:
+            if p.name == 'relay.token' or p.is_absolute() or '..' in p.parts:
+                raise ValueError('A credential/runtime file must never be shipped')
+            dst = target / p
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / p, dst)
+    shutil.copyfile(ROOT / 'fork/desktop/manual_updates.py', target / 'engine/fork_release.py')
+    p = target / 'engine/app.py'
+    s = change(p.read_text(), "DATA = APP_SUPPORT / 'SaveGarage' if DESKTOP else ROOT / 'data'",
+               "DATA = Path(os.environ.get('GARAGEDEV_DATA_DIR') or (APP_SUPPORT / 'GarageDevBuild'))")
+    s = change(s, "PORT = int(os.environ.get('SAVEGARAGE_PORT', '7283'))", "PORT = int(os.environ.get('SAVEGARAGE_PORT', '7387'))")
+    start = s.index('UPDATER = updater.Updater(')
+    end = s.index("\nRESTART =", start)
+    s = s[:start] + 'from fork_release import ManualUpdater\nUPDATER = ManualUpdater(VERSION)' + s[end:]
+    s = s.replace('<title>Save Garage</title>', '<title>Garage Development Build</title>')
+    p.write_text(s)
+    p = target / 'engine/main.py'
+    p.write_text(change(p.read_text(), '        bootstrap.run(BASE)', '        pass  # Fork packages use manual downloads; never install official updates.'))
+    p = target / 'ui/index.html'
+    s = p.read_text().replace('Unofficial development build — Save Garage contributions', DISPLAY + ' — unofficial Save Garage contributions')
+    s = change(s, '<strong>Development build</strong>', '<strong>' + DISPLAY + '</strong>')
+    p.write_text(s)
+    p = target / 'ui/app.js'
+    s = js_function(p.read_text(), 'renderUpdate',
+        "    renderUpdatePill();\n    const box = $('#update'); if (!box) return;\n"
+        + "    box.innerHTML = " + json.dumps('<a href="' + RELEASES + '" target="_blank" rel="noopener">Download development builds</a> · Manual updates') + ";\n    box.hidden = false;")
+    s = js_function(s, 'renderUpdatePill',
+        "    const pill = $('#update-pill'); if (!pill) return;\n    pill.textContent = " + json.dumps(version + ' · Downloads', ensure_ascii=False)
+        + ";\n    pill.hidden = false; pill.title = 'Unofficial development downloads';")
+    s = js_function(s, 'openUpdate', "    window.open(" + json.dumps(RELEASES) + ", '_blank', 'noopener');")
+    p.write_text(s)
+    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    metadata = dict(name=DISPLAY, version=version, upstreamVersion=upstream, sourceCommit=commit,
+                    source='https://github.com/zemabinks/save-garage', official=False,
+                    updates='manual', platform=sys.platform, architecture=platform.machine(), python=platform.python_version())
+    (target / 'fork-build.json').write_text(json.dumps(metadata, indent=2) + '\n')
+    (target / 'START-HERE.txt').write_text(f'''{DISPLAY} {version} — UNOFFICIAL DEVELOPMENT BUILD
+{ATTRIBUTION}
+Modified by contributors in zemabinks/save-garage; not made, checked or supported by NotHGM.
+Car Editor Studio is adapted from expcodes/save-garage. See CREDITS.md and docs/CAR-EDITOR-STUDIO.md.
+
+Open GarageDevBuild.exe on Windows, Garage Development Build.app on macOS, or ./GarageDevBuild on Linux.
+The editor opens in your browser. Python is bundled; no Python setup or terminal commands are needed.
+Use Preview the editor to explore without connecting, signing in or opening a save.
+The optional full 3D pack downloads from the 3D models button (about 1.93 GiB, plus extracted space).
+
+Keep this build's own data folder between upgrades: GarageDevBuild in your user application-data directory.
+It is separate from the official SaveGarage data folder. Nothing imports or overwrites the official app's data.
+Linux requires curl and the network permissions described in docs/transfer-network.md for PS5 transfers.
+Replace the application files manually to update; use {RELEASES}.
+
+These development builds have no Apple notarization or Windows publisher certificate.
+They are experimental. Automated tests are not physical console verification. Keep original backups.
+Licence: GPL-3.0 with the additional terms in NOTICE. Original copyright and support remain with NotHGM.
+Corresponding source and all build scripts: repository tag v{version}; SOURCE is available on the release page.
+Official project: https://github.com/NotHGM/save-garage
+Support the original project: https://savegarage.dev/support
+''')
+    return target
+
+
+def licenses(target):
+    """Keep the bundled Python/runtime and bootloader licence texts with the app."""
+    import importlib.metadata
+    import urllib.request
+    folder=target/'third-party-licenses'; folder.mkdir(exist_ok=True)
+    versions=[]
+    for name in ['pyinstaller','pyinstaller-hooks-contrib','cryptography','psutil','cffi','altgraph']:
+        try: dist=importlib.metadata.distribution(name)
+        except importlib.metadata.PackageNotFoundError: continue
+        versions.append(name+' '+dist.version)
+        for item in dist.files or []:
+            path=Path(str(item))
+            if '..' in path.parts or path.is_absolute(): continue
+            if not (path.name.upper().startswith(('LICENSE','LICENCE','COPYING','NOTICE')) or 'licenses' in path.parts): continue
+            original=Path(dist.locate_file(item))
+            if original.is_file() and original.stat().st_size < 2*1024*1024:
+                dest=folder/name/path; dest.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(original,dest)
+    url='https://raw.githubusercontent.com/python/cpython/v'+platform.python_version()+'/LICENSE'
+    with urllib.request.urlopen(url,timeout=30) as response: license_text=response.read(2*1024*1024)
+    if b'PYTHON SOFTWARE FOUNDATION' not in license_text.upper(): raise ValueError('Missing Python distribution licence')
+    (folder/'Python-LICENSE.txt').write_bytes(license_text)
+    (folder/'VERSIONS.txt').write_text('Python '+platform.python_version()+'\n'+'\n'.join(versions)+'\n')
+
+
+def icons():
+    # Rasterize the existing neutral code-brackets mark for native executable formats.
+    from PIL import Image, ImageDraw
+    d = BUILD / 'icons'; d.mkdir(exist_ok=True)
+    im = Image.new('RGBA', (1024, 1024)); draw = ImageDraw.Draw(im)
+    draw.rounded_rectangle((32,32,992,992), radius=192, fill='#211e3d')
+    for points in [[(11,10),(5,16),(11,22)],[(21,10),(27,16),(21,22)],[(18,7),(14,25)]]:
+        draw.line([(x*32,y*32) for x,y in points], fill='#c2bedb', width=64, joint='curve')
+    im.save(d/'development.ico', sizes=[(n,n) for n in (16,32,48,64,128,256)])
+    im.save(d/'development.icns')
+    im.save(d/'development.png')
+    return d
+
+
+def build(version):
+    target = stage(version); licenses(target); ico = icons(); OUT.mkdir(parents=True, exist_ok=True)
+    dist = BUILD / 'dist'; work = BUILD / 'work'
+    cmd = [sys.executable, '-m', 'PyInstaller', str(target/'engine/main.py'), '--name', NAME, '--onedir', '--noconfirm', '--clean',
+           '--distpath', str(dist), '--workpath', str(work), '--specpath', str(BUILD), '--paths', str(target/'engine'),
+           '--collect-all', 'cryptography', '--collect-all', 'psutil']
+    sep = os.pathsep
+    for p in ['engine','vendor','ui','docs','LICENSE','NOTICE','CREDITS.md','README.md','requirements.txt','START-HERE.txt','fork-build.json','third-party-licenses']:
+        cmd += ['--add-data', str(target/p)+sep+p if p in ['engine','vendor','ui','docs','third-party-licenses'] else str(target/p)+sep+'.']
+    # Workers and experimental tools are selected by module name at runtime.
+    for p in sorted((target/'engine').glob('*.py')):
+        cmd += ['--hidden-import', p.stem]
+    cmd += ['--collect-submodules','xbox_cloud']
+    if sys.platform == 'darwin':
+        cmd += ['--windowed','--icon',str(ico/'development.icns'),'--osx-bundle-identifier','io.github.zemabinks.garagedevbuild']
+    elif os.name == 'nt':
+        cmd += ['--noconsole','--icon',str(ico/'development.ico')]
+    run(*cmd)
+    arch = 'arm64' if platform.machine().lower() in ('arm64','aarch64') else 'x64'
+    flavour = 'macos' if sys.platform == 'darwin' else 'windows' if os.name == 'nt' else 'linux'
+    stem = f'{NAME}-{version}-{flavour}-{arch}'
+    if sys.platform == 'darwin':
+        import plistlib
+        app = dist/(NAME+'.app'); plist = app/'Contents/Info.plist'
+        meta = plistlib.loads(plist.read_bytes())
+        meta.update(CFBundleDisplayName=DISPLAY, CFBundleName=DISPLAY, CFBundleShortVersionString=version.split('-')[0],
+                    CFBundleVersion=version.split('-dev.')[1], LSUIElement=True,
+                    NSLocalNetworkUsageDescription='Find your PS5 and transfer your own test save over your home network.')
+        plist.write_bytes(plistlib.dumps(meta))
+        renamed = dist/(DISPLAY+'.app')
+        if renamed.exists(): shutil.rmtree(renamed)
+        app.rename(renamed)
+        run('codesign','--force','--deep','--sign','-',renamed)
+        run('codesign','--verify','--deep','--strict',renamed)
+        run(sys.executable,ROOT/'fork/desktop/smoke.py','--exe',renamed/'Contents/MacOS'/NAME,'--version',version)
+        zipout=OUT/(stem+'.zip')
+        if zipout.exists(): zipout.unlink()
+        run('ditto','-c','-k','--keepParent',renamed,zipout)
+        dmgstage=BUILD/'dmg'; dmgstage.mkdir(exist_ok=True)
+        link=dmgstage/renamed.name
+        if link.exists(): shutil.rmtree(link)
+        shutil.copytree(renamed,link,symlinks=True)
+        if not (dmgstage/'Applications').exists(): (dmgstage/'Applications').symlink_to('/Applications')
+        shutil.copyfile(target/'START-HERE.txt',dmgstage/'START-HERE.txt')
+        dmg=OUT/(stem+'.dmg')
+        if dmg.exists(): dmg.unlink()
+        run('hdiutil','create','-volname',DISPLAY,'-srcfolder',dmgstage,'-ov','-format','UDZO',dmg)
+    else:
+        folder=dist/NAME; exe=folder/(NAME+'.exe' if os.name=='nt' else NAME)
+        shutil.copyfile(target/'START-HERE.txt',folder/'START-HERE.txt')
+        run(sys.executable,ROOT/'fork/desktop/smoke.py','--exe',exe,'--version',version)
+        if os.name == 'nt':
+            shutil.make_archive(str(OUT/stem),'zip',dist,NAME)
+            compiler=shutil.which('ISCC') or r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+            run(compiler,f'/DStage={folder}',f'/DOutput={OUT}',f'/DBuildVersion={version}',f'/DOutputName={stem}-setup',ROOT/'fork/desktop/windows.iss')
+            setup=OUT/(stem+'-setup.exe'); installed=BUILD/'installed-test'
+            run(setup,'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',f'/DIR={installed}')
+            run(sys.executable,ROOT/'fork/desktop/smoke.py','--exe',installed/(NAME+'.exe'),'--version',version)
+            run(installed/'unins000.exe','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
+        else:
+            with tarfile.open(OUT/(stem+'.tar.gz'),'w:gz') as archive: archive.add(folder,arcname=NAME)
+    print('PACKAGES:',*[p.name for p in sorted(OUT.iterdir())])
+
+
+if __name__ == '__main__':
+    parser=argparse.ArgumentParser(); parser.add_argument('--version',required=True); parser.add_argument('--stage-only',action='store_true')
+    args=parser.parse_args()
+    print(stage(args.version)) if args.stage_only else build(args.version)

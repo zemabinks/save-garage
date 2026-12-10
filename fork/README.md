@@ -1,6 +1,6 @@
 # Save Garage contribution workflow
 
-This is `zemabinks/save-garage`, a contribution and development fork of [NotHGM/save-garage](https://github.com/NotHGM/save-garage). Work here develops, tests and prepares improvements for eventual upstream integration. Official authorship, releases and support remain with NotHGM. No independent releases or installers are published.
+This is `zemabinks/save-garage`, a contribution and development fork of [NotHGM/save-garage](https://github.com/NotHGM/save-garage). Work here develops, tests and prepares improvements for eventual upstream integration. Official authorship, releases and support remain with NotHGM. The owner authorized clearly unofficial development downloads on 10 December 2026; [distribution details](desktop/README.md) document their separate name/icon, isolated data and verification.
 
 The personal app has only generic **Development build** identification, a subtitle saying **Save Garage contributions · unofficial**, and a neutral code icon. It clearly states that it is modified and is not made, checked or supported by NotHGM. The mandatory attribution, all copyright and credits, and [official support](https://savegarage.dev/support) stay visible.
 
@@ -14,6 +14,8 @@ The personal app has only generic **Development build** identification, a subtit
 | `develop` | Combined contributions for personal development/testing and fork-only maintenance; fork default branch |
 | `feature/bulk-license-plates` | Independent bulk-plate contribution based on clean upstream |
 | `feature/editor-preview` | Independent save-free access to the actual Edit pages, based on clean upstream |
+| `feature/car-editor-studio` | Independent expcodes Car Editor integration and optional local model setup |
+| `fork/downloadable-builds` | Fork-only native packaging; no packaging/identity changes enter feature branches |
 | `automation/upstream-sync` | Fork-only workflow, identification and maintenance documentation |
 | `enhanced/last-known-working` | Last candidate that passed the entire automated compatibility gate |
 
