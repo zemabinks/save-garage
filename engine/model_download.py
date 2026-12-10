@@ -20,6 +20,7 @@ CHUNK = 64 << 20
 CHECKPOINT = 8 << 20
 HEADER_LIMIT = 128 << 10
 USER_AGENT = 'Save-Garage-contribution-model-installer'
+METADATA_LOCK = threading.Lock()
 
 
 class DownloadError(Exception):
@@ -32,6 +33,19 @@ class Restart(DownloadError):
     pass
 
 
+def replace_file(source, destination, operation):
+    """Windows readers and scanners can briefly deny delete sharing on an atomic rename."""
+    for delay in (.025, .05, .1, .2, .4, .8, None):
+        try:
+            os.replace(source, destination)
+            return
+        except OSError as exc:
+            if delay is None or getattr(exc, 'winerror', None) not in (5, 32, 33):
+                exc.model_operation = operation
+                raise
+            time.sleep(delay)
+
+
 def atomic_json(path, value):
     path = Path(path)
     tmp = path.with_name(path.name + '.tmp')
@@ -39,7 +53,8 @@ def atomic_json(path, value):
         json.dump(value, f, separators=(',', ':'))
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    with METADATA_LOCK:
+        replace_file(tmp, path, 'publish_metadata')
 
 
 def identity(pack):
@@ -53,7 +68,8 @@ def paths(cache, pack):
 def partial_info(cache, pack):
     part, meta = paths(cache, pack)
     try:
-        state = json.loads(meta.read_text(encoding='utf-8'))
+        with METADATA_LOCK:
+            state = json.loads(meta.read_text(encoding='utf-8'))
         count = state['done']
         if (state['pack'] == identity(pack) and isinstance(count, int) and 0 <= count <= pack['bytes']
                 and part.is_file() and part.stat().st_size >= count
@@ -365,6 +381,6 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
     if verify(part, pack['bytes'], 'verify') != pack['sha256']:
         discard(cache, pack)
         raise DownloadError('checksum')
-    os.replace(part, archive)
+    replace_file(part, archive, 'publish_archive')
     meta.unlink(missing_ok=True)
     return archive
