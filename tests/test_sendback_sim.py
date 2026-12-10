@@ -10,7 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sendback_sim as sim
 
-SCALE = 40
+# Native curl startup and filesystem I/O also count against each simulated deadline.
+SCALE = 10
 IMAGE = 'sdimg_SAVEDATASARC0000'
 
 

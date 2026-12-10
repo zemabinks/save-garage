@@ -176,20 +176,33 @@ class Derive(unittest.TestCase):
         self.assertLess(secs, 1.0)                                  # not the whole 1.5 s
 
     def test_a_status_check_without_an_answer_does_not_end_the_request(self):
-        plan = lambda t: 'silent' if t < 0.1 else 'done'
-        out, fake, seen, secs = self.derive(plan)
+        statuses = iter(('silent', 'done'))
+        out, fake, seen, secs = self.derive(lambda t: next(statuses))
         self.assertIsInstance(out, bytes)
         self.assertEqual(fake.posts, 1)
         self.assertIn((0, 'network'), seen)
 
     def test_asking_stops_when_nobody_waits(self):
-        gone = time.monotonic() + 0.2
-        out, fake, seen, secs = self.derive(lambda t: 'queued', wanted=lambda: time.monotonic() < gone)
+        first_check = threading.Event()
+        release_answer = threading.Event()
+        next_check = threading.Event()
+
+        def queued(elapsed):
+            if first_check.is_set():
+                next_check.set()
+            first_check.set()
+            release_answer.wait(2)
+            return 'queued'
+
+        try:
+            out, fake, seen, secs = self.derive(queued, wanted=lambda: not first_check.is_set())
+        finally:
+            release_answer.set()
+        self.assertTrue(first_check.is_set())
         self.assertIsInstance(out, garlic.GarlicError)
         self.assertLess(secs, 0.5)
-        checks = fake.checks
-        time.sleep(0.15)
-        self.assertEqual(fake.checks, checks)                       # no request goes on asking
+        self.assertFalse(next_check.wait(5 * SCALE['POLL']))
+        self.assertEqual(fake.checks, 1)
 
     def test_a_refusal_ends_it_at_once(self):
         out, fake, seen, secs = self.derive('limit')
