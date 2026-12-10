@@ -22,8 +22,17 @@
       d.querySelector('[data-example-close]').onclick = () => d.close();
       const frame = d.querySelector('iframe');
       const openModels = event => {
-        if (d.open && event.origin === location.origin && event.source === frame.contentWindow &&
-            event.data?.type === 'sg-model-installer-open') window.SG_CAR_MODELS?.open();
+        if (!d.open || event.origin !== location.origin || event.source !== frame.contentWindow) return;
+        if (event.data?.type === 'sg-model-installer-open') window.SG_CAR_MODELS?.open();
+        if (event.data?.type !== 'sg-studio-presets' || !event.ports[0]) return;
+        const {change} = event.data, port = event.ports[0];
+        if (change !== undefined && !(Array.isArray(change?.add) || typeof change?.remove === 'string')) {
+          port.postMessage({error: 'invalid_preset'}); port.close(); return;
+        }
+        fetch('/api/studio-presets', change === undefined ? {cache: 'no-store'} : {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(change)
+        }).then(r => r.json()).then(data => port.postMessage(data), () => port.postMessage({error: 'preset_storage'}))
+          .finally(() => port.close());
       };
       const modelsInstalled = () => frame.contentWindow?.postMessage({type: 'sg-models-installed'}, location.origin);
       window.addEventListener('message', openModels);

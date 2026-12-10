@@ -13227,35 +13227,46 @@
       <p class="st-note">${esc(T('This car has no list of its own for these. Each opens the list of a car that has it, put on through Merge. Whether the game applies it on this car is not tested: keep a backup.'))}</p>${rows}` : '';
   }
   // MY MODS: PRESETS. A car's whole tune (every option that isn't the factory one, every part of another car) under a
-  // name, kept in this browser: put on any other car in one click, or passed on as a share code. On another car an
+  // name, kept in application data: put on any other car in one click, or passed on as a share code. On another car an
   // option it has in its own list is picked there; one it lacks goes on through Merge from the car the preset was made on
   const ST_PRE_KEY = 'sg-st-presets';
   let studioPresets = [], presetLoad, presetError = '';
   const stPreAll = () => studioPresets;
+  async function presetRequest(change) {
+    // The example cannot send mutating requests. Its parent handles only named preset actions.
+    if (!globalThis.SG_EDITOR_EXAMPLE) return api('/api/studio-presets', change);
+    if (parent === window) throw new Error('Open the editor preview from the app to use presets.');
+    const channel = new MessageChannel();
+    return new Promise((resolve, reject) => {
+      const finish = (error, value) => {
+        clearTimeout(timeout); channel.port1.close();
+        if (error) reject(new Error('Preset storage unavailable')); else resolve(value);
+      };
+      const timeout = setTimeout(() => finish(true), 12000);
+      channel.port1.onmessage = event => finish(!Array.isArray(event.data?.presets), event.data);
+      parent.postMessage({type: 'sg-studio-presets', change}, location.origin, [channel.port2]);
+    });
+  }
   async function loadStudioPresets() {
-    if (globalThis.SG_EDITOR_EXAMPLE) return;
     let legacy;
     try { legacy = localStorage.getItem(ST_PRE_KEY); } catch { /* browser storage may be disabled */ }
-    const result = await api('/api/studio-presets', legacy ? {add: JSON.parse(legacy)} : undefined);
+    const result = await presetRequest(legacy ? {add: JSON.parse(legacy)} : undefined);
     studioPresets = result.presets;
     if (legacy) {
       try { if (legacy === localStorage.getItem(ST_PRE_KEY)) localStorage.removeItem(ST_PRE_KEY); } catch { /* idempotent migration */ }
     }
   }
   function ensureStudioPresets() {
+    // Re-read on entry, so another browser's changes are visible.
     if (!presetLoad) presetLoad = loadStudioPresets().catch(() => {
-      presetLoad = null; presetError = 'Could not load or migrate presets. Your existing presets are kept.';
-    }).finally(() => { if (ST.on && ST.cat === 'presets') geRefresh(); });
+      presetError = 'Could not load or migrate presets. Your existing presets are kept.';
+    }).finally(() => { presetLoad = null; if (ST.on && ST.cat === 'presets') geRefresh(); });
     return presetLoad;
   }
   async function changeStudioPresets(change, success) {
     try {
-      if (globalThis.SG_EDITOR_EXAMPLE) {
-        studioPresets = change.add ? [...change.add, ...studioPresets] : studioPresets.filter(p => p.id !== change.remove);
-      } else {
-        const result = await api('/api/studio-presets', change);
-        studioPresets = result.presets;
-      }
+      if (presetLoad) await presetLoad;
+      studioPresets = (await presetRequest(change)).presets;
       presetError = ''; success();
     } catch { presetError = 'Could not save your preset changes. Check the app data folder and try again.'; }
     geRefresh();
@@ -13371,7 +13382,7 @@
     }).join('') : '';
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T('My presets'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
       ${presetError ? `<p class="st-note" role="alert">${esc(T(presetError))}</p>` : ''}
-      <p class="st-note">${esc(T(globalThis.SG_EDITOR_EXAMPLE ? 'Example presets last until you leave this preview.' : 'Your presets are stored in the app data folder and shared across browsers.'))}</p>
+      <p class="st-note">${esc(T('Named presets are stored on this computer and shared across browsers. Applying a preset in this preview only changes the example.'))}</p>
       <p class="st-note">${esc(T('Save this car’s whole tune under a name, put it on another car in one click, or pass it on as a code. A part the other car has no list for goes on through Merge.'))}</p>
       <div class="st-pre-f"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
       ${my}

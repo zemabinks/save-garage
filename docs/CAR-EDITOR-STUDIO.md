@@ -20,6 +20,12 @@ The reusable archive is under `car-editor/cache` and active models are under `ca
 
 Open **3D models** again to see the current stage, storage requirements or saved download. If an error appears, choose **Copy diagnostic information** to share the build, platform, transport, HTTP code and last stage. A certificate error can indicate a system trust, clock or network issue. A proxy or DNS error identifies the failed connection step. Storage errors distinguish available space from write permissions. The exact cause on an affected computer requires its diagnostic report. On an older build, close it, replace the application with the corrected build for your platform and reopen the same data profile. The dialog also accepts an existing model zip or folder when the network requires a browser download.
 
+## Storage and presets
+
+Choose **Download and install models** to open the folder chooser. It starts at the current library and shows the destination and free space before **Install here**. A custom destination uses a **Garage Studio Models** subfolder. Reconnect removable storage to use its models again. **Remove cached zip** frees the compressed archive while keeping installed models. A different destination starts a separate library; existing libraries stay on their drives.
+
+Studio keeps named presets in the app data folder. Opening Presets imports older presets from that browser. Open the same development build in each browser that has presets to migrate. Share codes work across installations. Leaving Editor Preview discards changes to the example vehicle. Explicitly saved named presets remain available.
+
 ## Validation and limits
 
 Automated tests cover download integrity, cache reuse, damaged imports, traversal, cancellation, disk space, endpoint restrictions and existing merge/mod behavior. Browser and full compatibility results belong in the development record and CI for the exact integrated commit.
