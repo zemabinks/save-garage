@@ -9,6 +9,28 @@
   // the version this page's files are from: engine/app.py serves this script as app.js?v=<its version>. Read here, while
   // the script runs (document.currentScript is null later); null from an engine that doesn't add it. See onState.
   const PAGE_VERSION = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || null; } catch { return null; } })();
+  // Check before registering handlers or reading any save. A failed deferred script otherwise leaves only the masthead.
+  const bootUrl = new URL(location.href);
+  const example = bootUrl.searchParams.get('editor-example') === '1';
+  if (!window.SGPlatformChoice || !window.SGXboxFlow || !window.SGEditorPreview ||
+      !window.SG_ART || !window.SGSearch || !window.SGQuality3D || !window.SGOutfitShare || (example && !window.SG_EDITOR_EXAMPLE)) {
+    const attempt = Number(bootUrl.searchParams.get('editor-retry')) || 0;
+    document.documentElement.dataset.editorLoadFailed = '1';
+    const message = document.createElement('p'), retry = document.createElement('button');
+    message.textContent = 'Some editor files could not load.';
+    retry.type = 'button'; retry.className = 'btn primary'; retry.textContent = 'Reload editor';
+    retry.onclick = () => location.reload();
+    document.querySelector('main').replaceChildren(message, retry);
+    if (attempt < 2) {
+      bootUrl.searchParams.set('editor-retry', String(attempt + 1));
+      setTimeout(() => location.replace(bootUrl.href), attempt ? 800 : 200);
+    }
+    return;
+  }
+  if (bootUrl.searchParams.has('editor-retry')) {
+    bootUrl.searchParams.delete('editor-retry');
+    history.replaceState(history.state, '', bootUrl.href);
+  }
   const nf = new Intl.NumberFormat('en-US');
   // the most Items entries (inventory slots) the game itself is known to have written for one character: 5,492 for Lucia
   // in a fresh PS5 save nobody had edited (Discord, heraizen, 7 Dec 2026; before that 4,850, pull request #89). A save the
