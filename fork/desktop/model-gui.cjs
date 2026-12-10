@@ -8,11 +8,31 @@ assert.equal(new URL(base).hostname, '127.0.0.1');
 assert(['main', 'preview'].includes(entry));
 const result = {entry, stages: [], status: 'started'};
 
+async function checkErrorFeedback(browser) {
+  const context = await browser.newContext({permissions:['clipboard-read', 'clipboard-write']});
+  try {
+    const page = await context.newPage();
+    const report = {installerProtocol:2, stage:'download', network:'curl_60', error:'download_tls'};
+    await page.route(base + '/api/mymods/hq', route => route.fulfill({json:{
+      state:'error', error:'download_tls', installerProtocol:2, have:{cars:0,files:0}, ready:false
+    }}));
+    await page.route(base + '/api/mymods/hq/diagnostics', route => route.fulfill({json:report}));
+    await page.goto(base);
+    const dialog = page.locator('.cm-dialog[open]');
+    await dialog.getByText('Error code: download_tls', {exact:true}).waitFor();
+    await dialog.getByRole('button', {name:'Copy diagnostic information'}).click();
+    await dialog.getByText(/Diagnostic information copied/).waitFor();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.deepEqual(JSON.parse(copied), report);
+    result.controlledTlsErrorAndClipboard = 'passed';
+  } finally { await context.close(); }
+}
+
 async function run() {
   const browser = await chromium.launch({channel: 'chrome', headless: true,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
   try {
-    const context = await browser.newContext({viewport: {width: 1360, height: 900}});
+    const context = await browser.newContext({viewport: {width: 1360, height: 900}, reducedMotion:'reduce'});
     const page = await context.newPage();
     page.setDefaultTimeout(45000);
     const writes = [], errors = [], bodies = new Set();
@@ -49,7 +69,7 @@ async function run() {
       await dialog.locator('[data-cm-close]').click();
       frame = await openStudio();
       const ask = frame.locator('[data-st-ask] [data-act="st-hq-download"]');
-      await ask.click();
+      await ask.click({timeout:120000});
       await dialog.waitFor();
       assert(await page.locator('.ep-frame[open]').isVisible());
     }
@@ -134,6 +154,7 @@ async function run() {
     assert.deepEqual(errors, []);
     const diagnostics = await read('/api/mymods/hq/diagnostics');
     if (result.pausedAt) assert.equal(diagnostics.resumeOffset, result.pausedAt);
+    if (process.platform === 'linux') await checkErrorFeedback(browser);
     Object.assign(result, {status:'passed', cars:final.have.cars, files:final.have.files, renderedAsset:asset,
       changedPixelsAfterRotation:true, rimOffsetRows:await rows.count(), visibleProgress:sawProgress,
       dialogReopened:reopened, previewWrites:writes, diagnostics});
