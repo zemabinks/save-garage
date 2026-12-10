@@ -115,12 +115,21 @@
       return `<header class="section-head"><h2>${esc(label)}</h2><p class="note">Preview · no save selected. Browsing does not change saves.</p></header>
         ${P.tab === 'garage' ? garageContent() : P.tab === 'wardrobe' ? wardrobeContent() : source() ? gallery() : saveNeeded('These editing options use values from your save.', OPTIONS[P.tab] || [])}`;
     }
+    function revealTabs(host) {
+      for (const nav of host.querySelectorAll('[role="tablist"]')) {
+        const selected = nav.querySelector('[aria-selected="true"]');
+        if (!selected) continue;
+        const box = nav.getBoundingClientRect(), item = selected.getBoundingClientRect();
+        nav.scrollLeft += item.left < box.left ? item.left - box.left : item.right > box.right ? item.right - box.right : 0;
+      }
+    }
     function draw() {
       if (!root) return;
       const focus = root.querySelector('[data-ep-search]') === document.activeElement;
       const pos = focus ? document.activeElement.selectionStart : null;
       root.innerHTML = `<section data-ep-root class="ep"><header class="ep-heading"><div><span class="pill">${ic('eye')} Editor preview · read-only</span><p class="note">No save, sign-in or console connection required.</p></div><button class="btn quiet" data-ep-close>${ic('arrow-left')} Leave preview</button></header>
         ${P.tab !== 'overview' ? menus.sections(P.tab) : ''}<section class="ep-content" id="panel" ${P.tab === 'overview' ? '' : `role="tabpanel" aria-labelledby="tab-${P.tab}"`}>${content()}</section></section>`;
+      revealTabs(root);
       const panel = active();
       panel.addEventListener('click', click);
       panel.addEventListener('keydown', tabKeys);
@@ -199,6 +208,7 @@
         } catch { if (d.isConnected) el.textContent = 'Modification reference unavailable. Close and reopen to retry.'; }
       }
     }
+    window.addEventListener('resize', () => { if (active()) revealTabs(root); });
     return {entry, mount, navigate};
   }};
 })();
