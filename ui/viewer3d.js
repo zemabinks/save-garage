@@ -266,7 +266,8 @@ export function simpleBackground() { const p = bdPref(); return p === '1' || p =
 // the key and a rim light) stays the brightest thing in view
 const BD_LOOK = {
   wardrobe: {bg: 0x0c0806, env: 0.38, key: [0xffe6cc, 2.3], fill: [0xffd9b0, 0.5], rim: [0xffcf9a, 1.9], lamps: 3, lamp: 2.2, tone: 0.78},
-  garage: {bg: 0x08090a, env: 1.7, key: [0xfff8ee, 1.5], fill: [0xffffff, 0.55], rim: [0xf2f5ff, 0.8], lamps: 0, lamp: 0, tone: 1},
+  garage: {bg: 0x0a0b0d, env: 0.62, key: [0xffffff, 1.25], fill: [0xe4ecff, 0.35], rim: [0xd2deff, 0.8], lamps: 2, lamp: 6, tone: 0.82},
+  studio: {bg: 0x08090a, env: 1.7, key: [0xfff8ee, 1.5], fill: [0xffffff, 0.55], rim: [0xf2f5ff, 0.8], lamps: 0, lamp: 0, tone: 1},
 };
 // where a lone garment's body would stand: the floor under the skeleton's root, in the files' body space
 const BODY_FLOOR = -1.03;
@@ -930,7 +931,7 @@ export class Viewer {
   // the file's chunks: floor and ceiling always drawn (the ceiling not from above it), the slices cut away towards the
   // camera; nothing in the room casts a shadow or takes the studio's shadow map (the floor shadow is the Viewer's own)
   bdAdopt(obj) {
-    const L = BD_LOOK[this.bd.kind], root = new THREE.Group();
+    const L = BD_LOOK[this.studio ? 'studio' : this.bd.kind], root = new THREE.Group();
     root.name = 'backdrop';
     root.add(obj);
     obj.updateMatrixWorld(true);
@@ -993,7 +994,7 @@ export class Viewer {
   }
   // the room's light over the viewer's: base: the light settings just changed (setLights), take them as the new base
   bdLook(on, base = false) {
-    const B = this.bd, L = BD_LOOK[B.kind], c = this.controls;
+    const B = this.bd, L = BD_LOOK[this.studio ? 'studio' : B.kind], c = this.controls;
     if (on) {
       if (!B.saved || base) B.saved = {bg: B.saved?.bg ?? this.scene.background, env: this.scene.environmentIntensity,
         key: this.key.intensity, fill: this.fill.intensity, rim: this.rim.intensity, fillOn: this.fill.visible, rimOn: this.rim.visible,
@@ -1315,9 +1316,10 @@ function garageRoom(aniso = 1, texSize = 1024) {
 }
 
 export class Showroom extends Viewer {
-  constructor(host, {quality = 'web', spin, ...o} = {}) {
+  constructor(host, {quality = 'web', spin, studio = false, ...o} = {}) {
     // the Viewer's own floor stays off: the showroom has its own (stage()); quality is set below, by setQuality
     super(host, {view: [-0.62, 0.28, -1], backdrop: 'garage', ...o, quality, floor: false});
+    this.studio = studio;
     const r = this.renderer;
     // a car's paint keeps its colour in the light (the filmic curve turned a dark red salmon): the neutral curve
     r.toneMapping = THREE.NeutralToneMapping || THREE.ACESFilmicToneMapping;
@@ -1351,9 +1353,13 @@ export class Showroom extends Viewer {
   }
 
   // the showroom's hall is built here (garageRoom above), not fetched; the hall itself becomes what the paint reflects
-  get bdSrc() { return this.bd?.kind ? GARAGE_SRC : null; }
+  get bdSrc() { return this.studio ? (this.bd?.kind ? GARAGE_SRC : null) : super.bdSrc; }
   async bdLoad(job) {
+    if (!this.studio) return super.bdLoad(job);
+    let done = () => {}, drawn = false;
     try {
+      if (job !== this.bd.job || !this.renderer) return;
+      try { done = (await guardOf('backdrop', this.quality)) || done; } catch { /* preserve the view if draft recovery is unavailable */ }
       if (job !== this.bd.job || !this.renderer) return;
       const hd = this.quality === 'hd', room = garageRoom(hd ? this.anisotropy : Math.min(this.anisotropy, 4), hd && !this.phone ? 2048 : 1024);
       // seen from a car's height, in the hall's own light
@@ -1365,7 +1371,11 @@ export class Showroom extends Viewer {
       this.bd.state = 'ready';
       if (simpleBackground()) { this.bdButton(); return; }
       this.bdPlace(); this.bdShow(true); this.render(); this.bdButton(); this.bdCheckSpeed();
+      drawn = true;
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      else done();
     } catch { if (job === this.bd.job) { this.bd.state = 'failed'; this.bdButton(); } }
+    finally { if (!drawn) done(); }
   }
   bdLook(on, base) {
     super.bdLook(on, base);
@@ -1375,7 +1385,7 @@ export class Showroom extends Viewer {
   bdPlace() {
     super.bdPlace();
     const r = this.bd.root, car = this.vehicle?.root;
-    if (!r || !car) return;
+    if (!this.studio || !r || !car) return;
     const size = new THREE.Box3().setFromObject(car, true).getSize(new THREE.Vector3());
     r.scale.setScalar(Math.max(1, Math.max(size.x, size.z) / 13, size.y / 4.6));
     r.updateMatrixWorld(true);
