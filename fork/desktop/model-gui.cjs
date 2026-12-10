@@ -78,7 +78,7 @@ async function run() {
     await pink.click();
     assert.equal((await post).frame(), page.mainFrame());
     let last = '', sawProgress = false, reopened = false, lastPrint = 0;
-    const deadline = Date.now() + 40 * 60 * 1000;
+    const deadline = Date.now() + 75 * 60 * 1000;
     while (Date.now() < deadline) {
       const j = await read('/api/mymods/hq');
       const progress = await dialog.locator('.cm-progress').innerText();

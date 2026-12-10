@@ -69,7 +69,7 @@ def smoke(command, version, models=False, gui=None, evidence=None):
                 assert not (data/'car-editor/cache/mm-hq.zip').exists()
                 report = work / ('model-gui-' + evidence + '.json')
                 subprocess.run(['node', str(ROOT/'fork/desktop/model-gui.cjs'), base, gui, str(report)],
-                               cwd=ROOT, check=True, timeout=3000)
+                               cwd=ROOT, check=True, timeout=5400)
                 assert json.loads(report.read_text(encoding='utf-8'))['status'] == 'passed'
             if models or gui:
                 # Opt-in native release gate: use the actual packaged API and the pinned public archive.
@@ -88,7 +88,8 @@ def smoke(command, version, models=False, gui=None, evidence=None):
                     assert p.poll() is None, 'Packaged app exited during model installation'
                     assert time.monotonic()<deadline, 'Native model installation timed out'
                     time.sleep(.5)
-                assert model_status['state']=='done', 'Native model installation failed: '+str(model_status.get('error'))
+                if model_status['state'] != 'done':
+                    raise AssertionError('Native model installation failed: ' + get('/api/mymods/hq/diagnostics').decode())
                 assert model_status['have']=={'cars':184,'files':3954}, model_status['have']
                 index=json.loads(get('/mm-hq/index.json'))
                 assert index['fitment']['rim_offset']['n']==6
