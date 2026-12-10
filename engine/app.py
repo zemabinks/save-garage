@@ -6428,11 +6428,11 @@ class H(BaseHTTPRequestHandler):
                 return self._send(403, {'error': 'forbidden'})
             return self._send(200, car_models.diagnostics(DATA))
         if path.startswith('/mm-hq/'):
-            import mmhq
+            import mmhq, car_models
             name = unquote(path[len('/mm-hq/'):])
             if not mmhq.NAME.fullmatch(name):
                 return self._send(404, {'error': 'not_found'})
-            folder = (DATA / 'car-editor' / 'mm-hq').resolve()
+            folder = (car_models.store(DATA) / 'mm-hq').resolve()
             model = (folder / name).resolve()
             if model.parent != folder or not model.is_file():
                 return self._send(404, {'error': 'not_found'})
@@ -6669,7 +6669,7 @@ class H(BaseHTTPRequestHandler):
                 raise Fail('draft_too_big')
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
-            if path in ('/api/mymods/hq/ls', '/api/mymods/hq/import', '/api/mymods/hq/download', '/api/mymods/hq/cancel', '/api/mymods/hq/discard'):
+            if path in ('/api/mymods/hq/locations', '/api/mymods/hq/clear-archive', '/api/mymods/hq/ls', '/api/mymods/hq/import', '/api/mymods/hq/download', '/api/mymods/hq/cancel', '/api/mymods/hq/discard'):
                 import mmhq, car_models
                 if not ipaddress.ip_address(self.client_address[0]).is_loopback:
                     raise Fail('forbidden')
@@ -6677,7 +6677,11 @@ class H(BaseHTTPRequestHandler):
                     raise Fail('bad_request')
                 try:
                     if path.endswith('/download'):
-                        result = car_models.start_download(DATA, proxy=G.proxy)
+                        result = car_models.start_download(DATA, proxy=G.proxy, destination=body.get('destination'))
+                    elif path.endswith('/locations'):
+                        result = car_models.locations(DATA, body.get('path'))
+                    elif path.endswith('/clear-archive'):
+                        result = car_models.clear_archive(DATA)
                     elif path.endswith('/cancel'):
                         result = car_models.cancel(DATA)
                     elif path.endswith('/discard'):

@@ -194,7 +194,7 @@ class Download(ModelSetup):
             with self.assertRaisesRegex(mmhq.ImportError_, 'busy'):
                 car_models._acquire(self.root)
         finally:
-            held.release()
+            held.close()
 
 
     def test_complete_real_system_curl_transfer_and_verified_cache_repair(self):
@@ -272,6 +272,43 @@ class Routes(ModelSetup):
         self.assertEqual(handler._send.call_args.args[0], 200)
         self.assertEqual(handler._send.call_args.kwargs['raw'], b'local model')
 
+    def test_library_selection_survives_restart_and_serves_models(self):
+        import app
+        volume = self.root / 'Other volume'
+        volume.mkdir()
+        choice = car_models.locations(self.root, str(volume))
+        self.assertFalse(Path(choice['target']).exists())
+        self.assertEqual(car_models.locations(self.root)['path'], str(self.root / 'car-editor'))
+        with car_models._acquire(self.root, str(volume)):
+            chosen = car_models.store(self.root)
+            self.assertEqual(chosen, Path(choice['target']))
+            mmhq._run(str(self.zip), chosen)
+            with self.assertRaisesRegex(mmhq.ImportError_, 'busy'):
+                car_models._acquire(self.root, str(self.root / 'car-editor'))
+        self.assertEqual(car_models.locations(self.root)['path'], str(chosen))
+        with mock.patch.object(app, 'DATA', self.root):
+            handler = self.handler('/mm-hq/blista.glb')
+            app.H.do_GET(handler)
+        self.assertEqual(handler._send.call_args.kwargs['raw'], self.files['blista.glb'])
+        (chosen / 'cache').mkdir()
+        (chosen / 'cache' / 'mm-hq.zip').write_bytes(b'cached')
+        car_models.clear_archive(self.root)
+        self.assertFalse((chosen / 'cache' / 'mm-hq.zip').exists())
+        self.assertTrue((chosen / 'mm-hq' / 'blista.glb').is_file())
+        chosen.rename(volume / 'unplugged')
+        with self.assertRaisesRegex(mmhq.ImportError_, 'location_missing'):
+            car_models._acquire(self.root)
+        self.assertFalse(chosen.exists())
+
+    def test_refuses_unmanaged_destination_without_modifying_it(self):
+        target = self.root / car_models.LIBRARY
+        target.mkdir()
+        (target / 'my-files').touch()
+        with self.assertRaisesRegex(mmhq.ImportError_, 'folder_in_use'):
+            car_models._acquire(self.root, str(self.root))
+        self.assertTrue((target / 'my-files').exists())
+        self.assertFalse((target / car_models.MARKER).exists())
+
     def test_asset_route_refuses_traversal_and_symlinks_outside_model_folder(self):
         import app
         folder = car_models.store(self.root) / 'mm-hq'
@@ -299,5 +336,5 @@ class Routes(ModelSetup):
         handler = self.handler('/api/mymods/hq/download')
         with mock.patch.object(app, 'DATA', self.root), mock.patch.object(car_models, 'start_download', return_value={'state': 'running'}) as start:
             app.H.do_POST(handler)
-        start.assert_called_once_with(self.root, proxy=app.G.proxy)
+        start.assert_called_once_with(self.root, proxy=app.G.proxy, destination=None)
         self.assertEqual(handler._send.call_args.args[0], 200)
