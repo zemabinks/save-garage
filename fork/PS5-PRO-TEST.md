@@ -2,7 +2,7 @@
 
 Status: **Not tested on a console.** No console success or human review is claimed.
 
-Build: Garage Workshop personal develop branch, based on Save Garage 1.56.0. Bulk-plate contribution: `39d651981d969b4fcea4086b885ef40aba30ee33`. Record the exact enhanced commit from the development record before testing.
+Build: unofficial contribution-testing `develop` branch, based on Save Garage 1.56.0. Bulk-plate contribution: `d709a8389a5d1692e7ff703a29817f9aa576fd93`. Record the exact tested development commit from the development record before testing.
 
 Record your PS5 Pro system software, GTA VI game version and edition, save slot, date and enhanced commit privately. Never publish account identifiers or a save file.
 

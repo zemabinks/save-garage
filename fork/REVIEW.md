@@ -29,3 +29,11 @@ No engine, save format, transfer, ownership, inventory or progression code chang
 - Test results: actual logs and screenshot evidence are kept in the private development record, and CI records its own exact results. The macOS baseline had an upstream send-back timing failure which passed in isolation; never rewrite that original full-run result as a pass.
 
 The same AI tool also authored fork-only maintenance code, docs and the generic SVG mark. Those are outside the bulk-plate contribution.
+
+## Independent Save-free Editor Preview contribution
+
+`feature/editor-preview` is based on clean upstream and excludes bulk plates and fork-only maintenance/identification. It opens the actual Edit application against an isolated, deterministic in-memory example, using the existing readers and original frontend panels, categories and artwork. Save, export, transfer and persistence are blocked in this example context. No personal save or account is read.
+
+Review `ui/editor-preview.js` (the real-app frame), `ui/editor-example-runtime.js` (read routing, isolated storage and blocked writes), `engine/editor_example.py` and `engine/editor_example_context.py` (synthetic data), and their integration in `engine/app.py`, `engine/garage.py`, `ui/app.js`, `ui/index.html` and `ui/styles.css`. Regression coverage is in `tests/test_editor_example.py`, `tests/test_editor_preview.py` and `tests/test_editor_preview_menus.py`. The Garage share-introduction guard also fixes an existing failure in a reused original panel.
+
+All new implementation, tests and documentation were AI-generated through OpenAI Codex (system identification GPT-6). Human code/design review remains pending. Automated browser comparisons cover the actual editor sections, all Garage/Wardrobe menus, image URLs and layout at desktop and mobile sizes; CI evidence is recorded privately and in GitHub Actions. No physical-console result or maintainer acceptance is claimed. Preserve the upstream PR pause and obtain final approval before submission.

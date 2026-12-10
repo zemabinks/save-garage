@@ -1,12 +1,16 @@
-# Garage Workshop — personal development build
+# Save Garage contribution and development fork
 
-This is zemabinks’ personal enhanced development version of Save Garage, maintained as a workspace for independent upstream contributions. It is not the official version and is not made, checked or supported by NotHGM. No unofficial installers or public binary releases are provided here.
+This repository, `zemabinks/save-garage`, is a contribution and development fork of [NotHGM/save-garage](https://github.com/NotHGM/save-garage). Its purpose is to develop, test and prepare focused improvements for eventual integration into the official Save Garage project. NotHGM remains the original project's author; all existing copyright, credits and official support links are preserved.
 
 Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 
-[Original project and official releases](https://github.com/NotHGM/save-garage) · [Support the original project](https://savegarage.dev/support) · [Fork workflow and contribution status](fork/README.md)
+[Official project and releases](https://github.com/NotHGM/save-garage) · [Support the original project](https://savegarage.dev/support) · [Contribution workflow and status](fork/README.md)
 
-`main` stays a clean upstream mirror. `develop` combines verified upstream changes and personal improvements. Individual `feature/*` and `fix/*` branches stay suitable for independent review. Fork-only identity and automation changes do not belong in upstream contribution branches.
+`main` is a clean upstream mirror. Independent `feature/*` and `fix/*` branches contain their respective proposed contributions and retain upstream branding for review. `develop` combines tested contributions with fork-only maintenance for personal development and testing. It is a modified, unofficial development version, not made, checked or supported by NotHGM. This fork does not publish independent releases or installers.
+
+The personal test app uses the generic **Development build** label, an unofficial contribution-testing subtitle and a neutral code icon. This is development identification, not a separate product identity. [NOTICE](NOTICE) requires a different name and logo for distributed modified versions; source contribution branches are maintained for upstream review, not packaged or promoted as independent applications. Retaining upstream branding in those branches does not grant permission to distribute a modified application under the official name or logo.
+
+The original upstream documentation follows; its download, release and support links refer to the official project.
 
 ---
 
