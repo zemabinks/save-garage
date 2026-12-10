@@ -1,0 +1,214 @@
+"""Bulk plates: real frontend draft logic under Node, engine eligibility and synthetic save round trips.
+
+No personal saves, accounts or game files are used. Console verification remains pending.
+"""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+
+import synth  # noqa: F401 (adds engine/ to the import path)
+import featurelib as fl
+import garage
+from test_garage_upgrades import _make_garage_save
+
+UI = Path(__file__).resolve().parents[1] / 'ui' / 'app.js'
+NODE = shutil.which('node')
+SCRIPT = r"""
+const assert = require('node:assert/strict');
+const src = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const [G, body] = JSON.parse(process.argv[2]);
+const take = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert(i >= 0 && j > i, a); return src.slice(i, j); };
+const S = {drafts: {save: {}}, garage: {save: G}, ga: {garageKey: '', mineQ: ''}};
+const draftOf = file => S.drafts[file];
+const plan = {spots: new Map(G.spots.map(sp => [sp.id, {id: sp.id, garage: {pid: sp.property}, car: {v: G.vehicles.find(v => v.spotId === sp.id)}}]))};
+const gaPlan = () => plan;
+const gaPropGroups = () => [];
+const nf = new Intl.NumberFormat('en');
+const esc = s => String(s);
+const ic = () => '';
+const riskTag = () => '';
+eval(take('  const gaDraft =', '  // a plate as read()') +
+     take('  const gaPlateNorm =', '  const gaSig =') +
+     take('  const GA_HALF = 3', '  // a car whose record holds no plate') +
+     take('  const gaBulkPlateStates =', '  function gaUpgradeCtl') + `
+  const g = gaDraft('save'), b = gaBulkPlateState('save');
+  const set = (l, r, scope = '') => Object.assign(b, {l, r, scope});
+  const info = () => gaBulkPlateInfo('save', plan);
+  const apply = () => gaBulkPlateApply('save');
+  const undo = () => gaBulkPlateUndo('save');
+  ${body}
+`);
+"""
+
+
+@unittest.skipUnless(NODE, 'Node.js is required for the frontend tests')
+class BulkPlates(unittest.TestCase):
+    def setUp(self):
+        self.data = _make_garage_save([
+            {'model': 'chavosxs', 'spot': 0, 'key': 0x1001, 'plate': b'EN4  76T'},
+            {'model': 'comet7', 'spot': 1, 'key': 0x1002, 'plate': b'AR2  28X'},
+            {'model': 'tulip', 'spot': 2, 'key': 0x1003, 'plate': b'NEW  CAR'},
+        ])
+
+    def run_ui(self, body, data=None):
+        view = garage.read(self.data if data is None else data)
+        self.assertIsNone(view['problem'])
+        run = subprocess.run([NODE, '-e', SCRIPT, str(UI), json.dumps([view, body])],
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return json.loads(run.stdout) if run.stdout.strip() else None
+
+    def test_all_garages_and_ze_man_round_trip_leave_other_save_data_unchanged(self):
+        request = self.run_ui("""
+          set('ZE', 'MAN');
+          assert.equal(info().eligible.length, 3);
+          assert.equal(new Set([...plan.spots.values()].map(o => o.garage.pid)).size, 2);
+          assert.equal(apply(), 3);
+          assert.equal(gaCount(g), 3);
+          assert.equal(b.undo.length, 1);
+          console.log(JSON.stringify(gaEdit(g)));
+        """)
+        self.assertEqual({p['to'] for p in request['plates']}, {'ZE   MAN'})
+        out, log = garage.apply(self.data, request)
+        self.assertEqual(len([s for s in log if s['step'] == 'plate']), 3)
+        self.assertEqual({v['plate'] for v in garage.read(out)['vehicles']}, {'ZE   MAN'})
+        for section in (garage.SEC_INV, fl.STATS):
+            self.assertEqual(fl.Save(self.data).text(section), fl.Save(out).text(section))
+        before = fl.payload(fl.Save(self.data).text(garage.SEC_VEH), garage.SEC_VEH)[garage.K_RECORDS]
+        after = fl.payload(fl.Save(out).text(garage.SEC_VEH), garage.SEC_VEH)[garage.K_RECORDS]
+        for old, new in zip(before, after):
+            a, b = garage._record_raw(old), garage._record_raw(new)  # checks the CRC too
+            offset = garage.record_plate(a)[1]
+            self.assertEqual(b, a[:offset] + b'ZE   MAN' + a[offset + 8:])
+            self.assertEqual({k: v for k, v in old.items() if k not in (garage.K_REC_BYTES, garage.K_REC_CRC)},
+                             {k: v for k, v in new.items() if k not in (garage.K_REC_BYTES, garage.K_REC_CRC)})
+        again, _ = garage.apply(out, request)
+        self.assertEqual(again, out)
+
+    def test_selected_garage_only_and_search_does_not_limit_all_garages(self):
+        self.run_ui("""
+          const pid = plan.spots.get(G.vehicles[0].spotId).garage.pid;
+          set('ZE', 'MAN', pid);
+          assert.equal(info().eligible.length, 2);
+          assert.equal(apply(), 2);
+          assert.equal(g.plates[G.vehicles[2].key], undefined);
+          undo();
+          S.ga.garageKey = pid; S.ga.mineQ = 'no matching cars';
+          set('ZE', 'MAN');
+          assert.equal(apply(), 3);
+        """)
+
+    def test_supported_layouts_and_rejected_inputs_reuse_upstream_validation(self):
+        self.run_ui("""
+          for (const [l, r, text] of [['ZE','MAN','ZE   MAN'],['ABC','123','ABC  123'],['AB','CD','AB    CD'],['PAR','TYGRL','PARTYGRL'],['PAR','TYGR',' PARTYGR']]) {
+            set(l, r); assert.equal(info().problem, null); assert.equal(info().text, text);
+            assert.equal(apply(), 3); undo();
+          }
+          for (const [l, r] of [['',''],['','ABC'],['ABC',''],['A-','B'],['A B','CD'],['AB','C D'],['ABCD','EF'],['AB','CDEFGH'],['A','BCDE'],['BOB','RU']]) {
+            set(l, r); assert(info().problem, `${l}/${r}`); assert.equal(apply(), 0);
+          }
+          assert.deepEqual(g.plates, {}); assert.equal(b.undo.length, 0);
+        """)
+
+    def test_read_only_missing_and_shared_records_are_skipped(self):
+        for specs, count in [
+            ([{'model':'chavosxs','spot':0,'key':0x1001}, {'model':'comet7','spot':1,'key':0}], 1),
+            ([{'model':'chavosxs','spot':0,'key':0x1001}, {'model':'comet7','spot':1,'key':0x1001}], 0),
+        ]:
+            with self.subTest(count=count):
+                data = _make_garage_save(specs)
+                self.run_ui(f"set('ZE','MAN'); assert.equal(info().eligible.length,{count}); assert.equal(info().skipped,{len(specs)-count}); assert.equal(apply(),{count});", data)
+
+    def test_placeholder_and_street_records_use_engine_eligibility_and_warn(self):
+        data = _make_garage_save([
+            {'model':'chavosxs','spot':0,'key':0x1001,'plate':b'BOB  RU\0'},
+            {'model':'comet7','spot':2,'key':0x1002,'street':True},
+        ])
+        request = self.run_ui("""
+          set('ZE','MAN'); assert.equal(info().eligible.length,2); assert.equal(info().untested,2);
+          assert(gaBulkPlateCounts(info()).includes('may not stay'));
+          apply(); console.log(JSON.stringify(gaEdit(g)));
+        """, data)
+        self.assertEqual(request['plates'][0]['from'], '')
+        out, _ = garage.apply(data, request)
+        self.assertEqual([v['plate'] for v in garage.read(out)['vehicles']], ['ZE   MAN', 'ZE   MAN'])
+
+    def test_removals_replacements_and_shared_replacements_are_excluded(self):
+        self.run_ui("""
+          const [a,c,d] = G.vehicles;
+          g.remove[a.spotId] = {ident:a.key};
+          g.replace[c.spotId] = {ident:c.spotId,model:'00000001'};
+          g.shared.x = {replace:d.spotId};
+          set('ZE','MAN'); assert.equal(info().eligible.length,0); assert.equal(info().skipped,3);
+          assert.equal(apply(),0); assert.deepEqual(g.plates,{});
+        """)
+
+    def test_existing_plate_edits_and_unrelated_pending_work_survive_undo(self):
+        self.run_ui("""
+          const k = G.vehicles[0].key;
+          g.plates[k] = {key:k,from:G.vehicles[0].plate,to:'OLD  ONE'};
+          g.upgrades[k] = ['turbo']; g.give['12345678'] = true;
+          g.add.x = {model:'12345678',record:'donor',plate:'NEW  ONE',uid:1};
+          S.drafts.save.stats = [{id:'unrelated',value:7}];
+          const before = JSON.stringify(S.drafts.save);
+          set('ZE','MAN'); assert.equal(apply(),3); assert.equal(g.add.x.plate,'NEW  ONE');
+          assert.equal(undo(),3); assert.equal(JSON.stringify(S.drafts.save),before);
+        """)
+
+    def test_identical_repeated_bulk_actions_and_already_matching_cars(self):
+        self.run_ui("""
+          G.vehicles[0].plate = 'ZE   MAN';
+          set('ZE','MAN'); assert.equal(info().already,1); assert.equal(apply(),2);
+          assert.equal(info().already,3); assert.equal(apply(),0); assert.equal(b.undo.length,1);
+          set('AB','CD'); assert.equal(apply(),3); assert.equal(b.undo.length,2);
+          assert.equal(undo(),3); assert.equal(info().already,0);
+          assert.equal(undo(),2); assert.deepEqual(g.plates,{});
+          assert.equal(G.vehicles[0].plate,'ZE   MAN');
+        """)
+
+    def test_individual_customization_and_reset_are_kept_across_multiple_undos(self):
+        self.run_ui("""
+          set('ZE','MAN'); apply();
+          const [a,c] = G.vehicles;
+          gaBulkPlateTouch('save',a.key);
+          const individual = {key:a.key,from:a.plate,to:'MY   CAR'};
+          g.plates[a.key] = individual;
+          gaBulkPlateTouch('save',c.key); delete g.plates[c.key];
+          set('AB','CD'); apply(); assert.equal(undo(),3);
+          assert.equal(g.plates[a.key],individual); assert.equal(g.plates[c.key],undefined);
+          assert.equal(undo(),1); assert.equal(g.plates[a.key],individual);
+          assert.equal(g.plates[c.key],undefined);
+        """)
+
+    def test_return_to_original_plate_and_later_removed_car_are_safe_to_undo(self):
+        self.run_ui("""
+          const a = G.vehicles[0];
+          g.plates[a.key] = {key:a.key,from:a.plate,to:'OLD  ONE'};
+          set('EN4','76T'); apply(); assert.equal(g.plates[a.key],undefined);
+          gaBulkPlateTouch('save',a.key); delete g.plates[a.key];
+          g.remove[G.vehicles[1].spotId] = {ident:G.vehicles[1].key};
+          assert.equal(undo(),1); assert.equal(g.plates[a.key],undefined);
+        """)
+
+    def test_undo_history_is_not_serialized_or_reused_for_another_draft(self):
+        self.run_ui("""
+          set('ZE','MAN'); apply();
+          assert.deepEqual(Object.keys(gaEdit(g)),['plates']);
+          S.drafts.save = {};
+          assert.equal(gaBulkPlateState('save').undo.length,0);
+          assert.equal(gaBulkPlateUndo('save'),0);
+        """)
+
+    def test_saving_the_plate_edits_ends_pending_undo_history(self):
+        self.run_ui("""
+          set('ZE','MAN'); apply(); assert.equal(b.undo.length,1);
+          S.state = {slots:[{file:'save',applied:{garage:gaEdit(g)}}]};
+          assert.equal(gaBulkPlateState('save').undo.length,0);
+          assert.equal(undo(),0); assert.equal(Object.keys(g.plates).length,3);
+        """)
+
+
+if __name__ == '__main__':
+    unittest.main()
