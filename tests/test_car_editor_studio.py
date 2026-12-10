@@ -74,3 +74,37 @@ stChPut({file:'save'}, car, M, 42, 1);
 console.log(JSON.stringify(store));
 """)
         self.assertEqual(out, {'other': {'put': ['00000009']}})
+
+
+@unittest.skipUnless(NODE, 'Node.js is not installed')
+class StudioMount(unittest.TestCase):
+    def test_switching_inline_and_studio_reloads_without_hq_models(self):
+        code = r"""
+const ST = {on:true};
+const E = {want:true,sel:'car'};
+const S = {slot:0,ga:{sub:'car-editor',ge:E},garage:{save:{}}};
+const GE = {viewer:null,el:null,key:'',fail:'',busy:false};
+const host = {}, car = {id:'car',kind:'model',model:'test'};
+const main = {querySelector:s => s === '[data-ge3d-host]' ? host : s === '.st' && ST.on ? {} : null};
+const document = {body:{classList:{toggle(){}}}};
+const requestAnimationFrame = f => f();
+const pmPin = () => {}, pmApply = () => {}, pmThumbs = () => {}, mmCarsKeep = () => {};
+const G3D_MOD_SYNC = {}, gpAuto = () => false, slotOf = () => ({file:'save'});
+const gaPlan = () => ({}), geCars = () => [car], mmHqSpec = () => null, pmStore = () => ({});
+const geSource = () => ({gv:true,cfg:'base'}), geSlots = () => [], geView = () => ({}), geForeign = () => ({});
+const pmList = () => [], m3dQuality = () => 'web', loads = [];
+const geLoad = (car,src,view,key) => { loads.push({studio:ST.on,key}); GE.key=key; };
+""" + cut('  async function geMount(', '  async function geLoad(') + r"""
+(async () => {
+ await geMount(); await geMount();
+ ST.on=false; S.ga.sub='merge'; await geMount(); await geMount();
+ ST.on=true; S.ga.sub='car-editor'; await geMount();
+ console.log(JSON.stringify(loads));
+})();
+"""
+        result = subprocess.run([NODE, '-e', code], text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        loads = json.loads(result.stdout)
+        self.assertEqual([x['studio'] for x in loads], [True, False, True])
+        self.assertNotEqual(loads[0]['key'], loads[1]['key'])
+        self.assertEqual(loads[0]['key'], loads[2]['key'])

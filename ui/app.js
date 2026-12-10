@@ -14816,7 +14816,7 @@ Each car gets the stickers/parts of one kind of big vehicle. Your other looks st
     if (src.wait || src.none) return;
     const slots = geSlots(s.file, car.model) || [];
     const view = geView(s.file, car, slots), foreign = geForeign(s.file, car), mm = ['merge', 'car-editor'].includes(S.ga.sub);   // MY MODS: Merge Cars draws its own merges
-    const q = m3dQuality(), key = `${car.id}|${src.cfg}:${JSON.stringify(view)}:${mm ? 'mm:' + JSON.stringify(pmList(s.file, car)) : JSON.stringify(foreign)}|${q}`;
+    const q = m3dQuality(), key = `${car.id}|${src.cfg}:${JSON.stringify(view)}:${mm ? 'mm:' + JSON.stringify(pmList(s.file, car)) : JSON.stringify(foreign)}|${q}|${ST.on ? 'studio' : 'inline'}`;
     if (key === GE.key || key === GE.fail || GE.busy) return;   // a failed load waits for Load or another car: no retry loop
     geLoad(car, src, view, key, q, car.kind === 'car' ? geForeign(s.file, car) : {});
   }
