@@ -12755,17 +12755,18 @@
     const nMg = hq && hq !== 'wait' ? hq.merged.length : 0;
     const nCat = k => k === 'merge' ? nMg : CH ? CH.cats.filter(x => x.sec === k && (x.changed || x.mod)).length : (byCat[k] || []).filter(([, sl]) => info.changed(sl)).length;
     const writes = pmWrites(s.file, car);
+    const effect = canSave => esc(T(!globalThis.SG_EDITOR_EXAMPLE && car.kind !== 'model' && canSave ? 'Pending save edit' : 'Preview only'));
     const rail = ST_CATS.map(([k, label, icon]) => `<button type="button" class="st-rail-b${ST.cat === k ? ' is-on' : ''}" data-act="st-cat" data-cat="${k}" aria-pressed="${ST.cat === k}">
         <span class="st-rail-ic">${ic(icon)}</span><span class="st-rail-t">${esc(T(label === 'Lights & windows' ? 'Lights' : label))}</span>${nCat(k) ? `<span class="st-dot">${nCat(k)}</span>` : ''}</button>`).join('');
     const row = sl => `<button type="button" class="st-row${info.changed(sl) ? ' is-changed' : ''}" data-act="st-open" data-slot="${esc(sl.slot)}">
-        <span class="st-row-n">${esc(T(geSlotLabel(sl)))}${info.changed(sl) ? '<span class="st-mark" aria-label="Changed"></span>' : ''}</span>
+        <span class="st-row-n">${esc(T(geSlotLabel(sl)))} <small>${effect(live)}</small>${info.changed(sl) ? '<span class="st-mark" aria-label="Changed"></span>' : ''}</span>
         <span class="st-row-v" data-no-i18n>${esc(info.name(sl, info.cur(sl)))}</span>${ic('chevron-right')}</button>`;
     let panel;
     const open = ST.slot && info.slots.find(x => x.slot === ST.slot);
     const chOpen = CH && ST.ch ? CH.cats.find(x => x.id === ST.ch) : null;
     const dot = h => h ? `<span class="st-swd" style="--sw:#${esc(h)}"></span>` : '';
     const chRow = x => `<button type="button" class="st-row${x.changed ? ' is-changed' : x.mod ? ' is-mod' : ''}" data-act="st-chopen" data-cat="${x.id}" title="${x.changed ? esc(T('Changed, not saved yet')) : x.mod ? esc(T('Modded: not the factory part')) : ''}">
-        <span class="st-row-n" data-no-i18n>${esc(x.label)}${x.changed ? '<span class="st-mark" aria-label="Changed"></span>' : ''}${x.draws ? '' : `<small class="st-no3d">${esc(T('not shown in 3D'))}</small>`}</span>
+        <span class="st-row-n" data-no-i18n>${esc(x.label)} <small>${effect(writes)}</small>${x.changed ? '<span class="st-mark" aria-label="Changed"></span>' : ''}${x.draws ? '' : `<small class="st-no3d">${esc(T('not shown in 3D'))}</small>`}</span>
         <span class="st-row-v" data-no-i18n>${dot(x.cur != null && x.sw(x.cur))}${esc(x.name(x.cur))}</span>${ic('chevron-right')}</button>`;
     if (ST.all) panel = stAllCars(X);                        // MY MODS: every vehicle of the game
     else if (ST.cat === 'merge') panel = stMerge(s, car, hq, X);   // MY MODS: MERGE IN 3D
@@ -12861,7 +12862,7 @@
         ${GE.basic && !GE.msg ? `<p class="st-basic">${esc(T('Basic model while a one-click look is on, so its parts show'))}</p>` : ''}
         ${toast}
       </section>
-      <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>${panel}</aside>
+      <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>${ST.cat === 'merge' || ST.hand ? `<p class="st-note">Experimental borrowed parts · ${effect(writes)}</p>` : ''}${panel}</aside>
       <footer class="st-legal" data-no-i18n>Based on Save Garage by NotHGM (<a href="https://github.com/NotHGM/save-garage" target="_blank" rel="noopener">https://github.com/NotHGM/save-garage</a>) · <a href="https://savegarage.dev/support" target="_blank" rel="noopener">Support the original project</a></footer>
       ${ST.imp ? `<div class="st-imp" data-st-imp>${stImpUi()}</div>` : stImpAsk()}
     </div>`;
@@ -13122,8 +13123,36 @@
   // name, kept in this browser: put on any other car in one click, or passed on as a share code. On another car an
   // option it has in its own list is picked there; one it lacks goes on through Merge from the car the preset was made on
   const ST_PRE_KEY = 'sg-st-presets';
-  const stPreAll = () => { try { const j = JSON.parse(localStorage.getItem(ST_PRE_KEY) || '[]'); return Array.isArray(j) ? j : []; } catch { return []; } };
-  const stPrePut = l => { try { localStorage.setItem(ST_PRE_KEY, JSON.stringify(l)); } catch { /* full or private */ } };
+  let studioPresets = [], presetLoad, presetError = '';
+  const stPreAll = () => studioPresets;
+  async function loadStudioPresets() {
+    if (globalThis.SG_EDITOR_EXAMPLE) return;
+    let legacy;
+    try { legacy = localStorage.getItem(ST_PRE_KEY); } catch { /* browser storage may be disabled */ }
+    const result = await api('/api/studio-presets', legacy ? {add: JSON.parse(legacy)} : undefined);
+    studioPresets = result.presets;
+    if (legacy) {
+      try { if (legacy === localStorage.getItem(ST_PRE_KEY)) localStorage.removeItem(ST_PRE_KEY); } catch { /* idempotent migration */ }
+    }
+  }
+  function ensureStudioPresets() {
+    if (!presetLoad) presetLoad = loadStudioPresets().catch(() => {
+      presetLoad = null; presetError = 'Could not load or migrate presets. Your existing presets are kept.';
+    }).finally(() => { if (ST.on && ST.cat === 'presets') geRefresh(); });
+    return presetLoad;
+  }
+  async function changeStudioPresets(change, success) {
+    try {
+      if (globalThis.SG_EDITOR_EXAMPLE) {
+        studioPresets = change.add ? [...change.add, ...studioPresets] : studioPresets.filter(p => p.id !== change.remove);
+      } else {
+        const result = await api('/api/studio-presets', change);
+        studioPresets = result.presets;
+      }
+      presetError = ''; success();
+    } catch { presetError = 'Could not save your preset changes. Check the app data folder and try again.'; }
+    geRefresh();
+  }
   function stPreTake(s, car, hq, name) {
     const M = stChModel(s, car), items = [];
     if (!M) return null;
@@ -13234,6 +13263,8 @@
         return `<button type="button" class="st-opt${on ? ' is-on' : ''}" data-act="st-preset" data-id="${esc(p.id)}" aria-pressed="${on}" title="${esc(p.what || '')}"><span class="st-opt-n">${esc(p.name)}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; }).join('')}` : '';
     }).join('') : '';
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T('My presets'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
+      ${presetError ? `<p class="st-note" role="alert">${esc(T(presetError))}</p>` : ''}
+      <p class="st-note">${esc(T(globalThis.SG_EDITOR_EXAMPLE ? 'Example presets last until you leave this preview.' : 'Your presets are stored in the app data folder and shared across browsers.'))}</p>
       <p class="st-note">${esc(T('Save this car’s whole tune under a name, put it on another car in one click, or pass it on as a code. A part the other car has no list for goes on through Merge.'))}</p>
       <div class="st-pre-f"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
       ${my}
@@ -13374,7 +13405,7 @@
     if (a === 'st-hq-download') { globalThis.SG_CAR_MODELS?.open(); return; }
     if (a === 'st-enter') { ST.on = true; ST.slot = ''; ST.q = ''; S.ga.ge.want = true; if (b.dataset.car) S.ga.ge.sel = b.dataset.car; S.ga.sub = 'car-editor'; gaRender(); return; }
     if (a === 'st-exit') { ST.on = false; ST.slot = ''; if (b.dataset.to === 'workbench') { MMT.tab = 'donor'; S.ga.sub = 'merge'; } else S.ga.sub = 'mine'; document.body.classList.remove('st-open'); gaRender(); return; }
-    if (a === 'st-cat') { ST.all = false; ST.hand = ''; ST.cat = b.dataset.cat; ST.slot = ''; ST.ch = 0; ST.q = ''; ST.y = 0; geRefresh(); return; }
+    if (a === 'st-cat') { if (b.dataset.cat === 'presets') { presetError = ''; ensureStudioPresets(); } ST.all = false; ST.hand = ''; ST.cat = b.dataset.cat; ST.slot = ''; ST.ch = 0; ST.q = ''; ST.y = 0; geRefresh(); return; }
     if (a === 'st-chopen') { keepY(); ST.back = ST.y; ST.ch = Number(b.dataset.cat) >>> 0; ST.q = ''; ST.y = 0; geRefresh(); main.querySelector('.st-opt.is-on')?.scrollIntoView({block: 'center'}); return; }
     if (a === 'st-chclose') { ST.ch = 0; ST.q = ''; ST.y = ST.back || 0; geRefresh(); return; }
     if (a === 'st-chpick') {
@@ -13410,10 +13441,10 @@
       keepY();
       const say = (t, plain) => { ST.toast = {text: t, at: Date.now(), plain: !!plain}; setTimeout(() => { if (ST.toast && Date.now() - ST.toast.at >= 5000) { ST.toast = null; main.querySelector('.st-toast')?.remove(); } }, 5100); };
       const all = stPreAll(), p = all.find(x => x.id === b.dataset.id) || ST_BUILTIN.find(x => x.id === b.dataset.id);
-      if (a === 'st-pre-save') { const n = stPreTake(s, car, mmHqSpec(s.file, car), main.querySelector('[data-st-pre-name]')?.value); if (n) { stPrePut([n, ...all]); say(`${T('Preset saved')}: ${n.name}`, true); } }
-      else if (a === 'st-pre-del' && p) { stPrePut(all.filter(x => x !== p)); if (ST.preCode?.id === p.id) ST.preCode = null; say(`${T('Preset deleted')}: ${p.name}`, true); }
+      if (a === 'st-pre-save') { const n = stPreTake(s, car, mmHqSpec(s.file, car), main.querySelector('[data-st-pre-name]')?.value); if (n) { changeStudioPresets({add: [n]}, () => say(`${T('Preset saved')}: ${n.name}`, true)); } }
+      else if (a === 'st-pre-del' && p) { changeStudioPresets({remove: p.id}, () => { if (ST.preCode?.id === p.id) ST.preCode = null; say(`${T('Preset deleted')}: ${p.name}`, true); }); }
       else if (a === 'st-pre-code' && p) { stPreCode(p).then(code => { ST.preCode = {id: p.id, code}; navigator.clipboard?.writeText(code).then(() => { say(T('Share code copied'), true); geRefresh(); }, () => {}); geRefresh(); }); return; }
-      else if (a === 'st-pre-import') { stPreRead(main.querySelector('[data-st-pre-in]')?.value).then(n => { if (n) { stPrePut([n, ...stPreAll()]); say(`${T('Preset imported')}: ${n.name}`, true); } else say(T('That is not a Save Garage share code'), true); geRefresh(); }); return; }
+      else if (a === 'st-pre-import') { stPreRead(main.querySelector('[data-st-pre-in]')?.value).then(n => { if (n) { changeStudioPresets({add: [n]}, () => say(`${T('Preset imported')}: ${n.name}`, true)); } else say(T('That is not a Save Garage share code'), true); geRefresh(); }); return; }
       else if (a === 'st-pre-apply' || a === 'st-preset' || a === 'st-fresh') {
         const before = stSnap(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
         if (a === 'st-preset') { pmPreset(s, car, b.dataset.id, true); mmKeep(s.file, car); pmDropEmpty(s.file, car); if (pmWrites(s.file, car)) gaTidy(s.file); say(`${T('Look')}: ${PM_PRESETS.find(x => x.id === b.dataset.id)?.name || ''}`); }
