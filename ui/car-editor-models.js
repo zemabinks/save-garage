@@ -28,13 +28,14 @@
     dialog = document.createElement('dialog');
     dialog.className = 'cm-dialog';
     dialog.setAttribute('aria-labelledby', 'cm-title');
-    dialog.innerHTML = `<form method="dialog" class="cm-head"><h2 id="cm-title">Car Editor Studio models</h2><button class="btn small quiet" aria-label="Close model setup">Close</button></form>
+    dialog.innerHTML = `<div class="cm-head"><h2 id="cm-title">Car Editor Studio models</h2><button type="button" class="btn small quiet" data-cm-close aria-label="Close model setup">Close</button></div>
       <p>Optional pack with about 3,500 car and part models, including rims and tyres. It unlocks the studio’s full parts lists, fitment, rim offset and handling options.</p>
       <p class="note">1.93 GiB download. Extracted models need additional space. Models stay on this computer; your saves are not read or changed.</p>
       <div class="cm-progress" role="status" aria-live="polite"></div>
       <div class="cm-actions"><button type="button" class="btn primary" data-cm-download>Download and install models</button><button type="button" class="btn quiet" data-cm-import>Import an existing zip or folder</button><button type="button" class="btn quiet" data-cm-cancel hidden>Cancel setup</button></div>
       <p class="note">Car Editor Studio by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. <a href="https://github.com/expcodes/save-garage/releases/tag/v1.56.0-mymods.3" target="_blank" rel="noopener">Model pack release</a>. Game models and artwork remain the property of their respective owners.</p>`;
     document.body.append(dialog);
+    dialog.querySelector('[data-cm-close]').addEventListener('click', () => dialog.close());
     dialog.querySelector('[data-cm-download]').addEventListener('click', () => act('download'));
     dialog.querySelector('[data-cm-cancel]').addEventListener('click', () => act('cancel'));
     dialog.querySelector('[data-cm-import]').addEventListener('click', () => {
