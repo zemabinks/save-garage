@@ -77,6 +77,17 @@ async function run() {
           else await page.locator('[data-cm-open]').click();
           await dialog.waitFor();
           reopened = true;
+          if (entry === 'main') {
+            await dialog.locator('[data-cm-cancel]').click();
+            const resume = dialog.getByRole('button', {name:'Resume download and install models'});
+            await resume.waitFor();
+            await page.waitForFunction(() => !document.querySelector('[data-cm-download]').disabled);
+            const paused = await read('/api/mymods/hq');
+            assert.equal(paused.state, 'cancelled');
+            assert(paused.resumeBytes > 0 && paused.resumeBytes < paused.pack.bytes);
+            result.pausedAt = paused.resumeBytes;
+            await resume.click();
+          }
         }
       }
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -121,9 +132,11 @@ async function run() {
     const real = await read('/api/state');
     assert(!real.hasSession && !real.localEdit && !real.slots.length);
     assert.deepEqual(errors, []);
+    const diagnostics = await read('/api/mymods/hq/diagnostics');
+    if (result.pausedAt) assert.equal(diagnostics.resumeOffset, result.pausedAt);
     Object.assign(result, {status:'passed', cars:final.have.cars, files:final.have.files, renderedAsset:asset,
       changedPixelsAfterRotation:true, rimOffsetRows:await rows.count(), visibleProgress:sawProgress,
-      dialogReopened:reopened, previewWrites:writes, diagnostics:await read('/api/mymods/hq/diagnostics')});
+      dialogReopened:reopened, previewWrites:writes, diagnostics});
   } finally {
     await browser.close();
     await fs.writeFile(report, JSON.stringify(result, null, 2));
