@@ -6419,6 +6419,14 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=garment_names(lang if re.fullmatch(r'[a-zA-Z]{2}(?:-[A-Za-z]{2})?', lang) else 'en'))
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
+        if path == '/api/studio-presets':
+            import studio_presets
+            if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                return self._send(403, {'error': 'forbidden'})
+            try:
+                return self._send(200, {'presets': studio_presets.read(DATA)})
+            except (OSError, ValueError):
+                return self._send(500, {'error': 'preset_storage'})
         if path == '/api/mymods/hq':
             import car_models
             return self._send(200, car_models.status(DATA))
@@ -6667,8 +6675,20 @@ class H(BaseHTTPRequestHandler):
                         break
                     left -= len(got)
                 raise Fail('draft_too_big')
+            if urlsplit(self.path).path == '/api/studio-presets' and n > 16 * 1024 * 1024:
+                raise Fail('bad_request')
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
+            if path == '/api/studio-presets':
+                import studio_presets
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback or not isinstance(body, dict):
+                    raise Fail('forbidden')
+                try:
+                    return self._send(200, {'presets': studio_presets.update(DATA, body)})
+                except studio_presets.PresetError as exc:
+                    raise Fail(str(exc))
+                except (OSError, ValueError):
+                    raise Fail('preset_storage')
             if path in ('/api/mymods/hq/locations', '/api/mymods/hq/clear-archive', '/api/mymods/hq/ls', '/api/mymods/hq/import', '/api/mymods/hq/download', '/api/mymods/hq/cancel', '/api/mymods/hq/discard'):
                 import mmhq, car_models
                 if not ipaddress.ip_address(self.client_address[0]).is_loopback:
