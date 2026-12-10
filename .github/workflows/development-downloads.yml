@@ -5,7 +5,11 @@ on:
       version:
         description: Unofficial build version (upstream version followed by -dev.N)
         required: true
-        default: 1.56.0-dev.4
+        default: 1.56.0-dev.5
+      live_models:
+        description: Verify the full model download when the publisher archive is available
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -68,22 +72,27 @@ jobs:
       - name: Install browser test driver for the image's existing Chrome
         run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
       - name: Native model download and import regressions
-        run: python -m pytest tests/test_model_download.py tests/test_car_models.py -q
+        run: python -m pytest tests/test_folder_picker.py tests/test_model_download.py tests/test_car_models.py -q
       - name: Build and test native downloads
         env:
           BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/build.py --model-gui --version "$env:BUILD_VERSION"
+        run: python fork/desktop/build.py ${{ inputs.live_models && '--model-gui' || '' }} --version "$env:BUILD_VERSION"
         if: runner.os == 'Windows'
       - name: Build and test native downloads
         env:
           BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/build.py --model-gui --version "$BUILD_VERSION"
+        run: python fork/desktop/build.py ${{ inputs.live_models && '--model-gui' || '' }} --version "$BUILD_VERSION"
         if: runner.os != 'Windows'
       - name: Download and install the real model pack through the Windows executable
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && inputs.live_models
         env:
           BUILD_VERSION: ${{ inputs.version }}
         run: python fork/desktop/smoke.py --exe build_out/fork/dist/GarageDevBuild/GarageDevBuild.exe --version "$env:BUILD_VERSION" --models
+      - name: Verify the packaged destination chooser and local import during publisher outage
+        if: ${{ !inputs.live_models }}
+        shell: bash
+        run: |
+          python fork/desktop/check-existing-package.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: development-${{ matrix.name }}
@@ -94,6 +103,7 @@ jobs:
         with:
           name: native-check-${{ matrix.name }}
           path: |
+            build_out/fork/existing-model-*.json
             build_out/fork/model-gui-*.json
             build_out/fork/smoke-result*.json
             build_out/fork/stage/fork-build.json

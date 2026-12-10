@@ -15,6 +15,7 @@ import threading
 import time
 
 import mmhq
+import folder_picker
 import model_download
 import updater
 
@@ -106,7 +107,7 @@ def locations(data, chosen=None):
         except OSError:
             complete_zip = False
         required = _required_space(checkpoint.get('done', 0), not complete_zip)
-    return {'path': str(folder), 'target': str(target) if target else None, 'active': str(active),
+    return {'nativePicker': folder_picker.available(), 'path': str(folder), 'target': str(target) if target else None, 'active': str(active),
             'requiredBytes': required,
             'freeBytes': free, 'default': str(Path(data) / 'car-editor'),
             'parent': str(parent) if parent != folder else '',

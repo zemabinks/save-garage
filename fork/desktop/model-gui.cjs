@@ -56,6 +56,11 @@ async function run() {
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
   try {
     const context = await browser.newContext({viewport: {width: 1360, height: 900}, reducedMotion:'reduce'});
+    let pickerCalls = 0;
+    await context.route(base + '/api/mymods/hq/pick-folder', route => {
+      pickerCalls++;
+      return route.fulfill({json:{path:pickerCalls === 1 ? null : destination}});
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(120000);
     const writes = [], errors = [], bodies = new Set();
@@ -125,6 +130,10 @@ async function run() {
     ]);
     assert.equal(post.frame(), page.mainFrame());
     assert.equal(post.postDataJSON().destination, destination);
+    if (process.platform === 'win32' || process.platform === 'darwin') {
+      assert(pickerCalls >= 2, 'The system folder picker was not requested');
+      result.nativePickerPathAndCancel = true;
+    }
     let last = '', sawProgress = false, reopened = false, lastPrint = 0;
     const deadline = Date.now() + 75 * 60 * 1000;
     while (Date.now() < deadline) {

@@ -22,6 +22,9 @@
     failed: 'The models could not be imported. You can retry or choose another archive.'
   };
   Object.assign(errors, {
+    picker_unavailable: 'The system folder picker is unavailable. Use the folders or path field below.',
+    picker_failed: 'The system folder picker could not open. Use the folders or path field below.',
+    picker_busy: 'A folder picker is already open. Finish choosing a folder in that window.',
     no_folder: 'Choose an existing folder on this computer.',
     cant_read: 'This folder could not be opened. Choose a readable folder.',
     folder_in_use: 'This folder contains another library. Choose another location.',
@@ -83,7 +86,7 @@
     picker.className = 'cm-dialog cm-destination';
     picker.setAttribute('aria-label', 'Choose model storage');
     picker.innerHTML = `<h2>Choose model storage</h2><p>The downloaded zip and installed models will stay in this folder on the computer running the app. A fresh installation needs about 6 GiB.</p>
-      <form class="cm-path"><label>Folder <input type="text" autocomplete="off" spellcheck="false"></label><button class="btn small quiet">Go</button></form>
+      <form class="cm-path"><label>Folder <input type="text" autocomplete="off" spellcheck="false"></label><button class="btn small quiet">Go</button><button type="button" class="btn small quiet" data-native hidden>Browse…</button></form>
       <div class="cm-actions"><button type="button" class="btn small quiet" data-places>Drives and places</button><button type="button" class="btn small quiet" data-up>Parent folder</button><button type="button" class="btn small quiet" data-default>Use default</button></div>
       <div class="cm-folder-list" aria-label="Folders"></div><p class="note" role="status"></p><div class="cm-actions"><button class="btn primary" data-cm-confirm disabled>Install here</button><button class="btn quiet" data-back>Cancel</button></div>`;
     document.body.append(picker);
@@ -91,7 +94,8 @@
     picker.showModal();
     const input = picker.querySelector('input'), note = picker.querySelector('[role=status]');
     const confirmButton = picker.querySelector('[data-cm-confirm]'), up = picker.querySelector('[data-up]');
-    let folder, defaultPath, serial = 0;
+    const nativeButton = picker.querySelector('[data-native]');
+    let folder, defaultPath, serial = 0, picking = false;
     async function browse(path) {
       const turn = ++serial;
       folder = null; confirmButton.disabled = true; up.disabled = true;
@@ -101,6 +105,7 @@
         const view = await request('locations', path === undefined ? {} : {path});
         if (!picker.open || turn !== serial) return;
         folder = view; defaultPath = view.default || defaultPath; input.value = view.path;
+        if (typeof view.nativePicker === 'boolean') nativeButton.hidden = !view.nativePicker;
         up.disabled = view.parent == null;
         note.textContent = view.target ? `Install location: ${view.target} · Up to ${bytes(view.requiredBytes)} needed${view.freeBytes == null ? '' : ' · ' + bytes(view.freeBytes) + ' available'}` : view.path ? 'This location is unavailable. Reconnect the drive or choose another folder.' : 'Choose a drive or folder.';
         for (const item of view.folders) {
@@ -112,6 +117,25 @@
         if (turn === serial) note.textContent = errors[error.message] || 'Could not open this folder.';
       }
     }
+    async function pickFolder() {
+      if (picking) return;
+      picking = true; nativeButton.disabled = true;
+      const previous = input.value;
+      const turn = ++serial;
+      confirmButton.disabled = true;
+      try {
+        const bridge = globalThis.webkit?.messageHandlers?.modelFolder;
+        const chosen = bridge ? await bridge.postMessage({path: previous}) : await request('pick-folder', {path: previous});
+        if (!picker.open || turn !== serial) return;
+        await browse(chosen.path || previous);
+      } catch (error) {
+        if (picker.open && turn === serial) {
+          await browse(previous);
+          note.textContent = errors[error.message] || errors.picker_failed;
+        }
+      } finally { picking = false; nativeButton.disabled = false; }
+    }
+    nativeButton.onclick = pickFolder;
     input.oninput = () => { ++serial; confirmButton.disabled = true; };
     picker.querySelector('form').onsubmit = event => { event.preventDefault(); browse(input.value); };
     picker.querySelector('[data-back]').onclick = () => picker.close();
@@ -123,12 +147,15 @@
       const destination = folder.path; picker.close(); act('download', {destination});
     };
     await browse();
+    if (picker.open && folder?.nativePicker) await pickFolder();
   }
   async function showPicker(path = '') {
     makeDialog();
     let picker = dialog.querySelector('.cm-picker');
     if (!picker) { picker = document.createElement('section'); picker.className = 'cm-picker'; dialog.querySelector('.cm-actions').after(picker); }
     picker.hidden = false;
+    const turn = String(Number(picker.dataset.request || 0) + 1);
+    picker.dataset.request = turn;
     picker.replaceChildren();
     const form = document.createElement('form'), label = document.createElement('label'), input = document.createElement('input'), go = document.createElement('button');
     label.textContent = 'Folder or zip file on this computer';
@@ -141,6 +168,7 @@
     let result;
     try { result = await request('ls', {path}); }
     catch (error) { note.textContent = errors[error.message] || 'That folder or archive could not be opened.'; return; }
+    if (!picker.isConnected || picker.dataset.request !== turn) return;
     input.value = result.path;
     note.textContent = result.found?.cars ? `${result.found.cars} complete cars · ${result.found.files} model and metadata files found.` : 'Choose the folder or zip that contains the car models.';
     const list = document.createElement('div'); list.className = 'cm-folder-list';

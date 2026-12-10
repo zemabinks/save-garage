@@ -2,7 +2,7 @@
 import AppKit
 import WebKit
 
-final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply {
     private let title = "Garage Development Build"
     private let engine = Process()
     private let lifeline = Pipe()
@@ -40,7 +40,9 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         browser.target = self
         NSApp.mainMenu = menu
 
-        page = WKWebView()
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "modelFolder")
+        page = WKWebView(frame: .zero, configuration: configuration)
         page.navigationDelegate = self
         page.uiDelegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1160, height: 800),
@@ -225,6 +227,35 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         try? FileManager.default.removeItem(at: file.temporary)
         NSAlert(error: error).beginSheetModal(for: window)
     }
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame,
+              let url = message.frameInfo.request.url,
+              url.scheme == base.scheme, url.host == base.host, url.port == base.port,
+              let body = message.body as? [String: String], let path = body["path"],
+              path.hasPrefix("/") else {
+            replyHandler(nil, "The folder chooser requires the local editor.")
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = "Choose model storage"
+        panel.message = "Choose where to store Car Editor Studio models."
+        panel.prompt = "Choose folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        var directory = URL(fileURLWithPath: path, isDirectory: true)
+        while !FileManager.default.fileExists(atPath: directory.path) && directory.path != "/" {
+            directory.deleteLastPathComponent()
+        }
+        panel.directoryURL = directory
+        panel.beginSheetModal(for: window) { answer in
+            replyHandler(["path": answer == .OK ? (panel.url?.path as Any? ?? NSNull()) : NSNull()], nil)
+        }
+    }
+
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
