@@ -1073,7 +1073,7 @@
   // the experimental Xbox cloud transfer (pull request #120, ui/xbox-download.js): only on Windows, once chosen there;
   // everywhere else this is false and the steps below are the PS5's, as before
   const xboxUI = () => window.SGPlatformChoice?.getPlatform() === 'xbox';
-  const viewFor = st => SIDE.includes(S.manualView) ? S.manualView : flowView(st);
+  const viewFor = st => S.editorPreview ? 'edit' : SIDE.includes(S.manualView) ? S.manualView : flowView(st);
   function flowView(st) {
     if (S.editorPreview) return 'edit';
     if (xboxUI()) return window.SGXboxFlow.getStep();
