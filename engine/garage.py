@@ -6143,8 +6143,12 @@ def catalog():
     source = read(None, _catalogue_only=True)
     models = [{k: v for k, v in row.items() if k not in ('owned', 'editionMissing')}
               for row in source['catalogue']]
-    return {'catalogue': models, **{k: source[k] for k in
-            ('standouts', 'policeLooks', 'upgrades', 'plates', 'crashWarnText')}}
+    return {'catalogue': models,
+            'editionCars': [{k: v for k, v in e.items() if k != 'owned'} for e in source['editionCars']],
+            'properties': [{k: v for k, v in p.items() if k not in ('owned', 'layoutOk', 'catalog')}
+                           for p in source['properties']],
+            **{k: source[k] for k in ('special', 'standouts', 'policeLooks', 'sirens',
+                                     'upgrades', 'plates', 'crashWarnText')}}
 
 
 def fill_plan(b, models=None, unseen=False):

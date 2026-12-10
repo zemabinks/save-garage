@@ -5207,3 +5207,11 @@ button.gg3-sw.gg3-hit, li.gg3-sw.gg3-hit .gg3-chip { outline: 2px dotted var(--s
 .ep-dialog .dialog-box { width:auto; }
 .ep-dialog code { overflow-wrap:anywhere; }
 @media (max-width:600px) { .ep-nav { gap:.2rem; } .ep-nav button { padding:.55rem; font-size:.8rem; } .ep-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; } .ep-card-copy { padding:.7rem; } .ep-picture { height:6rem; } .ep-card strong { overflow-wrap:anywhere; } .ep-heading > button, .ep-entry > button { width:100%; } .ep-filters label { flex:1; } .ep-filters label:first-child { flex-basis:100%; } }
+/* Preview uses the editor's task hub, section chips and Garage/Wardrobe tab bars. */
+.ep .hub { margin-top:1rem; }
+.ep .ga-stage, .ep .wd-stage, .ep-catalogue-group { display:grid; gap:1.2rem; min-width:0; }
+.ep-groups { display:flex; flex-wrap:wrap; gap:.5rem; }
+.ep-wardrobe-layout > .ep-content { min-width:0; }
+.ep .wd-cats button { width:100%; text-align:start; display:flex; gap:.5rem; align-items:center; }
+.ep .ga-tab-n { white-space:normal; }
+@media (max-width:700px) { .ep-wardrobe-layout { grid-template-columns:1fr; } .ep .wd-cats { display:flex; flex-wrap:wrap; gap:.35rem; } .ep .wd-cats button { width:auto; } }
