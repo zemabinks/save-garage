@@ -68,7 +68,9 @@ def smoke(command, version, models=False, gui=None, evidence=None):
             if gui:
                 assert not (data/'car-editor/cache/mm-hq.zip').exists()
                 report = work / ('model-gui-' + evidence + '.json')
-                subprocess.run(['node', str(ROOT/'fork/desktop/model-gui.cjs'), base, gui, str(report)],
+                selected = Path(td)/'Selected model drive'
+                selected.mkdir()
+                subprocess.run(['node', str(ROOT/'fork/desktop/model-gui.cjs'), base, gui, str(report), str(selected)],
                                cwd=ROOT, check=True, timeout=5400)
                 assert json.loads(report.read_text(encoding='utf-8'))['status'] == 'passed'
             if models or gui:
@@ -96,7 +98,7 @@ def smoke(command, version, models=False, gui=None, evidence=None):
                 assert all(x in index['fitment'] for x in ('rim_offset_f','rim_offset_r','camber','rim_size'))
                 asset=index['cars'][index['fitment']['rim_offset']['m']]
                 assert get('/mm-hq/'+asset+'.glb')[:4]==b'glTF'
-                cached=data/'car-editor/cache/mm-hq.zip'
+                cached=(selected/'Garage Studio Models' if gui else data/'car-editor')/'cache/mm-hq.zip'
                 assert cached.stat().st_size==2070175919
                 digest=hashlib.sha256()
                 with cached.open('rb') as archive:

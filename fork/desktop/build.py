@@ -69,7 +69,7 @@ def stage(version):
     s = change(s, "PORT = int(os.environ.get('SAVEGARAGE_PORT', '7283'))", "PORT = int(os.environ.get('SAVEGARAGE_PORT', '7387'))")
     start = s.index('UPDATER = updater.Updater(')
     end = s.index("\nRESTART =", start)
-    s = s[:start] + 'from fork_release import ManualUpdater\nUPDATER = ManualUpdater(VERSION)' + s[end:]
+    s = s[:start] + 'from fork_release import ManualUpdater\nUPDATER = ManualUpdater(' + repr(version) + ')' + s[end:]
     s = s.replace('<title>Save Garage</title>', '<title>Garage Development Build</title>')
     p.write_text(s, encoding='utf-8', newline='\n')
     p = target / 'engine/winfirewall.py'
@@ -77,6 +77,11 @@ def stage(version):
     p.write_text(change(firewall, "RULE_UDP = 'Save Garage PS5 UDP 1006'", "RULE_UDP = 'Garage Development Build PS5 UDP 1006'"), encoding='utf-8', newline='\n')
     p = target / 'engine/main.py'
     p.write_text(change(p.read_text(encoding='utf-8'), '        bootstrap.run(BASE)', '        pass  # Fork packages use manual downloads; never install official updates.'), encoding='utf-8', newline='\n')
+    main_text = p.read_text(encoding='utf-8')
+    main_text = change(main_text, "        _options(sys.argv[1:])", """        if sys.platform == 'darwin' and os.environ.get('SAVEGARAGE_SHELL') == 'macos/1.0':
+            sys.stdout = os.fdopen(os.dup(1), 'w', encoding='utf-8', buffering=1)
+        _options(sys.argv[1:])""")
+    p.write_text(main_text, encoding='utf-8', newline='\n')
     p = target / 'ui/index.html'
     s = p.read_text(encoding='utf-8').replace('Unofficial development build — Save Garage contributions', DISPLAY + ' — unofficial Save Garage contributions')
     s = change(s, '<strong>Development build</strong>', '<strong>' + DISPLAY + '</strong>')
@@ -86,7 +91,7 @@ def stage(version):
         "    renderUpdatePill();\n    const box = $('#update'); if (!box) return;\n"
         + "    box.innerHTML = " + json.dumps('<a href="' + RELEASES + '" target="_blank" rel="noopener">Download development builds</a> · Manual updates') + ";\n    box.hidden = false;")
     s = js_function(s, 'renderUpdatePill',
-        "    const pill = $('#update-pill'); if (!pill) return;\n    pill.textContent = " + json.dumps(version + ' · Downloads', ensure_ascii=False)
+        "    const pill = $('#update-pill'); if (!pill) return;\n    pill.textContent = S.state?.update?.latest ? 'Fork update · ' + S.state.update.latest : " + json.dumps(version + ' · Downloads', ensure_ascii=False)
         + ";\n    pill.hidden = false; pill.title = 'Unofficial development downloads';")
     s = js_function(s, 'openUpdate', "    window.open(" + json.dumps(RELEASES) + ", '_blank', 'noopener');")
     p.write_text(s, encoding='utf-8', newline='\n')
@@ -101,7 +106,8 @@ Modified by contributors in zemabinks/save-garage; not made, checked or supporte
 Car Editor Studio is adapted from expcodes/save-garage. See CREDITS.md and docs/CAR-EDITOR-STUDIO.md.
 
 Open GarageDevBuild.exe on Windows, Garage Development Build.app on macOS, or ./GarageDevBuild on Linux.
-The editor opens in your browser. Python is bundled; no Python setup or terminal commands are needed.
+On Mac the editor opens in its own window. Choose View > Open in Browser to use a browser tab.
+On Windows and Linux it opens in your browser. Python is bundled; no Python setup or terminal commands are needed.
 Use Preview the editor to explore without connecting, signing in or opening a save.
 The optional full 3D pack downloads from the 3D models button (about 1.93 GiB, plus extracted space).
 
@@ -188,8 +194,12 @@ def build(version, model_gui=False):
         app = dist/(NAME+'.app'); plist = app/'Contents/Info.plist'
         meta = plistlib.loads(plist.read_bytes())
         meta.update(CFBundleDisplayName=DISPLAY, CFBundleName=DISPLAY, CFBundleShortVersionString=version.split('-')[0],
-                    CFBundleVersion=version.split('-dev.')[1], LSUIElement=True,
+                    CFBundleVersion=version.split('-dev.')[1], CFBundleExecutable="GarageDesktop", LSUIElement=False,
                     NSLocalNetworkUsageDescription='Find your PS5 and transfer your own test save over your home network.')
+        arch_target = 'arm64' if arch == 'arm64' else 'x86_64'
+        run('xcrun', 'swiftc', '-O', '-target', arch_target + '-apple-macos12.0',
+            ROOT/'fork/desktop/MacWindow.swift', '-o', app/'Contents/MacOS/GarageDesktop')
+        meta['LSMinimumSystemVersion'] = '12.0'
         plist.write_bytes(plistlib.dumps(meta))
         renamed = dist/(DISPLAY+'.app')
         if renamed.exists(): shutil.rmtree(renamed)

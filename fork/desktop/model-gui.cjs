@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const {chromium} = require(require.resolve('playwright-core', {paths: [__dirname + '/gui', __dirname]}));
-const [base, entry, report] = process.argv.slice(2);
+const [base, entry, report, destination] = process.argv.slice(2);
 assert.equal(new URL(base).hostname, '127.0.0.1');
 assert(['main', 'preview'].includes(entry));
 const result = {entry, stages: [], status: 'started'};
@@ -67,6 +67,7 @@ async function run() {
     await dialog.waitFor();
     if (entry === 'preview') {
       await dialog.locator('[data-cm-close]').click();
+      await page.locator('[data-view="credits"]').first().click();
       frame = await openStudio();
       const ask = frame.locator('[data-st-ask] [data-act="st-hq-download"]');
       await ask.click({timeout:120000});
@@ -76,6 +77,17 @@ async function run() {
     const pink = dialog.getByRole('button', {name:'Download and install models', exact:true});
     const post = page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === '/api/mymods/hq/download');
     await pink.click();
+    const choose = page.getByRole('dialog', {name:'Choose model storage'});
+    await choose.getByRole('button', {name:'Install here'}).waitFor();
+    await choose.getByRole('status').filter({hasText:'Install location:'}).waitFor();
+    assert((await choose.locator('input').inputValue()).endsWith('car-editor'));
+    await choose.getByRole('button', {name:'Cancel'}).click();
+    assert.equal((await read('/api/mymods/hq')).state, 'idle');
+    await pink.click();
+    await choose.locator('input').fill(destination);
+    await choose.getByRole('button', {name:'Go',exact:true}).click();
+    await choose.getByRole('status').filter({hasText:'Garage Studio Models'}).waitFor();
+    await page.locator('[data-cm-confirm]').click();
     assert.equal((await post).frame(), page.mainFrame());
     let last = '', sawProgress = false, reopened = false, lastPrint = 0;
     const deadline = Date.now() + 75 * 60 * 1000;
@@ -107,6 +119,7 @@ async function run() {
             assert(paused.resumeBytes > 0 && paused.resumeBytes < paused.pack.bytes);
             result.pausedAt = paused.resumeBytes;
             await resume.click();
+            await page.locator('[data-cm-confirm]').click();
           }
         }
       }

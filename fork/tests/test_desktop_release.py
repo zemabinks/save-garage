@@ -24,7 +24,7 @@ class DesktopDistribution(unittest.TestCase):
         app=(self.stage/'engine/app.py').read_text(encoding='utf-8')
         self.assertIn("APP_SUPPORT / 'GarageDevBuild'",app)
         self.assertNotIn("DATA = APP_SUPPORT / 'SaveGarage'",app)
-        self.assertIn('UPDATER = ManualUpdater(VERSION)',app)
+        self.assertIn('UPDATER = ManualUpdater(' + repr(VERSION) + ')',app)
         self.assertIn("RULE_TCP = 'Garage Development Build",(self.stage/'engine/winfirewall.py').read_text(encoding='utf-8'))
         self.assertNotIn('bootstrap.run(BASE)',(self.stage/'engine/main.py').read_text(encoding='utf-8'))
 

@@ -1,0 +1,179 @@
+// Unofficial contribution build. GPL-3.0 with the additional terms in NOTICE.
+import AppKit
+import WebKit
+
+final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    private let title = "Garage Development Build"
+    private let engine = Process()
+    private let lifeline = Pipe()
+    private let startup = Pipe()
+    private var window: NSWindow!
+    private var page: WKWebView!
+    private var ready = false
+    private var quitting = false
+    private let port = Int(ProcessInfo.processInfo.environment["SAVEGARAGE_PORT"] ?? "7387") ?? 7387
+    private let token = UUID().uuidString + UUID().uuidString
+    private var base: URL { URL(string: "http://127.0.0.1:\(port)")! }
+    private var entry: URL { URL(string: "/?sg_token=\(token)", relativeTo: base)!.absoluteURL }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let menu = NSMenu()
+        func submenu(_ name: String) -> NSMenu {
+            let item = NSMenuItem()
+            menu.addItem(item)
+            let sub = NSMenu(title: name)
+            item.submenu = sub
+            return sub
+        }
+        let appMenu = submenu(title)
+        appMenu.addItem(withTitle: "Quit " + title, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = submenu("Edit")
+        for (name, action, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
+            edit.addItem(withTitle: name, action: Selector(action), keyEquivalent: key)
+        }
+        let view = submenu("View")
+        view.addItem(withTitle: "Show Editor", action: #selector(showEditor), keyEquivalent: "1").target = self
+        let browser = view.addItem(withTitle: "Open in Browser", action: #selector(openBrowser), keyEquivalent: "o")
+        browser.keyEquivalentModifierMask = [.shift, .command]
+        browser.target = self
+        NSApp.mainMenu = menu
+
+        page = WKWebView()
+        page.navigationDelegate = self
+        page.uiDelegate = self
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1160, height: 800),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = title
+        window.minSize = NSSize(width: 520, height: 420)
+        window.isReleasedWhenClosed = false
+        window.contentView = page
+        window.center()
+        window.setFrameAutosaveName("GarageEditorWindow")
+        showEditor()
+        page.loadHTMLString("<body style='background:#18162a;color:white;font:18px system-ui;padding:3em'>Opening the editor…</body>", baseURL: nil)
+
+        guard let executable = Bundle.main.executableURL else { return fail("The application bundle is incomplete.") }
+        engine.executableURL = executable.deletingLastPathComponent().appendingPathComponent("GarageDevBuild")
+        var env = ProcessInfo.processInfo.environment
+        env["SAVEGARAGE_HOST"] = "127.0.0.1"
+        env["SAVEGARAGE_ALLOW"] = "127.0.0.0/8"
+        env["SAVEGARAGE_PORT"] = String(port)
+        env["SAVEGARAGE_TOKEN"] = token
+        env["SAVEGARAGE_SHELL"] = "macos/1.0"
+        env["SAVEGARAGE_NO_BROWSER"] = "1"
+        env["SAVEGARAGE_LIFELINE"] = "stdin"
+        engine.environment = env
+        engine.standardInput = lifeline
+        engine.standardOutput = startup
+        engine.terminationHandler = { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self = self, !self.quitting else { return }
+                if self.ready { NSApp.terminate(nil) }
+                else { self.fail("The editor could not start. Quit any earlier development build that is running, then reopen this app.") }
+            }
+        }
+        do { try engine.run() } catch { return fail(error.localizedDescription) }
+        // Authenticate only after our own child confirms it successfully bound the port.
+        DispatchQueue.global().async {
+            let input = self.startup.fileHandleForReading
+            var lines = Data(), announced = false
+            while true {
+                let chunk = input.availableData
+                if chunk.isEmpty { break }
+                if announced { continue }
+                lines.append(chunk)
+                let expected = "Save Garage running: " + self.base.absoluteString
+                if String(decoding: lines, as: UTF8.self).components(separatedBy: "\n").contains(expected) {
+                    announced = true
+                    DispatchQueue.main.async { self.waitForEditor(until: Date().addingTimeInterval(60)) }
+                } else if lines.count > 65536 { lines.removeFirst(32768) }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 65) {
+            if !self.ready && !self.quitting { self.fail("The local editor could not start within one minute.") }
+        }
+    }
+
+    private func waitForEditor(until deadline: Date) {
+        var request = URLRequest(url: base.appendingPathComponent("api/state"))
+        request.setValue(token, forHTTPHeaderField: "X-SaveGarage-Token")
+        request.timeoutInterval = 2
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            DispatchQueue.main.async {
+                guard self.engine.isRunning, !self.quitting else { return }
+                if (response as? HTTPURLResponse)?.statusCode == 200, let data = data,
+                   let state = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                   state["shell"] as? String == "macos/1.0" {
+                    self.ready = true
+                    self.page.load(URLRequest(url: self.entry))
+                } else if Date() < deadline {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.waitForEditor(until: deadline) }
+                } else { self.fail("The local editor did not become ready. Quit the earlier build if it is still running, then reopen this app.") }
+            }
+        }.resume()
+    }
+    private func fail(_ message: String) {
+        guard !quitting else { return }
+        quitting = true
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.runModal()
+        NSApp.terminate(nil)
+    }
+    @objc func showEditor() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+    @objc func openBrowser() { if ready { NSWorkspace.shared.open(entry) } }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showEditor(); return true }
+    func applicationWillTerminate(_ notification: Notification) {
+        quitting = true
+        lifeline.fileHandleForWriting.closeFile()
+    }
+    private func local(_ url: URL) -> Bool { url.scheme == "http" && url.host == "127.0.0.1" && url.port == port }
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { return decisionHandler(.cancel) }
+        if action.shouldPerformDownload && (local(url) || url.scheme == "blob") { return decisionHandler(.download) }
+        if local(url) || url.absoluteString == "about:blank" {
+            if action.targetFrame == nil { webView.load(action.request); return decisionHandler(.cancel) }
+            return decisionHandler(.allow)
+        }
+        if ["https", "http", "mailto"].contains(url.scheme), action.navigationType == .linkActivated || action.targetFrame == nil {
+            NSWorkspace.shared.open(url)
+        }
+        decisionHandler(.cancel)
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let disposition = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
+        decisionHandler(disposition.lowercased().hasPrefix("attachment") || !response.canShowMIMEType ? .download : .allow)
+    }
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = (suggestedFilename as NSString).lastPathComponent
+        panel.beginSheetModal(for: window) { answer in completionHandler(answer == .OK ? panel.url : nil) }
+    }
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.beginSheetModal(for: window) { answer in completionHandler(answer == .OK ? panel.urls : nil) }
+    }
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
+    }
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.beginSheetModal(for: window) { _ in completionHandler() }
+    }
+}
+
+let application = NSApplication.shared
+let delegate = GarageWindow()
+application.delegate = delegate
+application.setActivationPolicy(.regular)
+application.run()
