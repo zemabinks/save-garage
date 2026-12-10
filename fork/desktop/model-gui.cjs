@@ -82,20 +82,26 @@ async function run() {
       assert(await page.locator('.ep-frame[open]').isVisible());
     }
     const pink = dialog.getByRole('button', {name:'Download and install models', exact:true});
-    const post = page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === '/api/mymods/hq/download');
     await pink.click();
     const choose = page.getByRole('dialog', {name:'Choose model storage'});
     await choose.getByRole('button', {name:'Install here'}).waitFor();
     await choose.getByRole('status').filter({hasText:'Install location:'}).waitFor();
     assert((await choose.locator('input').inputValue()).endsWith('car-editor'));
     await choose.getByRole('button', {name:'Cancel'}).click();
+    await choose.waitFor({state:'hidden'});
     assert.equal((await read('/api/mymods/hq')).state, 'idle');
+    console.log('Storage chooser cancelled; no download started.');
     await pink.click();
+    await choose.getByRole('status').filter({hasText:'Install location:'}).waitFor();
     await choose.locator('input').fill(destination);
     await choose.getByRole('button', {name:'Go',exact:true}).click();
     await choose.getByRole('status').filter({hasText:'Garage Studio Models'}).waitFor();
-    await page.locator('[data-cm-confirm]').click();
-    assert.equal((await post).frame(), page.mainFrame());
+    const [post] = await Promise.all([
+      page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === '/api/mymods/hq/download'),
+      choose.getByRole('button', {name:'Install here'}).click(),
+    ]);
+    assert.equal(post.frame(), page.mainFrame());
+    assert.equal(post.postDataJSON().destination, destination);
     let last = '', sawProgress = false, reopened = false, lastPrint = 0;
     const deadline = Date.now() + 75 * 60 * 1000;
     while (Date.now() < deadline) {
@@ -126,7 +132,7 @@ async function run() {
             assert(paused.resumeBytes > 0 && paused.resumeBytes < paused.pack.bytes);
             result.pausedAt = paused.resumeBytes;
             await resume.click();
-            await page.locator('[data-cm-confirm]').click();
+            await choose.getByRole('button', {name:'Install here'}).click();
           }
         }
       }
