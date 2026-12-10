@@ -10735,7 +10735,7 @@
       ? '<div class="empty"><p>No vehicles match. Clear the search.</p></div>' : '';
     // the phone's 40 vehicles reached: Add a car here is greyed out on the free spots below, and this says why
     const limit = !room && !qWords.length ? gaBlockNote(s.file, plan, 'limit', true) : '';
-    return `${gk !== '__loose' ? gaUpgradeBar(s.file, plan) : ''}${limit}${noGarageEmpty}${garageSections}${looseSection}${nothingMatched}`;
+    return `${gk !== '__loose' ? gaBulkPlateBar(s.file, plan) + gaUpgradeBar(s.file, plan) : ''}${limit}${noGarageEmpty}${garageSections}${looseSection}${nothingMatched}`;
   }
 
   // the spot a car could move to: its own and compatible free spots, by garage
@@ -10828,6 +10828,93 @@
     const desc = [`${sid}-n`, untested ? `ga-plate-untested-${k}` : '', v.plateReverts && !p ? `ga-plate-revert-${k}` : '', `ga-plate-err-${k}`].filter(Boolean).join(' ');
     return gaPlateField({id: `ga-plate-${k}`, data: `data-ga-plate="${k}"`, l: h.l, r: h.r, pic: p && !h.error ? gaLay(h.l, h.r) : v.plate || '',
       describe: desc}) + gaPlateErr('ga-plate-err-' + k) + warn;
+  }
+  // Bulk plates use the same fields and per-record draft edits as Change this car. The panel and undo history
+  // belong to this draft only: they are never sent to the engine or copied to another save.
+  const gaBulkPlateStates = new WeakMap();
+  function gaBulkPlateState(file) {
+    const g = gaDraft(file);
+    const saved = JSON.stringify(S.state?.slots?.find(s => s.file === file)?.applied?.garage || null);
+    if (!gaBulkPlateStates.has(g)) gaBulkPlateStates.set(g, {open: false, l: '', r: '', scope: '', undo: [], saved});
+    const b = gaBulkPlateStates.get(g);
+    if (b.saved !== saved) { b.saved = saved; b.undo = []; }  // Save edits ends this pending action's undo history
+    return b;
+  }
+  function gaBulkPlateInfo(file, plan) {
+    const g = gaDraft(file), b = gaBulkPlateState(file), eligible = [], change = [];
+    const parked = new Map([...plan.spots.values()].filter(o => o.car?.v).map(o => [o.car.v, o]));
+    const going = new Set([...Object.entries(g.remove), ...Object.entries(g.replace)].flatMap(([k, r]) => [k, r.ident]));
+    for (const sh of Object.values(g.shared || {})) if (sh.replace) going.add(sh.replace);
+    const problem = gaPlateProblem(b.l, b.r) || gaParsePlate(gaPlateText(b.l, b.r)).error;
+    const text = problem ? '' : gaPlateText(b.l, b.r);
+    let skipped = 0, already = 0, untested = 0;
+    for (const v of S.garage[file]?.vehicles || []) {
+      const o = parked.get(v);
+      if (b.scope && o?.garage.pid !== b.scope && !v.spotId?.startsWith(b.scope + ':')) continue;
+      if (!o || !v.plateEdit || !v.key || [v.key, v.spotId, o.id].some(k => k && going.has(k))) { skipped++; continue; }
+      eligible.push(v);
+      if (v.plateTested === false) untested++;
+      if (!problem) {
+        if (gaPlateNorm(g.plates[v.key]?.to ?? v.plate) === text) already++;
+        else change.push(v);
+      }
+    }
+    return {eligible, change, skipped, already, untested, problem, text};
+  }
+  // A later individual edit, even Reset or entering the same plate, is the user's latest choice. Older bulk
+  // actions must never restore over it. Object identity also keeps successive bulk actions independently undoable.
+  function gaBulkPlateTouch(file, key) {
+    for (const action of gaBulkPlateState(file).undo) for (const e of action) if (e.key === key) e.touched = true;
+  }
+  function gaBulkPlateApply(file) {
+    const g = gaDraft(file), b = gaBulkPlateState(file), info = gaBulkPlateInfo(file, gaPlan(file));
+    if (info.problem || !info.change.length) return 0;
+    const action = [];
+    for (const v of info.change) {
+      const before = g.plates[v.key];
+      if (gaPlateNorm(v.plate) === info.text) delete g.plates[v.key];
+      else g.plates[v.key] = {key: v.key, from: v.plate || '', to: info.text};
+      action.push({key: v.key, before, after: g.plates[v.key]});
+    }
+    b.undo.push(action);
+    return action.length;
+  }
+  function gaBulkPlateUndo(file) {
+    const g = gaDraft(file), b = gaBulkPlateState(file), action = b.undo.pop() || [];
+    const eligible = new Set(gaBulkPlateInfo(file, gaPlan(file)).eligible.map(v => v.key));
+    let restored = 0;
+    for (const e of action) {
+      if (e.touched || !eligible.has(e.key) || g.plates[e.key] !== e.after) continue;
+      if (e.before) g.plates[e.key] = e.before; else delete g.plates[e.key];
+      restored++;
+    }
+    return restored;
+  }
+  function gaBulkPlateCounts(info) {
+    return `<span><b>${nf.format(info.eligible.length)}</b> eligible vehicles</span><span><b>${nf.format(info.already)}</b> already using this plate</span><span><b>${nf.format(info.skipped)}</b> skipped</span>
+      ${info.untested ? `<span class="note warn">${esc(`Placeholder or street-form records: ${nf.format(info.untested)}. Their plates may not stay after loading the game.`)}</span>` : ''}`;
+  }
+  function gaBulkPlateRefresh(file, box) {
+    const info = gaBulkPlateInfo(file, gaPlan(file)), panel = box.closest('.ga-bulk-plates');
+    const counts = panel?.querySelector('[data-ga-bulk-counts]'), apply = panel?.querySelector('[data-act="ga-plates-apply"]');
+    if (counts) counts.innerHTML = gaBulkPlateCounts(info);
+    if (apply) apply.disabled = !!info.problem || !info.change.length;
+  }
+  function gaBulkPlateBar(file, plan) {
+    const b = gaBulkPlateState(file), info = gaBulkPlateInfo(file, plan), id = 'ga-bulk-plate';
+    const undo = b.undo.length ? `<button type="button" class="btn small quiet" data-act="ga-plates-undo">${ic('restore')}Undo last plate change</button>` : '';
+    if (!b.open) return `<div class="ga-up-bar"><span class="ga-up-bar-txt">${ic('car')}<span>Give your parked cars the same plate.</span></span>
+      <span class="ga-up-bar-acts"><button type="button" class="btn small" data-act="ga-plates-open" aria-expanded="false">Change all plates</button>${undo}</span></div>`;
+    const groups = gaPropGroups(plan);
+    return `<section class="ga-bulk-plates" aria-labelledby="ga-bulk-title"><div class="section-head"><h4 id="ga-bulk-title">Change all license plates</h4>${riskTag('experimental')}
+      <p id="ga-bulk-help">Only eligible parked vehicles are changed. Unsupported vehicles, cars being removed or replaced, and new picks keep their own plates.</p></div>
+      <div class="ga-bulk-fields">${gaPlateField({id, data: 'data-ga-bulk-plate', l: b.l, r: b.r, pic: gaLay(b.l, b.r), describe: 'ga-bulk-help ga-bulk-warning ga-bulk-error'})}
+      <label class="ga-sel"><span>Scope</span><select data-ga-bulk-scope><option value=""${b.scope ? '' : ' selected'}>All garages</option>
+        ${groups.map(grp => `<option value="${esc(grp.pid)}"${b.scope === grp.pid ? ' selected' : ''}>${esc(gaPropText(grp.head.prop))}${grp.pid === S.ga.garageKey ? ' (selected garage)' : ''}</option>`).join('')}</select></label></div>
+      ${gaPlateErr('ga-bulk-error')}<div class="ga-bulk-counts" data-ga-bulk-counts role="status" aria-live="polite">${gaBulkPlateCounts(info)}</div>
+      <p class="note" id="ga-bulk-warning">Bulk plate editing is not tested on a console. This stages changes only; use Save edits when ready. Undo is for unsaved bulk changes and keeps later individual edits.</p>
+      <div class="ga-up-bar-acts"><button type="button" class="btn small primary" data-act="ga-plates-apply"${info.problem || !info.change.length ? ' disabled' : ''}>Apply to all eligible vehicles</button>${undo}
+        <button type="button" class="btn small quiet" data-act="ga-plates-close">Close</button></div></section>`;
   }
   function gaUpgradeCtl(file, v, sid) {
     const G = S.garage[file], items = G?.upgrades?.items;
@@ -13536,6 +13623,7 @@
     const s = slotOf(S.slot), G = s && S.garage[s.file];
     if (!G || G.failed || G.problem) return;
     const g = gaDraft(s.file), d = el.dataset;
+    if (d.gaBulkScope !== undefined) { gaBulkPlateState(s.file).scope = el.value; gaRender(); return; }
     if (d.gaSeen !== undefined) {
       S.ga.seen = el.checked; S.ga.limit = GA_PAGE;
       const m = $('#ga-models'), plan = gaPlan(s.file); if (m) m.innerHTML = gaModelList(s, plan, gaCanAdd(s.file, plan));
@@ -13726,17 +13814,25 @@
       if (v !== el.value) { const p = Math.max(0, Math.min(el.selectionStart - (el.value.length - v.length), v.length)); el.value = v; el.setSelectionRange(p, p); }
       if (el === L && /^insert/.test(inputType) && /^[A-Z0-9]{3}$/.test(v) && el.selectionStart === GA_HALF) next = true;
     }
-    const g = gaDraft(s.file), pick = el.dataset.gaPickPlate !== undefined, l = L.value.toUpperCase(), r = R.value.toUpperCase();
-    const none = !l && !r, problem = none ? null : gaPlateProblem(l, r);
+    const g = gaDraft(s.file), pick = el.dataset.gaPickPlate !== undefined, bulk = el.dataset.gaBulkPlate !== undefined, l = L.value.toUpperCase(), r = R.value.toUpperCase();
+    const none = !l && !r, problem = bulk ? gaPlateProblem(l, r) || gaParsePlate(gaPlateText(l, r)).error : none ? null : gaPlateProblem(l, r);
     R.classList.toggle('is-long', r.length > GA_HALF);                  // a block across the emblem: room for 5
     L.setAttribute('aria-invalid', String(!!problem && (problem !== 'plate_characters' || /[^A-Z0-9]/.test(l))));
     R.setAttribute('aria-invalid', String(problem === 'plate_characters' && /[^A-Z0-9]/.test(r)));
     const err = document.getElementById(L.getAttribute('aria-describedby')?.split(' ').pop() || '');
     if (err) { const say = problem ? ERR['save_' + problem] : ''; if (err.textContent !== say) err.textContent = say; err.hidden = !problem || !typing; }
+    if (bulk) {
+      const b = gaBulkPlateState(s.file); b.l = l; b.r = r;
+      const pv = box.querySelector('.ga-plate-pv'); if (pv) pv.innerHTML = gaPlatePic(gaLay(l, r));
+      gaBulkPlateRefresh(s.file, box);
+      if (next) { R.focus(); R.select(); }
+      return;
+    }
     let v = null, a = null;
     if (!pick) v = (G.vehicles || []).find(x => x.key === el.dataset.gaPlate);
     else a = g.add[el.dataset.gaPickPlate];
     if (!problem && v) {
+      if (typing) gaBulkPlateTouch(s.file, v.key);
       const t = gaPlateText(l, r);
       if (none || t === v.plate) delete g.plates[v.key]; else g.plates[v.key] = {key: v.key, from: v.plate || '', to: t};   // '' for the placeholder
     } else if (!problem && a) {
@@ -13780,6 +13876,7 @@
   }
   // the plate left (the keyboard went somewhere else than its other half): the last good plate back in its halves
   function gaPlateLeave(el, to) {
+    if (el.dataset.gaBulkPlate !== undefined) return;     // the bulk panel is a preview until Apply
     const s = slotOf(S.slot), G = s && S.garage[s.file];
     const [box, L, R] = gaPlateHalves(el);
     if (!G || !box || !L || !R || (to && box.contains(to))) return;
@@ -19375,8 +19472,20 @@
         return;
       }
       if (a === 'ga-plate-reset') {
+        gaBulkPlateTouch(s.file, b.dataset.key);
         delete g.plates[b.dataset.key];
         gaTidy(s.file); gaRender();
+        return;
+      }
+      if (a === 'ga-plates-open' || a === 'ga-plates-close') {
+        gaBulkPlateState(s.file).open = a === 'ga-plates-open'; gaRender();
+        (a === 'ga-plates-open' ? $('#ga-bulk-plate-l') : $('[data-act="ga-plates-open"]'))?.focus({preventScroll: true});
+        return;
+      }
+      if (a === 'ga-plates-apply' || a === 'ga-plates-undo') {
+        if (a === 'ga-plates-apply') gaBulkPlateApply(s.file); else gaBulkPlateUndo(s.file);
+        gaTidy(s.file); gaRender();
+        ($('[data-act="ga-plates-apply"]:not(:disabled)') || $('[data-act="ga-plates-undo"]') || $('#ga-bulk-plate-l'))?.focus({preventScroll: true});
         return;
       }
       if (a === 'ga-move') {                           // Move in a car's panel: its spot list, shut again (MOVING CARS)
@@ -19945,7 +20054,7 @@
         if (s) { wdRender(true); const n = $('[data-of-q]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
       }, 160);
     }
-    if (el.dataset.gaPlate !== undefined || el.dataset.gaPickPlate !== undefined) gaPlateInput(el, true, e.isComposing, e.inputType);
+    if (el.dataset.gaPlate !== undefined || el.dataset.gaPickPlate !== undefined || el.dataset.gaBulkPlate !== undefined) gaPlateInput(el, true, e.isComposing, e.inputType);
     if (el.dataset.gaQ !== undefined) {
       S.ga.q = el.value; S.ga.limit = GA_PAGE;
       clearTimeout(S.gaT);
@@ -20097,7 +20206,7 @@
     if (el.dataset.gaSpot !== undefined || el.dataset.gaRecord !== undefined || el.dataset.gaPolice !== undefined || el.dataset.gaGive !== undefined || el.dataset.gaExp !== undefined
         || el.dataset.gaSeen !== undefined || el.dataset.gaUp !== undefined || el.dataset.gaTracker !== undefined || el.dataset.gaSirenBar !== undefined || el.dataset.gaSirenLivery !== undefined
         || el.dataset.gaSirenLights !== undefined || el.dataset.gaSirenSound !== undefined || el.dataset.gaOwner !== undefined || el.dataset.gaPickOwner !== undefined
-        || el.dataset.gaCall !== undefined || el.dataset.gaCallSlot !== undefined || el.dataset.gaArmed !== undefined || el.dataset.gaMove !== undefined || el.dataset.gaPspec !== undefined) onGarage(el);
+        || el.dataset.gaCall !== undefined || el.dataset.gaCallSlot !== undefined || el.dataset.gaArmed !== undefined || el.dataset.gaMove !== undefined || el.dataset.gaPspec !== undefined || el.dataset.gaBulkScope !== undefined) onGarage(el);
     if (el.dataset.stacks && el.type === 'checkbox') onStacks(el);
     if (el.dataset.edit && el.type === 'checkbox') onEdit(el);
     if (el.dataset.raw && el.type === 'checkbox') onRaw(el);
