@@ -6672,7 +6672,7 @@ class H(BaseHTTPRequestHandler):
                     raise Fail('bad_request')
                 try:
                     if path.endswith('/download'):
-                        result = car_models.start_download(DATA)
+                        result = car_models.start_download(DATA, proxy=G.proxy)
                     elif path.endswith('/cancel'):
                         result = car_models.cancel(DATA)
                     elif path.endswith('/import'):

@@ -10,6 +10,8 @@ The **3D models** button is available before connecting, signing in, pairing or 
 
 The installer downloads only `mm-hq.zip` from the linked release: 2,070,175,919 bytes (1.93 GiB), SHA-256 `2754ea9ad9a89999b2c5b0ca96c5056a0071ee8f74b10e9aa05b315852383bf9`. It verifies length and digest before importing, reports progress, supports cancellation and reuses a verified cached archive. No application installer is downloaded or run. The archive expands to about 3.63 GiB; allow space for both the cache and extracted files.
 
+Downloads use Save Garage’s existing system-curl transport, including the configured proxy. On Windows this selects the `curl.exe` supplied by Windows in System32 and uses the system certificate store. Certificate verification and HTTPS-only redirects remain enabled. Temporary connection/server failures are retried up to twice; certificate, storage and other setup failures receive specific messages. The dialog also links directly to the zip for browser download and local import if the network blocks in-app downloads. A failed transfer never imports an unchecked archive or changes a save.
+
 Models and generated indexes live under the app’s ignored `data/car-editor/mm-hq` folder (or the configured runtime data folder); the reusable archive is in `data/car-editor/cache`. They stay off GitHub. Artwork and game models retain their owners’ rights and are not represented as GPL source. Importing accepts only flat model/metadata/texture names, bounds archive and metadata sizes, publishes complete files atomically, rejects paths escaping runtime storage and requires a loopback client for setup actions. It never writes a save.
 
 ## Validation and limits

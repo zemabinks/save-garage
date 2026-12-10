@@ -2,13 +2,15 @@
 # GPL-3.0 with the additional terms in NOTICE. Car Editor Studio is by expcodes.
 """Download the explicitly requested, pinned model pack; never download or run an application."""
 import hashlib
+import errno
 import os
 from pathlib import Path
+import re
 import shutil
 import threading
-import urllib.request
 
 import mmhq
+import updater
 
 PACK = {
     'name': 'mm-hq.zip',
@@ -20,6 +22,7 @@ PACK = {
 LOCK = threading.RLock()
 CANCEL = threading.Event()
 DOWNLOAD = {'state': 'idle', 'stage': '', 'done': 0, 'total': PACK['bytes'], 'error': ''}
+USER_AGENT = 'Save-Garage-contribution-model-installer'
 
 
 def store(data):
@@ -59,7 +62,67 @@ def _digest(path):
     return digest.hexdigest()
 
 
-def _download(data):
+def _network_error(exc):
+    """Return a useful, path/token-free error; curl's raw stderr can contain proxy credentials."""
+    if exc.code == 'cancelled':
+        return 'cancelled', False
+    if exc.code == 'too_large':
+        return 'checksum', False
+    match = re.search(r'curl exit (\d+):', exc.detail)
+    code = int(match.group(1)) if match else None
+    if code in (35, 51, 58, 60, 77, 80, 82, 83, 90, 91):
+        return 'download_tls', False
+    if code == 5:
+        return 'download_proxy', False
+    if code == 6:
+        return 'download_dns', True
+    if code == 28:
+        return 'download_timeout', True
+    if code == 22:
+        status = re.search(r'returned error:\s*(\d{3})\b', exc.detail)
+        return 'download_http', bool(status and int(status.group(1)) in (408, 429, 500, 502, 503, 504))
+    if code is None and exc.detail.startswith('curl:'):
+        return 'download_client', False
+    return 'download_failed', True
+
+
+def _fetch(partial, proxy):
+    # Use the same HTTPS transport as Save Garage's updater. In particular, Windows' System32 curl
+    # uses the OS certificate store instead of depending on a packaged Python's TLS configuration.
+    # Fetcher keeps certificate checks, HTTPS-only redirects, a byte limit and a bounded lifetime.
+    fetcher = updater.Fetcher(proxy=proxy, user_agent=USER_AGENT)
+    for attempt in range(3):
+        _check_cancel()
+        digest, count = hashlib.sha256(), 0
+        _update(stage='download', done=0)
+        try:
+            with partial.open('wb') as target:
+                def write(chunk):
+                    nonlocal count
+                    _check_cancel()
+                    count += len(chunk)
+                    if count > PACK['bytes']:
+                        raise mmhq.ImportError_('checksum')
+                    target.write(chunk)
+                    digest.update(chunk)
+                    _update(done=count)
+                fetcher.get(PACK['url'], limit=PACK['bytes'], timeout=7200,
+                            sink=write, stop=CANCEL.is_set)
+        except updater.UpdateError as exc:
+            code, retry = _network_error(exc)
+            if retry and attempt < 2:
+                _update(stage='retry', done=0)
+                if CANCEL.wait(2 * (attempt + 1)):
+                    raise mmhq.ImportError_('cancelled')
+                continue
+            raise mmhq.ImportError_(code) from None
+        _check_cancel()
+        if count != PACK['bytes'] or digest.hexdigest() != PACK['sha256']:
+            raise mmhq.ImportError_('checksum')
+        return
+
+
+def _download(data, proxy=''):
     cache = store(data) / 'cache'
     archive, partial = cache / PACK['name'], cache / (PACK['name'] + '.part')
     try:
@@ -71,23 +134,7 @@ def _download(data):
         if not ready:
             if shutil.disk_usage(cache).free < PACK['bytes'] + 512 * 1024 * 1024:
                 raise mmhq.ImportError_('disk_space')
-            _update(stage='download', done=0)
-            request = urllib.request.Request(PACK['url'], headers={'User-Agent': 'Save-Garage-contribution-model-installer'})
-            digest, count = hashlib.sha256(), 0
-            with urllib.request.urlopen(request, timeout=30) as response, partial.open('wb') as target:
-                if not response.geturl().startswith('https://'):
-                    raise mmhq.ImportError_('download_failed')
-                while chunk := response.read(1024 * 1024):
-                    _check_cancel()
-                    count += len(chunk)
-                    if count > PACK['bytes']:
-                        raise mmhq.ImportError_('checksum')
-                    digest.update(chunk)
-                    target.write(chunk)
-                    _update(done=count)
-            _check_cancel()
-            if count != PACK['bytes'] or digest.hexdigest() != PACK['sha256']:
-                raise mmhq.ImportError_('checksum')
+            _fetch(partial, proxy)
             os.replace(partial, archive)
         _check_cancel()
         # Starting the import and exposing its job are atomic relative to status/cancel.
@@ -97,7 +144,13 @@ def _download(data):
     except mmhq.ImportError_ as exc:
         code = str(exc)
         _update(state='cancelled' if code == 'cancelled' else 'error', stage='', error=code)
-    except (OSError, ValueError):
+    except OSError as exc:
+        code = ('disk_space' if exc.errno == errno.ENOSPC or getattr(exc, 'winerror', None) == 112
+                else 'storage_permission' if isinstance(exc, PermissionError) or getattr(exc, 'winerror', None) == 5
+                else 'storage_failed')
+        _update(state='error', stage='', error=code)
+    except Exception:
+        # A failed background task must settle, rather than leave a permanently running progress bar.
         _update(state='error', stage='', error='download_failed')
     finally:
         # Only the installer-owned incomplete download is disposable. Imported files and saves are untouched.
@@ -107,13 +160,13 @@ def _download(data):
             pass
 
 
-def start_download(data):
+def start_download(data, proxy=''):
     with LOCK:
         if DOWNLOAD['state'] == 'running' or mmhq.status(store(data))['state'] == 'running':
             raise mmhq.ImportError_('busy')
         CANCEL.clear()
         DOWNLOAD.update(state='running', stage='download', done=0, total=PACK['bytes'], error='')
-        threading.Thread(target=_download, args=(data,), name='car-model-download', daemon=True).start()
+        threading.Thread(target=_download, args=(data, proxy), name='car-model-download', daemon=True).start()
     return status(data)
 
 
