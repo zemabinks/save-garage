@@ -6396,6 +6396,11 @@ class H(BaseHTTPRequestHandler):
         if path == '/api/mymods/hq':
             import car_models
             return self._send(200, car_models.status(DATA))
+        if path == '/api/mymods/hq/diagnostics':
+            import car_models
+            if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                return self._send(403, {'error': 'forbidden'})
+            return self._send(200, car_models.diagnostics(DATA))
         if path.startswith('/mm-hq/'):
             import mmhq
             name = unquote(path[len('/mm-hq/'):])
@@ -6633,7 +6638,7 @@ class H(BaseHTTPRequestHandler):
                 raise Fail('draft_too_big')
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
-            if path in ('/api/mymods/hq/ls', '/api/mymods/hq/import', '/api/mymods/hq/download', '/api/mymods/hq/cancel'):
+            if path in ('/api/mymods/hq/ls', '/api/mymods/hq/import', '/api/mymods/hq/download', '/api/mymods/hq/cancel', '/api/mymods/hq/discard'):
                 import mmhq, car_models
                 if not ipaddress.ip_address(self.client_address[0]).is_loopback:
                     raise Fail('forbidden')
@@ -6644,6 +6649,8 @@ class H(BaseHTTPRequestHandler):
                         result = car_models.start_download(DATA, proxy=G.proxy)
                     elif path.endswith('/cancel'):
                         result = car_models.cancel(DATA)
+                    elif path.endswith('/discard'):
+                        result = car_models.discard_partial(DATA)
                     elif path.endswith('/import'):
                         result = car_models.start_import(str(body.get('path') or ''), DATA)
                     else:
@@ -7065,7 +7072,8 @@ def idle_watch():
     """Exit when the page has been closed for 10 minutes and no job is running, so nothing lingers in the background."""
     while True:
         time.sleep(30)
-        if JOB['status'] != 'running' and time.time() - LAST_SEEN['t'] > 600:
+        import car_models
+        if JOB['status'] != 'running' and car_models.DOWNLOAD['state'] not in ('running', 'installing') and time.time() - LAST_SEEN['t'] > 600:
             kill_proc(); cleanup_session_pairings(); os._exit(0)
 
 
@@ -7105,6 +7113,8 @@ def main():
             open_browser(url)
         return
     DATA.mkdir(parents=True, exist_ok=True)
+    import car_models
+    car_models.recover_on_start(DATA)
     load_signin()                               # and a config.json holding a sign-in that others could read is made private
     keep_limits()                               # GarlicSaves' rate limit and pauses from before a restart (1.56.0)
     srv = ThreadingHTTPServer((BIND, PORT), H)

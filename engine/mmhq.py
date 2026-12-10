@@ -35,6 +35,10 @@ import threading
 import time
 import zipfile
 import tempfile
+import hashlib
+from pathlib import Path
+
+import model_download
 
 NAME = re.compile(r'[a-z0-9_]+(\.opts)?\.(glb|json|webp)')
 TABLE = 'gta6-table.json'
@@ -406,28 +410,119 @@ def _json_of(z, where):
         return None
 
 
-def _run(folder, ui):
-    z = None
+def _inventory(folder, deep=False, progress=None):
+    folder = Path(folder)
+    index = _load(str(folder / 'index.json'))
+    files = index.get('files')
+    cars = index.get('cars')
+    if not isinstance(files, list) or not isinstance(cars, dict) or not cars or len(files) > MAX_FILES:
+        raise ImportError_('incomplete')
+    names = set(files)
+    if len(names) != len(files) or any(not isinstance(n, str) or not NAME.fullmatch(n) or n == 'index.json' for n in files):
+        raise ImportError_('incomplete')
+    for asset in cars.values():
+        if not isinstance(asset, str) or not {asset + '.glb', asset + '.opts.json', asset + '_parts.opts.json'} <= names:
+            raise ImportError_('incomplete')
+    manifest = {}
+    for i, name in enumerate(files):
+        path = folder / name
+        if not path.is_file() or path.is_symlink():
+            raise ImportError_('incomplete')
+        if deep:
+            if CANCEL.is_set():
+                raise ImportError_('cancelled')
+            digest = hashlib.sha256()
+            with path.open('rb') as f:
+                while chunk := f.read(1 << 20):
+                    if CANCEL.is_set():
+                        raise ImportError_('cancelled')
+                    digest.update(chunk)
+            manifest[name] = [path.stat().st_size, digest.hexdigest()]
+            if progress:
+                progress(i + 1, len(files))
+    return index, manifest
+
+
+def installed(ui, deep=False, progress=None):
+    """An index alone is not proof of installation: its files and committed inventory must agree."""
+    dst = Path(ui) / 'mm-hq'
     try:
+        manifest = _load(str(dst / '.installation.json'))
+        index, checked = _inventory(dst, deep, progress)
+        recorded = manifest['files']
+        if set(recorded) != set(index['files']):
+            return None
+        for name, value in recorded.items():
+            if not isinstance(value, list) or len(value) != 2 or (dst / name).stat().st_size != value[0]:
+                return None
+        if deep and checked != recorded:
+            return None
+        digest = hashlib.sha256((dst / 'index.json').read_bytes()).hexdigest()
+        if digest != manifest['indexSha256']:
+            return None
+        return {'cars': len(index['cars']), 'files': len(index['files']), 'packSha256': manifest.get('packSha256')}
+    except (OSError, ValueError, KeyError, TypeError, ImportError_):
+        return None
+
+
+def recover(ui):
+    """Settle only our fixed-name model transaction. No save/settings path appears in the journal."""
+    ui = Path(ui)
+    journal, active, previous, staging = ui / '.model-install.json', ui / 'mm-hq', ui / '.models-previous', ui / '.models-next'
+    if not journal.exists():
+        return False
+    if previous.exists():
+        if not installed(ui):
+            if active.exists():
+                shutil.rmtree(active)
+            previous.rename(active)
+        else:
+            shutil.rmtree(previous)
+    if staging.exists():
+        shutil.rmtree(staging)
+    journal.unlink(missing_ok=True)
+    return True
+
+
+def _run(folder, ui, expected=None):
+    z = None
+    ui = Path(ui)
+    dst = ui / '.models-next'
+    journal = ui / '.model-install.json'
+    try:
+        ui.mkdir(parents=True, exist_ok=True)
+        recover(ui)
+        with LOCK:
+            JOB.update(state='running', stage='scan', done=0, total=0, error='', result=None, source='')
         got = find(folder)
         if not got['cars']:
             raise ImportError_('no_cars')
-        dst = os.path.join(str(ui), 'mm-hq')
-        os.makedirs(dst, exist_ok=True)
+        if expected and (len(got['cars']) != expected['cars'] or len(got['files']) != expected['files']):
+            raise ImportError_('incomplete')
         z = zipfile.ZipFile(got['zip']) if got['zip'] else None
         todo = sorted(got['files'].items())
         sizes = [z.getinfo(src).file_size if z else os.path.getsize(src) for _, src in todo]
         if len(todo) > MAX_FILES or sum(sizes) > MAX_TOTAL:
             raise ImportError_('too_large')
-        if shutil.disk_usage(dst).free < sum(sizes) + 128 * 1024 * 1024:
+        active = ui / 'mm-hq'
+        retained = {name: path for name, path in _named(str(active)).items() if name not in got['files']}
+        if shutil.disk_usage(ui).free < sum(sizes) + sum(os.path.getsize(p) for p in retained.values()) + (256 << 20):
             raise ImportError_('disk_space')
+        model_download.atomic_json(journal, {'version': 1, 'phase': 'staging'})
+        dst.mkdir()
+        # Preserve the previous import's union and colour table, without ever writing through a hard link.
+        if active.is_dir():
+            for name, path in retained.items():
+                _put(path, str(dst / name))
+            if (active / 'index.json').is_file():
+                shutil.copyfile(active / 'index.json', dst / 'index.json')
         with LOCK:
-            JOB.update(stage='files', done=0, total=len(todo))
+            JOB.update(stage='extract' if z else 'files', done=0, total=len(todo))
         how = {'same': 0, 'link': 0, 'copy': 0}
         for i, (name, src) in enumerate(todo):
             if CANCEL.is_set():
                 raise ImportError_('cancelled')
-            out = os.path.join(dst, name)
+            out = str(dst / name)
             how[_unzip(z, src, out) if z else _put(src, out)] += 1
             if i % 16 == 0:
                 with LOCK:
@@ -441,7 +536,30 @@ def _run(folder, ui):
                 raise ImportError_('cancelled')
             with LOCK:
                 JOB.update(done=i, total=n)
-        out = build_index(dst, table, seed, tick)
+        out = build_index(str(dst), table, seed, tick)
+        with LOCK:
+            JOB.update(stage='check', done=0, total=out['files'])
+        index, inventory = _inventory(dst, deep=True, progress=tick)
+        for asset in index['cars'].values():
+            if not isinstance(_load(str(dst / (asset + '.opts.json'))), dict) or not isinstance(_load(str(dst / (asset + '_parts.opts.json'))), dict):
+                raise ImportError_('incomplete')
+        if expected:
+            if any(len(index.get(key, ())) < count for key, count in expected.get('indexCounts', {}).items()):
+                raise ImportError_('incomplete')
+            for key, count in expected.get('fitment', {}).items():
+                if index.get('fitment', {}).get(key, {}).get('n', 0) < count:
+                    raise ImportError_('incomplete')
+        model_download.atomic_json(dst / '.installation.json', {'version': 1, 'packSha256': (expected or {}).get('sha256'),
+            'indexSha256': hashlib.sha256((dst / 'index.json').read_bytes()).hexdigest(), 'files': inventory})
+        if CANCEL.is_set():
+            raise ImportError_('cancelled')
+        with LOCK:
+            JOB.update(stage='publish', done=0, total=1)
+        model_download.atomic_json(journal, {'version': 1, 'phase': 'prepared'})
+        if active.exists():
+            active.rename(ui / '.models-previous')
+        dst.rename(active)
+        recover(ui)
         # imported: what this folder or zip brought (cars, files, and each kind of part); cars and files: all of mm-hq now
         out.update(layout=got['layout'], linked=how['link'], copied=how['copy'], kept=how['same'], table=bool(out['colours']),
                    imported=dict(_kinds(got['files']), cars=len(got['cars']), files=len(got['files'])))
@@ -449,16 +567,26 @@ def _run(folder, ui):
             JOB.update(state='done', stage='', result=out, error='')
     except (zipfile.BadZipFile, RuntimeError):      # a damaged or password-protected zip
         with LOCK:
-            JOB.update(state='error', error='bad_zip')
+            JOB.update(state='error', error='bad_zip' if JOB.get('stage') in ('scan', 'extract') else 'index_failed')
     except ImportError_ as e:
         with LOCK:
             JOB.update(state='error', error=str(e))
-    except Exception as e:                      # a full disk, a file in use, a folder that went away
+    except OSError as e:
+        import errno
+        code = 'disk_space' if e.errno == errno.ENOSPC or getattr(e, 'winerror', None) == 112 else 'storage_permission' if isinstance(e, PermissionError) else 'storage_failed'
         with LOCK:
-            JOB.update(state='error', error='failed', detail=repr(e)[:300])
+            JOB.update(state='error', error=code)
+    except Exception:                      # Never expose a private source path or raw exception in diagnostics.
+        with LOCK:
+            JOB.update(state='error', error='failed')
     finally:
         if z:
             z.close()
+        if journal.exists():
+            try:
+                recover(ui)
+            except OSError:
+                pass  # The journal remains for the next process/retry; the previous installation is retained.
 
 
 def start(folder, ui):
@@ -484,7 +612,9 @@ def status(ui):
     if out['state'] != 'running':
         try:
             idx = _load(os.path.join(str(ui), 'mm-hq', 'index.json'))
-            have = {'cars': len(idx.get('cars') or {}), 'files': len(idx.get('files') or [])}
+            files = idx.get('files') or []
+            if isinstance(files, list) and all(isinstance(n, str) and NAME.fullmatch(n) and os.path.isfile(os.path.join(str(ui), 'mm-hq', n)) for n in files):
+                have = {'cars': len(idx.get('cars') or {}), 'files': len(files)}
         except (OSError, ValueError, AttributeError):
             pass
     out['have'] = have

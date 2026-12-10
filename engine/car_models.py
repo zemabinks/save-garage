@@ -1,15 +1,20 @@
 # Save Garage contribution fork: optional Car Editor Studio model installation.
 # GPL-3.0 with the additional terms in NOTICE. Car Editor Studio is by expcodes.
-"""Download the explicitly requested, pinned model pack; never download or run an application."""
-import hashlib
+"""One model-only setup job, with resumable network data and a transactional installation."""
 import errno
+import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
+import sys
+import tempfile
 import threading
+import time
 
 import mmhq
+import model_download
 import updater
 
 PACK = {
@@ -17,26 +22,67 @@ PACK = {
     'url': 'https://github.com/expcodes/save-garage/releases/download/v1.56.0-mymods.3/mm-hq.zip',
     'release': 'https://github.com/expcodes/save-garage/releases/tag/v1.56.0-mymods.3',
     'bytes': 2070175919,
+    'expanded': 3902073068,
     'sha256': '2754ea9ad9a89999b2c5b0ca96c5056a0071ee8f74b10e9aa05b315852383bf9',
+    'cars': 184,
+    'files': 3954,
+    'fitment': {'rim_offset': 6, 'rim_offset_f': 6, 'rim_offset_r': 6},
+    'indexCounts': {'paint': 181, 'colours': 213, 'fitment': 18, 'handling': 12},
 }
 LOCK = threading.RLock()
 CANCEL = threading.Event()
 DOWNLOAD = {'state': 'idle', 'stage': '', 'done': 0, 'total': PACK['bytes'], 'error': ''}
-USER_AGENT = 'Save-Garage-contribution-model-installer'
+DIAGNOSTIC = {}
+RATE = {'at': 0.0, 'done': 0, 'speed': 0.0}
 
 
 def store(data):
     return Path(data) / 'car-editor'
 
 
+def app_info():
+    root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
+    version = 'source'
+    try:
+        version = json.loads((root / 'fork-build.json').read_text(encoding='utf-8'))['version']
+    except (OSError, ValueError, KeyError):
+        try:
+            version = re.search(r"^VERSION = '([^']+)'", (root / 'engine/app.py').read_text(encoding='utf-8'), re.M)[1]
+        except (OSError, TypeError):
+            pass
+    frozen = bool(getattr(sys, 'frozen', False))
+    kind = ('installed' if (Path(sys.executable).parent / 'unins000.exe').is_file() else 'portable') if frozen and os.name == 'nt' else 'app bundle' if frozen and sys.platform == 'darwin' else 'packaged' if frozen else 'source'
+    return {'appBuild': version, 'os': platform.system(), 'osRelease': platform.release(),
+            'architecture': platform.machine(), 'buildKind': kind, 'installerProtocol': 2}
+
+
+def diagnostics(data):
+    with LOCK:
+        out = {**app_info(), **DIAGNOSTIC}
+    out['partialBytes'] = (model_download.partial_info(store(data) / 'cache', PACK) or {}).get('done', 0)
+    return out
+
+
 def status(data):
     out = mmhq.status(store(data))
     out.pop('source', None)
+    out.pop('detail', None)
     with LOCK:
         downloading = dict(DOWNLOAD)
-    if downloading['state'] in ('running', 'error', 'cancelled'):
-        out.update(downloading)
+        if downloading['state'] in ('running', 'error', 'cancelled'):
+            out.update(downloading)
+        if downloading['state'] == 'installing':
+            out['state'] = 'running' if out['state'] == 'idle' else out['state']
+        out['speed'] = RATE['speed'] if out.get('stage') == 'download' else 0
+    partial = model_download.partial_info(store(data) / 'cache', PACK)
+    out['resumeBytes'] = (partial or {}).get('done', 0)
+    if out['state'] == 'idle' and out['resumeBytes']:
+        out.update(state='cancelled', stage='download', done=out['resumeBytes'], total=PACK['bytes'], error='paused')
+    committed = mmhq.installed(store(data)) if out['state'] != 'running' else None
+    out['ready'] = bool(committed)
     out['pack'] = dict(PACK)
+    out['installerProtocol'] = 2
+    out['storage'] = dict(DIAGNOSTIC.get('storage') or {})
     return out
 
 
@@ -45,142 +91,186 @@ def _update(**values):
         DOWNLOAD.update(values)
 
 
-def _check_cancel():
-    if CANCEL.is_set():
-        raise mmhq.ImportError_('cancelled')
-
-
-def _digest(path):
-    digest = hashlib.sha256()
-    count = 0
-    with Path(path).open('rb') as source:
-        while chunk := source.read(1024 * 1024):
-            _check_cancel()
-            digest.update(chunk)
-            count += len(chunk)
-            _update(done=count)
-    return digest.hexdigest()
-
-
-def _network_error(exc):
-    """Return a useful, path/token-free error; curl's raw stderr can contain proxy credentials."""
-    if exc.code == 'cancelled':
-        return 'cancelled', False
-    if exc.code == 'too_large':
-        return 'checksum', False
-    match = re.search(r'curl exit (\d+):', exc.detail)
-    code = int(match.group(1)) if match else None
-    if code in (35, 51, 58, 60, 77, 80, 82, 83, 90, 91):
-        return 'download_tls', False
-    if code == 5:
-        return 'download_proxy', False
-    if code == 6:
-        return 'download_dns', True
-    if code == 28:
-        return 'download_timeout', True
-    if code == 22:
-        status = re.search(r'returned error:\s*(\d{3})\b', exc.detail)
-        return 'download_http', bool(status and int(status.group(1)) in (408, 429, 500, 502, 503, 504))
-    if code is None and exc.detail.startswith('curl:'):
-        return 'download_client', False
-    return 'download_failed', True
-
-
-def _fetch(partial, proxy):
-    # Use the same HTTPS transport as Save Garage's updater. In particular, Windows' System32 curl
-    # uses the OS certificate store instead of depending on a packaged Python's TLS configuration.
-    # Fetcher keeps certificate checks, HTTPS-only redirects, a byte limit and a bounded lifetime.
-    fetcher = updater.Fetcher(proxy=proxy, user_agent=USER_AGENT)
-    for attempt in range(3):
-        _check_cancel()
-        digest, count = hashlib.sha256(), 0
-        _update(stage='download', done=0)
-        try:
-            with partial.open('wb') as target:
-                def write(chunk):
-                    nonlocal count
-                    _check_cancel()
-                    count += len(chunk)
-                    if count > PACK['bytes']:
-                        raise mmhq.ImportError_('checksum')
-                    target.write(chunk)
-                    digest.update(chunk)
-                    _update(done=count)
-                fetcher.get(PACK['url'], limit=PACK['bytes'], timeout=7200,
-                            sink=write, stop=CANCEL.is_set)
-        except updater.UpdateError as exc:
-            code, retry = _network_error(exc)
-            if retry and attempt < 2:
-                _update(stage='retry', done=0)
-                if CANCEL.wait(2 * (attempt + 1)):
-                    raise mmhq.ImportError_('cancelled')
-                continue
-            raise mmhq.ImportError_(code) from None
-        _check_cancel()
-        if count != PACK['bytes'] or digest.hexdigest() != PACK['sha256']:
-            raise mmhq.ImportError_('checksum')
-        return
-
-
-def _download(data, proxy=''):
+def _space(data, done=0, needs_download=True):
     cache = store(data) / 'cache'
-    archive, partial = cache / PACK['name'], cache / (PACK['name'] + '.part')
+    cache.mkdir(parents=True, exist_ok=True)
+    fd, path = tempfile.mkstemp(prefix='.write-check-', dir=cache)
+    os.close(fd)
+    os.unlink(path)
+    # Streaming writes go directly into the verified checkpoint, without a second archive.
+    required = PACK.get('expanded', 0) + (max(0, PACK['bytes'] - done) if needs_download else 0) + (256 << 20)
+    free = shutil.disk_usage(cache).free
+    with LOCK:
+        DIAGNOSTIC['storage'] = {'requiredBytes': required, 'freeBytes': free, 'enough': free >= required, 'writable': True}
+    if free < required:
+        raise OSError(errno.ENOSPC, 'model storage')
+
+
+def _tick(data, stage, done, total, **extra):
+    if stage == 'preflight':
+        _space(data, done, True)
+    now = time.monotonic()
+    with LOCK:
+        if stage == 'download':
+            elapsed = now - RATE['at']
+            if RATE['at'] and elapsed >= .5 and done >= RATE['done']:
+                speed = (done - RATE['done']) / elapsed
+                RATE['speed'] = speed if not RATE['speed'] else RATE['speed'] * .6 + speed * .4
+                RATE.update(at=now, done=done)
+            elif not RATE['at']:
+                RATE.update(at=now, done=done)
+        DOWNLOAD.update(stage=stage, done=done, total=total)
+        DIAGNOSTIC.update(stage=stage, downloadedBytes=done if stage in ('download', 'retry') else DIAGNOSTIC.get('downloadedBytes', 0))
+        for key in ('http', 'resumed', 'transport', 'proxy', 'network'):
+            if extra.get(key) is not None:
+                DIAGNOSTIC[key] = extra[key]
+
+
+def _storage_error(exc):
+    return ('disk_space' if exc.errno == errno.ENOSPC or getattr(exc, 'winerror', None) == 112
+            else 'storage_permission' if isinstance(exc, PermissionError) or getattr(exc, 'winerror', None) == 5
+            else 'storage_failed')
+
+
+def _acquire(data):
+    lock = updater.FileLock(store(data) / '.setup.lock')
     try:
-        cache.mkdir(parents=True, exist_ok=True)
-        ready = False
-        if archive.is_file() and archive.stat().st_size == PACK['bytes']:
-            _update(stage='verify', done=0)
-            ready = _digest(archive) == PACK['sha256']
-        if not ready:
-            if shutil.disk_usage(cache).free < PACK['bytes'] + 512 * 1024 * 1024:
-                raise mmhq.ImportError_('disk_space')
-            _fetch(partial, proxy)
-            os.replace(partial, archive)
-        _check_cancel()
-        # Starting the import and exposing its job are atomic relative to status/cancel.
-        with LOCK:
-            mmhq.start(str(archive), store(data))
-            DOWNLOAD.update(state='done', stage='', error='')
-    except mmhq.ImportError_ as exc:
-        code = str(exc)
-        _update(state='cancelled' if code == 'cancelled' else 'error', stage='', error=code)
+        if not lock.acquire():
+            raise mmhq.ImportError_('busy')
     except OSError as exc:
-        code = ('disk_space' if exc.errno == errno.ENOSPC or getattr(exc, 'winerror', None) == 112
-                else 'storage_permission' if isinstance(exc, PermissionError) or getattr(exc, 'winerror', None) == 5
-                else 'storage_failed')
-        _update(state='error', stage='', error=code)
-    except Exception:
-        # A failed background task must settle, rather than leave a permanently running progress bar.
-        _update(state='error', stage='', error='download_failed')
-    finally:
-        # Only the installer-owned incomplete download is disposable. Imported files and saves are untouched.
+        code = _storage_error(exc)
+        with LOCK:
+            DIAGNOSTIC.clear()
+            DIAGNOSTIC.update(stage='preflight', error=code, storage={'writable': False})
+        raise mmhq.ImportError_(code) from None
+    return lock
+
+
+def recover_on_start(data):
+    if (store(data) / '.model-install.json').is_file():
         try:
-            partial.unlink(missing_ok=True)
-        except OSError:
-            pass
+            lock = _acquire(data)
+        except mmhq.ImportError_ as exc:
+            if str(exc) != 'busy':
+                _settle_error(str(exc))
+            return
+        try:
+            mmhq.recover(store(data))
+        except OSError as exc:
+            _settle_error(_storage_error(exc))
+        finally:
+            lock.release()
+
+
+def _settle_error(code, **details):
+    with LOCK:
+        DIAGNOSTIC.update(error=code, **details)
+        DOWNLOAD.update(state='cancelled' if code in ('cancelled', 'paused') else 'error', error=code)
+
+
+def _install(path, data, expected=None):
+    with mmhq.LOCK:
+        mmhq.JOB.update(state='running', stage='scan', done=0, total=0, error='', result=None)
+    _update(state='installing', stage='scan')
+    mmhq._run(str(path), store(data), expected)
+    result = mmhq.status(store(data))
+    with LOCK:
+        DIAGNOSTIC.update(stage=result.get('stage'), installationVerified=result['state'] == 'done')
+    if result['state'] != 'done':
+        _settle_error(result.get('error') or 'failed', installationStage=result.get('stage'))
+    else:
+        _update(state='done', stage='', error='')
+
+
+def _download(data, proxy='', setup_lock=None):
+    lock = setup_lock
+    try:
+        lock = lock or _acquire(data)
+        mmhq.recover(store(data))
+        existing = mmhq.installed(store(data))
+        if existing and existing.get('packSha256') == PACK['sha256']:
+            existing = mmhq.installed(store(data), deep=True, progress=lambda n, t: _tick(data, 'check', n, t))
+        if existing and existing.get('packSha256') == PACK['sha256']:
+            with mmhq.LOCK:
+                mmhq.JOB.update(state='done', stage='', error='', result=existing)
+            DIAGNOSTIC.update(installationVerified=True, checksumPassed=True, reusedModels=True)
+            return _update(state='done', stage='', error='')
+        tick = lambda stage, done, total, **kw: _tick(data, stage, done, total, **kw)
+        archive = model_download.download(PACK, store(data) / 'cache', CANCEL, tick, proxy)
+        with LOCK:
+            DIAGNOSTIC.update(checksumPassed=True, downloadedBytes=PACK['bytes'])
+        if CANCEL.is_set():
+            raise model_download.DownloadError('cancelled')
+        _space(data, needs_download=False)
+        _install(archive, data, PACK)
+    except model_download.DownloadError as exc:
+        _settle_error(exc.code, http=exc.http, network=exc.transport, checksumPassed=False if exc.code == 'checksum' else DIAGNOSTIC.get('checksumPassed'))
+    except mmhq.ImportError_ as exc:
+        _settle_error(str(exc))
+    except OSError as exc:
+        code = _storage_error(exc)
+        if code == 'storage_permission':
+            DIAGNOSTIC['storage'] = {'writable': False}
+        _settle_error(code)
+    except Exception:
+        _settle_error('failed')
+    finally:
+        if lock:
+            lock.release()
 
 
 def start_download(data, proxy=''):
     with LOCK:
-        if DOWNLOAD['state'] == 'running' or mmhq.status(store(data))['state'] == 'running':
+        if DOWNLOAD['state'] in ('running', 'installing') or mmhq.status(store(data))['state'] == 'running':
             raise mmhq.ImportError_('busy')
+        lock = _acquire(data)
         CANCEL.clear()
-        DOWNLOAD.update(state='running', stage='download', done=0, total=PACK['bytes'], error='')
-        threading.Thread(target=_download, args=(data, proxy), name='car-model-download', daemon=True).start()
+        mmhq.CANCEL.clear()
+        DIAGNOSTIC.clear()
+        DIAGNOSTIC.update(checksumPassed=None, resumed=False, downloadedBytes=0, transport='system curl')
+        RATE.update(at=0, done=0, speed=0)
+        DOWNLOAD.update(state='running', stage='preflight', done=0, total=PACK['bytes'], error='')
+        threading.Thread(target=_download, args=(data, proxy, lock), name='car-model-download', daemon=True).start()
     return status(data)
 
 
 def start_import(path, data):
     with LOCK:
-        if DOWNLOAD['state'] == 'running':
+        if DOWNLOAD['state'] in ('running', 'installing') or mmhq.status(store(data))['state'] == 'running':
             raise mmhq.ImportError_('busy')
-        result = mmhq.start(path, store(data))
-        DOWNLOAD.update(state='idle', stage='', error='')
-        return result
+        lock = _acquire(data)
+        CANCEL.clear()
+        mmhq.CANCEL.clear()
+        DOWNLOAD.update(state='installing', stage='scan', done=0, total=0, error='')
+        DIAGNOSTIC.clear()
+        DIAGNOSTIC.update(transport='local import', checksumPassed=None)
+    def run():
+        try:
+            _install(path, data)
+        except OSError as exc:
+            _settle_error(_storage_error(exc))
+        except Exception:
+            _settle_error('failed')
+        finally:
+            lock.release()
+    threading.Thread(target=run, name='car-model-import', daemon=True).start()
+    return status(data)
 
 
 def cancel(data):
+    CANCEL.set()
+    mmhq.cancel()
+    return status(data)
+
+
+def discard_partial(data):
     with LOCK:
-        CANCEL.set()
-        mmhq.cancel()
+        if DOWNLOAD['state'] in ('running', 'installing'):
+            raise mmhq.ImportError_('busy')
+        lock = _acquire(data)
+        try:
+            model_download.discard(store(data) / 'cache', PACK)
+            DOWNLOAD.update(state='idle', stage='', done=0, error='')
+        finally:
+            lock.release()
     return status(data)
