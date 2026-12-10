@@ -211,7 +211,8 @@ def _download(data, proxy='', setup_lock=None):
         code = _storage_error(exc)
         if code == 'storage_permission':
             DIAGNOSTIC['storage'] = {'writable': False}
-        _settle_error(code)
+        _settle_error(code, storageOperation=getattr(exc, 'model_operation', 'model_storage'),
+                      osError=getattr(exc, 'winerror', None) or exc.errno)
     except Exception:
         _settle_error('failed')
     finally:

@@ -12469,7 +12469,7 @@
     fetch('mm-hq/index.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(j => {
       if (j && j.cars) { MMHQ.cars = j.cars; MMHQ.files = new Set(j.files || []); MMHQ.paint = j.paint || {}; MMHQ.colours = j.colours || []; MMHQ.rimZones = j.rimZones || {}; MMHQ.fitment = j.fitment || {}; MMHQ.fitWords = j.fitWords || {}; MMHQ.handling = j.handling || {}; MMHQ.labelRegions = j.labelRegions || {}; MMHQ.state = 'ok'; } else MMHQ.state = 'none';
       geRefresh();
-    }).catch(() => { MMHQ.state = 'none'; });
+    }).catch(() => { MMHQ.state = 'none'; geRefresh(); });
     return false;
   }
   const mmHqCar = model => (mmHqIndex() && MMHQ.cars[model]) || null;
@@ -14899,6 +14899,9 @@ Each car gets the stickers/parts of one kind of big vehicle. Your other looks st
   async function geMount() {
     const host = main.querySelector('[data-ge3d-host]'), stOn = !!main.querySelector('.st');   // MY MODS: CAR STUDIO
     document.body.classList.toggle('st-open', stOn);
+    // The setup prompt covers the entire Studio. Defer the basic viewer and its asynchronous
+    // redraws until the player dismisses the prompt or the installed models become available.
+    if (stOn && (MMHQ.state === 'wait' || main.querySelector('[data-st-ask]'))) return;
     if (stOn) { const l = main.querySelector('.st .st-list'); if (l) l.scrollTop = ST.y || 0; requestAnimationFrame(() => GE.viewer?.resize()); }
     if (host) { pmPin(); pmApply(); pmThumbs(); mmCarsKeep(); const pane = main.querySelector('.mm-pane'); if (pane) pane.scrollTop = MMT.y[pane.dataset.mmPane] || 0; }                   // MY MODS: the pinned view and the search
     if (!host) { geClose(); return; }

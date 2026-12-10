@@ -4,6 +4,7 @@ import hashlib
 import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -229,3 +230,32 @@ class ResumableDownload(unittest.TestCase):
         ]:
             with self.subTest(headers=headers), self.assertRaises(md.DownloadError):
                 md._validate((206, headers), 10, 19, 100, '"old"')
+
+    def test_checkpoint_retries_a_transient_windows_sharing_violation(self):
+        state = self.cache / 'state.json'
+        md.atomic_json(state, {'done': 1})
+        denied = PermissionError('synthetic file sharing error')
+        denied.winerror = 32
+        real_replace = os.replace
+        with mock.patch.object(md.os, 'replace', side_effect=[denied, None]) as change, mock.patch.object(md.time, 'sleep'):
+            md.atomic_json(state, {'done': 2})
+            self.assertEqual(change.call_count, 2)
+        real_replace(state.with_name('state.json.tmp'), state)
+        self.assertEqual(json.loads(state.read_text()), {'done': 2})
+
+    @unittest.skipUnless(os.name == 'nt', 'requires Windows file sharing semantics')
+    def test_native_open_checkpoint_reader_allows_delayed_publication(self):
+        state = self.cache / 'state.json'
+        md.atomic_json(state, {'done': 1})
+        candidate = self.cache / 'state.next'
+        candidate.write_text('{"done":2}')
+        with state.open('rb') as reader:
+            with self.assertRaises(PermissionError):
+                os.replace(candidate, state)
+            release = threading.Timer(.15, reader.close)
+            release.start()
+            try:
+                md.replace_file(candidate, state, 'publish_metadata')
+            finally:
+                release.join()
+        self.assertEqual(json.loads(state.read_text()), {'done': 2})

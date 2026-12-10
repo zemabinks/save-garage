@@ -366,7 +366,7 @@ def build_index(dst, table=None, seed=None, tick=None):
     tmp = os.path.join(dst, 'index.json.part')
     with open(tmp, 'w', encoding='utf-8') as fh:
         json.dump(index, fh, separators=(',', ':'))
-    os.replace(tmp, os.path.join(dst, 'index.json'))
+    model_download.replace_file(tmp, os.path.join(dst, 'index.json'), 'publish_index')
     return {'cars': len(cars), 'files': len(files), 'colours': len(colours)}
 
 
@@ -379,7 +379,7 @@ def _copy_stream(source, out):
                 if CANCEL.is_set():
                     raise ImportError_('cancelled')
                 target.write(chunk)
-        os.replace(tmp, out)
+        model_download.replace_file(tmp, out, 'publish_member')
     finally:
         try:
             os.unlink(tmp)
@@ -475,7 +475,7 @@ def recover(ui):
         if not installed(ui):
             if active.exists():
                 shutil.rmtree(active)
-            previous.rename(active)
+            model_download.replace_file(previous, active, 'restore_models')
         else:
             shutil.rmtree(previous)
     if staging.exists():
@@ -557,8 +557,8 @@ def _run(folder, ui, expected=None):
             JOB.update(stage='publish', done=0, total=1)
         model_download.atomic_json(journal, {'version': 1, 'phase': 'prepared'})
         if active.exists():
-            active.rename(ui / '.models-previous')
-        dst.rename(active)
+            model_download.replace_file(active, ui / '.models-previous', 'retain_models')
+        model_download.replace_file(dst, active, 'publish_models')
         recover(ui)
         # imported: what this folder or zip brought (cars, files, and each kind of part); cars and files: all of mm-hq now
         out.update(layout=got['layout'], linked=how['link'], copied=how['copy'], kept=how['same'], table=bool(out['colours']),
