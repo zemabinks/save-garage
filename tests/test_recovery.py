@@ -301,11 +301,12 @@ class RecoveryWindowTests(unittest.TestCase):
                     patch.object(app, 'read_slot', side_effect=lambda name, top: dict(slot, dir=str(top))), \
                     patch.object(app, 'encrypt_and_import', side_effect=packaged), patch.object(app, 'stage'), \
                     patch.object(app, 'log'):
-                t0 = time.time()
-                app.job_recover(SLOT, 's' * 24, recovery_file())
+                made_at = int(now) + 0.12367
+                with patch.object(app.time, 'time', return_value=made_at):
+                    app.job_recover(SLOT, 's' * 24, recovery_file())
             new = Path(app.STATE['session'])
             made = json.loads((new / 'recovery-source.json').read_text())['created']
-            self.assertTrue(t0 - 1 <= made <= time.time())
+            self.assertEqual(made, round(made_at, 3))
             # the oldest by when it was made goes, though its folder changed last
             self.assertEqual(app.recovery_copies(session), [new, old[0], old[1]])
             self.assertFalse(old[2].exists())
