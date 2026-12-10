@@ -6638,7 +6638,7 @@ class H(BaseHTTPRequestHandler):
                 raise Fail('draft_too_big')
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
-            if path in ('/api/mymods/hq/locations', '/api/mymods/hq/clear-archive', '/api/mymods/hq/ls', '/api/mymods/hq/import', '/api/mymods/hq/download', '/api/mymods/hq/cancel', '/api/mymods/hq/discard'):
+            if path in ('/api/mymods/hq/pick-folder', '/api/mymods/hq/locations', '/api/mymods/hq/clear-archive', '/api/mymods/hq/ls', '/api/mymods/hq/import', '/api/mymods/hq/download', '/api/mymods/hq/cancel', '/api/mymods/hq/discard'):
                 import mmhq, car_models
                 if not ipaddress.ip_address(self.client_address[0]).is_loopback:
                     raise Fail('forbidden')
@@ -6647,6 +6647,15 @@ class H(BaseHTTPRequestHandler):
                 try:
                     if path.endswith('/download'):
                         result = car_models.start_download(DATA, proxy=G.proxy, destination=body.get('destination'))
+                    elif path.endswith('/pick-folder'):
+                        import folder_picker
+                        initial = body.get('path') or str(car_models.store(DATA))
+                        if not isinstance(initial, str):
+                            raise Fail('bad_request')
+                        try:
+                            result = {'path': folder_picker.choose(initial)}
+                        except folder_picker.PickerError as exc:
+                            raise Fail(str(exc))
                     elif path.endswith('/locations'):
                         result = car_models.locations(DATA, body.get('path'))
                     elif path.endswith('/clear-archive'):
