@@ -278,6 +278,7 @@ class Routes(ModelSetup):
         volume.mkdir()
         choice = car_models.locations(self.root, str(volume))
         self.assertFalse(Path(choice['target']).exists())
+        self.assertGreaterEqual(choice['requiredBytes'], car_models.PACK['bytes'] + car_models.PACK['expanded'])
         self.assertEqual(car_models.locations(self.root)['path'], str(self.root / 'car-editor'))
         with car_models._acquire(self.root, str(volume)):
             chosen = car_models.store(self.root)

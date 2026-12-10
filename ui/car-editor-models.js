@@ -102,7 +102,7 @@
         if (!picker.open || turn !== serial) return;
         folder = view; defaultPath = view.default || defaultPath; input.value = view.path;
         up.disabled = view.parent == null;
-        note.textContent = view.target ? `Install location: ${view.target}${view.freeBytes == null ? '' : ' · ' + bytes(view.freeBytes) + ' available'}` : view.path ? 'This location is unavailable. Reconnect the drive or choose another folder.' : 'Choose a drive or folder.';
+        note.textContent = view.target ? `Install location: ${view.target} · Up to ${bytes(view.requiredBytes)} needed${view.freeBytes == null ? '' : ' · ' + bytes(view.freeBytes) + ' available'}` : view.path ? 'This location is unavailable. Reconnect the drive or choose another folder.' : 'Choose a drive or folder.';
         for (const item of view.folders) {
           const button = document.createElement('button'); button.type = 'button'; button.className = 'btn small quiet';
           button.textContent = item.name; button.onclick = () => browse(item.path); list.append(button);

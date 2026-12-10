@@ -13393,7 +13393,7 @@
     }).join('') : '';
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T('My presets'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
       ${presetError ? `<p class="st-note" role="alert">${esc(T(presetError))}</p>` : ''}
-      <p class="st-note">${esc(T('Named presets are stored on this computer and shared across browsers. Applying a preset in this preview only changes the example.'))}</p>
+      <p class="st-note">${esc(T(globalThis.SG_EDITOR_EXAMPLE ? 'Named presets are stored on this computer. Applying one here changes only the example car.' : 'Named presets are stored in the app data folder and shared across browsers.'))}</p>
       <p class="st-note">${esc(T('Save this car’s whole tune under a name, put it on another car in one click, or pass it on as a code. A part the other car has no list for goes on through Merge.'))}</p>
       <div class="st-pre-f"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
       ${my}
