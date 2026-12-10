@@ -1,0 +1,13 @@
+.cm-dialog { width: min(38rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.5rem; border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-lg); background: var(--sg-surface-1); color: var(--sg-text-1); }
+.cm-dialog::backdrop { background: rgb(5 4 15 / .75); }
+.cm-head { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.cm-head h2 { margin: 0; }
+.cm-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; }
+.cm-progress progress { display: block; width: 100%; accent-color: var(--sg-accent-solid); }
+
+.cm-picker { margin-block: 1rem; border-block: 1px solid var(--sg-line-2); padding-block: 1rem; }
+.cm-picker form { display: flex; align-items: end; gap: .5rem; }
+.cm-picker label { display: grid; flex: 1; min-width: 0; gap: .4rem; }
+.cm-picker input { width: 100%; }
+.cm-folder-list { display: flex; flex-direction: column; align-items: stretch; gap: .4rem; max-height: 16rem; overflow: auto; margin-block: .75rem; }
+.cm-folder-list button { overflow-wrap: anywhere; text-align: start; }

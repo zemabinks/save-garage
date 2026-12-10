@@ -1,0 +1,76 @@
+"""Exercise the imported studio's actual draft functions, including coexistence with bulk plates."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+
+APP = (Path(__file__).resolve().parents[1] / 'ui/app.js').read_text()
+NODE = shutil.which('node')
+
+
+def cut(start, end):
+    a = APP.index(start)
+    return APP[a:APP.index(end, a)]
+
+
+@unittest.skipUnless(NODE, 'Node.js is not installed')
+class StudioDraft(unittest.TestCase):
+    def run_js(self, body):
+        code = """
+const S = {ga: {ge: {look: {}, pm: {}}}};
+const g = {mods: {car: {old_slot: '00000009'}}, mm: {car: {}}, add: {}, plates: {car: 'original'}, upgrades: {car: ['turbo']}};
+const store = g.mm.car;
+const pmStore = () => store, gaDraft = () => g;
+const calls = [];
+const geSelect = x => calls.push(x), pmDropEmpty = () => {}, gaTidy = () => {}, gaRender = () => {}, geRefresh = () => {};
+let M;
+const stChModel = () => M;
+const car = {kind: 'car', id: 'car', v: {key: 'car', mods: {words: ['00000001']}}};
+""" + cut('  function stChPick(', '  function stEditor(') + cut('  function stSnap(', '  function stAct(')
+        result = subprocess.run([NODE, '-e', code + '\n' + body], text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_fitment_word_replaces_saved_category_without_touching_other_edits(self):
+        out = self.run_js("""
+M = {cats: [{id: 42}], d: {optCat: new Map([[1, 42]])}};
+stChPut({file:'save'}, car, M, 42, 2);
+console.log(JSON.stringify({entry:store['ch:42'], plates:g.plates, upgrades:g.upgrades, calls}));
+""")
+        self.assertEqual(out['entry'], {'clean': True, 'from': '', 'ch': 42, 'put': ['00000002'], 'drop': ['00000001']})
+        self.assertEqual(out['plates'], {'car': 'original'})
+        self.assertEqual(out['upgrades'], {'car': ['turbo']})
+        self.assertEqual(out['calls'], [])
+
+    def test_own_known_part_uses_existing_mod_shop_selection(self):
+        out = self.run_js("""
+M = {cats: [{id: 42, slot: {slot:'rim', options:['00000002']}}]};
+store['ch:42'] = {put:['00000003']};
+stChPut({file:'save'}, car, M, 42, 2);
+console.log(JSON.stringify({store,calls}));
+""")
+        self.assertEqual(out['store'], {})
+        self.assertEqual(out['calls'], [{'dataset': {'geSlot': 'rim'}, 'value': '00000002'}])
+
+    def test_undo_car_tune_preserves_later_plate_and_upgrade_edits(self):
+        out = self.run_js("""
+const before = stSnap('save');
+g.mods.car.old_slot = '00000002'; g.mm.car.fit = {put:['00000002']};
+g.plates.car = 'ZE MAN'; g.upgrades.car.push('nitrous');
+stRestore(before);
+console.log(JSON.stringify({mods:g.mods, mm:g.mm, plates:g.plates, upgrades:g.upgrades}));
+""")
+        self.assertEqual(out['mods'], {'car': {'old_slot': '00000009'}})
+        self.assertEqual(out['mm'], {'car': {}})
+        self.assertEqual(out['plates'], {'car': 'ZE MAN'})
+        self.assertEqual(out['upgrades'], {'car': ['turbo', 'nitrous']})
+
+    def test_picking_saved_fitment_removes_only_that_category_draft(self):
+        out = self.run_js("""
+M = {cats:[{id:42}], d:{optCat:new Map([[1,42]])}};
+store['ch:42'] = {put:['00000002']}; store.other = {put:['00000009']};
+stChPut({file:'save'}, car, M, 42, 1);
+console.log(JSON.stringify(store));
+""")
+        self.assertEqual(out, {'other': {'put': ['00000009']}})
