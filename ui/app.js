@@ -3124,10 +3124,11 @@
   // the home of the Edit step: what people come to do, each a card with what it covers and its edits so far; the other
   // sections as small buttons under More tools (nothing is left out: every section is one click from here)
   function taskHub(s) {
-    const pct = overallOf(s);
-    const status = {money: (() => { const bank = (s.items || []).find(x => x.kind === 'bank'); return bank ? `<span>Bank</span> <span class="cash fig">$${nf.format(bank.value)}</span>` : ''; })(),
+    const preview = S.editorPreview;
+    const pct = preview ? null : overallOf(s);
+    const status = preview ? {} : {money: (() => { const bank = (s.items || []).find(x => x.kind === 'bank'); return bank ? `<span>Bank</span> <span class="cash fig">$${nf.format(bank.value)}</span>` : ''; })(),
       complete: pct != null ? `<span class="fig">${esc(`${nf2.format(pct)}% complete`)}</span>` : ''};
-    return `${supportNudge()}<section class="hub" aria-labelledby="hub-h"><h2 class="hub-h" id="hub-h">What do you want to change?</h2>
+    return `${preview ? '' : supportNudge()}<section class="hub" aria-labelledby="hub-h"><h2 class="hub-h" id="hub-h">What do you want to change?</h2>
       <ul class="hub-grid" role="list">${TASKS.map(([id, title, line, icon, tab, sub, counts]) => `
         <li><button type="button" class="task${id === 'fix' ? ' is-fix' : ''}" data-act="tab" data-tab="${tab}"${sub ? ` data-sub="${sub}"` : ''} id="task-${id}" aria-describedby="task-${id}-d">
           <span class="task-ic" aria-hidden="true">${ic(icon)}</span>
@@ -3143,10 +3144,10 @@
   // inside a section: back to the tasks, and every section as a chip (the same tabs as before, smaller); the bar stays at
   // the top of the window while the section scrolls, with the save's slot and mission, so the save is always in view
   function sectionNav(sel) {
-    const s = slotOf(S.slot);
+    const preview = S.editorPreview, s = preview ? null : slotOf(S.slot);
     return `<div class="edit-nav" data-edit-nav>
         <div class="en-row"><button type="button" class="btn small quiet en-back" data-act="tab" data-tab="overview">${ic('chevron-right')}All tasks</button>
-          <span class="en-save">${slotTag(s)}${pendingDec(s) ? `<h1 class="en-t" id="save-h">${esc(label(s))}</h1>` : `<h1 class="en-t" id="save-h" data-no-i18n>${esc(missionName(s))}</h1>`}${saved(s.savedAt)}</span></div>
+          <span class="en-save">${preview ? '<h1 class="en-t" id="save-h">Editor preview · no save selected</h1>' : `${slotTag(s)}${pendingDec(s) ? `<h1 class="en-t" id="save-h">${esc(label(s))}</h1>` : `<h1 class="en-t" id="save-h" data-no-i18n>${esc(missionName(s))}</h1>`}${saved(s.savedAt)}`}</span></div>
         <div class="sections" role="tablist" aria-label="What to edit">${SECTIONS.filter(([id]) => id !== 'overview').map(([id, name, icon]) => `
           <button class="round" role="tab" id="tab-${id}" aria-selected="${sel === id}" aria-controls="panel" tabindex="${sel === id ? 0 : -1}" data-act="tab" data-tab="${id}"><span class="disc">${ic(icon)}<span class="tag" data-count="${id}"></span></span><span class="lbl">${name}</span></button>`).join('')}</div></div>`;
   }
@@ -6281,16 +6282,16 @@
     return {avail, staged};
   }
   function wdSubTabs(s, gunsHere, sub) {
-    const W = S.wd, who = W.who, X = WDX, d = draftOf(s.file);
-    const styleAvail = [...WD_STYLE_SET].reduce((a, cat) => a + (cat === 'tattoos' ? ttOffered(s.file, who) : wdOffered(s.file, who, cat).length), 0);
-    const styleStaged = wdPicks(s.file, who).filter(p => WD_STYLE_SET.has(X.byId.get(p.item)?.cat)).length + ttPicked(s.file, who);
-    const wepAvail = wdOffered(s.file, who, 'weapons').length + gunsHere.reduce((a, g) => a + wdGear(s.file, who, g).length, 0);
-    const wepStaged = wdPicks(s.file, who).filter(p => { const c = X.byId.get(p.item)?.cat; return c === 'weapons' || c === 'gear'; }).length + ggCountWho(d.gunGear, who);
-    const outfitAvail = ofOpen(s.file, who).length;
-    const outfitStaged = ofPicks(s.file, who).length + ofClears(s.file, who).length;
-    const oc = ofChar(s.file, who), edCount = oc && !oc.problem && oc.inUse != null ? `${nf.format(oc.inUse)}/${nf.format(ofData(s.file)?.slots || 11)}` : '';
-    const edStaged = Object.keys(d.outfitEditor?.[who]?.slots || {}).length;
-    const tools = wdToolsCount(s, who);
+    const preview = S.editorPreview, W = S.wd, who = W.who, X = WDX, d = preview ? {} : draftOf(s.file);
+    const styleAvail = preview ? 0 : [...WD_STYLE_SET].reduce((a, cat) => a + (cat === 'tattoos' ? ttOffered(s.file, who) : wdOffered(s.file, who, cat).length), 0);
+    const styleStaged = preview ? 0 : wdPicks(s.file, who).filter(p => WD_STYLE_SET.has(X.byId.get(p.item)?.cat)).length + ttPicked(s.file, who);
+    const wepAvail = preview ? 0 : wdOffered(s.file, who, 'weapons').length + gunsHere.reduce((a, g) => a + wdGear(s.file, who, g).length, 0);
+    const wepStaged = preview ? 0 : wdPicks(s.file, who).filter(p => { const c = X.byId.get(p.item)?.cat; return c === 'weapons' || c === 'gear'; }).length + ggCountWho(d.gunGear, who);
+    const outfitAvail = preview ? 0 : ofOpen(s.file, who).length;
+    const outfitStaged = preview ? 0 : ofPicks(s.file, who).length + ofClears(s.file, who).length;
+    const oc = preview ? null : ofChar(s.file, who), edCount = oc && !oc.problem && oc.inUse != null ? `${nf.format(oc.inUse)}/${nf.format(ofData(s.file)?.slots || 11)}` : '';
+    const edStaged = preview ? 0 : Object.keys(d.outfitEditor?.[who]?.slots || {}).length;
+    const tools = preview ? {avail: 0, staged: 0} : wdToolsCount(s, who);
     // 1.53.0 redesign: five big tiles, each with one line on what it is for, and a dot counting what is picked there (how
     // many items each part offers shows in the part itself, so the tiles carry no second number)
     const tabs = [
@@ -6298,7 +6299,7 @@
       ['weapons', 'Weapons & gear', 'gun', 'Weapons and parts for your guns', nf.format(wepAvail), wepStaged],
       ['outfits', 'Saved outfits', 'hanger', 'Ready-made and story outfits', nf.format(outfitAvail), outfitStaged],
       ['editor', 'Outfit editor', 'sliders', 'Make your own outfit in 3D', edCount, edStaged],
-      ['barber', 'Barber & salon', 'scissors', 'Hairstyles, colours, beards and nails', '', bbStaged(s.file, who) + nlStaged(s.file, who)],
+      ['barber', 'Barber & salon', 'scissors', 'Hairstyles, colours, beards and nails', '', preview ? 0 : bbStaged(s.file, who) + nlStaged(s.file, who)],
       ['tools', 'Tools & hair', 'wrench', 'Hair and repairs', tools.avail ? nf.format(tools.avail) : '', tools.staged],
     ];
     return `<nav class="ga-tabs wd-tabs wd3-tabs" role="tablist" aria-label="Wardrobe sections">${tabs.map(([id, label, icon, line, count, staged]) => `
@@ -10086,7 +10087,9 @@
 
   // Segmented sub-navigation bar inside Garage: Your garages · Add a car · Police & emergency · Edition & Special · Garages and properties
   function gaSubTabs(s, plan, sub) {
-    const G = S.garage[s.file], X = gaIndex(G), g = gaDraft(s.file), expOn = gaExpOn(s.file);
+    const reference = s?.catalogueReference;
+    const G = reference || S.garage[s.file], X = reference ? {models: G.catalogue || []} : gaIndex(G);
+    const g = reference ? {add: {}, give: {}, moves: []} : gaDraft(s.file), expOn = reference || gaExpOn(s.file);
     const totalCars = (G.vehicles || []).length;
     const visCatalog = X.models.filter(m => gaClassSpecial(m) || ((!m.special || expOn) && (expOn || (m.tag !== 'garage_unseen' && !gaBare(m) && !m.editionMissing)))).length;
     const polPicks = Object.values(g.add).filter(a => a.police).length;
@@ -10100,16 +10103,16 @@
       + Object.keys(g.sirens || {}).length + Object.keys(g.owners || {}).length + (g.moves || []).length
       + Object.keys(g.untag || {}).length + Object.keys(g.untrack || {}).length + (g.tracker ? 1 : 0);
     const propStaged = Object.keys(g.give || {}).length;
-    const addActive = !!(S.ga.replaceFor?.file === s.file || gaTarget(s.file, plan));
+    const addActive = !reference && !!(S.ga.replaceFor?.file === s.file || gaTarget(s.file, plan));
     const tabs = [
-      ['mine', 'Your garages', 'car', nf.format(totalCars), mineStaged],
-      ['studio', 'Mod shop', 'wrench', nf.format(geCars(s, plan).length), new Set([...Object.keys(g.mods || {}), ...Object.keys(g.swaps || {})]).size + Object.values(g.add).filter(a => (a.mods && Object.keys(a.mods).length) || gaSirenOk(a.siren)).length],
-      ['merge', 'Merge Cars', 'sparkles', nf.format(geCars(s, plan).length), Object.keys(g.mm || {}).filter(k => Object.keys(g.mm[k] || {}).length).length],   // MY MODS
+      ['mine', 'Your garages', 'car', reference ? '—' : nf.format(totalCars), mineStaged],
+      ['studio', 'Mod shop', 'wrench', reference ? '—' : nf.format(geCars(s, plan).length), new Set([...Object.keys(g.mods || {}), ...Object.keys(g.swaps || {})]).size + Object.values(g.add).filter(a => (a.mods && Object.keys(a.mods).length) || gaSirenOk(a.siren)).length],
+      ['merge', 'Merge Cars', 'sparkles', reference ? '—' : nf.format(geCars(s, plan).length), Object.keys(g.mm || {}).filter(k => Object.keys(g.mm[k] || {}).length).length],   // MY MODS
       ['add', 'Add a car', 'plus', nf.format(visCatalog), addPicks, addActive],
       ['police', 'Police & emergency', 'wanted', nf.format((G.policeLooks || []).length), polPicks],
       ['special', 'Edition & Special', 'trophy', nf.format(edSpecCount), specPicks],
-      ['props', 'Garages and properties', 'grid', `${nf.format(ownedProps)}/${nf.format(normProps.length)}`, propStaged],
-      ['share', 'Share & import', 'send', nf.format((G.vehicles || []).filter(v => v.shareable).length), Object.keys(g.shared || {}).length],
+      ['props', 'Garages and properties', 'grid', reference ? nf.format((G.properties || []).length) : `${nf.format(ownedProps)}/${nf.format(normProps.length)}`, propStaged],
+      ['share', 'Share & import', 'send', reference ? '—' : nf.format((G.vehicles || []).filter(v => v.shareable).length), Object.keys(g.shared || {}).length],
     ];
     return `<nav class="ga-tabs" role="tablist" aria-label="Garage sections">${tabs.map(([id, label, icon, count, staged, pulse]) => `
       <button type="button" class="ga-tab${sub === id ? ' is-on' : ''}${pulse ? ' is-pulse' : ''}" role="tab" id="ga-tab-${id}" aria-selected="${sub === id}" aria-controls="ga-stage" tabindex="${sub === id ? 0 : -1}" data-act="ga-sub" data-sub="${id}">
@@ -16561,6 +16564,7 @@
   }
 
   function renderCounts() {
+    if (S.editorPreview) return;
     const d = draftOf(S.slot);
     const n = {money: Object.keys(d.money).length, ammo: Object.keys(d.ammo).length + gunCount(d.guns) + consCount(d.missingAmmo), consumables: consCount(d.consumables), stats: 0, all: 0};
     const feat = new Set((S.detail[S.slot]?.featured || []).flatMap(f => f.entries.map(e => `${e.group}:${e.row}`)));
@@ -18692,6 +18696,9 @@
     if (a === 'gg3-more') { (S.wd.gg3Open ||= new Set()).add(b.dataset.key); const m = $('#wd-items'), sl = slotOf(S.slot); if (m && sl) m.innerHTML = wdList(sl); $(`[data-gg3="${CSS.escape(b.dataset.key)}"] .gg3-sw:last-child input`)?.focus({preventScroll: true}); return; }
     if (a.startsWith('w3e-')) { w3eAct(a, b); return; }
     if (a === 'lightbox-close') { lightboxDlg?.close(); return; }
+    if (S.editorPreview && main.contains(b) && ['tab', 'ga-sub', 'wd-sub'].includes(a)) {
+      editorPreview.navigate(a, b.dataset); return;
+    }
     if (a === 'go') {
       const v = b.dataset.view;
       if (v === 'edit' && !S.state.hasSession && !S.state.localEdit) { setEditorPreview(true); return; }
@@ -20171,11 +20178,28 @@
     renderRoute(); renderMain(); renderPending(); renderJob();
     main.focus({preventScroll: true});
   }
+  async function editorPreviewItems() {
+    if (!S.catalog || S.catalog.failed) { S.catalog = await api('/api/items/catalog'); WDX = null; }
+    return [...wdIndex().byId.values()];
+  }
   const editorPreview = window.SGEditorPreview.create({api, esc, ic, sections: SECTIONS, tasks: TASKS, art: ART,
+    menus: {home: () => taskHub(null), sections: sectionNav,
+      garage: (data, sub) => gaSubTabs({catalogueReference: data}, null, sub),
+      wardrobe: sub => wdSubTabs(null, [], sub)},
+    wardrobeCategories: WD_CATS, wardrobeGroups: WD_STYLE_GROUPS, wardrobeIcons: WD_CAT_ICON, policeGroups: GP_GROUPS,
     close: () => setEditorPreview(false),
-    gear: async () => {
-      if (!S.catalog || S.catalog.failed) { S.catalog = await api('/api/items/catalog'); WDX = null; }
-      return [...wdIndex().byId.values()].filter(e => e.cat === 'gear' || e.cat === 'weapons');
+    gear: async () => (await editorPreviewItems()).filter(e => e.cat === 'gear' || e.cat === 'weapons'),
+    clothes: async () => {
+      const [reference, items] = await Promise.all([api('/api/garments'), editorPreviewItems()]);
+      const byId = new Map(reference.garments.map(g => [g.id, {...g}]));
+      for (const e of items.filter(e => e.cat !== 'gear' && e.cat !== 'weapons')) {
+        const existing = byId.get(e.id);
+        byId.set(e.id, {...existing, id: e.id, readable: existing?.readable || e.name,
+          label: existing?.label || e.name, cat: e.cat, inCatalogue: true,
+          who: [...(e.c || '')].map(c => c === 'L' ? 'lucia' : c === 'J' ? 'jason' : '').filter(Boolean),
+          tags: e.tg || [], wb: e.wb, wm: e.wm});
+      }
+      return {...reference, garments: [...byId.values()]};
     },
     view3d: async (info, from) => {
       await m3dLoad(!!(S.models3d?.failed || S.models3d?.error));

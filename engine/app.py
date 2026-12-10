@@ -6390,6 +6390,14 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=ITEM_CATALOG['garage'])
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
+        if path == '/api/barber/catalog':             # the same static offers used by the Barber & salon editor
+            try:
+                if 'barber' not in ITEM_CATALOG:
+                    import barber
+                    ITEM_CATALOG['barber'] = json.dumps(barber._offer(), ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+                return self._send(200, raw=ITEM_CATALOG['barber'])
+            except Exception as e:
+                return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
         if path == '/api/garments':                    # the clothing catalogue (static, no save needed, nothing written)
             try:
                 return self._send(200, raw=garment_catalog())
