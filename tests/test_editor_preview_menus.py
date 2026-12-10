@@ -103,3 +103,15 @@ class NavigationParity(unittest.TestCase):
                   "assert.deepEqual(result.garments.find(g=>g.id==='phone').who,['lucia','jason']);"
                   "assert.deepEqual(result.garments.find(g=>g.id==='phone').wb,['NPC']);"
                   "assert.equal(JSON.stringify(reference),original);})().catch(e=>{console.error(e);process.exitCode=1});")
+
+    def test_selected_section_is_revealed_in_a_narrow_menu_without_vertical_scrolling(self):
+        source = (ROOT / 'ui/editor-preview.js').read_text('utf-8')
+        start = source.index('    function revealTabs(host)')
+        helper = source[start:source.index('    function draw()', start)]
+        self.node("const assert=require('node:assert/strict');let reads=0;"
+                  "const nav={scrollLeft:0,getBoundingClientRect:()=>({left:16,right:374}),"
+                  "querySelector:()=>({getBoundingClientRect:()=>({left:607-nav.scrollLeft,right:704-nav.scrollLeft})})};"
+                  "const host={querySelectorAll:()=>[nav]};\n" + helper +
+                  "\nrevealTabs(host);assert.equal(nav.scrollLeft,330);"
+                  "const selected=nav.querySelector().getBoundingClientRect();assert(selected.left>=16&&selected.right<=374);"
+                  "revealTabs(host);assert.equal(nav.scrollLeft,330);")
