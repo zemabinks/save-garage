@@ -30,8 +30,7 @@ class ResumableDownload(unittest.TestCase):
         self.stop = threading.Event()
         self.wait = mock.patch.object(self.stop, 'wait', side_effect=lambda n: self.stop.is_set())
         self.wait.start(); self.addCleanup(self.wait.stop)
-        self.chunk = mock.patch.object(md, 'CHUNK', 96 << 10)
-        self.chunk.start(); self.addCleanup(self.chunk.stop)
+        self.retry_after = None
         owner = self
         class Handler(BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'
@@ -41,7 +40,9 @@ class ResumableDownload(unittest.TestCase):
                 attempt = len(owner.requests)
                 if owner.mode.startswith('http') and attempt <= owner.failures:
                     status = int(owner.mode[4:])
-                    handler.send_response(status); handler.send_header('Content-Length', '0'); handler.end_headers(); return
+                    handler.send_response(status)
+                    if owner.retry_after: handler.send_header('Retry-After', owner.retry_after)
+                    handler.send_header('Content-Length', '0'); handler.end_headers(); return
                 if owner.mode == 'expired' and attempt == 1:
                     handler.send_response(403); handler.send_header('Content-Length', '0'); handler.end_headers(); return
                 whole = owner.mode == 'ignore' and start > 0
@@ -52,8 +53,9 @@ class ResumableDownload(unittest.TestCase):
                     etag = '"changed"' if changed else '"fixture"'
                 else:
                     handler.send_response(206)
+                    if owner.mode == 'capped': end = min(end, start + 65535)
                     body = owner.content[start:end + 1]
-                    offset = start + 1 if owner.mode == 'range' and start > 0 else start
+                    offset = start + 1 if owner.mode == 'range' else start
                     handler.send_header('Content-Range', 'bytes %s-%s/%s' % (offset, end, len(owner.content)))
                     etag = '"fixture"'
                 handler.send_header('ETag', etag)
@@ -95,8 +97,23 @@ class ResumableDownload(unittest.TestCase):
         self.assertFalse(md.paths(self.cache, self.pack)[0].exists())
         self.assertIn('verify', [p[0] for p in self.progress])
 
-    def test_fresh_multiple_validated_ranges_and_final_checksum(self):
-        self.assert_complete(); self.assertGreater(len(self.requests), 1)
+    def test_healthy_download_uses_a_single_release_redirect(self):
+        self.assert_complete()
+        self.assertEqual([(r[0], r[1]) for r in self.requests], [(0, len(self.content) - 1)])
+    def test_cdn_can_cap_the_length_of_a_validated_range(self):
+        self.mode = 'capped'
+        self.assert_complete()
+        self.assertEqual([r[0] for r in self.requests], [0, 65536, 131072, 196608])
+    def test_short_provider_cooldown_is_honored_and_long_one_preserves_the_checkpoint(self):
+        self.mode = 'http429'; self.failures = 1; self.retry_after = '17'
+        self.assert_complete()
+        self.stop.wait.assert_called_with(17)
+        (self.cache / self.pack['name']).unlink()
+        self.seed(50000); self.requests.clear(); self.retry_after = '300'
+        with self.assertRaisesRegex(md.DownloadError, 'download_http'):
+            self.download()
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(md.partial_info(self.cache, self.pack)['done'], 50000)
     def test_resume_after_application_restart(self):
         self.seed(50000); self.assert_complete(); self.assertEqual(self.requests[0][0], 50000)
     def test_uncommitted_tail_is_truncated_before_resume(self):

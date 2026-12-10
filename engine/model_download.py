@@ -1,5 +1,6 @@
 # Save Garage contribution: optional model assets only. GPL-3.0 + NOTICE.
 """Bounded, resumable downloads. Neither signed redirect URLs nor raw network errors are persisted."""
+import email.utils
 import hashlib
 import json
 import os
@@ -16,7 +17,6 @@ import uuid
 
 import updater
 
-CHUNK = 64 << 20
 CHECKPOINT = 8 << 20
 HEADER_LIMIT = 128 << 10
 USER_AGENT = 'Save-Garage-contribution-model-installer'
@@ -24,9 +24,10 @@ METADATA_LOCK = threading.Lock()
 
 
 class DownloadError(Exception):
-    def __init__(self, code, *, http=None, transport=None, retry=False):
+    def __init__(self, code, *, http=None, transport=None, retry=False, retry_after=0):
         super().__init__(code)
         self.code, self.http, self.transport, self.retry = code, http, transport, retry
+        self.retry_after = retry_after
 
 
 class Restart(DownloadError):
@@ -104,7 +105,7 @@ def _headers(raw):
                 if b':' in line:
                     key, value = line.split(b':', 1)
                     key, value = key.decode('ascii', 'ignore').lower(), value.strip().decode('latin-1')
-                    if key not in {'content-encoding', 'content-range', 'content-length', 'etag', 'last-modified'}:
+                    if key not in {'content-encoding', 'content-range', 'content-length', 'etag', 'last-modified', 'retry-after'}:
                         continue
                     if key in values and values[key] != value:
                         raise DownloadError('download_protocol')
@@ -148,7 +149,19 @@ def _validate(response, start, end, size, validator):
         raise Restart('resume_refused', http=status)
     if status == 407:
         raise DownloadError('download_proxy', http=status)
-    raise DownloadError('download_http', http=status, retry=status in (403, 408, 429, 500, 502, 503, 504))
+    delay = 0
+    retry_after = headers.get('retry-after', '')[:128]
+    if retry_after.isascii() and retry_after.isdecimal():
+        delay = int(retry_after)
+    elif retry_after:
+        try:
+            delay = max(0, email.utils.parsedate_to_datetime(retry_after).timestamp() - time.time())
+        except (ValueError, TypeError, OverflowError, OSError):
+            pass
+    # Keep the checkpoint and let the user resume later if the provider asks for a long cooldown.
+    raise DownloadError('download_http', http=status,
+                        retry=status in (403, 408, 429, 500, 502, 503, 504) and delay <= 120,
+                        retry_after=delay)
 
 
 def _curl_error(code):
@@ -181,7 +194,7 @@ class CurlTransport:
         headers_file.unlink(missing_ok=True)
         protocol = '=https' if url.startswith('https:') else '=http'
         cmd = [updater.curl_path(), '-q', '-sS', '-L', '--max-redirs', '5', '--proto', protocol,
-               '--proto-redir', protocol, '--connect-timeout', '20', '--max-time', '3600',
+               '--proto-redir', protocol, '--connect-timeout', '20',
                '--speed-limit', '1', '--speed-time', '90', '--max-filesize', str(size),
                '-A', USER_AGENT, '-H', 'Accept-Encoding: identity', '-H', 'Cache-Control: no-cache',
                '--range', '%s-%s' % (start, end), '--dump-header', str(headers_file)]
@@ -317,14 +330,14 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
     def checkpoint():
         atomic_json(meta, {'pack': identity(pack), 'done': done, 'digest': digest.hexdigest(), 'validator': validator})
     checkpoint()
-    full_request = False
     ipv4_probe = False
     while done < pack['bytes']:
         if stop.is_set():
             raise DownloadError('cancelled')
         tick('preflight', done, pack['bytes'])
         start = done
-        end = pack['bytes'] - 1 if full_request else min(done + CHUNK, pack['bytes']) - 1
+        # Keep a healthy CDN connection open. A capped 206 or interruption resumes at its exact last byte.
+        end = pack['bytes'] - 1
         persisted = done
         try:
             with part.open('ab') as target:
@@ -361,7 +374,6 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
             restarts += 1
             if restarts > 2:
                 raise DownloadError(exc.code, http=exc.http) from None
-            full_request = exc.code in ('resume_refused', 'download_changed')
             discard(cache, pack)
             done, validator, digest = 0, '', hashlib.sha256()
             part.touch()
@@ -373,7 +385,7 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
                 raise
             ipv4_probe = not ipv4_probe and exc.transport in ('curl_6', 'curl_7', 'curl_28')
             tick('retry', done, pack['bytes'], http=exc.http, network=exc.transport)
-            if stop.wait(min(2 ** attempts, 30)):
+            if stop.wait(max(2 ** attempts, exc.retry_after)):
                 raise DownloadError('cancelled')
         else:
             attempts = 0
