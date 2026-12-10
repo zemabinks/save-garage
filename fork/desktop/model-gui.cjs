@@ -176,7 +176,7 @@ async function run() {
     }
     const rimOffsetRows = await rows.count();
     const legacy = {id:'browser-preset', name:'Migrated fitment', model:donor.m, items:[[null, 42, donor.m]]};
-    await frame.evaluate(p => localStorage.setItem('sg-st-presets', JSON.stringify([p])), legacy);
+    await page.evaluate(p => localStorage.setItem('sg-st-presets', JSON.stringify([p])), legacy);
     await activate(frame.locator('[data-act="st-cat"][data-cat="presets"]'));
     await frame.getByText('Migrated fitment', {exact:false}).first().waitFor();
     assert.deepEqual((await read('/api/studio-presets')).presets, [legacy]);
@@ -185,7 +185,7 @@ async function run() {
       const library = await fresh.request.get(base + '/api/studio-presets');
       assert.deepEqual((await library.json()).presets, [legacy]);
     } finally { await fresh.close(); }
-    assert.equal(await frame.evaluate(() => localStorage.getItem('sg-st-presets')), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem('sg-st-presets')), null);
     await activate(frame.locator('[data-act="st-pre-del"][data-id="browser-preset"]'));
     await page.waitForFunction(async () => !(await (await fetch('/api/studio-presets')).json()).presets.length);
     result.presetMigrationAndDeletion = true;

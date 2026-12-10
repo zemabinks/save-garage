@@ -13232,9 +13232,26 @@
   const ST_PRE_KEY = 'sg-st-presets';
   let studioPresets = [], presetLoad, presetError = '';
   const stPreAll = () => studioPresets;
+  async function requestPresetLibrary(change) {
+    // Migrate the browser's real storage. The example iframe deliberately has only memory storage.
+    let legacy;
+    if (change === undefined) {
+      try { legacy = localStorage.getItem(ST_PRE_KEY); } catch { /* browser storage may be disabled */ }
+      if (legacy) change = {add: JSON.parse(legacy)};
+    }
+    const response = await fetch('/api/studio-presets', change === undefined ? {cache: 'no-store'} : {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(change)
+    });
+    if (!response.ok) throw new Error('Preset storage unavailable');
+    const result = await response.json();
+    if (legacy) {
+      try { if (legacy === localStorage.getItem(ST_PRE_KEY)) localStorage.removeItem(ST_PRE_KEY); } catch { /* idempotent migration */ }
+    }
+    return result;
+  }
   async function presetRequest(change) {
     // The example cannot send mutating requests. Its parent handles only named preset actions.
-    if (!globalThis.SG_EDITOR_EXAMPLE) return api('/api/studio-presets', change);
+    if (!globalThis.SG_EDITOR_EXAMPLE) return requestPresetLibrary(change);
     if (parent === window) throw new Error('Open the editor preview from the app to use presets.');
     const channel = new MessageChannel();
     return new Promise((resolve, reject) => {
@@ -13248,13 +13265,7 @@
     });
   }
   async function loadStudioPresets() {
-    let legacy;
-    try { legacy = localStorage.getItem(ST_PRE_KEY); } catch { /* browser storage may be disabled */ }
-    const result = await presetRequest(legacy ? {add: JSON.parse(legacy)} : undefined);
-    studioPresets = result.presets;
-    if (legacy) {
-      try { if (legacy === localStorage.getItem(ST_PRE_KEY)) localStorage.removeItem(ST_PRE_KEY); } catch { /* idempotent migration */ }
-    }
+    studioPresets = (await presetRequest()).presets;
   }
   function ensureStudioPresets() {
     // Re-read on entry, so another browser's changes are visible.
@@ -21905,7 +21916,7 @@ Each car gets the stickers/parts of one kind of big vehicle. Your other looks st
     if (!S.catalog || S.catalog.failed) { S.catalog = await api('/api/items/catalog'); WDX = null; }
     return [...wdIndex().byId.values()];
   }
-  const editorPreview = window.SGEditorPreview.create({api, esc, ic, sections: SECTIONS, tasks: TASKS, art: ART,
+  const editorPreview = window.SGEditorPreview.create({api, presetLibrary: requestPresetLibrary, esc, ic, sections: SECTIONS, tasks: TASKS, art: ART,
     menus: {home: () => taskHub(null), sections: sectionNav,
       garage: (data, sub) => gaSubTabs({catalogueReference: data}, null, sub),
       wardrobe: sub => wdSubTabs(null, [], sub)},

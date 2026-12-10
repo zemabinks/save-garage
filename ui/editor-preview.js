@@ -2,7 +2,7 @@
 // The preview opens the actual app and Edit renderer. No duplicate pages, menus, cards or image rules live here.
 (() => {
   'use strict';
-  window.SGEditorPreview = {create({close}) {
+  window.SGEditorPreview = {create({close, presetLibrary}) {
     let dialog = null;
     const entry = () => `<aside class="ep-entry"><div><svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg><div><strong>Explore before you connect</strong><p class="note">Browse the full editor. No save or sign-in required.</p></div></div><button type="button" class="btn primary" data-editor-preview>Preview the editor</button></aside>`;
     function revealTabs(host) {
@@ -29,9 +29,7 @@
         if (change !== undefined && !(Array.isArray(change?.add) || typeof change?.remove === 'string')) {
           port.postMessage({error: 'invalid_preset'}); port.close(); return;
         }
-        fetch('/api/studio-presets', change === undefined ? {cache: 'no-store'} : {
-          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(change)
-        }).then(r => r.json()).then(data => port.postMessage(data), () => port.postMessage({error: 'preset_storage'}))
+        presetLibrary(change).then(data => port.postMessage(data), () => port.postMessage({error: 'preset_storage'}))
           .finally(() => port.close());
       };
       const modelsInstalled = () => frame.contentWindow?.postMessage({type: 'sg-models-installed'}, location.origin);
