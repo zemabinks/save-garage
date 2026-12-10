@@ -15,20 +15,32 @@
     storage_failed: 'The app could not write the model files. Check that the storage drive is connected and writable, then retry.',
     disk_space: 'There is not enough free space for this model pack. Free some space and try again.',
     too_large: 'This archive is larger than the supported model pack limits.',
-    cancelled: 'Model setup was cancelled. Your saves and existing models are unchanged.',
+    cancelled: 'Model setup is paused. Download checkpoints and your existing models are kept.',
     bad_zip: 'This zip could not be read. Choose an undamaged model archive.',
     no_cars: 'No complete car models were found in this archive.',
     busy: 'Another model setup is already running.',
     failed: 'The models could not be imported. You can retry or choose another archive.'
   };
+  Object.assign(errors, {
+    paused: 'Model setup is paused. Verified download checkpoints are kept for Resume.',
+    index_failed: 'The app could not finish building the customization lists. Retry the installation.',
+    incomplete: 'The model files or customization lists are incomplete. Retry to repair the installation.',
+    download_protocol: 'The server returned an unexpected download response. Retry to obtain a fresh connection.',
+    download_range: 'The server returned an incorrect resume offset. The app could not safely continue.',
+    download_changed: 'The remote model file changed. No unchecked models were installed. Please retry later.',
+    download_partial: 'The saved download checkpoint could not be read. Discard the partial download and retry.',
+    outdated: 'An older app instance is answering this page. Close older running builds, open the updated application and reload this page.'
+  });
   const bytes = n => `${(Math.max(0, n || 0) / 1024 ** 3).toFixed(2)} GiB`;
-  let dialog, timer, current = null, failure = '';
+  let dialog, timer, current = null, failure = '', lastProgress = '', changedAt = Date.now();
+  const stages = {preflight: 'Checking storage and permissions', 'resume-check': 'Checking the saved download', download: 'Downloading Car Editor Studio models', retry: 'Connection interrupted · resuming shortly', verify: 'Verifying archive', scan: 'Checking model archive', extract: 'Extracting and importing models', files: 'Importing vehicle assets', index: 'Preparing parts and customization lists', check: 'Checking installation completeness', publish: 'Finishing installation'};
   const request = async (action, data = {}) => {
     const response = await fetch('/api/mymods/hq' + (action ? '/' + action : ''), {
       ...(action ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)} : {}), cache: 'no-store'
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'failed');
+    if (!action && result.installerProtocol !== 2) throw new Error('outdated');
     return result;
   };
   function makeDialog() {
@@ -37,16 +49,22 @@
     dialog.className = 'cm-dialog';
     dialog.setAttribute('aria-labelledby', 'cm-title');
     dialog.innerHTML = `<div class="cm-head"><h2 id="cm-title">Car Editor Studio models</h2><button type="button" class="btn small quiet" data-cm-close aria-label="Close model setup">Close</button></div>
-      <p>Optional pack with about 3,500 car and part models, including rims and tyres. It unlocks the studio’s full parts lists, fitment, rim offset and handling options.</p>
-      <p class="note">1.93 GiB download. Extracted models need additional space. Models stay on this computer; your saves are not read or changed.</p>
+      <p>Optional pack for 184 vehicles, including parts, rims, tyres and textures. It unlocks the studio’s full parts lists, fitment, rim offset and handling options.</p>
+      <p class="note">1.93 GiB download + 3.63 GiB extracted models. Allow about 6 GiB free for a fresh installation and staging. Existing model storage is checked before any download. Your saves and settings are not changed.</p>
       <div class="cm-progress" role="status" aria-live="polite"></div>
-      <div class="cm-actions"><button type="button" class="btn primary" data-cm-download>Download and install models</button><button type="button" class="btn quiet" data-cm-import>Import an existing zip or folder</button><button type="button" class="btn quiet" data-cm-cancel hidden>Cancel setup</button></div>
+      <div class="cm-actions"><button type="button" class="btn primary" data-cm-download>Download and install models</button><button type="button" class="btn quiet" data-cm-import>Import an existing zip or folder</button><button type="button" class="btn quiet" data-cm-cancel hidden>Pause setup</button><button type="button" class="btn quiet" data-cm-discard hidden>Discard partial download</button><button type="button" class="btn quiet" data-cm-diagnostics hidden>Copy diagnostic information</button></div><p class="note cm-copy" role="status"></p>
       <p class="note">If the in-app download is unavailable, <a href="https://github.com/expcodes/save-garage/releases/download/v1.56.0-mymods.3/mm-hq.zip" target="_blank" rel="noopener">download mm-hq.zip in your browser</a>, then choose Import an existing zip or folder above.</p>
       <p class="note">Car Editor Studio by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. <a href="https://github.com/expcodes/save-garage/releases/tag/v1.56.0-mymods.3" target="_blank" rel="noopener">Model pack release</a>. Game models and artwork remain the property of their respective owners.</p>`;
     document.body.append(dialog);
     dialog.querySelector('[data-cm-close]').addEventListener('click', () => dialog.close());
     dialog.querySelector('[data-cm-download]').addEventListener('click', () => act('download'));
     dialog.querySelector('[data-cm-cancel]').addEventListener('click', () => act('cancel'));
+    dialog.querySelector('[data-cm-discard]').addEventListener('click', () => act('discard'));
+    dialog.querySelector('[data-cm-diagnostics]').addEventListener('click', async () => {
+      const note = dialog.querySelector('.cm-copy');
+      try { const data = await fetch('/api/mymods/hq/diagnostics', {cache: 'no-store'}).then(r => r.json()); await navigator.clipboard.writeText(JSON.stringify(data, null, 2)); note.textContent = 'Diagnostic information copied. It contains no save data, account details, private paths or credentials.'; }
+      catch { note.textContent = 'Could not copy automatically. Select and copy the diagnostic text below.'; const pre = document.createElement('pre'); try { pre.textContent = JSON.stringify(await fetch('/api/mymods/hq/diagnostics').then(r => r.json()), null, 2); note.after(pre); } catch { note.textContent = 'Could not read diagnostics. Check that the application is still running.'; } }
+    });
     dialog.querySelector('[data-cm-import]').addEventListener('click', () => {
       showPicker();
     });
@@ -88,29 +106,41 @@
   }
   function paint() {
     const j = current || {}, running = j.state === 'running';
-    document.querySelectorAll('[data-cm-open]').forEach(button => button.textContent = j.have?.cars ? '3D models · installed' : '3D models');
+    document.querySelectorAll('[data-cm-open]').forEach(button => button.textContent = j.ready ? '3D models · installed' : '3D models');
     if (!dialog) return;
     const message = dialog.querySelector('.cm-progress');
     message.replaceChildren();
     const line = document.createElement('p');
-    if (example) line.textContent = 'Leave the editor preview to install models using the 3D models button in the main window. The preview can use models already installed on this computer.';
-    else if (failure) line.textContent = errors[failure] || errors.failed;
+    if (failure) line.textContent = errors[failure] || errors.failed;
     else if (running) {
-      const stages = {download: 'Downloading models', retry: 'Connection interrupted · retrying download', verify: 'Checking the download', scan: 'Checking model files', files: 'Importing models', index: 'Preparing parts and fitment lists'};
-      line.textContent = (stages[j.stage] || 'Preparing models') + (j.stage === 'download' || j.stage === 'verify' ? ` · ${bytes(j.done)} / ${bytes(j.total)}` : ` · ${j.done || 0} / ${j.total || 0}`);
+      const percent = j.total > 0 ? Math.min(100, 100 * (j.done || 0) / j.total) : 0;
+      const byteStage = ['download', 'verify', 'resume-check', 'retry'].includes(j.stage);
+      line.textContent = (stages[j.stage] || 'Preparing models') + (j.total ? ` · ${byteStage ? `${bytes(j.done)} / ${bytes(j.total)}` : `${j.done || 0} / ${j.total}`} — ${percent.toFixed(1)}%` : '');
+      if (j.stage === 'download' && j.speed > 0) {
+        const speed = document.createElement('p'); speed.className = 'note';
+        const seconds = (j.total - j.done) / j.speed;
+        speed.textContent = `Download speed: ${(j.speed / 1e6).toFixed(2)} MB/s` + (seconds >= 1 && seconds < 86400 ? ` · About ${Math.ceil(seconds / 60)} min remaining` : '');
+        message.append(speed);
+      }
+      const fingerprint = `${j.stage}:${j.done}`;
+      if (fingerprint !== lastProgress) { lastProgress = fingerprint; changedAt = Date.now(); }
+      if (Date.now() - changedAt > 15000) { const wait = document.createElement('p'); wait.className = 'note'; wait.textContent = j.stage === 'download' ? 'Waiting for more data. Temporary connection failures are retried automatically; your download checkpoints are kept.' : 'This stage is still running. You can close this dialog and return to check its progress.'; message.append(wait); }
       const progress = document.createElement('progress'); progress.max = Math.max(1, j.total || 1); progress.value = j.done || 0;
       progress.setAttribute('aria-label', stages[j.stage] || 'Model setup'); message.append(progress);
     } else if (j.state === 'error' || j.state === 'cancelled') line.textContent = errors[j.error] || errors.failed;
-    else if (j.have?.cars) line.textContent = `${j.have.cars} cars ready · ${j.have.files} model and metadata files installed. Car Editor Studio is ready to use.`;
+    else if (j.ready) line.textContent = `Installation complete. ${j.have.cars} cars ready · ${j.have.files} model and metadata files installed. Car Editor Studio is ready to use.`;
     else line.textContent = 'Models are optional. You can keep using Save Garage and install them later.';
     message.prepend(line);
     const code = failure || (j.state === 'error' ? j.error : '');
     if (errors[code]) { const detail = document.createElement('p'); detail.className = 'note'; detail.textContent = `Error code: ${code}`; message.append(detail); }
     const download = dialog.querySelector('[data-cm-download]');
-    download.disabled = example || running;
-    download.textContent = j.have?.cars ? 'Check and reinstall model pack' : 'Download and install models';
-    dialog.querySelector('[data-cm-import]').disabled = example || running;
-    dialog.querySelector('[data-cm-cancel]').hidden = example || !running;
+    download.disabled = running || failure === 'outdated';
+    download.textContent = j.resumeBytes ? 'Resume download and install models' : j.ready ? 'Check and repair model pack' : 'Download and install models';
+    dialog.querySelector('[data-cm-import]').disabled = running;
+    dialog.querySelector('[data-cm-cancel]').hidden = !running;
+    dialog.querySelector('[data-cm-discard]').hidden = running || !j.resumeBytes;
+    dialog.querySelector('[data-cm-diagnostics]').hidden = !(failure || j.state === 'error');
+    if (j.storage?.requiredBytes) { const storage = document.createElement('p'); storage.className = 'note'; storage.textContent = `Storage required now: ${bytes(j.storage.requiredBytes)} · Available: ${bytes(j.storage.freeBytes)}`; message.append(storage); }
   }
   async function poll() {
     clearTimeout(timer);
@@ -118,7 +148,7 @@
     try { current = await request(); failure = ''; }
     catch (error) { failure = error.message; }
     paint();
-    if (wasRunning && current?.state === 'done') globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed'));
+    if (wasRunning && current?.state === 'done' && current.ready) globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed'));
     if (current?.state === 'running') timer = setTimeout(poll, 700);
   }
   async function act(action) {
@@ -129,24 +159,32 @@
     if (current?.state === 'running') { clearTimeout(timer); timer = setTimeout(poll, 500); }
   }
   async function open() {
+    if (example) {
+      if (parent !== window) parent.postMessage({type: 'sg-model-installer-open'}, location.origin);
+      else window.open(location.origin + '/?model-setup=1', '_blank', 'noopener');
+      return;
+    }
     makeDialog();
     if (!dialog.open) dialog.showModal();
     paint();
     if (!example) await poll();
   }
   globalThis.SG_CAR_MODELS = {open};
-  if (example) return;
   const mast = document.querySelector('.mast-side');
   if (mast) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'mast-pill';
     button.dataset.cmOpen = ''; button.textContent = '3D models'; button.addEventListener('click', open); mast.prepend(button);
+  }
+  if (example) {
+    window.addEventListener('message', event => { if (event.source === parent && event.origin === location.origin && event.data?.type === 'sg-models-installed') globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed')); });
+    return;
   }
   // Offer setup once per browser, without requiring a save, sign-in or console connection.
   request().then(j => {
     current = j; paint();
     if (j.state === 'running') timer = setTimeout(poll, 700);
     let offered = false; try { offered = localStorage.getItem('sg-car-models-offered') === '1'; } catch { offered = true; }
-    if (!j.have?.cars && !offered) {
+    if ((!j.have?.cars && !offered) || new URLSearchParams(location.search).get('model-setup') === '1') {
       try { localStorage.setItem('sg-car-models-offered', '1'); } catch { /* setup remains available in the header */ }
       open();
     }

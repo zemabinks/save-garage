@@ -125,105 +125,79 @@ class ModelImport(ModelSetup):
             start.assert_not_called()
 
 
+    def test_interrupted_extraction_and_indexing_keep_committed_models(self):
+        import subprocess
+        store = car_models.store(self.root)
+        mmhq._run(str(self.zip), store)
+        original = (store / 'mm-hq/.installation.json').read_bytes()
+        for phase in ('_unzip', 'build_index'):
+            with self.subTest(phase=phase):
+                code = """import os, sys
+sys.path.insert(0,sys.argv[1])
+import car_models, mmhq
+setattr(mmhq,sys.argv[2],lambda *args,**kwargs: os._exit(37))
+car_models._install(sys.argv[3],sys.argv[4])
+"""
+                result = subprocess.run([sys.executable, '-c', code, str(Path(mmhq.__file__).parent),
+                                         phase, str(self.zip), str(self.root)])
+                self.assertEqual(result.returncode, 37)
+                self.assertTrue((store / '.model-install.json').is_file())
+                car_models.recover_on_start(self.root)
+                self.assertFalse((store / '.models-next').exists())
+                self.assertEqual((store / 'mm-hq/.installation.json').read_bytes(), original)
+                self.assertTrue(mmhq.installed(store, deep=True))
+
+    def test_restart_between_publication_renames_restores_previous_installation(self):
+        store = car_models.store(self.root)
+        mmhq._run(str(self.zip), store)
+        (store / 'mm-hq').rename(store / '.models-previous')
+        (store / '.models-next').mkdir()
+        (store / '.model-install.json').write_text('{"phase":"prepared"}')
+        car_models.recover_on_start(self.root)
+        self.assertTrue(mmhq.installed(store, deep=True))
+        self.assertFalse((store / '.models-previous').exists())
+
+    def test_index_failure_is_reported_at_the_right_stage(self):
+        store = car_models.store(self.root)
+        mmhq._run(str(self.zip), store)
+        with mock.patch.object(mmhq, 'build_index', side_effect=RuntimeError('private path')):
+            car_models._install(self.zip, self.root)
+        self.assertEqual(car_models.diagnostics(self.root)['installationStage'], 'index')
+        self.assertEqual(car_models.diagnostics(self.root)['error'], 'index_failed')
+        self.assertTrue(mmhq.installed(store, deep=True))
+
+    def test_modified_index_or_missing_payload_is_never_ready(self):
+        store = car_models.store(self.root)
+        mmhq._run(str(self.zip), store)
+        (store / 'mm-hq/blista.glb').unlink()
+        self.assertFalse(car_models.status(self.root)['ready'])
+
+
 class Download(ModelSetup):
-    def fetch(self, content):
-        def send(url, *, sink, **kwargs):
-            sink(content)
-        return send
-
-    def test_verified_download_starts_import_and_retains_reusable_archive(self):
-        content = self.zip.read_bytes()
-        metadata = {**car_models.PACK, 'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest()}
-        with mock.patch.object(car_models, 'PACK', metadata), mock.patch.object(car_models.updater.Fetcher, 'get', side_effect=self.fetch(content)) as fetch, mock.patch.object(mmhq, 'start') as start:
-            car_models._download(self.root)
-        archive = car_models.store(self.root) / 'cache/mm-hq.zip'
-        self.assertEqual(archive.read_bytes(), content)
-        self.assertFalse(archive.with_suffix('.zip.part').exists())
-        start.assert_called_once_with(str(archive), car_models.store(self.root))
-        self.assertEqual(fetch.call_args.args[0], car_models.PACK['url'])
-        self.assertEqual(fetch.call_args.kwargs['limit'], len(content))
-        self.assertEqual(car_models.DOWNLOAD['state'], 'done')
-
-    def test_checksum_failure_never_imports_or_replaces_valid_cached_file(self):
-        cache = car_models.store(self.root) / 'cache'
-        cache.mkdir(parents=True)
-        archive = cache / 'mm-hq.zip'
-        archive.write_bytes(b'previous cache')
-        with mock.patch.object(car_models, 'PACK', {**car_models.PACK, 'bytes': 3}), mock.patch.object(car_models.updater.Fetcher, 'get', side_effect=self.fetch(b'bad')), mock.patch.object(mmhq, 'start') as start:
-            car_models._download(self.root)
-        self.assertEqual(car_models.DOWNLOAD['error'], 'checksum')
-        start.assert_not_called()
-        self.assertEqual(archive.read_bytes(), b'previous cache')
-        self.assertFalse((cache / 'mm-hq.zip.part').exists())
-
-    def test_verified_cache_is_reused_without_network(self):
-        content = self.zip.read_bytes()
-        cache = car_models.store(self.root) / 'cache'
-        cache.mkdir(parents=True)
-        (cache / 'mm-hq.zip').write_bytes(content)
-        metadata = {**car_models.PACK, 'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest()}
-        with mock.patch.object(car_models, 'PACK', metadata), mock.patch.object(car_models.updater.Fetcher, 'get') as fetch, mock.patch.object(mmhq, 'start') as start:
-            car_models._download(self.root)
-        fetch.assert_not_called()
-        start.assert_called_once()
-
-    def test_cancelled_download_never_starts_import(self):
-        car_models.CANCEL.set()
-        with mock.patch.object(car_models.updater.Fetcher, 'get') as fetch, mock.patch.object(mmhq, 'start') as start:
-            car_models._download(self.root)
-        self.assertEqual(car_models.DOWNLOAD['state'], 'cancelled')
-        fetch.assert_not_called()
-        start.assert_not_called()
-
-    def test_certificate_failure_is_specific_and_never_exposes_proxy_credentials(self):
-        error = car_models.updater.UpdateError('network', 'curl exit 60: certificate failed for https://name:secret@proxy.invalid/private')
-        with mock.patch.object(car_models.updater.Fetcher, 'get', side_effect=error) as fetch, mock.patch.object(mmhq, 'start') as start:
+    def test_transport_failure_settles_and_diagnostics_do_not_include_raw_errors(self):
+        import model_download
+        with mock.patch.object(model_download, 'download', side_effect=model_download.DownloadError('download_tls', transport='curl_60')):
             car_models._download(self.root)
         self.assertEqual(car_models.DOWNLOAD['error'], 'download_tls')
-        self.assertNotIn('secret', json.dumps(car_models.status(self.root)))
-        self.assertEqual(fetch.call_count, 1)
-        start.assert_not_called()
+        report = car_models.diagnostics(self.root)
+        self.assertEqual(report['network'], 'curl_60')
+        self.assertNotIn(str(self.root), json.dumps(report))
 
-    def test_transient_failure_retries_a_fresh_file_and_verifies_before_import(self):
-        content = self.zip.read_bytes()
-        metadata = {**car_models.PACK, 'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest()}
-        calls = []
-        def flaky(url, *, sink, **kwargs):
-            calls.append(url)
-            if len(calls) == 1:
-                sink(content[:25])
-                raise car_models.updater.UpdateError('network', 'curl exit 18: transfer closed')
-            sink(content)
-        with mock.patch.object(car_models, 'PACK', metadata), mock.patch.object(car_models.updater.Fetcher, 'get', side_effect=flaky), mock.patch.object(car_models.CANCEL, 'wait', return_value=False), mock.patch.object(mmhq, 'start') as start:
+    def test_storage_errors_are_distinct(self):
+        with mock.patch.object(car_models, '_space', side_effect=PermissionError(errno.EACCES, 'private path')):
             car_models._download(self.root)
-        self.assertEqual(len(calls), 2)
-        self.assertEqual((car_models.store(self.root) / 'cache/mm-hq.zip').read_bytes(), content)
-        start.assert_called_once()
+        self.assertEqual(car_models.DOWNLOAD['error'], 'storage_permission')
 
-    def test_network_failure_settles_after_bounded_retries(self):
-        error = car_models.updater.UpdateError('network', 'curl exit 28: timeout')
-        with mock.patch.object(car_models.updater.Fetcher, 'get', side_effect=error) as fetch, mock.patch.object(car_models.CANCEL, 'wait', return_value=False), mock.patch.object(mmhq, 'start') as start:
-            car_models._download(self.root)
-        self.assertEqual(car_models.DOWNLOAD['error'], 'download_timeout')
-        self.assertEqual(fetch.call_count, 3)
-        start.assert_not_called()
+    def test_second_process_lock_refuses_a_second_setup(self):
+        held = car_models._acquire(self.root)
+        try:
+            with self.assertRaisesRegex(mmhq.ImportError_, 'busy'):
+                car_models._acquire(self.root)
+        finally:
+            held.release()
 
-    def test_storage_errors_are_not_reported_as_connection_failures(self):
-        for error, code in [(PermissionError(errno.EACCES, 'private path'), 'storage_permission'), (OSError(errno.ENOSPC, 'disk full'), 'disk_space')]:
-            with self.subTest(code=code), mock.patch.object(car_models.updater.Fetcher, 'get', side_effect=error), mock.patch.object(mmhq, 'start') as start:
-                car_models._download(self.root)
-                self.assertEqual(car_models.DOWNLOAD['error'], code)
-                start.assert_not_called()
 
-    def test_unexpected_transport_failure_does_not_leave_setup_running(self):
-        car_models.DOWNLOAD['state'] = 'running'
-        with mock.patch.object(car_models.updater.Fetcher, 'get', side_effect=RuntimeError('unexpected')), mock.patch.object(mmhq, 'start') as start:
-            car_models._download(self.root)
-        self.assertEqual(car_models.DOWNLOAD['state'], 'error')
-        start.assert_not_called()
-
-    def test_real_system_transport_downloads_and_installs_without_python_https(self):
-        """Exercise the full byte stream, checksum and importer, including the packaged-TLS regression."""
+    def test_complete_real_system_curl_transfer_and_verified_cache_repair(self):
         import urllib.request
         content = self.zip.read_bytes()
         class Handler(BaseHTTPRequestHandler):
@@ -237,22 +211,39 @@ class Download(ModelSetup):
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
         metadata = {**car_models.PACK, 'url': 'http://127.0.0.1:%s/models.zip' % server.server_port,
-                    'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest()}
-        try:
-            with mock.patch.object(car_models, 'PACK', metadata), mock.patch.object(urllib.request, 'urlopen', side_effect=OSError('Python TLS is unavailable')) as python_http:
+                    'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest(),
+                    'expanded': 1024, 'cars': 1, 'files': len(self.files), 'indexCounts': {},
+                    'fitment': {'rim_offset': 1}}
+        with mock.patch.object(car_models, 'PACK', metadata), mock.patch.object(urllib.request, 'urlopen', side_effect=OSError('Python TLS unavailable')):
+            car_models._download(self.root)
+            self.assertTrue(car_models.status(self.root)['ready'])
+            self.assertTrue(car_models.diagnostics(self.root)['checksumPassed'])
+            (car_models.store(self.root) / 'mm-hq/blista.glb').write_bytes(b'corrupt')
+            with mock.patch.object(car_models.model_download.CurlTransport, 'request', side_effect=AssertionError('unexpected network')):
                 car_models._download(self.root)
-                deadline = time.monotonic() + 10
-                while mmhq.status(car_models.store(self.root))['state'] == 'running' and time.monotonic() < deadline:
-                    time.sleep(.02)
-            self.assertEqual(car_models.DOWNLOAD['state'], 'done')
-            self.assertEqual(mmhq.status(car_models.store(self.root))['state'], 'done')
-            self.assertEqual((car_models.store(self.root) / 'mm-hq/blista.glb').read_bytes(), self.files['blista.glb'])
-            python_http.assert_not_called()
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=3)
+                self.assertTrue(car_models.status(self.root)['ready'])
+                self.assertEqual((car_models.store(self.root) / 'mm-hq/blista.glb').read_bytes(), self.files['blista.glb'])
+
+    def test_permission_failure_before_worker_is_sanitized(self):
+        with mock.patch.object(car_models.updater.FileLock, 'acquire', side_effect=PermissionError(errno.EACCES, 'private path')):
+            with self.assertRaisesRegex(mmhq.ImportError_, 'storage_permission'):
+                car_models.start_download(self.root)
+        report = car_models.diagnostics(self.root)
+        self.assertFalse(report['storage']['writable'])
+        self.assertNotIn('private path', json.dumps(report))
+
+    def test_all_required_disk_space_is_checked_before_network(self):
+        import model_download
+        with mock.patch.object(car_models.shutil, 'disk_usage', return_value=mock.Mock(free=100)), mock.patch.object(model_download.CurlTransport, 'request') as fetch:
+            car_models._download(self.root)
+        fetch.assert_not_called()
+        report = car_models.diagnostics(self.root)
+        self.assertEqual(report['error'], 'disk_space')
+        self.assertFalse(report['storage']['enough'])
+        self.assertGreater(report['storage']['requiredBytes'], car_models.PACK['expanded'] + car_models.PACK['bytes'])
 
 
 class Routes(ModelSetup):

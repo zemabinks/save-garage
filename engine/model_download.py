@@ -1,0 +1,366 @@
+# Save Garage contribution: optional model assets only. GPL-3.0 + NOTICE.
+"""Bounded, resumable downloads. Neither signed redirect URLs nor raw network errors are persisted."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+import uuid
+
+import updater
+
+CHUNK = 64 << 20
+CHECKPOINT = 8 << 20
+HEADER_LIMIT = 128 << 10
+USER_AGENT = 'Save-Garage-contribution-model-installer'
+
+
+class DownloadError(Exception):
+    def __init__(self, code, *, http=None, transport=None, retry=False):
+        super().__init__(code)
+        self.code, self.http, self.transport, self.retry = code, http, transport, retry
+
+
+class Restart(DownloadError):
+    pass
+
+
+def atomic_json(path, value):
+    path = Path(path)
+    tmp = path.with_name(path.name + '.tmp')
+    with tmp.open('w', encoding='utf-8', newline='\n') as f:
+        json.dump(value, f, separators=(',', ':'))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def identity(pack):
+    return {k: pack[k] for k in ('url', 'bytes', 'sha256')}
+
+
+def paths(cache, pack):
+    return Path(cache) / (pack['name'] + '.part'), Path(cache) / (pack['name'] + '.part.json')
+
+
+def partial_info(cache, pack):
+    part, meta = paths(cache, pack)
+    try:
+        state = json.loads(meta.read_text(encoding='utf-8'))
+        count = state['done']
+        if (state['pack'] == identity(pack) and isinstance(count, int) and 0 <= count <= pack['bytes']
+                and part.is_file() and part.stat().st_size >= count
+                and re.fullmatch('[0-9a-f]{64}', state['digest'])):
+            validator = state.get('validator', '')
+            if isinstance(validator, str) and (not validator or _validator(validator)):
+                return state
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def discard(cache, pack):
+    for path in paths(cache, pack):
+        path.unlink(missing_ok=True)
+
+
+def _headers(raw):
+    if len(raw) > HEADER_LIMIT:
+        raise DownloadError('download_protocol')
+    blocks = re.split(br'\r?\n\r?\n', raw)
+    final = None
+    for block in blocks:
+        lines = block.splitlines()
+        if not lines:
+            continue
+        match = re.fullmatch(br'HTTP/[0-9.]+ ([0-9]{3})(?: .*)?', lines[0])
+        if match:
+            status = int(match[1])
+            values = {}
+            for line in lines[1:]:
+                if b':' in line:
+                    key, value = line.split(b':', 1)
+                    key, value = key.decode('ascii', 'ignore').lower(), value.strip().decode('latin-1')
+                    if key not in {'content-encoding', 'content-range', 'content-length', 'etag', 'last-modified'}:
+                        continue
+                    if key in values and values[key] != value:
+                        raise DownloadError('download_protocol')
+                    values[key] = value
+            final = status, values
+    return final
+
+
+def _validator(value):
+    return re.fullmatch(r'"[\x21\x23-\x7e]{1,250}"|[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT', value)
+
+
+def _validate(response, start, end, size, validator):
+    if not response:
+        raise DownloadError('download_protocol', retry=True)
+    status, headers = response
+    if status in (200, 206):
+        if headers.get('content-encoding', 'identity').lower() not in ('identity', ''):
+            raise DownloadError('download_protocol', http=status)
+        if status == 200 and start:
+            raise Restart('resume_refused', http=status)
+        if status == 206:
+            match = re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)', headers.get('content-range', ''))
+            if not match or (int(match[1]), int(match[3])) != (start, size) or not start <= int(match[2]) <= end:
+                raise Restart('download_range', http=status)
+            expected = int(match[2]) - start + 1
+        else:
+            expected = size
+        length = headers.get('content-length')
+        if length is not None and (not length.isdecimal() or int(length) != expected):
+            raise Restart('download_range', http=status)
+        etag = headers.get('etag', '')
+        etag = etag if re.fullmatch(r'"[\x21\x23-\x7e]{1,250}"', etag) else ''
+        modified = headers.get('last-modified', '')
+        modified = modified if _validator(modified) else ''
+        current = etag or modified
+        if start and validator and current and current != validator:
+            raise Restart('download_changed', http=status)
+        return expected, current
+    if status == 416 and start:
+        raise Restart('resume_refused', http=status)
+    if status == 407:
+        raise DownloadError('download_proxy', http=status)
+    raise DownloadError('download_http', http=status, retry=status in (403, 408, 429, 500, 502, 503, 504))
+
+
+def _curl_error(code):
+    if code in (35, 51, 58, 60, 77, 80, 82, 83, 90, 91):
+        return DownloadError('download_tls', transport='curl_%s' % code)
+    return DownloadError({5: 'download_proxy', 6: 'download_dns', 28: 'download_timeout', 63: 'too_large'}.get(code, 'download_failed'),
+                         transport='curl_%s' % code, retry=code in (5, 6, 7, 18, 28, 52, 55, 56, 92))
+
+
+def system_proxy(url, configured):
+    if configured:
+        return configured, 'configured'
+    proxies = urllib.request.getproxies()
+    host = urllib.parse.urlsplit(url).hostname or ''
+    if urllib.request.proxy_bypass(host):
+        return '', 'none'
+    proxy = proxies.get('https')
+    return (proxy or '', 'system' if proxy else 'environment' if proxies.get('all') else 'none')
+
+
+class CurlTransport:
+    name = 'system curl'
+
+    def __init__(self, proxy=''):
+        self.proxy = proxy
+
+    def request(self, url, start, end, size, validator, cache, stop, write, tick, *, ipv4=False):
+        updater.check_url(url)
+        headers_file = cache / '.response-headers'
+        headers_file.unlink(missing_ok=True)
+        protocol = '=https' if url.startswith('https:') else '=http'
+        cmd = [updater.curl_path(), '-q', '-sS', '-L', '--max-redirs', '5', '--proto', protocol,
+               '--proto-redir', protocol, '--connect-timeout', '20', '--max-time', '3600',
+               '--speed-limit', '1', '--speed-time', '90', '--max-filesize', str(size),
+               '-A', USER_AGENT, '-H', 'Accept-Encoding: identity', '-H', 'Cache-Control: no-cache',
+               '--range', '%s-%s' % (start, end), '--dump-header', str(headers_file)]
+        if validator:
+            cmd += ['-H', 'If-Range: ' + validator]
+        if self.proxy:
+            cmd += ['--proxy', self.proxy]
+        if ipv4:
+            cmd.append('--ipv4')
+        # Always ask the stable release URL again. A new query also avoids an intermediary reusing an expired 302.
+        cmd.append(url + ('&' if '?' in url else '?') + 'sg_model_request=' + uuid.uuid4().hex)
+        env = os.environ.copy()
+        if sys.platform.startswith('linux') and getattr(sys, 'frozen', False):
+            # A system binary must load its own OpenSSL/curl dependencies.
+            env.pop('LD_LIBRARY_PATH', None)
+            if env.get('LD_LIBRARY_PATH_ORIG'):
+                env['LD_LIBRARY_PATH'] = env['LD_LIBRARY_PATH_ORIG']
+        try:
+            process = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, creationflags=updater.NOWIN, env=env)
+        except OSError:
+            raise DownloadError('download_client', transport='curl_unavailable') from None
+        chunks = queue.Queue(maxsize=4)
+        finished = threading.Event()
+        def reader():
+            try:
+                while not finished.is_set():
+                    chunk = process.stdout.read1(128 << 10)
+                    while not finished.is_set():
+                        try:
+                            chunks.put(chunk, timeout=.2)
+                            break
+                        except queue.Full:
+                            pass
+                    if not chunk:
+                        break
+            except (OSError, ValueError):
+                pass
+        thread = threading.Thread(target=reader, daemon=True)
+        thread.start()
+        received, expected, remote = 0, None, ''
+        last_data = time.monotonic()
+        response = None
+        try:
+            while True:
+                if stop.is_set():
+                    raise DownloadError('cancelled')
+                try:
+                    chunk = chunks.get(timeout=.2)
+                except queue.Empty:
+                    tick(received, None)
+                    if time.monotonic() - last_data > 95:
+                        raise DownloadError('download_timeout', retry=True)
+                    continue
+                if expected is None:
+                    try:
+                        with headers_file.open('rb') as header_stream:
+                            response = _headers(header_stream.read(HEADER_LIMIT + 1))
+                    except FileNotFoundError:
+                        response = None
+                    if response and (chunk or response[0] >= 400):
+                        expected, remote = _validate(response, start, end, size, validator)
+                if not chunk:
+                    break
+                if expected is None:
+                    raise DownloadError('download_protocol', retry=True)
+                if received + len(chunk) > expected:
+                    raise DownloadError('too_large')
+                write(chunk, remote)
+                received += len(chunk)
+                last_data = time.monotonic()
+                tick(received, response[0])
+            code = process.wait(timeout=10)
+            if code:
+                if self.proxy and code == 7:
+                    raise DownloadError('download_proxy', transport='curl_7', retry=True)
+                raise _curl_error(code)
+            if expected is None or received != expected:
+                raise DownloadError('download_failed', retry=True)
+        finally:
+            finished.set()
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=10)
+            process.stdout.close()
+            thread.join(timeout=2)
+            headers_file.unlink(missing_ok=True)
+
+
+def download(pack, cache, stop, tick, proxy='', transport=None):
+    cache = Path(cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    archive = cache / pack['name']
+    part, meta = paths(cache, pack)
+    digest, done, validator = hashlib.sha256(), 0, ''
+    def verify(path, total, stage):
+        value, count = hashlib.sha256(), 0
+        with path.open('rb') as f:
+            while chunk := f.read(1 << 20):
+                if stop.is_set():
+                    raise DownloadError('cancelled')
+                count += len(chunk)
+                value.update(chunk)
+                tick(stage, count, total)
+        return value.hexdigest()
+    if archive.is_file() and archive.stat().st_size == pack['bytes']:
+        if verify(archive, pack['bytes'], 'verify') == pack['sha256']:
+            return archive
+    state = partial_info(cache, pack)
+    if state:
+        done, validator = state['done'], state.get('validator', '')
+        with part.open('r+b') as f:
+            left = done
+            while left:
+                if stop.is_set():
+                    raise DownloadError('cancelled')
+                chunk = f.read(min(left, 1 << 20))
+                if not chunk:
+                    raise DownloadError('download_partial')
+                digest.update(chunk)
+                left -= len(chunk)
+                tick('resume-check', done - left, done)
+            f.truncate(done)  # A crash during append may have left uncommitted bytes after the checkpoint.
+        if digest.hexdigest() != state['digest']:
+            state = None
+    if not state:
+        discard(cache, pack)
+        done, validator, digest = 0, '', hashlib.sha256()
+        part.touch()
+    selected_proxy, proxy_mode = system_proxy(pack['url'], proxy)
+    transport = transport or CurlTransport(selected_proxy)
+    attempts, restarts = 0, 0
+    def checkpoint():
+        atomic_json(meta, {'pack': identity(pack), 'done': done, 'digest': digest.hexdigest(), 'validator': validator})
+    checkpoint()
+    full_request = False
+    while done < pack['bytes']:
+        if stop.is_set():
+            raise DownloadError('cancelled')
+        tick('preflight', done, pack['bytes'])
+        start = done
+        end = pack['bytes'] - 1 if full_request else min(done + CHUNK, pack['bytes']) - 1
+        persisted = done
+        try:
+            with part.open('ab') as target:
+                def sync():
+                    nonlocal persisted
+                    target.flush()
+                    os.fsync(target.fileno())
+                    checkpoint()
+                    persisted = done
+
+                def write(chunk, remote):
+                    nonlocal done, validator
+                    target.write(chunk)
+                    digest.update(chunk)
+                    done += len(chunk)
+                    validator = remote or validator
+                    if done - persisted >= CHECKPOINT:
+                        sync()
+
+                def progress(count, http):
+                    tick('download', start + count, pack['bytes'], http=http,
+                         resumed=bool(state and state['done'] or attempts and start),
+                         transport=transport.name, proxy=proxy_mode)
+                try:
+                    transport.request(pack['url'], start, end, pack['bytes'], validator,
+                                      cache, stop, write, progress, ipv4=attempts > 0)
+                finally:
+                    if done > persisted:
+                        sync()
+        except Restart as exc:
+            # A nonzero Range receiving 200 must start again. Ask for the entire object
+            # from zero on that retry, including when a CDN stops honoring subranges.
+            restarts += 1
+            if restarts > 2:
+                raise DownloadError(exc.code, http=exc.http) from None
+            full_request = exc.code in ('resume_refused', 'download_changed')
+            discard(cache, pack)
+            done, validator, digest = 0, '', hashlib.sha256()
+            part.touch()
+            checkpoint()
+            continue
+        except DownloadError as exc:
+            attempts += 1
+            if not exc.retry or attempts > 3:
+                raise
+            tick('retry', done, pack['bytes'], http=exc.http, network=exc.transport)
+            if stop.wait(min(2 ** attempts, 30)):
+                raise DownloadError('cancelled')
+        else:
+            attempts = 0
+    if verify(part, pack['bytes'], 'verify') != pack['sha256']:
+        discard(cache, pack)
+        raise DownloadError('checksum')
+    os.replace(part, archive)
+    meta.unlink(missing_ok=True)
+    return archive
