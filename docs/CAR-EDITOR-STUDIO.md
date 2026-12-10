@@ -6,7 +6,7 @@ Garage has a separate **Car Editor Studio** tab alongside **Mod shop** and **Mer
 
 ## Optional models
 
-The **3D models** button is available before connecting, signing in, pairing or selecting a save. Initial setup offers **Download and install models** or import of an existing local zip/folder. Declining setup keeps the app usable; setup remains available from the header and studio. Closing the progress dialog lets setup continue and refreshes the studio when it finishes.
+The **3D models** button is available before connecting, signing in, pairing or selecting a save. Initial setup offers **Download and install models** or import of an existing local zip/folder. Declining setup keeps the app usable; setup remains available from the header and studio. Closing the progress dialog lets setup continue and refreshes the studio when it finishes. Rendering keeps Save Garage’s remembered Simple / Normal / High choice and crash recovery; the model pack never silently selects High. The built workshop room is scoped to Studio, and its load keeps unsaved edits through the existing 3D recovery guard.
 
 The installer downloads only `mm-hq.zip` from the linked release: 2,070,175,919 bytes (1.93 GiB), SHA-256 `2754ea9ad9a89999b2c5b0ca96c5056a0071ee8f74b10e9aa05b315852383bf9`. It verifies length and digest before importing, reports progress, supports cancellation and reuses a verified cached archive. No application installer is downloaded or run. The archive expands to about 3.63 GiB; allow space for both the cache and extracted files.
 

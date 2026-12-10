@@ -4602,11 +4602,7 @@
   // while a 3D view loaded (Q3.recover, at the start) or a view whose WebGL context was lost (m3dLost) goes to Simple.
   const Q3 = window.SGQuality3D || null;
   try { Q3?.recover(); } catch { /* storage off */ }
-  // MY MODS: in Car Editor Studio, a car drawn from the imported high-quality files starts on High until the player
-  // picks a 3D quality (m3dHqHigh, set where the studio's 3D is mounted). A pick wins, and so does Save Garage's own
-  // switch to Simple after a load that didn't finish (it counts as a pick); never on a phone or a PC with little memory
-  let m3dHqHigh = () => false;
-  const m3dQuality = () => (Q3 ? (!Q3.picked() && m3dHqHigh() ? 'hd' : Q3.current()) : 'web');
+  const m3dQuality = () => (Q3 ? Q3.current() : 'web');
   const m3dTier = t => (t ? (m3dQuality() === 'hd' && t.hd) || t.web : null);
   const M3D_QS = [['simple', 'Simple'], ['web', 'Normal'], ['hd', 'High']];
   // the 3D quality menu, the same beside every 3D view and in Help. Never disabled: a quality can be picked while a
@@ -14900,7 +14896,6 @@ Each car gets the stickers/parts of one kind of big vehicle. Your other looks st
     (row.querySelector('select,input') || row).focus?.({preventScroll: true});
   }
   // after a redraw: the kept canvas into the new drawing, and the car loaded if asked for (closed when not shown)
-  m3dHqHigh = () => !!GE.hqNow && !!main.querySelector('.st') && !Q3.lowEnd();   // MY MODS: see m3dQuality
   async function geMount() {
     const host = main.querySelector('[data-ge3d-host]'), stOn = !!main.querySelector('.st');   // MY MODS: CAR STUDIO
     document.body.classList.toggle('st-open', stOn);
@@ -14922,7 +14917,7 @@ Each car gets the stickers/parts of one kind of big vehicle. Your other looks st
     // one is on, the car is drawn on Save Garage's own model, which shows them
     const lookOn = Object.values(pmStore(s.file, car)).some(m => m && !m.mg && !m.saved && !m.clean && !m.perf && (m.kit != null || m.slot));
     GE.basic = !!(hq && lookOn);
-    GE.hqNow = !!(hq && !lookOn);                        // MY MODS: drawn from the high-quality files: High unless picked (m3dHqHigh)
+    GE.hqNow = !!(hq && !lookOn);                        // model detail is independent of the player's rendering-quality choice
     if (hq && !lookOn) { const q0 = m3dQuality(), k0 = `${car.id}|hq:${hq.sig}|${q0}`; if (k0 === GE.key || k0 === GE.fail || GE.busy) return; geLoad(car, {hq}, null, k0, q0); return; }
     const src = geSource(car);
     if (src.wait || src.none) return;
@@ -14940,11 +14935,11 @@ Each car gets the stickers/parts of one kind of big vehicle. Your other looks st
     let done = () => {}, drawn = false;
     try {
       const mod = await m3dModule();
-      if (GE.viewer && (GE.q === 'simple') !== (q === 'simple')) geDrop();    // Simple's view is made without smoothing: a new one
+      if (GE.viewer && ((GE.q === 'simple') !== (q === 'simple') || GE.viewer.studio !== ST.on)) geDrop();    // Simple's view is made without smoothing: a new one
       if (!GE.viewer) {
         GE.el = document.createElement('div'); GE.el.className = 'm3d-canvas gp-canvas';
         main.querySelector('[data-ge3d-host]')?.append(GE.el);
-        GE.viewer = new mod.Showroom(GE.el, {quality: q});
+        GE.viewer = new mod.Showroom(GE.el, {quality: q, studio: ST.on});
         GE.el.addEventListener('sg-spin', () => geRefresh());
         GE.el.addEventListener('sg-3d-lost', e => geLost(e.detail?.quality));
       } else GE.viewer.setQuality(q);
