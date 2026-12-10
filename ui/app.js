@@ -1446,6 +1446,7 @@
   document.addEventListener('wheel', e => {
     const v = e.target.closest?.('.opv-3d-view, [data-gp3d-host], [data-ge3d-host]');
     if (!v || !main.contains(v) || e.ctrlKey || v.matches(':focus-visible')) return;
+    if (v.classList.contains('st-stage')) return;   // MY MODS: the studio fills the window: the wheel zooms its 3D view
     e.stopPropagation();                         // before the viewer's own listener (OrbitControls), without preventDefault
   }, {capture: true, passive: true});
   // Patches the element a (on the page) to look like b (just drawn), keeping a's elements where they are the same: their
@@ -4584,7 +4585,11 @@
   // while a 3D view loaded (Q3.recover, at the start) or a view whose WebGL context was lost (m3dLost) goes to Simple.
   const Q3 = window.SGQuality3D || null;
   try { Q3?.recover(); } catch { /* storage off */ }
-  const m3dQuality = () => (Q3 ? Q3.current() : 'web');
+  // MY MODS: in Car Editor Studio, a car drawn from the imported high-quality files starts on High until the player
+  // picks a 3D quality (m3dHqHigh, set where the studio's 3D is mounted). A pick wins, and so does Save Garage's own
+  // switch to Simple after a load that didn't finish (it counts as a pick); never on a phone or a PC with little memory
+  let m3dHqHigh = () => false;
+  const m3dQuality = () => (Q3 ? (!Q3.picked() && m3dHqHigh() ? 'hd' : Q3.current()) : 'web');
   const m3dTier = t => (t ? (m3dQuality() === 'hd' && t.hd) || t.web : null);
   const M3D_QS = [['simple', 'Simple'], ['web', 'Normal'], ['hd', 'High']];
   // the 3D quality menu, the same beside every 3D view and in Help. Never disabled: a quality can be picked while a
@@ -9207,7 +9212,7 @@
   // the picks: cars to add (add), properties to give (give), plate and upgrade edits on parked cars by record id
   const GA_UP_LABELS = {turbo: 'Turbo', transmission: 'Transmission', nitrous: 'Nitrous'};
   const GA_UP_DETAIL = {turbo: 'Forced induction for stronger acceleration', transmission: 'Upgraded gearbox for quicker shifts', nitrous: 'Nitrous oxide boost system'};
-  const gaDraft = file => { const d = draftOf(file), g = d.garage || (d.garage = {add: {}, give: {}, plates: {}, upgrades: {}, remove: {}, replace: {}, untag: {}, untrack: {}, moves: [], specs: {}, exp: false, seq: 0}); g.plates ||= {}; g.upgrades ||= {}; g.remove ||= {}; g.replace ||= {}; g.untag ||= {}; g.untrack ||= {}; g.mods ||= {}; g.modsForce ||= {}; g.swaps ||= {}; g.mm ||= {}; g.sirens ||= {}; g.owners ||= {}; g.shared ||= {}; g.moves ||= []; return g; };
+  const gaDraft = file => { const d = draftOf(file), g = d.garage || (d.garage = {add: {}, give: {}, plates: {}, upgrades: {}, remove: {}, replace: {}, untag: {}, untrack: {}, moves: [], specs: {}, exp: false, seq: 0}); g.plates ||= {}; g.upgrades ||= {}; g.remove ||= {}; g.replace ||= {}; g.untag ||= {}; g.untrack ||= {}; g.mods ||= {}; g.modsForce ||= {}; g.swaps ||= {}; g.mm ||= {}; for (const [k, set] of Object.entries(g.swaps)) for (const [sl, m] of Object.entries(set || {})) if (m && (m.put || m.drop || m.perf || m.kit)) { (g.mm[k] ||= {})[sl] ??= m; delete set[sl]; } g.sirens ||= {}; g.owners ||= {}; g.shared ||= {}; g.moves ||= []; return g; };
   const gaUpCount = u => Object.values(u || {}).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0);
   // a roof light bar pick (garage.py LIGHTS AND SIREN): {bar: 8 hex digits, or null for none}; a character (OWNERS)
   // a LIGHTS AND SIREN choice (garage.py): any of bar (hex or null), livery and lights (hex), sound (true)
@@ -9230,7 +9235,7 @@
   // the first free spot, and copying the same edit again adds no more of them
   function gaMerge(d, e, sameSave = false) {
     const g = d.garage || (d.garage = {add: {}, give: {}, plates: {}, upgrades: {}, remove: {}, replace: {}, untag: {}, untrack: {}, moves: [], specs: {}, exp: false, seq: 0}), had = {}, got = {};
-    g.plates ||= {}; g.upgrades ||= {}; g.remove ||= {}; g.replace ||= {}; g.untag ||= {}; g.untrack ||= {}; g.mods ||= {}; g.modsForce ||= {}; g.swaps ||= {}; g.mm ||= {}; g.sirens ||= {}; g.owners ||= {}; g.shared ||= {}; g.moves ||= []; g.specs ||= {};
+    g.plates ||= {}; g.upgrades ||= {}; g.remove ||= {}; g.replace ||= {}; g.untag ||= {}; g.untrack ||= {}; g.mods ||= {}; g.modsForce ||= {}; g.swaps ||= {}; g.mm ||= {}; for (const [k, set] of Object.entries(g.swaps)) for (const [sl, m] of Object.entries(set || {})) if (m && (m.put || m.drop || m.perf || m.kit)) { (g.mm[k] ||= {})[sl] ??= m; delete set[sl]; } g.sirens ||= {}; g.owners ||= {}; g.shared ||= {}; g.moves ||= []; g.specs ||= {};
     // These targets belong to the original save. Restore them when reopening that save only.
     if (sameSave) {
       // shared cars (vehicleshare.py): their spot or the car they replace is this save's; the engine checks the car again
@@ -10051,11 +10056,12 @@
     const head = `<div class="section-head"><h2>Garage</h2>${testedBadge('garage')}
         <p>Parks cars in free spots of the garages the save owns, adds edition cars, and gives garages and properties, each written the way the game writes it. Nothing is bought, and no money is spent.</p></div>`;
     if (G.problem) return head + `<div class="callout danger">${esc(ERR['save_' + G.problem] || ERR.save_layout_changed)}</div>`;
-    const plan = gaPlan(s.file), sub = ['mine', 'studio', 'merge', 'add', 'police', 'special', 'props', 'share'].includes(S.ga.sub) ? S.ga.sub : 'mine';
+    const plan = gaPlan(s.file), sub = ['mine', 'studio', 'merge', 'car-editor', 'add', 'police', 'special', 'props', 'share'].includes(S.ga.sub) ? S.ga.sub : 'mine';
     const body = sub === 'add' ? gaAddCar(s, plan)
       : sub === 'share' ? vshTab(s, plan)
       : sub === 'police' ? gaPolice(s, plan)
       : sub === 'studio' ? geEditor(s, plan)
+      : sub === 'car-editor' ? stEditor(s, plan)
       : sub === 'merge' ? mmEditor(s, plan)                // MY MODS: Merge Cars
       : sub === 'special' ? gaEditions(s, plan) + gaStandouts(s, plan) + gaSpecials(s, plan, true)
       : sub === 'props' ? gaProperties(s)
@@ -10065,7 +10071,7 @@
     const expBar = `<div class="ga-exp-top${expOn ? ' is-on' : ''}"><label class="toggle exp-switch"><input type="checkbox" role="switch" id="ga-exp" data-ga-exp aria-describedby="ga-exp-top-help" ${expOn ? 'checked' : ''}><span class="track" aria-hidden="true"></span> ${sign('caution')}<strong>Experimental</strong></label>
       <p class="note" id="ga-exp-top-help">Unlocks what no PS5 has tested yet: story safehouses, impound lots, garages never on sale, cars without a record, and mods and liveries from the 3D editor.</p></div>`;
     // 1.53.0: each sub-tab opens with one sentence and its steps (GA3_LEAD); Your garages marks the step the player is on
-    const [leadT, leadSteps] = GA3_LEAD[sub];
+    const [leadT, leadSteps] = GA3_LEAD[sub] || ['', []];
     const mineStep = sub !== 'mine' ? -1 : Object.keys(S.ga.open).some(k => k.startsWith(s.file + ':') && S.ga.open[k]) ? 2 : S.ga.garageKey ? 1 : 0;
     const lead = `<div class="ga3-lead"><p class="ga3-lead-t">${leadT}</p>${ga3Steps(leadSteps, mineStep)}</div>`;
     return head + expBar + `<div class="ga-sum" id="ga-sum">${gaSummary(s, plan)}</div>` + gaSubTabs(s, plan, sub) + `<div class="ga-stage" id="ga-stage" role="tabpanel" aria-labelledby="ga-tab-${sub}">${lead}${body}</div>`;
@@ -10092,6 +10098,7 @@
       ['mine', 'Your garages', 'car', nf.format(totalCars), mineStaged],
       ['studio', 'Mod shop', 'wrench', nf.format(geCars(s, plan).length), new Set([...Object.keys(g.mods || {}), ...Object.keys(g.swaps || {})]).size + Object.values(g.add).filter(a => (a.mods && Object.keys(a.mods).length) || gaSirenOk(a.siren)).length],
       ['merge', 'Merge Cars', 'sparkles', nf.format(geCars(s, plan).length), Object.keys(g.mm || {}).filter(k => Object.keys(g.mm[k] || {}).length).length],   // MY MODS
+      ['car-editor', 'Car Editor Studio', 'wrench', nf.format(geCars(s, plan).length), Object.keys(g.mm || {}).filter(k => Object.keys(g.mm[k] || {}).length).length],
       ['add', 'Add a car', 'plus', nf.format(visCatalog), addPicks, addActive],
       ['police', 'Police & emergency', 'wanted', nf.format((G.policeLooks || []).length), polPicks],
       ['special', 'Edition & Special', 'trophy', nf.format(edSpecCount), specPicks],
@@ -10304,6 +10311,7 @@
     mine: ['Change the cars you have, or fill an empty spot with a new one.', ['Pick a garage', 'Pick a car, or a free spot', 'Change it', GA3_SAVE]],
     studio: ['Try new parts and a livery on a car in 3D.', ['Pick a car', 'Pick a part for each place on the car', GA3_SAVE]],
     merge: ['My Mods: put parts from any GTA VI vehicle on your car, in 3D.', ['Pick a car', 'Pick parts in the Workbench', GA3_SAVE]],
+    'car-editor': ['Car Editor Studio by expcodes: inspect and customize your car in 3D. Fitment and handling changes are experimental.', ['Pick a car', 'Choose parts and fitment', GA3_SAVE]],
     add: ['Put a new car in one of your free spots.', ['Find a car', 'Select Add', 'Check its spot under Cars to add', GA3_SAVE]],
     police: ['Add police cars, fire trucks and ambulances.', ['Pick a look', 'Select Add', GA3_SAVE]],
     special: ['Add edition cars, standout looks and special vehicles.', ['Pick a car', 'Select Add', GA3_SAVE]],
@@ -12334,6 +12342,8 @@
               ${livery.length ? `<section class="ge-sec"><h4 class="ge-sec-h">${ic('sparkles')}Livery</h4><div class="ge-slots">${livery.map(sl => slotRow(sl)).join('')}</div></section>` : ''}
               ${!slots ? '<p class="note">Looking up this car’s mod slots…</p>' : !parts.length ? '<p class="note">The game has no mod slots for this model.</p>' : partGroups}`,
             liv: () => pmPanel(s, car, src, 'liv'),
+            stk: () => pmPanel(s, car, src, 'stk'),
+            lab: () => `<p class="ge-fine">Glitches found by testing, and the tests that find new ones. ${PM_BADGE}</p>${mmWheelCard(s, car)}${mmGxCard(s)}`,
             paint: () => `${sw.length ? `<section class="ge-sec"><h4 class="ge-sec-h" id="ge-paint-h">${ic('palette')}Paint <span class="ge-only">${esc(T('Shown only, not written'))}</span></h4><div role="radiogroup" aria-labelledby="ge-paint-h" class="gp-swatches">${sw.map((c, i) => `<button type="button" class="gp-sw ge-sw" role="radio" aria-checked="${c === paint}" tabindex="${c === paint || (!sw.includes(paint) && i === 0) ? 0 : -1}" data-act="ge-paint" data-rgb="${c}" style="--sw:${c}" aria-label="${esc(`${T('Paint colour')} ${c}`)}" title="${c}" ${dis}></button>`).join('')}</div></section>` : ''}
               <section class="ge-sec"><h4 class="ge-sec-h" id="ge-tint-h">${ic('eye')}Window tint <span class="ge-only">${esc(T('Shown only, not written'))}</span></h4>
                 <div class="ge-chips" role="radiogroup" aria-labelledby="ge-tint-h">${GE_TINTS.map((t, i) => `<button type="button" class="ge-chip" role="radio" aria-checked="${(E.tint[car.id] || 0) === i}" data-act="ge-tint" data-tint="${i}" ${dis}>${esc(T(t))}</button>`).join('')}</div></section>
@@ -12343,9 +12353,1176 @@
         </div>
       </div></div>`;
   }
+  // Car Editor Studio adapted from expcodes/save-garage, release v1.56.0-mymods.3 (2740dc0), GPL-3.0 + NOTICE.
+  // ---- MY MODS: HIGH-QUALITY CARS. Optional high-quality car files in ui/mm-hq (not part of this download; Import
+  // 3D models brings them in): a car with a model there is
+  // drawn from it (viewer3d.js loadHQ), with each part the save or a pick fits put on the body's own mount points.
+  // Read only: nothing here writes a save. The names (labels) fill in where Save Garage has none.
+  const MMHQ = {state: 'idle', cars: {}, files: new Set(), data: {}, wait: {}};
+  const mmHqOn = () => { try { return localStorage.getItem('mm-hq') !== '0'; } catch { return true; } };
+  function mmHqIndex() {
+    if (MMHQ.state !== 'idle') return MMHQ.state === 'ok';
+    MMHQ.state = 'wait';
+    fetch('mm-hq/index.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(j => {
+      if (j && j.cars) { MMHQ.cars = j.cars; MMHQ.files = new Set(j.files || []); MMHQ.paint = j.paint || {}; MMHQ.colours = j.colours || []; MMHQ.rimZones = j.rimZones || {}; MMHQ.fitment = j.fitment || {}; MMHQ.fitWords = j.fitWords || {}; MMHQ.handling = j.handling || {}; MMHQ.labelRegions = j.labelRegions || {}; MMHQ.state = 'ok'; } else MMHQ.state = 'none';
+      geRefresh();
+    }).catch(() => { MMHQ.state = 'none'; });
+    return false;
+  }
+  const mmHqCar = model => (mmHqIndex() && MMHQ.cars[model]) || null;
+  // a car's two lists: its categories and factory fit (<asset>.opts.json), its part names and pieces (_parts.opts.json)
+  function mmHqData(asset) {
+    if (MMHQ.data[asset]) return MMHQ.data[asset];
+    if (!MMHQ.wait[asset]) {
+      MMHQ.wait[asset] = true;
+      Promise.all([`mm-hq/${asset}.opts.json`, `mm-hq/${asset}_parts.opts.json`].map(u => fetch(u, {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject(r.status))))
+        .then(([opts, parts]) => {
+          const optCat = new Map();
+          const catGroup = new Map();
+          for (const c of opts.categories || []) { catGroup.set(c.id >>> 0, c.group || ''); for (const o of c.options || []) if (!optCat.has(o >>> 0)) optCat.set(o >>> 0, c.id >>> 0); }
+          MMHQ.data[asset] = {opts, parts, optCat, catGroup};
+          geRefresh();
+        }).catch(() => { MMHQ.data[asset] = {failed: true}; });
+    }
+    return null;
+  }
+  const mmHqLabel = (model, hex) => {
+    const a = mmHqCar(model), d = a && MMHQ.data[a];
+    return d && !d.failed && hex ? d.parts.labels?.[String(parseInt(hex, 16) >>> 0)] || null : null;
+  };
+  // the words a car is drawn with: its record's (else the factory fit), then its part swaps and studio picks (put and
+  // drop), then the Mod shop's slot picks
+  function mmHqWords(file, car, d) {
+    const fac = d.opts.factory || {};
+    const words = car.kind === 'car' && car.v.mods?.words ? car.v.mods.words.map(h => parseInt(h, 16) >>> 0) : Object.values(fac).map(x => Number(x) >>> 0);
+    const list = [...words];
+    for (const m of Object.values({...(geSwaps(file, car) || {}), ...pmStore(file, car, false)})) {
+      if (!m || m.hidden || m.gone) continue;
+      for (const w of m.drop || []) { const k = list.indexOf(parseInt(w, 16) >>> 0); if (k >= 0) list.splice(k, 1); }
+      for (const w of m.put || []) { const x = parseInt(w, 16) >>> 0; if (!list.includes(x)) list.push(x); }
+    }
+    for (const [slot, part] of Object.entries(gePicks(file, car))) {
+      const cat = parseInt(joaat(slot), 16) >>> 0;
+      const at = list.findIndex(w => d.optCat.get(w) === cat);
+      const put = part != null ? parseInt(part, 16) >>> 0 : fac[String(cat)] != null ? Number(fac[String(cat)]) >>> 0 : null;
+      for (let k = list.length - 1; k >= 0; k--) if (d.optCat.get(list[k]) === cat) list.splice(k, 1);
+      if (put != null) list.splice(at >= 0 ? at : list.length, 0, put);
+    }
+    return list;
+  }
+  // a finish by its name, for a pick whose data has no colour of its own (24K Gold, Black Plastic, Anodized Pink)
+  const MM_FIN = [[/24k gold|\bgold\b/i, 'c9a43a', 0.2, 1], [/satin chrome/i, 'b4b8be', 0.3, 1], [/chrome/i, 'e2e5ea', 0.04, 1],
+    [/plain steel|brushed|steel/i, '8c8f93', 0.38, 1], [/aluminium|aluminum/i, 'a7aaae', 0.3, 1], [/carbon/i, '1d1d20', 0.32, 0.15],
+    [/shiny black plastic/i, '0d0d0d', 0.22, 0], [/black plastic/i, '151515', 0.62, 0], [/satin black/i, '121212', 0.45, 0.1], [/matte black/i, '121212', 0.8, 0]];
+  const MM_GLOSS = {black: '0b0b0c', white: 'e9e9e6', red: 'a3120f', orange: 'd9600f', yellow: 'e0b60e', green: '1c6b2c', blue: '12408f', purple: '4b1f7a', pink: 'd95a96', grey: '6b6e72', gray: '6b6e72', silver: 'a7aaae'};
+  // a fitment option the data gives no effect for (the game's biggest: Tyre width 1, Tyre radius 1.2): read from its
+  // name, by its category's kind. Null for anything else, and for a zero
+  const MM_FITP = {tyre_width: 'width', tyre_size: 'radius', wheel_spacing: 'spacing', camber: 'camber', rim_offset: 'rimOffset'};
+  function mmHqFitWord(d, c, w) {
+    const m = /^wheels\.fitment\.(.+?)(?:_([fr]))?$/.exec(d.catGroup?.get(c) || ''), pr = m && MM_FITP[m[1]];
+    const n = pr && /[-+]?\d+(?:\.\d+)?/.exec(String(d.parts?.labels?.[String(w)] || ''));
+    return n && +n[0] ? [{axle: m[2] === 'f' ? 'front' : m[2] === 'r' ? 'rear' : 'both', property: pr, value: +n[0]}] : null;
+  }
+  // the wheels' size and fitment from look.wheels (the options' own effects, a merged car's too)
+  // this car's own factory rim ratio per axle (from its own rim size options), for a rim size borrowed from another car:
+  // the borrowed value is over THIS car's stock rim, not the donor's
+  function mmHqRimFac(d, axle) {
+    if (!d.rimFac) {
+      d.rimFac = {};
+      for (const cat of Object.values(d.parts.partGeometry || {})) for (const e of Object.values(cat || {})) for (const x of e?.effects?.wheels || []) if (x.property === 'rimRatio' && x.factory) d.rimFac[x.axle] ??= x.factory;
+    }
+    return d.rimFac[axle] || d.rimFac.both || (axle === 'both' ? d.rimFac.front : 0) || 0;
+  }
+  function mmHqFit(look) {
+    // the rim size: the save's ratio over the factory's, per axle
+    const ratio = ax => { const w = look.wheels[`${ax}:rimRatio`] || look.wheels['both:rimRatio']; return w && w.f ? w.v / w.f : 1; };
+    look.rimScale = {f: ratio('front'), r: ratio('rear')};
+    // the fitment, per axle: ride height, camber, spacing, rim offset, tyre width and radius (the axle's own, else both)
+    const fitOf = ax => { const o = {}; for (const pr of ['rideHeight', 'camber', 'spacing', 'rimOffset', 'width', 'radius']) { const w = look.wheels[`${ax}:${pr}`] || look.wheels[`both:${pr}`]; if (w && Number.isFinite(+w.v)) o[pr] = +w.v - (+w.f || 0); } return o; };
+    look.fit = {f: fitOf('front'), r: fitOf('rear')};
+  }
+  function mmHqFin(label) {
+    const t = String(label || '');
+    const hex = /#([0-9a-f]{6})\b/i.exec(t);
+    const an = /anodi[sz]ed\s+([a-z ]+)/i.exec(t);
+    if (an) {
+      const w = an[1].trim().toLowerCase(), c = (MMHQ.colours || []).find(x => x.name.toLowerCase() === w) || (MMHQ.colours || []).find(x => x.name.toLowerCase().includes(w));
+      return {hex: hex ? hex[1] : c ? c.srgb : 'b0b0b0', f: [0.28, 0.85]};
+    }
+    // carbon: its weave (viewer3d MM_CARBON: 1 twill, 2 plain, 3 forged, +0.5 large), lacquered or dry
+    if (/carbon/i.test(t)) return {hex: '1b1b1d', f: [/dry|matte/i.test(t) ? 0.5 : 0.1, 0.2, (/forged/i.test(t) ? 3 : /plain/i.test(t) ? 2 : 1) + (/large/i.test(t) ? 0.5 : 0)]};
+    for (const [re, h, r, m] of MM_FIN) if (re.test(t)) return {hex: hex ? hex[1] : h, f: [r, m]};
+    const gl = /\b(gloss|matte|satin)\s+(black|white|red|orange|yellow|green|blue|purple|pink|grey|gray|silver)\b/i.exec(t);
+    if (gl && !hex) return {hex: MM_GLOSS[gl[2].toLowerCase()], f: [{gloss: 0.12, satin: 0.4, matte: 0.8}[gl[1].toLowerCase()], 0.05]};
+    if (/vinyl roof/i.test(t)) return {hex: '101010', f: [0.75, 0]};
+    return hex ? {hex: hex[1], f: null} : null;
+  }
+  // the paint regions of a car: which its categories say they colour, and which its files have zones for
+  function mmHqRegs(d) {
+    if (d.regs) return d.regs;
+    const byCat = new Map(), claimed = new Set(), zoned = new Set(), label = new Map((d.opts.categories || []).map(c => [c.id >>> 0, String(c.label || '')]));
+    for (const [cid, opts] of Object.entries(d.parts.partGeometry || {})) for (const e of Object.values(opts || {})) {
+      const fx = e?.effects || {};
+      for (const src of [fx.cabinPaint, fx.wheelPaint, fx.wheelSurface]) {
+        if (!src) continue;
+        for (const r of Object.keys(src.slots || {})) zoned.add(r);
+        const rs = Object.keys(src.regions || {});
+        if (rs.length) { if (!byCat.has(cid)) byCat.set(cid, rs); for (const r of rs) claimed.add(r); }
+      }
+      for (const zm of Object.values(fx.partZoneMaps || {})) for (const r of Object.keys(zm?.slots || {})) zoned.add(r);
+    }
+    return d.regs = {byCat, claimed, zoned, label};
+  }
+  // the look of a car from its words (viewer3d.js mmApplyLook): paint zones and what colours them, rim, rim size
+  function mmHqLook(d, words, car, a) {
+    const geo = d.parts.partGeometry || {}, labels = d.parts.labels || {};
+    const look = {zones: {}, partZones: {}, regions: {}, colours: {}, finishes: {}, meshPaint: {}, meshKeys: {}, wheels: {}, decals: [], rim: null, sidewall: null};
+    const R = mmHqRegs(d), LAY = {P: '7ed76b9f', S: '4c440679', T: 'a16130b6'};
+    // the regions a category's picks point: what any of its options says, else what the category of that name colours
+    // on other cars, where this car has that zone and no category of its own for it
+    const catRegions = c => R.byCat.get(String(c)) || (MMHQ.labelRegions?.[R.label.get(c >>> 0)] || []).filter(r => R.zoned.has(r) && !R.claimed.has(r));
+    for (const w of words) {
+      const c = d.optCat.get(w);
+      if (c == null) continue;
+      if (c === 1606258253) { look.rim = w; continue; }
+      const e = geo[String(c)]?.[String(w)], fx = e?.effects || {};
+      let coloured = false;
+      for (const src of [fx.cabinPaint, fx.wheelPaint, fx.wheelSurface]) {
+        if (!src) continue;
+        for (const [r, zs] of Object.entries(src.slots || {})) for (const z of zs) look.zones[z] = r;
+        Object.assign(look.regions, src.regions || {});
+        for (const [k, h] of Object.entries(src.colours || {})) { look.colours[k] = String(h).toLowerCase(); coloured = true; }
+        Object.assign(look.finishes, src.finishes || {});
+        if (src.regions) coloured = true;
+      }
+      // a rim colour given as a specular set (Wheel Rim 1/2/3 on cars without wheelPaint): rim colour key 1/2/3, the
+      // colour its name gives, else the set's own
+      for (const [n, sp] of Object.entries(fx.wheelSurface?.specular || {})) {
+        const hx = /#([0-9a-f]{6})/i.exec(String(labels[String(w)] || ''))?.[1] || sp?.high_spec;
+        if (/^[0-9a-f]{6}$/i.test(hx || '')) { look.colours[n] = hx.toLowerCase(); coloured = true; }
+      }
+      Object.assign(look.meshPaint, fx.paint || {});
+      for (const [asset, zm] of Object.entries(fx.partZoneMaps || {})) if (zm?.slots) look.partZones[asset] = zm.slots;
+      for (const x of (fx.wheels?.length ? fx.wheels : mmHqFitWord(d, c, w) || [])) look.wheels[`${x.axle}:${x.property}`] = {v: x.value, f: x.factory};
+      if (fx.tyreSurfaces?.sidewall) look.sidewall = fx.tyreSurfaces.sidewall;
+      const grp = d.catGroup?.get(c) || '';
+      if (grp !== 'livery.liveries.patterns') for (const x of fx.decals || []) look.decals[grp === 'livery.liveries.body_livery' ? 'unshift' : 'push']({...x, group: grp});   // the body livery first; patterns are tints, not drawn yet
+      if (!coloured) {                            // no colour in its data: by its name, on its category's regions
+        const t = String(labels[String(w)] || ''), fin = mmHqFin(t);
+        let k = null;
+        if (fin) { k = 'w' + w; look.colours[k] = fin.hex; if (fin.f) look.finishes[k] = fin.f; }
+        else if (/secondary body paint/i.test(t)) k = LAY.S;
+        else if (/tertiary body paint/i.test(t)) k = LAY.T;
+        else if (/primary body paint|·\s*painted\s*$|^painted$/i.test(t)) k = LAY.P;
+        const rs = k ? catRegions(c) : [];
+        for (const r of rs) look.regions[r] = k;
+        // the roof's material has no zone of its own in the data: the roof panel's own vertices that no region takes
+        if (k && !rs.length && /^body\.roof/.test(grp) && /roof material/i.test(R.label.get(c >>> 0) || '')) look.meshKeys.roof = k;
+      }
+    }
+    // the body paint: the colour picked in the studio, else the model's factory paint (the save's own is not known yet)
+    const fp = MMHQ.paint?.[a] || {}, pick = S.ga.ge.paint[car.id];
+    const LAYER = {P: '7ed76b9f', S: '4c440679', T: 'a16130b6', Q: '70decfae', V: '13c5157c'};
+    for (const [k, h] of Object.entries(fp)) if (h) look.colours[LAYER[k]] = h;
+    look.factoryP = fp.P || 'c8c8c8';
+    look.colours[LAYER.P] = typeof pick === 'string' && /^#[0-9a-f]{6}$/i.test(pick) ? pick.slice(1).toLowerCase() : look.factoryP;
+    mmHqFit(look);
+    look.rimZones = MMHQ.rimZones || {};       // rim mesh name -> its zone file (each rim detail's colour)
+    return look;
+  }
+  // what to draw for a car: its words, the part files they fit, the rims, and its look. 'wait' while the lists load
+  function mmHqSpec(file, car) {
+    if (!mmHqOn()) return null;
+    const a = mmHqCar(car.model);
+    if (!a) return MMHQ.state === 'wait' ? 'wait' : null;
+    const d = mmHqData(a);
+    if (!d) return 'wait';
+    if (d.failed) return null;
+    const words = mmHqWords(file, car, d);
+    const pieces = [], hidden = [], missing = [], geo = d.parts.partGeometry || {};
+    for (const w of words) {
+      const c = d.optCat.get(w), e = c != null ? geo[String(c)]?.[String(w)] : null;
+      if (!e) continue;
+      for (const p of e.pieces || []) {
+        const f = p.asset + '.glb';
+        if (MMHQ.files.has(f)) pieces.push({src: {url: 'mm-hq/' + f}, mount: p.mount, matrix: p.matrix || null, asset: p.asset, parentMount: p.parentMount || null}); else missing.push(f);
+      }
+      hidden.push(...(e.hide || []));
+    }
+    const look = mmHqLook(d, words, car, a);
+    // MY MODS: MERGE IN 3D. A word of another car on this one (a merge, or one saved before) drawn from that car's own
+    // high-quality files: its pieces on this body's mount points of the same names, its paint zones with them
+    const merged = [];
+    for (const w of words) {
+      if (d.optCat.has(w)) continue;
+      const from = mmHqDonor(file, car, w), da = from && from !== car.model ? mmHqCar(from) : null;
+      if (!da) { if (from && from !== car.model) merged.push({w, from, drawn: false}); continue; }
+      const dd = mmHqData(da);
+      if (!dd) return 'wait';
+      const c = dd.failed ? null : dd.optCat.get(w);
+      if (c == null) { merged.push({w, from, drawn: false}); continue; }
+      if (c === 1606258253) { look.rim = w; merged.push({w, from, drawn: true}); continue; }
+      const e = dd.parts.partGeometry?.[String(c)]?.[String(w)];
+      // a fitment option of another car (tyre width, radius, spacing, camber, rim size): its change to the wheels
+      const fx = e?.effects?.wheels?.length ? e.effects.wheels : mmHqFitWord(dd, c, w);
+      if (fx) { for (const x of fx) look.wheels[`${x.axle}:${x.property}`] = {v: x.value, f: (x.property === 'rimRatio' && mmHqRimFac(d, x.axle)) || x.factory}; mmHqFit(look); merged.push({w, from, drawn: true}); continue; }
+      if (!e?.pieces?.length && !e?.hide?.length) { merged.push({w, from, drawn: false}); continue; }
+      const nBefore = pieces.length;
+      const put = (p, grp) => {
+        const f = p.asset + '.glb';
+        if (MMHQ.files.has(f)) pieces.push({src: {url: 'mm-hq/' + f}, mount: p.mount, matrix: p.matrix || null, asset: p.asset, parentMount: p.parentMount || null, from, grp, donor: {url: `mm-hq/${da}.glb`}, whole: MM_WHOLE.test(p.mount || '')}); else missing.push(f);
+      };
+      for (const p of e.pieces || []) {
+        // a piece that hangs on another part's mount (luggage on a roof rack): that part of the donor comes with it when
+        // this car has none of the parts it hangs on
+        const pm = p.parentMount, on = x => pm.assets.some(a => x.asset === a || x.asset.startsWith(a + '_'));
+        if (pm?.assets?.length && !pieces.some(on)) {
+          const host = mmHqFind(dd, on);
+          if (host) put(host, `${from}:${w}:host:${host.asset}`);
+        }
+        put(p, `${from}:${w}:${p.mount}`);
+      }
+      hidden.push(...(e.hide || []));
+      for (const [asset, zm] of Object.entries(e.effects?.partZoneMaps || {})) if (zm?.slots) look.partZones[asset] = zm.slots;
+      merged.push({w, from, drawn: pieces.length > nBefore || (!e.pieces?.length && !!e.hide?.length)});
+    }
+    if (look.rim != null && look.rim !== Number(d.opts.factory?.['1606258253'])) {
+      const f = `rim_${look.rim}.glb`;
+      if (MMHQ.files.has(f)) for (const c of ['lf', 'rf', 'lr', 'rr']) pieces.push({src: {url: 'mm-hq/' + f}, mount: `wheel_${c}`, rim: c, asset: `rim_${look.rim}`});
+      else missing.push(f);
+    }
+    return {asset: a, body: {url: `mm-hq/${a}.glb`}, pieces, hidden, missing, look, merged, sig: words.join('.') + '|' + merged.filter(m => m.drawn).length};   // the paint changes live (setPaint)
+  }
+  // mounts that stand for the whole body: a part of another car on one (or on a mount this car hasn't got) is moved to its
+  // place on this body (viewer3d mmFitDonor)
+  const MM_WHOLE = /^(chassis|bodyshell|body_storage)$/;
+  // the first piece of a car's parts that passes a test (the part another piece hangs on)
+  function mmHqFind(d, test) {
+    for (const opts of Object.values(d.parts.partGeometry || {})) for (const e of Object.values(opts || {})) for (const p of e?.pieces || []) if (!p.parentMount && test(p)) return p;
+    return null;
+  }
+  // the car a word on this car comes from: the merge that put it, what My Mods kept of saved merges, else the 3D data's owner
+  function mmHqDonor(file, car, w) {
+    const hex = (w >>> 0).toString(16).padStart(8, '0');
+    for (const m of Object.values({...(geSwaps(file, car) || {}), ...pmStore(file, car, false)})) if (m?.from && !m.hidden && !m.gone && (m.put || []).includes(hex)) return m.from;
+    if (car.kind === 'car') { const k = mmKept()[car.v.key]; if (k?.[hex]) return k[hex]; }
+    return MMHQ.fitWords?.[String(w >>> 0)]?.[0] || mmDonors().get(hex) || null;
+  }
+
+
+  // ---- MY MODS: CAR STUDIO. The Mod shop as one full-screen studio: the car in 3D filling the screen, a rail of
+  // sections on the left, the section's parts on the right (a row each: name and what is fitted; a click opens the
+  // list), the cars along the bottom, and Undo, Redo and Done on top. Picks go through the Mod shop's own code
+  // (geSelect), so they are the same edits and are written the same way by Save edits.
+  const ST = {on: false, cat: 'body', slot: '', ch: 0, q: '', y: 0, hist: [], fut: [], toast: null};
+  const ST_CATS = [['car', 'Car', 'car'], ['presets', 'Presets', 'sparkles'], ['paint', 'Paint', 'palette'], ['wheels', 'Wheels', 'gauge'], ['body', 'Body', 'car'],
+    ['lights', 'Lights & windows', 'sparkles'], ['interior', 'Interior', 'user'], ['plate', 'Plate', 'tag'], ['merge', 'Merge', 'plus'], ['more', 'More', 'sliders']];
+  // the Mod shop's groups (GE_GROUPS) in the studio's sections, each with its heading
+  const ST_GROUPS = {paint: [['livery', 'Livery'], ['finish', 'Part finishes']], wheels: [['wheels', 'Wheels and brakes']],
+    body: [['front', 'Front and back'], ['sides', 'Sides'], ['top', 'Hood and roof'], ['rear', 'Exhaust and truck bed']],
+    lights: [['lights', 'Lights and flames']], interior: [['interior', 'Interior']], plate: [['plate', 'Plate parts']],
+    more: [['perf', 'Performance'], ['other', 'Other parts']]};
+  function stSlotGroup(sl) {
+    if (sl.slot === 'livery') return 'livery';
+    if (/^respray_int_/.test(sl.slot)) return 'interior';
+    return GE_GROUPS.find(([, , list]) => list.includes(sl.slot))?.[0] || 'other';
+  }
+  const stCatOf = g => Object.keys(ST_GROUPS).find(k => ST_GROUPS[k].some(([x]) => x === g)) || 'more';
+  // the studio's own state of a car: the part picked or fitted for each slot, and its name
+  function stInfo(s, car) {
+    const slots = geSlots(s.file, car.model) || [], picks = gePicks(s.file, car), sw = {...geSwaps(s.file, car), ...pmStore(s.file, car, false)};   // 1.56: My Mods' own store (g.mm) beside the Mod shop's swaps
+    const has = sl => Object.prototype.hasOwnProperty.call(picks, sl.slot);
+    const now = sl => car.kind === 'car' ? car.v.mods?.slots?.[sl.slot]?.part ?? null : null;
+    const cur = sl => has(sl) ? picks[sl.slot] : sw[sl.slot]?.part || now(sl);
+    const name = (sl, p) => {
+      if (p == null || p === '') return T('Factory');
+      const o = geOptions(s.file, sl).find(x => x.p === p);
+      return (o && o.name) || mmHqLabel(car.model, p) || (o ? T(`Option ${o.i + 1}`) : T('A part from another car'));
+    };
+    return {slots, picks, has, now, cur, name, changed: sl => has(sl) || !!sw[sl.slot]};
+  }
+  const stCount = (s, car) => new Set([...Object.keys(gePicks(s.file, car)), ...Object.keys(geSwaps(s.file, car)), ...Object.entries(pmStore(s.file, car, false)).filter(([, m]) => !m?.saved).map(([k]) => k)]).size;
+  // MY MODS: EVERY CATEGORY. On a car with a high-quality model the studio lists every category of its record the
+  // way the game names them (the high-quality files' lists: <car>.opts.json), in the studio's sections. A pick of a category Save
+  // Garage has a slot for goes through the Mod shop (geSelect, with the shop's row); any other is a part swap entry
+  // ('ch:<category>': the new word in, the record's words of that category out), written by Save edits like any swap.
+  const ST_CH = [[/^(body\.respray|livery)/, 'paint'], [/^wheels/, 'wheels'], [/^(lights|windows|glass|light_tint|neon)/, 'lights'],
+    [/^interior/, 'interior'], [/^plate/, 'plate'], [/^(performance|body\.engine|condition|cargo)/, 'more'], [/^body/, 'body']];
+  const stChSec = g => (ST_CH.find(([re]) => re.test(g)) || [null, 'more'])[1];
+  const stChHead = g => { const t = String(g || '').split('.').slice(1).join(' ').replace(/_/g, ' ') || String(g || ''); return t.charAt(0).toUpperCase() + t.slice(1); };
+  // a list of numbered options (rim scale 0.5 to 0.9, sizing 1 to 27, tyre width -0.18 to +0.3) in number order: the
+  // data lists them as they were added. Kinds stay together in their first order (Sizing, then Rim scale); a list of
+  // named parts is left as it is
+  function stNumSort(ws, name) {
+    const rows = ws.map((w, i) => { const t = String(name(w) || ''), n = (t.match(/[-+]?\d+(?:\.\d+)?/g) || []).map(Number); return {w, i, n, k: t.replace(/[-+]?\d+(?:\.\d+)?/g, '#')}; });
+    const num = rows.filter(r => r.n.length), kinds = [...new Set(num.map(r => r.k))];
+    if (num.length < 3 || num.length < rows.length * 0.6 || kinds.length > 3) return ws;
+    const cmp = (a, b) => { for (let j = 0; j < Math.max(a.n.length, b.n.length); j++) { const d = (a.n[j] ?? 0) - (b.n[j] ?? 0); if (d) return d; } return a.i - b.i; };
+    return [...rows.filter(r => !r.n.length), ...num.sort(cmp)].map(r => r.w);
+  }
+  // the carbons by a short name: Carbon 1 Gloss, Carbon 2 Matte, Plain Carbon 1 Gloss, Forged Carbon 2 Matte (1 the fine
+  // weave, 2 the large one, 3 the large one without a weave name) for the game's "Large Twill Weave Dry Carbon"
+  const stCarbonName = t => String(t || '').replace(/\b(Large )?(Twill Weave |Plain |Forged )?(Gloss|Dry|Matte) Carbon\b/gi, (m, big, weave, fin) => {
+    const w = String(weave || '').trim().toLowerCase();
+    return `${w === 'forged' ? 'Forged Carbon' : w === 'plain' ? 'Plain Carbon' : 'Carbon'} ${!w ? 3 : big ? 2 : 1} ${/gloss/i.test(fin) ? 'Gloss' : 'Matte'}`; });
+  const stChTxt = t => stCarbonName(String(t || '').replace(/Â·/g, '·').replace(/Â/g, ''));
+  // MY MODS: does any option of this category change the 3D? (a piece, a hidden part, an effect, a zone to colour, a
+  // rim model.) Where none does, the row says so instead of staying silent
+  function stChDraws(d, id) {
+    const m = d.draws ||= new Map();
+    if (m.has(id)) return m.get(id);
+    const R = mmHqRegs(d), full = e => !!(e?.pieces?.length || e?.hide?.length || Object.values(e?.effects || {}).some(v => v && (Array.isArray(v) ? v.length : typeof v === 'object' ? Object.keys(v).length : true)));
+    const c = (d.opts.categories || []).find(x => (x.id >>> 0) === id);
+    const ok = id === 1606258253 || Object.values(d.parts.partGeometry?.[String(id)] || {}).some(full) || R.byCat.has(String(id))
+      || (MMHQ.labelRegions?.[R.label.get(id)] || []).some(r => R.zoned.has(r) && !R.claimed.has(r))
+      || /roof material/i.test(R.label.get(id) || '') || (c?.options || []).some(w => mmHqFitWord(d, id, w >>> 0));
+    m.set(id, ok);
+    return ok;
+  }
+  function stChModel(s, car) {
+    const a = mmHqCar(car.model), d = a && MMHQ.data[a];
+    if (!d || d.failed) return null;
+    const words = mmHqWords(s.file, car, d);
+    const saved = car.kind === 'car' && car.v.mods?.words ? car.v.mods.words.map(h => parseInt(h, 16) >>> 0) : Object.values(d.opts.factory || {}).map(x => Number(x) >>> 0);
+    const fac = d.opts.factory || {}, labels = d.parts.labels || {}, sw = d.parts.swatches || {};
+    const slotOfCat = new Map((geSlots(s.file, car.model) || []).map(sl => [parseInt(joaat(sl.slot), 16) >>> 0, sl]));
+    const nameOf = (c, w) => {
+      if (w == null) return T('Factory');
+      let t = stChTxt(labels[String(w)] || '');
+      const pre = stChTxt(c.label) + ' · ';
+      if (t.startsWith(pre)) t = t.slice(pre.length);
+      return t || `#${(w >>> 0).toString(16).padStart(8, '0')}`;
+    };
+    const cats = [];
+    for (const c of d.opts.categories || []) {
+      if (c.group === 'hidden' || c.facet === 'internal' || !(c.options || []).length) continue;
+      const id = c.id >>> 0, inCat = w => d.optCat.get(w) === id;
+      const cur = words.find(inCat) ?? null, was = saved.find(inCat) ?? null;
+      cats.push({id, c, label: stChTxt(c.label), group: c.group, sec: stChSec(c.group), cur, was, fac: fac[String(id)] != null ? Number(fac[String(id)]) >>> 0 : null,
+        slot: slotOfCat.get(id) || null, draws: stChDraws(d, id), changed: cur !== was, mod: cur !== (fac[String(id)] != null ? Number(fac[String(id)]) >>> 0 : null), opts: c.options.map(o => o >>> 0), name: w => nameOf(c, w), raw: w => String(labels[String(w)] || ''), sw: w => sw[String(w)] || null});
+    }
+    return {a, d, cats, words};
+  }
+  function stChPick(s, car, cat, w) {
+    const M = stChModel(s, car);
+    if (!M || !stChPut(s, car, M, cat, w)) return false;
+    // a kit (Suspension Kits and the like) sets other categories too: its linked picks with it
+    const links = w == null ? null : M.d.parts?.partGeometry?.[String(cat)]?.[String(w >>> 0)]?.parts;
+    for (const [lc, lw] of Object.entries(links || {})) stChPut(s, car, M, +lc, lw >>> 0);
+    pmDropEmpty(s.file, car);
+    gaTidy(s.file);
+    geRefresh();
+    return true;
+  }
+  function stChPut(s, car, M, cat, w) {
+    const k = M.cats.find(x => x.id === cat);
+    if (!k) return false;
+    const store = pmStore(s.file, car, true), key = 'ch:' + cat, hex = x => (x >>> 0).toString(16).padStart(8, '0');
+    if (k.slot && (w == null || (k.slot.options || []).includes(hex(w)))) {
+      delete store[key];
+      geSelect({dataset: {geSlot: k.slot.slot}, value: w == null ? '' : hex(w)});
+      return true;
+    }
+    if (k.slot) {
+      // an option the Mod shop's own list for this slot doesn't have (it knows fewer than the car's full list): the
+      // slot's pick goes, and the option is kept as words like a category without a slot
+      const g = gaDraft(s.file), sl = k.slot.slot;
+      const drop1 = o => { if (o && sl in o) delete o[sl]; };
+      if (car.kind === 'car') { drop1(g.mods[car.v.key]); if (g.mods[car.v.key] && !Object.keys(g.mods[car.v.key]).length) delete g.mods[car.v.key]; }
+      else if (car.kind === 'model') drop1(S.ga.ge.look[car.id]);
+      else drop1(car.a?.mods);
+    }
+    // what the pick replaces: the save's own option in this category, or the factory one on a car that isn't in the
+    // save (a pick used to be added next to the factory option there, and the factory one stayed on show)
+    const saved = car.kind === 'car' && car.v.mods?.words ? car.v.mods.words.map(h => parseInt(h, 16) >>> 0) : Object.values(M.d.opts.factory || {}).map(x => Number(x) >>> 0);
+    const drop = saved.filter(x => M.d.optCat.get(x) === cat);
+    if (w != null && drop.length === 1 && drop[0] === w) delete store[key];            // back to what the save has
+    else if (w == null && !drop.length) delete store[key];
+    else store[key] = {clean: true, from: '', ch: cat, put: w == null ? [] : [hex(w)], drop: drop.filter(x => x !== w).map(hex)};
+    return true;
+  }
+  function stEditor(s, plan) {
+    const E = S.ga.ge, cars = geCars(s, plan), X = gaIndex(S.garage[s.file]);
+    if (!cars.length) { ST.on = false; return geEditor(s, plan); }
+    if (!cars.some(c => c.id === E.sel)) E.sel = cars[0].id;
+    E.want = true;
+    const car = cars.find(c => c.id === E.sel), info = stInfo(s, car), vw = GE.viewer;
+    const loaded = !!vw && GE.key.startsWith(car.id + '|');
+    const canWrite = car.kind === 'car' ? !!car.v.modEdit : car.kind === 'add' ? car.a.record === 'donor' && !car.a.edition && !car.a.standout : false;
+    const live = (canWrite && gaExpOn(s.file)) || car.kind === 'model';
+    const total = cars.reduce((n, c) => n + (c.kind === 'model' ? 0 : stCount(s, c)), 0);
+    const edited = cars.filter(c => c.kind !== 'model' && stCount(s, c)).length;
+    const hq = mmHqSpec(s.file, car), src = geSource(car);
+    const CH = hq && hq !== 'wait' ? stChModel(s, car) : null;   // MY MODS: EVERY CATEGORY
+    const byCat = {};
+    for (const sl of info.slots) { const g = stSlotGroup(sl); (byCat[stCatOf(g)] ||= []).push([g, sl]); }
+    const nMg = hq && hq !== 'wait' ? hq.merged.length : 0;
+    const nCat = k => k === 'merge' ? nMg : CH ? CH.cats.filter(x => x.sec === k && (x.changed || x.mod)).length : (byCat[k] || []).filter(([, sl]) => info.changed(sl)).length;
+    const writes = pmWrites(s.file, car);
+    const rail = ST_CATS.map(([k, label, icon]) => `<button type="button" class="st-rail-b${ST.cat === k ? ' is-on' : ''}" data-act="st-cat" data-cat="${k}" aria-pressed="${ST.cat === k}">
+        <span class="st-rail-ic">${ic(icon)}</span><span class="st-rail-t">${esc(T(label === 'Lights & windows' ? 'Lights' : label))}</span>${nCat(k) ? `<span class="st-dot">${nCat(k)}</span>` : ''}</button>`).join('');
+    const row = sl => `<button type="button" class="st-row${info.changed(sl) ? ' is-changed' : ''}" data-act="st-open" data-slot="${esc(sl.slot)}">
+        <span class="st-row-n">${esc(T(geSlotLabel(sl)))}${info.changed(sl) ? '<span class="st-mark" aria-label="Changed"></span>' : ''}</span>
+        <span class="st-row-v" data-no-i18n>${esc(info.name(sl, info.cur(sl)))}</span>${ic('chevron-right')}</button>`;
+    let panel;
+    const open = ST.slot && info.slots.find(x => x.slot === ST.slot);
+    const chOpen = CH && ST.ch ? CH.cats.find(x => x.id === ST.ch) : null;
+    const dot = h => h ? `<span class="st-swd" style="--sw:#${esc(h)}"></span>` : '';
+    const chRow = x => `<button type="button" class="st-row${x.changed ? ' is-changed' : x.mod ? ' is-mod' : ''}" data-act="st-chopen" data-cat="${x.id}" title="${x.changed ? esc(T('Changed, not saved yet')) : x.mod ? esc(T('Modded: not the factory part')) : ''}">
+        <span class="st-row-n" data-no-i18n>${esc(x.label)}${x.changed ? '<span class="st-mark" aria-label="Changed"></span>' : ''}${x.draws ? '' : `<small class="st-no3d">${esc(T('not shown in 3D'))}</small>`}</span>
+        <span class="st-row-v" data-no-i18n>${dot(x.cur != null && x.sw(x.cur))}${esc(x.name(x.cur))}</span>${ic('chevron-right')}</button>`;
+    if (ST.all) panel = stAllCars(X);                        // MY MODS: every vehicle of the game
+    else if (ST.cat === 'merge') panel = stMerge(s, car, hq, X);   // MY MODS: MERGE IN 3D
+    else if (ST.cat === 'car' && ST.hand && CH && MMHQ.handling?.[ST.hand]) panel = stHandList(s, car, CH, X);   // MY MODS: HANDLING
+    else if (chOpen) {
+      const x = chOpen, q = ST.q.trim().toLowerCase();
+      const sorted = stNumSort(x.opts, x.name), all = sorted.map(w => ({w, label: x.name(w), sw: x.sw(w)})), down = sorted !== x.opts;
+      const none = x.fac == null && !x.opts.includes(x.cur) ? [] : [];
+      const list = [...(x.fac == null ? [{w: null, label: T('None'), sw: null}] : []), ...all, ...none].filter(o => !q || o.label.toLowerCase().includes(q));
+      panel = `<div class="st-ph"><button type="button" class="st-back" data-act="st-chclose" aria-label="Back">${ic('chevron-right')}</button><h3 data-no-i18n>${esc(x.label)}</h3><span class="st-ph-n">${nf.format(all.length)}</span></div>
+        <label class="st-search">${ic('search')}<input type="search" data-st-q value="${esc(ST.q)}" placeholder="${esc(T('Search parts…'))}" autocomplete="off"></label>
+        ${car.kind === 'car' ? `<div class="st-was"><span>${esc(T('In your save'))}: <b data-no-i18n>${esc(x.name(x.was))}</b></span>${x.changed ? `<button type="button" class="st-chip" data-act="st-chpick" data-cat="${x.id}" data-w="${x.was ?? ''}">${ic('restore')}${esc(T('Reset'))}</button>` : ''}</div>` : ''}
+        ${writes ? '' : `<p class="st-note">${esc(T('Shown only: this car isn’t parked in a garage of this save, so its parts can’t be written.'))}</p>`}
+        <div class="st-list${down ? ' st-down' : ''}" style="--n:${Math.ceil(list.length / 2)}" role="listbox" aria-label="${esc(x.label)}">${list.map(o => {
+          const on = (o.w ?? null) === (x.cur ?? null);
+          // MY MODS: its 3D model isn't on this PC yet: picked, it writes, the 3D keeps the old part
+          const ge = o.w == null ? null : CH.d.parts.partGeometry?.[String(x.id)]?.[String(o.w)];
+          const missing = o.w != null && (x.id === 1606258253 ? !MMHQ.files.has(`rim_${o.w}.glb`) : (ge?.pieces || []).some(p => !MMHQ.files.has(p.asset + '.glb')));
+          return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-chpick" data-cat="${x.id}" data-w="${o.w ?? ''}">
+            ${dot(o.sw)}<span class="st-opt-n" data-no-i18n>${esc(o.label)}</span>${o.w != null && o.w === x.fac ? `<span class="st-tag">${esc(T('Factory'))}</span>` : ''}${missing ? `<span class="st-tag st-tag-no3d" title="${esc(T('Its 3D model isn’t on this PC yet.'))}">${esc(T('No 3D yet'))}</span>` : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`;
+        }).join('') || `<p class="st-note">${esc(T('No part matches.'))}</p>`}</div>`;
+    } else if (open) {
+      const sl = open, cur = info.cur(sl), q = ST.q.trim().toLowerCase();
+      const all = geOptions(s.file, sl).map(o => ({...o, label: o.name || mmHqLabel(car.model, o.p) || T(`Option ${o.i + 1}`)}));
+      const list = [...(sl.nullable !== false ? [{p: '', label: T('Factory'), i: -1}] : []), ...all].filter(o => !q || o.label.toLowerCase().includes(q));
+      const stock = sl.stock || [];
+      panel = `<div class="st-ph"><button type="button" class="st-back" data-act="st-close-list" aria-label="Back">${ic('chevron-right')}</button><h3>${esc(T(geSlotLabel(sl)))}</h3><span class="st-ph-n">${nf.format(all.length)}</span></div>
+        <label class="st-search">${ic('search')}<input type="search" data-st-q value="${esc(ST.q)}" placeholder="${esc(T('Search parts…'))}" autocomplete="off"></label>
+        ${car.kind === 'car' ? `<div class="st-was"><span>${esc(T('In your save'))}: <b data-no-i18n>${esc(info.name(sl, info.now(sl)))}</b></span>${info.changed(sl) ? `<button type="button" class="st-chip" data-act="st-pick" data-slot="${esc(sl.slot)}" data-p="${esc(info.now(sl) ?? '')}">${ic('restore')}${esc(T('Reset'))}</button>` : ''}</div>` : ''}
+        ${live ? '' : `<p class="st-note">${esc(T('This car’s parts can’t be written. Turn on Experimental, or pick a car parked in a garage.'))}</p>`}
+        <div class="st-list" role="listbox" aria-label="${esc(T(geSlotLabel(sl)))}">${list.map(o => {
+          const on = (o.p || null) === (cur ?? null);
+          return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-pick" data-slot="${esc(sl.slot)}" data-p="${esc(o.p)}" ${live ? '' : 'disabled'}>
+            <span class="st-opt-n" data-no-i18n>${esc(o.label)}</span>${o.p && stock.includes(o.p) ? `<span class="st-tag">${esc(T('Factory'))}</span>` : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`;
+        }).join('') || `<p class="st-note">${esc(T('No part matches.'))}</p>`}</div>`;
+    } else {
+      const k = ST.cat, label = ST_CATS.find(c => c[0] === k)?.[1] || '';
+      const groups = CH ? (() => {
+        const by = new Map();
+        for (const x of CH.cats.filter(x => x.sec === k)) { if (!by.has(x.group)) by.set(x.group, []); by.get(x.group).push(x); }
+        // PAINT: only the body paint is tested in the game; every other group says so
+        const exp = g => k === 'paint' && !/^body paint/i.test(stChHead(g)) ? ` <span class="st-only">${esc(T('Experimental, not yet tested'))}</span>` : '';
+        return [...by].map(([g, xs]) => `<h4 class="st-gh">${esc(stChHead(g))}${exp(g)}</h4>${xs.map(chRow).join('')}`).join('');
+      })() : (ST_GROUPS[k] || []).map(([g, h]) => {
+        const sls = (byCat[k] || []).filter(([x]) => x === g).map(([, sl]) => sl);
+        return sls.length ? `<h4 class="st-gh">${esc(T(h))}</h4>${sls.map(row).join('')}` : '';
+      }).join('');
+      const allSw = mmHqIndex() && MMHQ.colours?.length > 0;   // MY MODS: the game's whole paint list on every vehicle
+      const sw = allSw ? MMHQ.colours.map(c => '#' + c.srgb) : src.gv && G3D_MOD_SYNC ? G3D_MOD_SYNC.swatches(src.gv, src.cfg) : [];
+      const paint = E.paint[car.id] || (src.gv ? src.gv.configs[src.cfg]?.paint : null);
+      const extra = ({
+        car: `<div class="st-card"><div class="st-card-k">${esc(T('Car'))}</div><div class="st-card-v" data-no-i18n>${esc(car.label)}</div><div class="st-card-s">${esc(car.where)}</div></div>
+          <div class="st-card"><div class="st-card-k">${esc(T('3D model'))}</div><div class="st-card-v">${hq && hq !== 'wait' ? esc(T('High quality')) : hq === 'wait' ? esc(T('Loading…')) : esc(T('Save Garage model'))}</div>
+            <div class="st-card-s">${hq && hq !== 'wait' ? esc(`${nf.format(hq.pieces.length)} parts drawn${hq.missing.length ? `, ${nf.format(hq.missing.length)} not on this PC yet (Import 3D models, at the top)` : ''}`) : esc(T('No high-quality model of this car on this PC yet. Import 3D models, at the top, brings them in.'))}</div>
+            <label class="st-switch"><input type="checkbox" data-st-hq ${mmHqOn() ? 'checked' : ''}><span>${esc(T('Use high-quality models'))}</span></label></div>
+          <div class="st-card"><div class="st-card-k">${esc(T('Changes on this car'))}</div><div class="st-card-v">${nf.format(stCount(s, car))}</div>
+            ${stCount(s, car) ? `<button type="button" class="st-chip" data-act="ge-reset">${ic('restore')}${esc(T('Undo all on this car'))}</button>` : ''}
+            ${CH && (CH.cats.some(x => x.mod) || hq.merged?.length) ? `<button type="button" class="st-chip" data-act="st-fresh" title="${esc(T('Every option back to the factory one and every part of another car off, on this car only. Written when you save edits.'))}">${ic('restore')}${esc(T('Back to factory'))}</button>` : ''}</div>
+          <div class="st-card">${m3dQualitySel()}</div>`,
+        paint: (sw.length ? `<h4 class="st-gh">${esc(T('Body paint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4>${CH ? `<p class="st-note">${esc(T('Where the save keeps the body colour isn’t known yet, so this colours the 3D only. The car starts in its factory colours.'))}</p>` : ''}<div class="st-sw">${sw.map((c, i) => `<button type="button" class="st-swb${c === paint ? ' is-on' : ''}" data-act="ge-paint" data-rgb="${c}" style="--sw:${c}" aria-label="${esc(allSw ? MMHQ.colours[i]?.name || c : c)}" title="${esc(allSw ? MMHQ.colours[i]?.name || c : c)}"></button>`).join('')}</div>` : ''),
+        wheels: CH ? stFitUi(s, car, CH, X) : '',
+        presets: stPreUi(s, car, hq, CH, X),
+        lights: `<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`,
+        plate: car.kind === 'car' && car.v.plateEdit && car.v.key ? `<h4 class="st-gh">${esc(T('Plate text'))}</h4><div class="st-plate">${gaPlateCtl(s.file, car.v, 'st-car')}</div>` : '',
+        more: `<h4 class="st-gh">${PM_BADGE} ${esc(T('More tools'))}</h4><button type="button" class="st-row" data-act="st-exit" data-to="workbench"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>`,
+      }[k] || '') + (k === 'car' && CH ? stHandUi(s, car, CH, X) : '');
+      panel = `<div class="st-list">${k === 'paint' || k === 'lights' || k === 'plate' ? extra + groups : groups + extra}${!groups && !extra ? `<p class="st-note">${esc(T(info.slots.length ? 'Nothing to change here on this car.' : 'Looking up this car’s parts…'))}</p>` : ''}</div>`;
+    }
+    const strip = cars.map(c => { const n = c.kind === 'model' ? 0 : stCount(s, c);
+      return `<button type="button" class="st-car${c.id === car.id ? ' is-on' : ''}" data-act="st-car" data-car="${esc(c.id)}" title="${esc(`${c.label} · ${c.where}`)}">
+        <span class="st-car-pic">${gaPicImg(c.kind === 'add' ? gaPickModel(X.byId.get(c.model), c.a) : X.byId.get(c.model), c.v)}</span>
+        <span class="st-car-t"><span class="st-car-n" data-no-i18n>${esc(c.label)}</span><span class="st-car-s">${esc(c.where)}</span></span>${n ? '<span class="st-car-dot"></span>' : ''}</button>`; }).join('');
+    const cam = (a, label, icon) => `<button type="button" data-act="ge-3d" data-do="${a}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T(label))}" title="${esc(T(label))}">${icon}</button>`;
+    const toast = ST.toast && Date.now() - ST.toast.at < 5000 ? `<div class="st-toast" role="status"><span data-no-i18n>${esc(ST.toast.text)}</span>${ST.toast.plain ? '' : `<button type="button" data-act="st-undo">${esc(T('Undo'))}</button>`}</div>` : '';
+    const pills = `${hq && hq !== 'wait' ? `<span class="st-pill">${esc(T('High quality'))}</span>` : ''}${stCount(s, car) && car.kind !== 'model' ? `<span class="st-pill is-ed">${esc(T('Edited'))}</span>` : ''}${car.kind === 'model' ? `<span class="st-pill">${esc(T('Try it on'))}</span>` : ''}`;
+    return `<div class="group ge st" data-st>
+      <header class="st-top">
+        <button type="button" class="st-icon" data-act="st-exit" aria-label="${esc(T('Close the studio'))}" title="${esc(T('Close the studio'))}">${ic('x')}</button>
+        <span class="st-brand">${esc(T('Car Editor Studio'))}</span>${PM_BADGE}
+        <button type="button" class="st-impb" data-act="st-hq-download">${ic('download')}${esc(T('Download 3D models'))}</button>
+        <button type="button" class="st-impb" data-act="st-hq-open" title="${esc(T('Bring in the high-quality 3D car files from this computer: a folder or a zip such as mm-hq.zip'))}">${ic('upload')}${esc(T('Import 3D models'))}</button>
+        <span class="st-title"><b data-no-i18n>${esc(car.label)}</b><span class="st-kicker">${esc(car.where)}</span>${pills}</span>
+        <span class="st-sp"></span>
+        <span class="st-count">${esc(T('Changes'))} <b>${nf.format(total)}</b> · ${esc(T('Cars'))} <b>${nf.format(edited)}</b></span>
+        <span class="st-ur"><button type="button" class="st-icon" data-act="st-undo" ${ST.hist.length ? '' : 'disabled'} aria-label="${esc(T('Undo'))}" title="${esc(T('Undo'))}">${ic('restore')}</button><button type="button" class="st-icon st-redo" data-act="st-redo" ${ST.fut.length ? '' : 'disabled'} aria-label="${esc(T('Redo'))}" title="${esc(T('Redo'))}">${ic('restore')}</button></span>
+        <button type="button" class="st-done" data-act="st-exit">${ic('check')}${esc(T('Done'))}</button>
+      </header>
+      <aside class="st-strip" aria-label="${esc(T('Your cars'))}"><div class="st-strip-h"><b>${esc(T('Your cars'))}</b><span>${nf.format(cars.length)}</span></div><button type="button" class="st-allb${ST.all ? ' is-on' : ''}" data-act="st-all" aria-pressed="${!!ST.all}">${ic('car')}${esc(T('All vehicles'))}<span>${nf.format(new Set([...Object.keys(pmGarage()), ...Object.keys(MMHQ.cars || {})]).size)}</span></button><div class="st-cars">${strip}</div></aside>
+      <section class="st-view">
+        <div class="st-stage" data-ge3d-host data-no-i18n tabindex="0" role="img" aria-label="${esc(`${T('3D model')}: ${car.label}`)}"></div>
+        <div class="st-cams">${cam('left', 'Turn left', '⟲')}${cam('in', 'Zoom in', ic('plus'))}${cam('reset', 'Reset view', ic('refresh'))}${cam('out', 'Zoom out', ic('minus'))}${cam('right', 'Turn right', '⟳')}<button type="button" class="st-solo" data-act="pm-solo" aria-pressed="${!!GE.solo}" ${loaded && !GE.busy ? '' : 'disabled'} title="${esc(T('Hide this car and show only the parts from other cars. Click a part to take it off.'))}">${esc(T(GE.solo ? 'Show car' : 'Parts only'))}</button></div>
+        <p class="st-msg${GE.err ? ' is-err' : ''}" role="status" aria-live="polite">${esc(GE.msg)}</p>
+        ${GE.basic && !GE.msg ? `<p class="st-basic">${esc(T('Basic model while a one-click look is on, so its parts show'))}</p>` : ''}
+        ${toast}
+      </section>
+      <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>${panel}</aside>
+      <footer class="st-legal" data-no-i18n>Based on Save Garage by NotHGM (<a href="https://github.com/NotHGM/save-garage" target="_blank" rel="noopener">https://github.com/NotHGM/save-garage</a>) · <a href="https://savegarage.dev/support" target="_blank" rel="noopener">Support the original project</a></footer>
+      ${ST.imp ? `<div class="st-imp" data-st-imp>${stImpUi()}</div>` : stImpAsk()}
+    </div>`;
+  }
+  // MY MODS: IMPORT 3D MODELS. A folder of high-quality 3D car files on this computer, picked here and brought into
+  // ui/mm-hq by the engine (mmhq.py: linked or copied, then indexed). The studio draws from it at once: every option
+  // list, the rims, fitment and handling from other cars, presets, share codes and Merge.
+  const ST_IMP_ERR = {no_cars: 'No car with a 3D model in there. Each car needs its .glb and its two .opts.json lists.', no_folder: 'That folder or zip file isn’t there.',
+    cant_read: 'That folder can’t be read.', bad_zip: 'That zip file can’t be read. It may be damaged, still downloading, or password-protected.', busy: 'An import is already running.', forbidden: 'Importing only works on the computer Save Garage runs on.',
+    no_ui: 'Save Garage can’t find its own folder to put the files in.', failed: 'The import stopped before it finished.'};
+  // no high-quality car files on this PC: a window in the middle of the studio says so, why it matters and where to
+  // bring them in from. Not now (or closing the picker) puts it away until Save Garage is started again
+  const stImpAskOff = () => { try { return sessionStorage.getItem('mm-hq-ask') === '0'; } catch { return !!ST.askOff; } };
+  const stImpLater = () => { ST.askOff = true; try { sessionStorage.setItem('mm-hq-ask', '0'); } catch { /* private mode: this page only */ } };
+  function stImpAsk() {
+    if (MMHQ.state !== 'none' || ST.askOff || stImpAskOff()) return '';
+    return `<div class="st-imp" data-st-ask><div class="st-imp-box st-imp-ask" role="dialog" aria-label="${esc(T('No 3D models imported yet'))}">
+      <div class="st-imp-h"><h3>${esc(T('No 3D models imported yet'))}</h3><button type="button" class="st-icon" data-act="st-hq-later" aria-label="${esc(T('Close'))}" title="${esc(T('Close'))}">${ic('x')}</button></div>
+      <p class="st-imp-st">${esc(T('The studio is on its basic view, because the high-quality 3D car files aren’t on this PC.'))}</p>
+      <p class="st-note">${esc(T('Import them to get every option list and rim, fitment and handling from other cars, presets, share codes and Merge.'))}</p>
+      <p class="st-note">${esc(T('Pick the zip or the folder that holds them, for example'))} <b data-no-i18n>mm-hq.zip</b> ${esc(T('in your Downloads.'))}</p>
+      <div class="st-imp-f"><span class="st-sp"></span><button type="button" class="st-chip" data-act="st-hq-later">${esc(T('Not now'))}</button><button type="button" class="st-done" data-act="st-hq-download">${ic('download')}${esc(T('Download 3D models'))}</button><button type="button" class="st-done" data-act="st-hq-open">${ic('upload')}${esc(T('Import 3D models'))}</button></div></div></div>`;
+  }
+  function stImpUi() {
+    const I = ST.imp, j = I.job || {}, f = I.found;
+    const head = `<div class="st-imp-h"><h3>${esc(T('Import 3D models'))}</h3>${I.view === 'run' ? '' : `<button type="button" class="st-icon" data-act="st-hq-close" aria-label="${esc(T('Close'))}" title="${esc(T('Close'))}">${ic('x')}</button>`}</div>`;
+    if (I.view === 'run') {
+      const pct = j.total ? Math.min(100, Math.round(100 * j.done / j.total)) : 0;
+      const what = j.stage === 'index' ? T('Reading each car’s lists') : j.stage === 'files' ? T('Bringing in the files') : T('Looking through the folder');
+      return `<div class="st-imp-box" role="dialog" aria-label="${esc(T('Import 3D models'))}">${head}
+        <p class="st-imp-st" role="status">${esc(what)}${j.total ? ` <b data-no-i18n>${nf.format(j.done)} / ${nf.format(j.total)}</b>` : '…'}</p>
+        <div class="st-imp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+        <p class="st-note">${esc(T('Keep this page open. Unpacking a zip, or copying a folder from another drive, can take a few minutes.'))}</p></div>`;
+    }
+    // what a folder or zip holds, or an import brought: cars, then each kind of part that has any
+    const counts = (c, strong) => [['cars', 'cars'], ['parts', 'parts'], ['rims', 'rims'], ['tyres', 'tyres'], ['plates', 'plates'], ['textures', 'textures']]
+      .filter(([k]) => c[k]).map(([k, w]) => `${strong ? '<b data-no-i18n>' : ''}${nf.format(c[k])}${strong ? '</b>' : ''} ${esc(T(w))}`).join(' · ');
+    if (I.view === 'done') {
+      const r = j.result || {}, got = r.imported || {cars: r.cars, files: r.files};
+      return `<div class="st-imp-box" role="dialog" aria-label="${esc(T('Import 3D models'))}">${head}
+        <p class="st-imp-st" role="status">${esc(T('Imported'))}: ${counts(got, true)}</p>
+        <p class="st-imp-sum"><span data-no-i18n>${nf.format(got.files || 0)}</span> ${esc(T('files in all'))}${r.cars > got.cars || r.files > got.files ? ` · ${esc(T('with what was already here'))}: <span data-no-i18n>${nf.format(r.cars || 0)}</span> ${esc(T('cars'))}, <span data-no-i18n>${nf.format(r.files || 0)}</span> ${esc(T('files'))}` : ''}</p>
+        <p class="st-note">${esc(T('The studio now uses them: every option list and rim, fitment and handling from other cars, presets, share codes and Merge.'))}${r.table ? '' : ' ' + esc(T('No colour table (gta6-table.json) came with the files, so the paint list stays Save Garage’s own.'))}</p>
+        <div class="st-imp-f"><span class="st-sp"></span><button type="button" class="st-done" data-act="st-hq-close">${ic('check')}${esc(T('Done'))}</button></div></div>`;
+    }
+    const size = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`;
+    const rows = (I.parent != null && I.path ? [`<button type="button" class="st-opt st-imp-up" data-act="st-hq-go" data-p="${esc(I.parent)}"><span class="st-opt-n">${esc(T(I.zip ? 'Back to its folder' : 'Up one folder'))}</span></button>`] : [])
+      .concat((I.zips || []).map(z => `<button type="button" class="st-opt" data-act="st-hq-go" data-p="${esc(z.path)}"><span class="st-opt-n" data-no-i18n>${esc(z.name)}</span><span class="st-tag" data-no-i18n>ZIP · ${size(z.size)}</span></button>`))
+      .concat((I.folders || []).map(d => `<button type="button" class="st-opt" data-act="st-hq-go" data-p="${esc(d.path)}"><span class="st-opt-n" data-no-i18n>${esc(d.name)}</span>${ic('chevron-right')}</button>`));
+    const found = !I.path ? T('Pick the folder or zip file that holds the 3D car files.')
+      : f && f.cars ? `${[['cars', 'cars'], ['parts', 'parts'], ['rims', 'rims']].filter(([k]) => f[k]).map(([k, w]) => `${nf.format(f[k])} ${T(w)}`).join(' · ')} · ${nf.format(f.files)} ${T('files')}`
+      : f && f.files ? T('Car files are here, but no car has its .glb and both of its lists yet.') : T(I.zip ? 'No 3D car files in this zip.' : 'No 3D car files in this folder.');
+    return `<div class="st-imp-box" role="dialog" aria-label="${esc(T('Import 3D models'))}">${head}
+      <p class="st-note">${esc(T('Pick the folder or the zip file on this computer that holds your high-quality 3D car files, for example mm-hq.zip in your Downloads. A zip is unpacked into Save Garage; a folder is linked (copied when on another drive). Nothing is changed in what you pick.'))}</p>
+      <div class="st-imp-path"><label class="st-search"><input type="text" data-st-imp-path data-no-i18n value="${esc(I.path || '')}" placeholder="${esc(T('Paste the path of a folder or zip, then press Enter'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-chip" data-act="st-hq-path">${esc(T('Open'))}</button></div>
+      ${I.err ? `<p class="st-imp-err" role="alert">${esc(T(I.err))}${I.detail ? ` <span data-no-i18n>${esc(I.detail)}</span>` : ''}</p>` : ''}
+      <div class="st-imp-list st-list" role="listbox" aria-label="${esc(T('Folders and zip files'))}">${I.loading ? `<p class="st-note">${esc(T('Loading…'))}</p>` : rows.join('') + (I.zip || (I.folders || []).length || (I.zips || []).length ? '' : `<p class="st-note">${esc(T('No folders or zip files in here.'))}</p>`)}</div>
+      <div class="st-imp-f"><span class="st-imp-found${f && f.cars ? ' is-ok' : ''}" role="status">${esc(found)}</span><span class="st-sp"></span>
+        <button type="button" class="st-done" data-act="st-hq-import" ${f && f.cars && !I.loading ? '' : 'disabled'}>${ic('upload')}${esc(T(I.zip ? 'Import this zip' : 'Import this folder'))}</button></div></div>`;
+  }
+  function stImpPaint() {
+    const el = main.querySelector('[data-st-imp]');
+    if (!el || !ST.imp) return geRefresh();
+    const y = el.querySelector('.st-imp-list')?.scrollTop || 0, keep = ST.imp.keepY;
+    el.innerHTML = stImpUi();
+    if (keep) { const l = el.querySelector('.st-imp-list'); if (l) l.scrollTop = y; }
+    ST.imp.keepY = false;
+  }
+  async function stImpGo(path) {
+    const I = ST.imp;
+    if (!I || I.view !== 'pick') return;
+    I.err = ''; I.detail = ''; I.loading = true; stImpPaint();
+    try {
+      const r = await api('/api/mymods/hq/ls', {path: path || ''});
+      if (ST.imp !== I) return;
+      Object.assign(I, {path: r.path, parent: r.parent, folders: r.folders, zips: r.zips || [], zip: !!r.zip, found: r.found});
+      try { if (r.path) localStorage.setItem('mm-hq-dir', r.zip ? r.parent : r.path); } catch { /* private mode */ }
+    } catch (e) {
+      if (ST.imp !== I) return;
+      I.err = ST_IMP_ERR[e.code] || 'That can’t be opened.';
+      if (!I.folders?.length && path) { I.loading = false; return stImpGo(''); }    // a remembered folder that is gone: start from the drives
+    }
+    I.loading = false; stImpPaint();
+  }
+  // the studio reads the new files: the index again, each car's lists again, and the 3D view built again
+  function stImpLoaded() {
+    Object.assign(MMHQ, {state: 'idle', cars: {}, files: new Set(), data: {}, wait: {}});
+    try { localStorage.setItem('mm-hq', '1'); } catch { /* private mode */ }
+    GE.ctl?.abort(); GE.ctl = null; GE.busy = false;
+    GE.viewer?.dispose(); GE.viewer = null; GE.el?.remove(); GE.el = null; GE.key = ''; GE.fail = ''; GE.msg = ''; GE.err = false;
+  }
+  async function stImpPoll() {
+    const I = ST.imp;
+    if (!I) return;
+    let j = null;
+    try { j = await fetch('/api/mymods/hq', {cache: 'no-store'}).then(r => r.ok ? r.json() : null); } catch { /* the engine is busy: ask again */ }
+    if (ST.imp !== I) return;
+    if (!j || j.state === 'running') { if (j) I.job = j; I.view = 'run'; stImpPaint(); setTimeout(stImpPoll, 400); return; }
+    I.job = j;
+    if (j.state === 'done') { I.view = 'done'; stImpLoaded(); return geRefresh(); }
+    I.view = 'pick';
+    if (j.state === 'error') { I.err = ST_IMP_ERR[j.error] || ST_IMP_ERR.failed; I.detail = j.detail || ''; }
+    stImpPaint();
+  }
+  async function stImpOpen() {
+    if (globalThis.SG_EDITOR_EXAMPLE) return globalThis.SG_CAR_MODELS?.open();
+    let p = '';
+    try { p = localStorage.getItem('mm-hq-dir') || ''; } catch { /* private mode */ }
+    const I = ST.imp = {path: '', parent: null, folders: [], found: null, err: '', detail: '', view: 'pick', loading: true, job: null};
+    geRefresh();
+    let j = null;
+    try { j = await fetch('/api/mymods/hq', {cache: 'no-store'}).then(r => r.ok ? r.json() : null); } catch { /* an engine without the route */ }
+    if (ST.imp !== I) return;
+    if (j && j.state === 'running') { I.job = j; return stImpPoll(); }     // an import started before this page was opened
+    stImpGo(p);
+  }
+  async function stImpRun() {
+    const I = ST.imp;
+    if (!I || I.view !== 'pick' || !I.path) return;
+    I.err = ''; I.detail = ''; I.view = 'run'; I.job = {state: 'running', stage: 'scan', done: 0, total: 0}; stImpPaint();
+    try { I.job = await api('/api/mymods/hq/import', {path: I.path}); }
+    catch (e) { if (ST.imp === I) { I.view = 'pick'; I.err = ST_IMP_ERR[e.code] || ST_IMP_ERR.failed; stImpPaint(); } return; }
+    if (ST.imp === I) stImpPoll();
+  }
+  globalThis.addEventListener('sg-car-models-installed', () => { stImpLoaded(); if (ST.on) geRefresh(); });
+  // MY MODS: EVERY VEHICLE. Every vehicle in Save Garage's 3D data (the tank, aircraft, trucks too), opened in the studio
+  // to try on; HQ marks the ones drawn from the high-quality files. By class, then name
+  const stCarName = (X, h) => { const m = X.byId.get(h), v = pmGarage()[h]; return m?.label || [v?.make, v?.name].filter(Boolean).join(' ') || h; };
+  function stAllCars(X) {
+    const hq = mmHqIndex() ? MMHQ.cars : {};
+    const available = new Set([...Object.keys(pmGarage()), ...Object.keys(hq)]);
+    const rows = [...available].map(h => ({h, name: stCarName(X, h), cls: X.byId.get(h)?.class || 'Other', hq: !!hq[h]}));
+    const by = new Map();
+    for (const r of rows.sort((a, b) => a.cls.localeCompare(b.cls) || a.name.localeCompare(b.name))) { if (!by.has(r.cls)) by.set(r.cls, []); by.get(r.cls).push(r); }
+    const sel = S.ga.ge.sel;
+    return `<div class="st-ph"><button type="button" class="st-back" data-act="st-all" aria-label="Back">${ic('chevron-right')}</button><h3>${esc(T('All vehicles'))}</h3><span class="st-ph-n">${nf.format(rows.length)}</span></div>
+      <p class="st-note">${esc(T('Any vehicle of the game, to try on in 3D. HQ: drawn from the high-quality files with every option; the rest from Save Garage’s own models with their real slots.'))}</p>
+      <div class="st-list">${[...by].map(([c, rs]) => `<h4 class="st-gh">${esc(T(c))} <span class="st-only">${nf.format(rs.length)}</span></h4>${rs.map(r => `<button type="button" class="st-opt${sel === 'm:' + r.h ? ' is-on' : ''}" data-act="st-pickcar" data-m="${r.h}"><span class="st-opt-n" data-no-i18n>${esc(r.name)}</span>${r.hq ? '<span class="st-tag">HQ</span>' : ''}</button>`).join('')}`).join('')}</div>`;
+  }
+  // MY MODS: MERGE IN 3D. Any part of another car (its high-quality files' categories) on this car: it takes the place
+  // of this car's own part of that category, shows in 3D on this body's mount points, and for a parked car is written
+  // with Save edits as a part swap (the record's word of that category out, the donor's in), like the Workbench's merges
+  // MY MODS: FITMENT FROM OTHER CARS. A fitment kind this car has no list of (tyre width, radius, spacing, camber, a
+  // front or rear rim size): the list of the car that has the most options of it, put on through Merge
+  const ST_FIT = {rim_size: 'Rim size', rim_size_f: 'Rim size, front', rim_size_r: 'Rim size, rear', rim_offset: 'Rim offset', rim_offset_f: 'Rim offset, front', rim_offset_r: 'Rim offset, rear',
+    tyre_width: 'Tyre width', tyre_width_f: 'Tyre width, front', tyre_width_r: 'Tyre width, rear', tyre_size: 'Tyre radius', tyre_size_f: 'Tyre radius, front', tyre_size_r: 'Tyre radius, rear',
+    wheel_spacing: 'Wheel spacing', wheel_spacing_f: 'Wheel spacing, front', wheel_spacing_r: 'Wheel spacing, rear', camber: 'Camber', camber_f: 'Camber, front', camber_r: 'Camber, rear'};
+  // MY MODS: HANDLING FROM OTHER CARS. The game's hidden handling lists (steering angle, torque, grip, ride height,
+  // suspension setups...) live on a few cars only; each option is a record word like any other, put on through Merge.
+  // The save keeps which option is on, never a number of its own: the numbers are in the game's files, so only the
+  // game's own options can be picked.
+  // In plain words: the lists come named after the game's data ("Swap the handling ID", "Engine Torque Multiplier 0",
+  // "Track 1A traction profile"); ST_HAND names each list by what it changes, ST_HAND_WHAT says it in a sentence, and
+  // stHandTxt names each option the same way
+  const ST_HAND = {h_steer: 'Steering angle', h_profile: 'Grip and drag', h_traction: 'Tyre grip type', h_engine: 'Engine upgrade',
+    h_torque: 'Extra torque', h_intake: 'Air intake', h_induction: 'Turbo and supercharger', h_brakes: 'Brakes',
+    h_susp: 'Ride height, whole car', h_susp_f: 'Ride height, front', h_susp_r: 'Ride height, rear', h_suspkit: 'Suspension setup'};
+  const ST_HAND_WHAT = {h_steer: 'How far the front wheels turn. A higher number turns tighter.',
+    h_profile: 'Grip on the road, grip off the road and air drag, changed together. Plus is more, minus is less.',
+    h_traction: 'The kind of grip the tyres have: track, all-terrain, average, or a bike’s.',
+    h_engine: 'Engine upgrade stages and extra torque (pulling power), from the cars that have them.',
+    h_torque: 'Extra torque (pulling power).',
+    h_intake: 'Intake parts and intake upgrades, from the cars that have them.',
+    h_induction: 'Turbo and supercharger parts and upgrades, from the cars that have them.',
+    h_brakes: 'The brake options the game lists. Each one is listed with the value 0, so it may change nothing.',
+    h_susp: 'Raises or lowers the whole car.', h_susp_f: 'Raises or lowers the front of the car.', h_susp_r: 'Raises or lowers the rear of the car.',
+    h_suspkit: 'Ready-made suspension setups: lift kits, lowered, drift, drag and donk.'};
+  const ST_HAND_NONE = new Set(['No change listed', 'Unnamed option']);
+  const stHandTxt = raw => {
+    const t = (stChTxt(raw) || String(raw || '')).replace(/\s*·\s*/g, ' · ').trim();
+    let m;
+    if (/ · No handling changes$/i.test(t)) return 'No change listed';
+    if (/^(.+) · \1$/.test(t)) return 'Unnamed option';
+    if ((m = t.match(/^Steering lock ([-+]?[\d.]+)$/i))) return `Steering angle ${m[1]}`;
+    if ((m = t.match(/^(?:Combined|Front|Rear) ride height ([-+])([\d.]+)(.*)$/i))) return `${m[1] === '-' ? 'Lower' : 'Raise'} ${Number(m[2]).toFixed(2)}${m[3]}`;
+    if (/^Road grip /.test(t)) return t.replace(/\bRoad grip /g, 'Road ').replace(/\bOff-road grip /g, 'Off-road ');
+    if ((m = t.match(/^(.+) traction profile$/i))) return m[1].replace(/^All Terrain/i, 'All-terrain');
+    if ((m = t.match(/^Engine Torque Multiplier ([-+]?[\d.]+)$/i))) return `Torque multiplier ${m[1]}`;
+    if ((m = t.match(/^Brake Force ([-+]?[\d.]+)$/i))) return `Brake force ${m[1]}`;
+    if ((m = t.match(/^(.+) · Add ([-+]?)([\d.]+)$/i))) return `${m[1]} ${m[2] || '+'}${m[3]}`;
+    return t;
+  };
+  // every option of a kind, across all cars that have the list, in the order shown: [word, donor model, category, name,
+  // the data's own name, the donor's name]. A list that is one number scale goes by number, lowest first; the others by
+  // name, so the same parts sit together. Options listed with the value 0 come after the rest, the ones that list no
+  // change last. Options with the same name are told apart by the car they come from, then numbered
+  const ST_HAND_NUM = new Set(['h_susp', 'h_susp_f', 'h_susp_r', 'h_profile']);
+  let stHandMemo = {src: null, by: {}, also: {}};
+  const stHandOpts = (k, X) => {
+    if (stHandMemo.src !== MMHQ.fitWords) stHandMemo = {src: MMHQ.fitWords, by: {}, also: {}};
+    if (stHandMemo.by[k]) return stHandMemo.by[k];
+    const all = [];
+    for (const [w, x] of Object.entries(MMHQ.fitWords || {})) if (x[2] === k) { const raw = stChTxt(x[3]) || String(x[3] || ''); all.push([Number(w) >>> 0, x[0], x[1] >>> 0, stHandTxt(raw), raw, stCarName(X, x[0])]); }
+    // what every Lower option of a ride height list carries besides (Air suspension +0.05): said once above the list
+    const lowers = all.filter(o => /^Lower /.test(o[3])), tails = new Set(lowers.map(o => o[3].match(/^Lower [\d.]+( · .+)?$/)?.[1] || ''));
+    if (lowers.length && tails.size === 1 && [...tails][0]) { const t = [...tails][0]; for (const o of lowers) o[3] = o[3].slice(0, -t.length); stHandMemo.also[k] = t.replace(/^ · /, ''); }
+    const rank = o => (ST_HAND_NONE.has(o[3]) ? 2 : /(?:^| )[-+]?0$/.test(o[3]) ? 1 : 0);
+    let order;
+    if (ST_HAND_NUM.has(k)) { const byW = new Map(all.map(o => [o[0], o])); order = stNumSort(all.map(o => o[0]), w => byW.get(w)[4]).map(w => byW.get(w)); }
+    else { const c = new Intl.Collator('en', {numeric: true, sensitivity: 'base'}); order = [...all].sort((x, y) => c.compare(x[3], y[3]) || c.compare(x[5], y[5]) || x[0] - y[0]); }
+    const o = [0, 1, 2].flatMap(r => order.filter(x => rank(x) === r));
+    const same = new Map();
+    for (const x of o) same.set(x[3], [...(same.get(x[3]) || []), x]);
+    for (const [name, xs] of same) {
+      if (xs.length < 2) continue;
+      const cars = new Set(xs.map(x => x[1])).size > 1, n = new Map();
+      for (const x of xs) {
+        const label = cars ? `${name} · ${x[5]}` : name, i = (n.get(label) || 0) + 1;
+        n.set(label, i);
+        x[3] = i > 1 ? `${label} (${i})` : label;
+      }
+    }
+    return (stHandMemo.by[k] = o);
+  };
+  const stHandNow = (s, car, M, k) => {
+    const hex = x => (x >>> 0).toString(16).padStart(8, '0');
+    const pend = stMgMine(s, car).map(([, m]) => m).find(m => m.put?.[0] && MMHQ.fitWords?.[String(parseInt(m.put[0], 16) >>> 0)]?.[2] === k);
+    if (pend) return {w: parseInt(pend.put[0], 16) >>> 0, pending: true};
+    const off = new Set(stMgMine(s, car).flatMap(([, m]) => m.drop || []));
+    const w = M.words.find(x => MMHQ.fitWords?.[String(x >>> 0)]?.[2] === k && !off.has(hex(x)));
+    return w != null ? {w: w >>> 0, pending: false} : null;
+  };
+  // a handling option's plain name, by its word (the Merge list of what is on the car uses it too); null for any other word
+  const stHandName = (X, w) => { const k = MMHQ.fitWords?.[String(w >>> 0)]?.[2]; return ST_HAND[k] ? stHandOpts(k, X).find(o => o[0] === w >>> 0)?.[3] || null : null; };
+  function stHandUi(s, car, M, X) {
+    const ownCats = new Set(M.cats.map(x => x.id));
+    const rows = Object.keys(ST_HAND).filter(k => MMHQ.handling?.[k] && !ownCats.has(MMHQ.handling[k].cat >>> 0)).map(k => {
+      const now = stHandNow(s, car, M, k);
+      return `<button type="button" class="st-row st-row-wide${now?.pending ? ' is-changed' : now ? ' is-mod' : ''}" data-act="st-hand" data-k="${k}" title="${esc(T(ST_HAND_WHAT[k]))}"><span class="st-row-n">${esc(T(ST_HAND[k]))}</span><span class="st-row-v" data-no-i18n>${esc(now ? stHandName(X, now.w) || T('On') : T('Factory'))}</span>${ic('chevron-right')}</button>`;
+    }).join('');
+    return rows ? `<h4 class="st-gh">${PM_BADGE} ${esc(T('Handling from other cars'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
+      <p class="st-note">${esc(T('Hidden handling options that only a few cars have. You pick from the game’s own options: a save can’t hold a number of your own. Only the steering angle is tested in game on another car; extreme values can make a car hard to drive. Not shown in 3D, except ride height. Keep a backup.'))}</p>${rows}` : '';
+  }
+  function stHandList(s, car, M, X) {
+    const k = ST.hand, now = stHandNow(s, car, M, k), q = ST.q.trim().toLowerCase();
+    const all = stHandOpts(k, X), list = all.filter(o => !q || o[3].toLowerCase().includes(q) || o[4].toLowerCase().includes(q) || o[5].toLowerCase().includes(q));
+    const also = stHandMemo.also[k], wide = all.some(o => o[3].length > 26);      // long names: one column, nothing cut off
+    return `<div class="st-ph"><button type="button" class="st-back" data-act="st-hand" data-k="" aria-label="Back">${ic('chevron-right')}</button><h3>${esc(T(ST_HAND[k]))}</h3><span class="st-ph-n">${nf.format(all.length)}</span></div>
+      <p class="st-note">${esc(T(ST_HAND_WHAT[k]))}${also ? ` ${esc(T('Every Lower option also carries:'))} <span data-no-i18n>${esc(also)}</span>.` : ''} ${esc(T('Pick the one that is on again to go back to factory.'))}</p>
+      <label class="st-search">${ic('search')}<input type="search" data-st-q value="${esc(ST.q)}" placeholder="${esc(T('Search parts…'))}" autocomplete="off"></label>
+      ${pmWrites(s.file, car) ? '' : `<p class="st-note">${esc(T('Shown only: this car isn’t parked in a garage of this save, so its parts can’t be written.'))}</p>`}
+      <div class="st-list ${wide ? 'st-wide' : 'st-down'}" style="--n:${Math.ceil(list.length / 2)}" role="listbox">${list.map(o => { const on = now?.w === o[0];
+        return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-mg-pick" data-m="${esc(o[1])}" data-cat="${o[2]}" data-w="${o[0]}" title="${esc(`${o[4]} · ${T('from')} ${o[5]}`)}"><span class="st-opt-n" data-no-i18n>${esc(o[3])}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; }).join('')}</div>`;
+  }
+  function stFitUi(s, car, M, X) {
+    const own = new Set(M.cats.map(x => String(x.group || '').replace(/^wheels\.fitment\./, '')));
+    const mine = new Map(stMgMine(s, car).map(([k, m]) => [k, m]));
+    const rows = Object.keys(ST_FIT).filter(k => MMHQ.fitment?.[k] && !own.has(k) && MMHQ.fitment[k].m !== car.model).map(k => {
+      const f = MMHQ.fitment[k], on = mine.get('mg:' + f.cat), a = on && mmHqCar(on.from), d = a && MMHQ.data[a];
+      const has = M.words.map(x => MMHQ.fitWords?.[String(x >>> 0)]).find(x => x && x[2] === k);
+      const cur = has ? stChTxt(has[3]) || T('On') : '';
+      return `<button type="button" class="st-row" data-act="st-fit" data-m="${esc(f.m)}" data-cat="${f.cat}"><span class="st-row-n">${esc(T(ST_FIT[k]))}</span><span class="st-row-v" data-no-i18n>${esc(cur || stCarName(X, f.m))}</span>${ic('chevron-right')}</button>`;
+    }).join('');
+    return rows ? `<h4 class="st-gh">${PM_BADGE} ${esc(T('Fitment from other cars'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
+      <p class="st-note">${esc(T('This car has no list of its own for these. Each opens the list of a car that has it, put on through Merge. Whether the game applies it on this car is not tested: keep a backup.'))}</p>${rows}` : '';
+  }
+  // MY MODS: PRESETS. A car's whole tune (every option that isn't the factory one, every part of another car) under a
+  // name, kept in this browser: put on any other car in one click, or passed on as a share code. On another car an
+  // option it has in its own list is picked there; one it lacks goes on through Merge from the car the preset was made on
+  const ST_PRE_KEY = 'sg-st-presets';
+  const stPreAll = () => { try { const j = JSON.parse(localStorage.getItem(ST_PRE_KEY) || '[]'); return Array.isArray(j) ? j : []; } catch { return []; } };
+  const stPrePut = l => { try { localStorage.setItem(ST_PRE_KEY, JSON.stringify(l)); } catch { /* full or private */ } };
+  function stPreTake(s, car, hq, name) {
+    const M = stChModel(s, car), items = [];
+    if (!M) return null;
+    for (const x of M.cats) if (x.mod) items.push([x.id, x.cur == null ? 0 : x.cur >>> 0, car.model]);
+    for (const m of hq && hq !== 'wait' ? hq.merged : []) { const a = mmHqCar(m.from), d = a && MMHQ.data[a]; items.push([(d && !d.failed && d.optCat.get(m.w)) || 0, m.w >>> 0, m.from]); }
+    return items.length ? {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: String(name || '').trim().slice(0, 40) || 'My preset', model: car.model, at: Date.now(), items} : null;
+  }
+  // MY MODS: BACK TO FACTORY, one car: every option to its factory one, every part of another car off
+  function stFresh(s, car) {
+    const hex = x => (x >>> 0).toString(16).padStart(8, '0'), st = pmStore(s.file, car, true);
+    let n = 0;
+    for (const k of Object.keys(st)) if (st[k]?.from || st[k]?.perf) { delete st[k]; n++; }
+    const M0 = stChModel(s, car);
+    for (const x of M0 ? M0.cats.filter(x => x.mod) : []) { const M = stChModel(s, car); if (M && stChPut(s, car, M, x.id, x.fac)) n++; }
+    const hq = mmHqSpec(s.file, car);
+    for (const m of hq && hq !== 'wait' ? hq.merged : []) { pmStore(s.file, car, true)['mg:off:' + hex(m.w)] = {from: m.from, slot: hex(m.w), part: hex(m.w), put: [], drop: [hex(m.w)], mg: true}; n++; }
+    pmDropEmpty(s.file, car); gaTidy(s.file);
+    return n;
+  }
+  function stPreApply(s, car, p) {
+    const hex = x => (x >>> 0).toString(16).padStart(8, '0');
+    let n = 0;
+    for (const [cat0, w, from] of p.items || []) {
+      const M = stChModel(s, car);
+      if (!M) return n;
+      const dd = MMHQ.data[mmHqCar(from)];
+      const cat = cat0 ?? M.d.optCat.get(w) ?? (dd && !dd.failed ? dd.optCat.get(w) : null) ?? MMHQ.fitWords?.[String(w >>> 0)]?.[1] ?? 0;
+      const own = M.cats.find(x => x.id === cat);
+      if (own && (!w || own.opts.includes(w))) {
+        // counted only when the option really moved (a slot that can't be empty keeps its part)
+        if (own.cur !== (w || null) && stChPut(s, car, M, cat, w || null) && stChModel(s, car)?.cats.find(x => x.id === cat)?.cur !== own.cur) n++;
+        continue;
+      }
+      if (!w || M.words.includes(w) || !mmHqCar(from) || from === car.model) continue;
+      const k = cat ? 'mg:' + cat : 'mg:w' + hex(w), st = pmStore(s.file, car, true);
+      if (st[k]?.part === hex(w) && st[k].from === from) continue;
+      const old = stFitClash(s, car, w);
+      st[k] = {from, slot: hex(cat), part: hex(w), put: [hex(w)], drop: [...new Set([...M.words.filter(x => cat && M.d.optCat.get(x) === cat).map(hex), ...old])].filter(x => x !== hex(w)), mg: true};
+      n++;
+    }
+    pmDropEmpty(s.file, car); gaTidy(s.file);
+    return n;
+  }
+  // the share code: SGT2.<deflated JSON, base64url> (SGT1. the same without deflate, where the browser has none)
+  const stB64 = u8 => { let t = ''; for (const b of u8) t += String.fromCharCode(b); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const stUnB64 = t => Uint8Array.from(atob(String(t).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const stPipe = async (u8, st) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(st)).arrayBuffer());
+  // SGT3: packed bytes instead of text, about a third of SGT2's length. name, model, then per donor car its option
+  // words (4 bytes each; the category is looked up from the car files when applied), then the categories set to "none"
+  async function stPreCode(p) {
+    const u32 = x => [x >>> 24 & 255, x >>> 16 & 255, x >>> 8 & 255, x & 255], hx = h => u32(parseInt(h, 16) >>> 0);
+    const name = [...new TextEncoder().encode(String(p.name || '').slice(0, 40))].slice(0, 120);
+    const fs = [...new Set(p.items.filter(x => x[1]).map(x => x[2]))].slice(0, 255), none = p.items.filter(x => !x[1] && x[0]);
+    const out = [3, name.length, ...name, ...hx(p.model), fs.length];
+    for (const f of fs) { const ws = p.items.filter(x => x[1] && x[2] === f); out.push(...hx(f), ws.length >> 8 & 255, ws.length & 255); for (const x of ws) out.push(...u32(x[1])); }
+    out.push(none.length >> 8 & 255, none.length & 255); for (const x of none) out.push(...u32(x[0]));
+    return 'SGT3.' + stB64(Uint8Array.from(out));
+  }
+  function stPreRead3(u8) {
+    let o = 0;
+    const b = () => { if (o >= u8.length) throw 0; return u8[o++]; }, u32 = () => ((b() << 24) | (b() << 16) | (b() << 8) | b()) >>> 0, hx = () => u32().toString(16).padStart(8, '0'), u16 = () => (b() << 8) | b();
+    if (b() !== 3) return null;
+    const nl = b(), name = new TextDecoder().decode(u8.slice(o, o + nl)); o += nl;
+    const model = hx(), items = [];
+    for (let nf = b(); nf > 0; nf--) { const f = hx(); for (let n = u16(); n > 0; n--) items.push([null, u32(), f]); }
+    for (let n = u16(); n > 0; n--) items.push([u32(), 0, model]);
+    if (o !== u8.length || items.length > 2000) return null;
+    return items.length ? {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name.slice(0, 40) || 'Shared preset', model, at: Date.now(), items, shared: true} : null;
+  }
+  // the donor cars' files, loaded before a preset is applied (a code carries no categories: they come from these)
+  async function stPreReady(p) {
+    const as = [...new Set((p.items || []).map(x => mmHqCar(x[2])).filter(Boolean))];
+    for (let i = 0; i < 150 && as.some(a => !mmHqData(a)); i++) await new Promise(r => setTimeout(r, 100));
+  }
+  async function stPreRead(code) {
+    const m = /^\s*SGT([123])\.([A-Za-z0-9_-]+)\s*$/.exec(String(code || ''));
+    if (!m) return null;
+    try {
+      let u8 = stUnB64(m[2]);
+      if (m[1] === '3') return stPreRead3(u8);
+      if (m[1] === '2') u8 = await stPipe(u8, new DecompressionStream('deflate-raw'));
+      const j = JSON.parse(new TextDecoder().decode(u8)), ok = h => /^[0-9a-f]{8}$/.test(h);
+      if (j?.v !== 1 || !Array.isArray(j.i) || !Array.isArray(j.f) || !ok(j.m) || !j.f.every(ok) || j.i.length > 2000) return null;
+      const items = j.i.map(x => [parseInt(x[0], 36) >>> 0, parseInt(x[1], 36) >>> 0, j.f[x[2]]]).filter(x => ok(x[2]));
+      return items.length ? {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: String(j.n || 'Shared preset').slice(0, 40), model: j.m, at: Date.now(), items, shared: true} : null;
+    } catch { return null; }
+  }
+  // MY MODS: READY-MADE PRESETS, read from the game's own special '90 Elegy (all-carbon panels, the widest steering angle)
+  const ST_BUILTIN = [
+    {id: 'b-elegy-carbon', name: 'Carbon like the game’s Elegy', model: '0bba2261', builtin: true, what: 'The 20 carbon options of the game’s own carbon ’90 Elegy, panel by panel. On another car, the panels it shares.',
+      items: [1027133860, 1264666044, 1212404026, 431163199, 3537082657, 3930475215, 1834293344, 3560464497, 2538600442, 71982189, 393277819, 2493820119, 2048855572, 330577455, 4148090152, 3969143582, 4044264978, 2477838379, 3232034183, 3634653217, 3252214229].map(w => [null, w, '0bba2261'])},
+    {id: 'b-elegy-steer', name: 'Tight turning (steering angle +1.31)', model: '1004eda4', builtin: true, what: 'The steering angle option the game’s special Elegy carries. Not tested in game on other cars.',
+      items: [[1279370846, 2929105319, '1004eda4']]}];
+  function stPreUi(s, car, hq, M, X) {
+    const mine = stPreAll(), set = pmStore(s.file, car, false);
+    const nNow = M ? M.cats.filter(x => x.mod).length + (hq && hq !== 'wait' ? hq.merged.length : 0) : 0;
+    const my = mine.map(p => `<div class="st-mg-on"><span class="st-row-n" data-no-i18n>${esc(p.name)}<small>${esc(stCarName(X, p.model))} · ${nf.format(p.items.length)} ${esc(T('parts'))}${p.shared ? ` · ${esc(T('from a code'))}` : ''}</small></span>
+        <span class="st-pre-b"><button type="button" class="st-chip" data-act="st-pre-apply" data-id="${esc(p.id)}" ${M ? '' : 'disabled'}>${ic('check')}${esc(T('Apply'))}</button><button type="button" class="st-chip" data-act="st-pre-code" data-id="${esc(p.id)}">${ic('tag')}${esc(T('Code'))}</button><button type="button" class="st-chip" data-act="st-pre-del" data-id="${esc(p.id)}" aria-label="${esc(T('Delete'))}">${ic('trash')}</button></span></div>
+        ${ST.preCode?.id === p.id ? `<textarea class="st-pre-code" readonly data-no-i18n style="height:${Math.min(300, Math.ceil(ST.preCode.code.length / 62) * 16 + 30)}px" data-act="st-select-code">${esc(ST.preCode.code)}</textarea>` : ''}`).join('')
+      + ST_BUILTIN.filter(p => mmHqCar(p.model)).map(p => `<div class="st-mg-on" title="${esc(p.what)}"><span class="st-row-n" data-no-i18n>${esc(p.name)}<small>${esc(T('Ready-made'))} · ${esc(T('Experimental'))} · ${nf.format(p.items.length)} ${esc(T('parts'))}</small></span>
+        <span class="st-pre-b"><button type="button" class="st-chip" data-act="st-pre-apply" data-id="${esc(p.id)}" ${M ? '' : 'disabled'}>${ic('check')}${esc(T('Apply'))}</button></span></div>`).join('');
+    const G = pmGarage() || {}, src = geSource(car);
+    const looks = src.gv ? MM_CATS.filter(c => c[0] !== 'all' && c[0] !== 'on' && c[0] !== 'wheels').map(([k, label]) => {
+      // the livery glitches: only the Mammatus ones stay, as "Glitched tires"
+      const tyre = k === 'glitch';
+      const ps = PM_PRESETS.filter(p => !p.combo && MM_CAT_OF[p.id] === k && G[p.from] && (!tyre || /mammatus/i.test(p.name)));
+      return ps.length ? `<h4 class="st-gh">${esc(T(tyre ? 'Glitched tires' : label))} <span class="st-only">${nf.format(ps.length)}</span></h4>${tyre ? `<p class="st-note">${esc(T('This livery makes the whole tires white on some vehicles.'))}</p>` : ''}${ps.map(p => { const on = pmPresetOn(set, p);
+        return `<button type="button" class="st-opt${on ? ' is-on' : ''}" data-act="st-preset" data-id="${esc(p.id)}" aria-pressed="${on}" title="${esc(p.what || '')}"><span class="st-opt-n">${esc(p.name)}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; }).join('')}` : '';
+    }).join('') : '';
+    return `<h4 class="st-gh">${PM_BADGE} ${esc(T('My presets'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
+      <p class="st-note">${esc(T('Save this car’s whole tune under a name, put it on another car in one click, or pass it on as a code. A part the other car has no list for goes on through Merge.'))}</p>
+      <div class="st-pre-f"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
+      ${my}
+      <div class="st-pre-f"><input type="text" data-st-pre-in placeholder="${esc(T('Paste a share code'))}" autocomplete="off" spellcheck="false"><button type="button" class="st-chip" data-act="st-pre-import">${ic('download')}${esc(T('Import'))}</button></div>
+      ${looks ? `<h4 class="st-gh">${PM_BADGE} ${esc(T('One-click looks'))}</h4><p class="st-note">${esc(T('The looks from the Workbench: a click puts one on, another click takes it off. They add up.'))}</p>${looks}` : ''}`;
+  }
+  function stMgMine(s, car) {
+    return Object.entries(pmStore(s.file, car, false)).filter(([, m]) => m?.from && (m.put || []).length && !m.gone);
+  }
+  function stMerge(s, car, hq, X) {
+    const head = `<h4 class="st-gh">${PM_BADGE} ${esc(T('Merge cars'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>`;
+    if (!hq || hq === 'wait') return `<div class="st-list">${head}<p class="st-note">${esc(T(hq === 'wait' ? 'Loading…' : 'Merging in high quality needs a car with high-quality files. For this one use the Workbench (More), which merges on Save Garage’s models.'))}</p>
+      <button type="button" class="st-row" data-act="st-exit" data-to="workbench"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button></div>`;
+    const writes = pmWrites(s.file, car), from = ST.mgFrom, hex = w => (w >>> 0).toString(16).padStart(8, '0');
+    const drawn = new Set(hq.merged.filter(m => m.drawn).map(m => hex(m.w)));
+    const partName = (h, w) => { const hn = stHandName(X, parseInt(w, 16));   // MY MODS: a handling option by its plain name
+      if (hn) return hn;
+      const a = mmHqCar(h), d = a && MMHQ.data[a]; return d && !d.failed ? stChTxt(d.parts.labels?.[String(parseInt(w, 16) >>> 0)] || '') || `#${w}` : `#${w}`; };
+    const mine = stMgMine(s, car).map(([k, m]) => `<div class="st-mg-on"><span class="st-row-n" data-no-i18n>${esc(partName(m.from, m.put[0]))}<small>${esc(T('from'))} ${esc(stCarName(X, m.from))}${drawn.has(m.put[0]) || MMHQ.data[hq.asset]?.optCat?.has(parseInt(m.put[0], 16) >>> 0) ? '' : ` · ${esc(T('not drawn in 3D'))}`}</small></span><button type="button" class="st-chip" data-act="st-mg-del" data-k="${esc(k)}">${ic('x')}${esc(T('Take off'))}</button></div>`).join('');
+    // already in the save (written earlier): listed too, each with its own Take off
+    const nMgAll = new Set([...hq.merged.map(m => hex(m.w)), ...stMgMine(s, car).map(([, m]) => m.put[0])]).size;
+    const mineW = new Set(stMgMine(s, car).flatMap(([, m]) => m.put));
+    const inSave = hq.merged.filter(m => !mineW.has(hex(m.w))).map(m => `<div class="st-mg-on"><span class="st-row-n" data-no-i18n>${esc(partName(m.from, hex(m.w)))}<small>${esc(T('from'))} ${esc(stCarName(X, m.from))} · ${esc(T('in the save'))}${m.drawn ? '' : ` · ${esc(T('not drawn in 3D'))}`}</small></span>${writes ? `<button type="button" class="st-chip" data-act="st-mg-off" data-w="${hex(m.w)}" data-m="${esc(m.from)}">${ic('x')}${esc(T('Take off'))}</button>` : ''}</div>`).join('');
+    const top = `${head}<p class="st-note">${esc(T(writes ? 'Put a part of any other car on this one. It replaces this car’s own part of that kind and is written when you save edits. A part made for another car may sit differently or be left off by the game: keep a backup.' : 'Put a part of any other car on this one. Shown in 3D only: this car isn’t parked in a garage of this save.'))}</p>
+      ${mine || inSave ? `<h4 class="st-gh">${esc(T('On this car from other cars'))} <span class="st-only">${nf.format(nMgAll)}</span></h4>${mine}${inSave}` : ''}`;
+    if (!from) {
+      const hs = Object.keys(MMHQ.cars).filter(h => h !== car.model).sort((a, b) => stCarName(X, a).localeCompare(stCarName(X, b)));
+      return `<div class="st-list">${top}<h4 class="st-gh">${esc(T('Take parts from'))} <span class="st-only">${nf.format(hs.length)}</span></h4>${hs.map(h => `<button type="button" class="st-row" data-act="st-mg-from" data-m="${h}"><span class="st-row-n" data-no-i18n>${esc(stCarName(X, h))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>`).join('')}</div>`;
+    }
+    const da = mmHqCar(from), dd = da && mmHqData(da);
+    const back = (act, label) => `<div class="st-ph"><button type="button" class="st-back" data-act="${act}" aria-label="Back">${ic('chevron-right')}</button><h3 data-no-i18n>${esc(label)}</h3></div>`;
+    if (!dd) return `${back('st-mg-from', stCarName(X, from))}<div class="st-list"><p class="st-note">${esc(T('Loading its parts…'))}</p></div>`;
+    if (dd.failed) return `${back('st-mg-from', stCarName(X, from))}<div class="st-list"><p class="st-note">${esc(T('Its parts couldn’t be read. Pick another car.'))}</p></div>`;
+    const geo = dd.parts.partGeometry || {}, RIM = 1606258253;
+    const hasLook = (c, w) => c === RIM ? MMHQ.files.has(`rim_${w}.glb`) : (geo[String(c)]?.[String(w)]?.pieces || []).length > 0 || (geo[String(c)]?.[String(w)]?.effects?.wheels || []).length > 0;
+    const cats = (dd.opts.categories || []).filter(c => c.group !== 'hidden' && c.facet !== 'internal').map(c => ({c, id: c.id >>> 0, opts: (c.options || []).map(o => o >>> 0).filter(w => hasLook(c.id >>> 0, w) || !!mmHqFitWord(dd, c.id >>> 0, w))})).filter(x => x.opts.length);
+    const onW = new Set([...stMgMine(s, car).map(([, m]) => m.put[0]), ...(stChModel(s, car)?.words || []).filter(x => MMHQ.fitWords?.[String(x >>> 0)]).map(x => (x >>> 0).toString(16).padStart(8, '0'))]);
+    const nm = (c, w) => { let t = stChTxt(dd.parts.labels?.[String(w)] || ''); const pre = stChTxt(c.label) + ' · '; if (t.startsWith(pre)) t = t.slice(pre.length); return t || `#${hex(w)}`; };
+    const open = ST.mgCat && cats.find(x => x.id === ST.mgCat);
+    if (open) return `${back('st-mg-cat', `${stChTxt(open.c.label)} · ${stCarName(X, from)}`)}<div class="st-list${stNumSort(open.opts, w => nm(open.c, w)) !== open.opts ? ' st-down' : ''}" style="--n:${Math.ceil(open.opts.length / 2)}" role="listbox">${stNumSort(open.opts, w => nm(open.c, w)).map(w => { const on = onW.has(hex(w));
+      return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-mg-pick" data-cat="${open.id}" data-w="${w}"><span class="st-opt-n" data-no-i18n>${esc(nm(open.c, w))}</span>${dd.opts.factory?.[String(open.id)] != null && (Number(dd.opts.factory[String(open.id)]) >>> 0) === w ? `<span class="st-tag">${esc(T('Its factory part'))}</span>` : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; }).join('')}</div>`;
+    const by = new Map();
+    for (const x of cats) { if (!by.has(x.c.group)) by.set(x.c.group, []); by.get(x.c.group).push(x); }
+    return `${back('st-mg-from', stCarName(X, from))}<div class="st-list">${[...by].map(([g, xs]) => `<h4 class="st-gh">${esc(stChHead(g))}</h4>${xs.map(x => `<button type="button" class="st-row" data-act="st-mg-cat" data-cat="${x.id}"><span class="st-row-n" data-no-i18n>${esc(stChTxt(x.c.label))}</span><span class="st-row-v">${nf.format(x.opts.length)}</span>${ic('chevron-right')}</button>`).join('')}`).join('')}</div>`;
+  }
+  // a merge picked (again: taken off): the donor's word in, this car's own words of that category out
+  // MY MODS: borrowed fitment of the same kind already on the car. "Both axles" clashes with front and with rear; front
+  // and rear don't clash with each other. Pending ones are dropped from the store, saved ones are returned to drop
+  function stFitClash(s, car, w) {
+    const kind = MMHQ.fitWords?.[String(w >>> 0)]?.[2];
+    if (!kind) return [];
+    const base = k => k.replace(/_[fr]$/, ''), hit = k => k && base(k) === base(kind) && (k === kind || k === base(k) || kind === base(kind));
+    const kindOf = h => MMHQ.fitWords[String(parseInt(h, 16) >>> 0)]?.[2];
+    const st = pmStore(s.file, car, true);
+    for (const [k, e] of Object.entries(st)) if (e?.mg && !e.saved && e.part && hit(kindOf(e.part))) delete st[k];
+    return car.kind === 'car' ? (car.v.mods?.words || []).map(h => h.toLowerCase()).filter(h => hit(kindOf(h))) : [];
+  }
+  function stMgPick(s, car, cat, w) {
+    const st = pmStore(s.file, car, true), k = 'mg:' + cat, hex = x => (x >>> 0).toString(16).padStart(8, '0');
+    // a borrowed fitment option of the same kind already in the save (a tyre width written earlier): the new pick
+    // takes its place; picked again itself, it is taken off
+    const same = st[k]?.part === hex(w) && st[k].from === ST.mgFrom;
+    const old = stFitClash(s, car, w);
+    if (same) delete st[k];
+    else {
+      delete st[k];
+      const M = stChModel(s, car), own = M ? M.words.filter(x => M.d.optCat.get(x) === cat).map(hex) : [], off = old.includes(hex(w));
+      st[k] = {from: ST.mgFrom, slot: hex(cat), part: hex(w), put: off ? [] : [hex(w)], drop: [...new Set([...own, ...old])].filter(x => off || x !== hex(w)), mg: true};
+    }
+    pmDropEmpty(s.file, car); gaTidy(s.file);
+  }
+  // MY MODS: FULL CARBON. Every body panel the game lets you respray in carbon (bonnet, boot, doors, wings, bumpers, roof,
+  // mirrors, skirts...) set to one weave in one click; a panel without that weave takes its nearest carbon. The fixed
+  // shell panels have no carbon in the game and stay paint
+  const ST_CARBON = ['Twill Weave Gloss Carbon', 'Twill Weave Matte Carbon', 'Plain Gloss Carbon', 'Plain Dry Carbon', 'Forged Gloss Carbon', 'Forged Dry Carbon',
+    'Large Twill Weave Gloss Carbon', 'Large Twill Weave Dry Carbon', 'Large Plain Gloss Carbon', 'Large Plain Dry Carbon', 'Large Forged Gloss Carbon', 'Large Forged Dry Carbon',
+    'Large Gloss Carbon', 'Large Dry Carbon'];
+  // where: the body panels, the cabin's trim, the engine bay and chassis, or every part that has a carbon option
+  const ST_CARBON_AT = [['body', 'Body', /^body\.(respray|roof)/], ['interior', 'Interior', /^interior\./], ['engine', 'Engine bay', /^body\.engine/], ['all', 'Everything', /^(?!hidden)/]];
+  const stCarbonAt = () => ST_CARBON_AT.find(a => a[0] === ST.carbonAt) || ST_CARBON_AT[0];
+  const stCarbonCats = (M, at = stCarbonAt()) => M.cats.filter(x => at[2].test(x.group || '') && x.opts.some(w => /carbon/i.test(x.raw(w))));
+  // the panel's own option for a weave: the same name, else its nearest carbon (weave first, then gloss or dry, then size)
+  function stCarbonOpt(x, v) {
+    const kind = t => ({weave: /forged/.test(t) ? 'forged' : /plain/.test(t) ? 'plain' : /twill/.test(t) ? 'twill' : '', dry: /dry|matte/.test(t), large: /large/.test(t)});
+    const want = v.toLowerCase(), k = kind(want);
+    let best = null, top = -1;
+    for (const w of x.opts) {
+      const t = x.raw(w).toLowerCase();
+      if (!/carbon/.test(t) || / \+ |package/.test(t)) continue;
+      const c = kind(t), n = t.endsWith(want) ? 100 : (c.weave === k.weave ? 8 : 0) + (c.dry === k.dry ? 4 : 0) + (c.large === k.large ? 2 : 0);
+      if (n > top) { top = n; best = w; }
+    }
+    return best;
+  }
+  function stCarbonUi(M) {
+    if (!stCarbonCats(M, ST_CARBON_AT[3]).length) return '';
+    const at = stCarbonAt(), cats = stCarbonCats(M, at);
+    const have = ST_CARBON.filter(v => cats.some(x => x.opts.some(w => x.raw(w).toLowerCase().endsWith(v.toLowerCase()))));
+    const onAll = v => cats.length > 0 && cats.every(x => x.cur != null && x.cur === stCarbonOpt(x, v));
+    const any = cats.some(x => x.cur != null && /carbon/i.test(x.raw(x.cur)) && x.changed);
+    const where = ST_CARBON_AT.map(a => { const n = stCarbonCats(M, a).length;
+      return n ? `<button type="button" class="st-chip${a === at ? ' is-on' : ''}" data-act="st-carbon-at" data-v="${a[0]}" aria-pressed="${a === at}">${esc(T(a[1]))} <span class="st-only">${nf.format(n)}</span></button>` : ''; }).join('');
+    return `<h4 class="st-gh">${PM_BADGE} ${esc(T('Full carbon'))} <span class="st-only">${nf.format(cats.length)} ${esc(T('parts'))} · ${esc(T('Experimental, not yet tested'))}</span></h4>
+      <p class="st-note">${esc(T('Sets every part the game offers in carbon to one weave. The fixed shell panels (rear quarters, pillars) and the rims have no carbon in the game, and carbon has no colour option: the weave is always black.'))}</p>
+      <div class="st-chips">${where}</div>
+      <div class="st-chips">${have.map(v => `<button type="button" class="st-chip${onAll(v) ? ' is-on' : ''}" data-act="st-carbon" data-v="${esc(v)}">${esc(stCarbonName(v))}</button>`).join('')}${any ? `<button type="button" class="st-chip" data-act="st-carbon" data-v="">${ic('restore')}${esc(T('Back to saved'))}</button>` : ''}</div>`;
+  }
+  function stCarbon(s, car, v) {
+    let n = 0;
+    for (const id of (stCarbonCats(stChModel(s, car) || {cats: []})).map(x => x.id)) {
+      const M = stChModel(s, car), x = M?.cats.find(c => c.id === id);
+      if (!x) continue;
+      const w = v ? stCarbonOpt(x, v) : x.was;
+      if ((w ?? null) === (x.cur ?? null) || (v && w == null)) continue;
+      if (stChPut(s, car, M, id, w)) n++;
+    }
+    pmDropEmpty(s.file, car); gaTidy(s.file);
+    return n;
+  }
+  // a snapshot of what the studio can change (the draft's mods and part swaps, and the tried-on looks), for Undo and Redo
+  function stSnap(file) {
+    const g = gaDraft(file);
+    return {file, mods: JSON.stringify(g.mods || {}), swaps: JSON.stringify(g.mm || {}), look: JSON.stringify(S.ga.ge.look || {}),
+      adds: JSON.stringify(Object.fromEntries(Object.entries(g.add || {}).map(([k, a]) => [k, a.mods || null])))};
+  }
+  function stRestore(x) {
+    const g = gaDraft(x.file);
+    g.mods = JSON.parse(x.mods); g.mm = JSON.parse(x.swaps); S.ga.ge.look = JSON.parse(x.look);
+    for (const [k, m] of Object.entries(JSON.parse(x.adds))) if (g.add[k]) { if (m) g.add[k].mods = m; else delete g.add[k].mods; }
+    if (x.car && x.pm != null) { S.ga.ge.pm ||= {}; S.ga.ge.pm[x.car] = JSON.parse(x.pm); }   // a car that is shown only
+    gaTidy(x.file); gaRender();
+  }
+  function stAct(b) {
+    const a = b.dataset.act, s = slotOf(S.slot);
+    if (!s) return;
+    const keepY = () => { const l = main.querySelector('.st .st-list'); ST.y = l ? l.scrollTop : 0; };
+    if (a === 'st-select-code') { b.select(); return; }
+    if (a === 'st-hq-download') { globalThis.SG_CAR_MODELS?.open(); return; }
+    if (a === 'st-enter') { ST.on = true; ST.slot = ''; ST.q = ''; S.ga.ge.want = true; if (b.dataset.car) S.ga.ge.sel = b.dataset.car; S.ga.sub = 'car-editor'; gaRender(); return; }
+    if (a === 'st-exit') { ST.on = false; ST.slot = ''; if (b.dataset.to === 'workbench') { MMT.tab = 'donor'; S.ga.sub = 'merge'; } else S.ga.sub = 'mine'; document.body.classList.remove('st-open'); gaRender(); return; }
+    if (a === 'st-cat') { ST.all = false; ST.hand = ''; ST.cat = b.dataset.cat; ST.slot = ''; ST.ch = 0; ST.q = ''; ST.y = 0; geRefresh(); return; }
+    if (a === 'st-chopen') { keepY(); ST.back = ST.y; ST.ch = Number(b.dataset.cat) >>> 0; ST.q = ''; ST.y = 0; geRefresh(); main.querySelector('.st-opt.is-on')?.scrollIntoView({block: 'center'}); return; }
+    if (a === 'st-chclose') { ST.ch = 0; ST.q = ''; ST.y = ST.back || 0; geRefresh(); return; }
+    if (a === 'st-chpick') {
+      const car = geCar();
+      if (!car) return;
+      keepY();
+      const before = stSnap(s.file), cat = Number(b.dataset.cat) >>> 0, w = b.dataset.w === '' ? null : Number(b.dataset.w) >>> 0;
+      const pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+      stChPick(s, car, cat, w);
+      const after = stSnap(s.file);
+      if (after.mods !== before.mods || after.swaps !== before.swaps || JSON.stringify(S.ga.ge.pm?.[car.id] || {}) !== pmBefore) {
+        ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
+        const x = stChModel(s, car)?.cats.find(c => c.id === cat);
+        ST.toast = {text: `${x ? x.label : ''}: ${x ? x.name(w) : ''}`, at: Date.now()};
+        setTimeout(() => { if (ST.toast && Date.now() - ST.toast.at >= 5000) { ST.toast = null; main.querySelector('.st-toast')?.remove(); } }, 5100);
+        geRefresh();
+      }
+      return;
+    }
+    // MY MODS: every vehicle, and merging
+    if (a === 'st-all') { ST.all = !ST.all; ST.y = 0; geRefresh(); if (ST.all) main.querySelector('.st-panel .st-opt.is-on')?.scrollIntoView({block: 'center'}); return; }
+    // MY MODS: IMPORT 3D MODELS
+    if (a === 'st-hq-open') { stImpOpen(); return; }
+    if (a === 'st-hq-close') { if (ST.imp && ST.imp.view !== 'run') { ST.imp = null; stImpLater(); geRefresh(); } return; }
+    if (a === 'st-hq-later') { stImpLater(); geRefresh(); return; }
+    if (a === 'st-hq-go') { stImpGo(b.dataset.p || ''); return; }
+    if (a === 'st-hq-path') { stImpGo(main.querySelector('[data-st-imp-path]')?.value || ''); return; }
+    if (a === 'st-hq-import') { stImpRun(); return; }
+    if (a === 'st-pickcar') { S.ga.ge.sel = 'm:' + b.dataset.m; ST.all = false; ST.slot = ''; ST.ch = 0; ST.mgCat = 0; ST.q = ''; ST.y = 0; geRefresh(); return; }
+    if (a === 'st-fresh' || a === 'st-pre-save' || a === 'st-pre-apply' || a === 'st-pre-del' || a === 'st-pre-code' || a === 'st-pre-import' || a === 'st-preset') {
+      const car = geCar();
+      if (!car) return;
+      keepY();
+      const say = (t, plain) => { ST.toast = {text: t, at: Date.now(), plain: !!plain}; setTimeout(() => { if (ST.toast && Date.now() - ST.toast.at >= 5000) { ST.toast = null; main.querySelector('.st-toast')?.remove(); } }, 5100); };
+      const all = stPreAll(), p = all.find(x => x.id === b.dataset.id) || ST_BUILTIN.find(x => x.id === b.dataset.id);
+      if (a === 'st-pre-save') { const n = stPreTake(s, car, mmHqSpec(s.file, car), main.querySelector('[data-st-pre-name]')?.value); if (n) { stPrePut([n, ...all]); say(`${T('Preset saved')}: ${n.name}`, true); } }
+      else if (a === 'st-pre-del' && p) { stPrePut(all.filter(x => x !== p)); if (ST.preCode?.id === p.id) ST.preCode = null; say(`${T('Preset deleted')}: ${p.name}`, true); }
+      else if (a === 'st-pre-code' && p) { stPreCode(p).then(code => { ST.preCode = {id: p.id, code}; navigator.clipboard?.writeText(code).then(() => { say(T('Share code copied'), true); geRefresh(); }, () => {}); geRefresh(); }); return; }
+      else if (a === 'st-pre-import') { stPreRead(main.querySelector('[data-st-pre-in]')?.value).then(n => { if (n) { stPrePut([n, ...stPreAll()]); say(`${T('Preset imported')}: ${n.name}`, true); } else say(T('That is not a Save Garage share code'), true); geRefresh(); }); return; }
+      else if (a === 'st-pre-apply' || a === 'st-preset' || a === 'st-fresh') {
+        const before = stSnap(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+        if (a === 'st-preset') { pmPreset(s, car, b.dataset.id, true); mmKeep(s.file, car); pmDropEmpty(s.file, car); if (pmWrites(s.file, car)) gaTidy(s.file); say(`${T('Look')}: ${PM_PRESETS.find(x => x.id === b.dataset.id)?.name || ''}`); }
+        else if (a === 'st-fresh') { say(`${T('Back to factory')}: ${nf.format(stFresh(s, car))} ${T('parts')}`); }
+        else if (p && !ST.preWait) { ST.preWait = true; stPreReady(p).then(() => { ST.preWait = false; const n = stPreApply(s, car, p); say(`${p.name}: ${nf.format(n)} ${T('parts put on')}`, !n); if (n) { ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = []; } geRefresh(); }); return; }
+        else if (p) return;
+        ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
+      }
+      geRefresh();
+      return;
+    }
+    if (a === 'st-hand') { keepY(); if (b.dataset.k) ST.back = ST.y; ST.hand = b.dataset.k || ''; ST.q = ''; ST.y = b.dataset.k ? 0 : ST.back || 0; geRefresh(); return; }
+    if (a === 'st-fit') { ST.cat = 'merge'; ST.ch = 0; ST.mgFrom = b.dataset.m || ''; ST.mgCat = +b.dataset.cat || 0; ST.y = 0; geRefresh(); return; }
+    if (a === 'st-mg-from') { keepY(); ST.mgFrom = ST.mgFrom && !b.dataset.m ? '' : b.dataset.m || ''; ST.mgCat = 0; ST.y = 0; geRefresh(); return; }
+    if (a === 'st-mg-cat') { ST.mgCat = ST.mgCat && !b.dataset.cat ? 0 : Number(b.dataset.cat) >>> 0; ST.y = 0; geRefresh(); return; }
+    if (a === 'st-carbon-at') { keepY(); ST.carbonAt = b.dataset.v; geRefresh(); return; }
+    if (a === 'st-carbon') {
+      const car = geCar();
+      if (!car) return;
+      keepY();
+      const before = stSnap(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+      const n = stCarbon(s, car, b.dataset.v || '');
+      if (n) {
+        ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
+        ST.toast = {text: b.dataset.v ? `${T('Full carbon')}: ${stCarbonName(b.dataset.v)} (${n})` : T('Carbon panels back to saved'), at: Date.now()};
+        setTimeout(() => { if (ST.toast && Date.now() - ST.toast.at >= 5000) { ST.toast = null; main.querySelector('.st-toast')?.remove(); } }, 5100);
+      }
+      geRefresh();
+      return;
+    }
+    if (a === 'st-mg-pick' || a === 'st-mg-del' || a === 'st-mg-off') {
+      GE.pick = null;
+      const car = geCar();
+      if (!car) return;
+      keepY();
+      const before = stSnap(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+      const wasOn = a === 'st-mg-pick' && b.classList.contains('is-on');
+      const from0 = ST.mgFrom;
+      if (a === 'st-mg-pick' && b.dataset.m) ST.mgFrom = b.dataset.m;       // a handling option names its own donor
+      if (a === 'st-mg-pick') stMgPick(s, car, Number(b.dataset.cat) >>> 0, Number(b.dataset.w) >>> 0);
+      if (b.dataset.m && a === 'st-mg-pick') ST.mgFrom = from0;
+      else if (a === 'st-mg-off') { pmStore(s.file, car, true)['mg:off:' + b.dataset.w] = {from: b.dataset.m, slot: b.dataset.w, part: b.dataset.w, put: [], drop: [b.dataset.w], mg: true}; gaTidy(s.file); }
+      else { const st = pmStore(s.file, car, false); delete st[b.dataset.k]; pmDropEmpty(s.file, car); gaTidy(s.file); }
+      ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
+      ST.toast = {text: a !== 'st-mg-pick' || wasOn ? T('Part from another car taken off') : `${T('Merged')}: ${b.querySelector('.st-opt-n')?.textContent || ''}`, at: Date.now()};
+      setTimeout(() => { if (ST.toast && Date.now() - ST.toast.at >= 5000) { ST.toast = null; main.querySelector('.st-toast')?.remove(); } }, 5100);
+      geRefresh();
+      return;
+    }
+    if (a === 'st-open') { keepY(); ST.back = ST.y; ST.slot = b.dataset.slot; ST.q = ''; ST.y = 0; geRefresh(); main.querySelector('.st-opt.is-on')?.scrollIntoView({block: 'center'}); return; }
+    if (a === 'st-close-list') { ST.slot = ''; ST.q = ''; ST.y = ST.back || 0; geRefresh(); return; }
+    if (a === 'st-car') { ST.all = false; ST.hand = ''; ST.mgFrom = ''; ST.mgCat = 0; S.ga.ge.sel = b.dataset.car; ST.slot = ''; ST.ch = 0; ST.q = ''; geRefresh(); return; }
+    if (a === 'st-pick') {
+      const car = geCar();
+      if (!car) return;
+      keepY();
+      const before = stSnap(s.file);
+      geSelect({dataset: {geSlot: b.dataset.slot}, value: b.dataset.p || ''});
+      const after = stSnap(s.file);
+      if (after.mods !== before.mods || after.swaps !== before.swaps || after.look !== before.look || after.adds !== before.adds) {
+        ST.hist.push(before); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
+        const sl = (geSlots(s.file, car.model) || []).find(x => x.slot === b.dataset.slot);
+        const name = b.querySelector('.st-opt-n')?.textContent || T('Factory');
+        ST.toast = {text: `${sl ? T(geSlotLabel(sl)) : b.dataset.slot}: ${name}`, at: Date.now()};
+        setTimeout(() => { if (ST.toast && Date.now() - ST.toast.at >= 5000) { ST.toast = null; main.querySelector('.st-toast')?.remove(); } }, 5100);
+        geRefresh();
+      }
+      return;
+    }
+    if (a === 'st-undo' || a === 'st-redo') {
+      const from = a === 'st-undo' ? ST.hist : ST.fut, to = a === 'st-undo' ? ST.fut : ST.hist;
+      const x = from.pop();
+      if (!x) return;
+      to.push(x.car ? {...stSnap(x.file), car: x.car, pm: JSON.stringify(S.ga.ge.pm?.[x.car] || {})} : stSnap(x.file)); ST.toast = null;
+      stRestore(x);
+    }
+  }
+  // the studio's search box, its High quality switch, and Esc out of a part list
+  document.addEventListener('input', e => {
+    const el = e.target;
+    if (!el.matches?.('[data-st-q]')) return;
+    ST.q = el.value;
+    const pos = el.selectionStart;
+    geRefresh();
+    const n = main.querySelector('[data-st-q]');
+    if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(pos, pos); } catch { /* not a text box */ } }
+  });
+  document.addEventListener('change', e => {
+    if (!e.target.matches?.('[data-st-hq]')) return;
+    try { localStorage.setItem('mm-hq', e.target.checked ? '1' : '0'); } catch { /* private mode */ }
+    GE.key = ''; GE.fail = ''; geRefresh();
+  });
+  document.addEventListener('keydown', e => {
+    if (ST.imp && main.querySelector('[data-st-imp]')) {   // MY MODS: IMPORT 3D MODELS: Enter opens the typed folder, Escape closes
+      if (e.key === 'Enter' && e.target.matches?.('[data-st-imp-path]')) { e.preventDefault(); stImpGo(e.target.value); }
+      else if (e.key === 'Escape' && ST.imp.view !== 'run') { ST.imp = null; stImpLater(); geRefresh(); }
+      return;
+    }
+    if (e.key === 'Escape' && main.querySelector('[data-st-ask]')) { stImpLater(); geRefresh(); return; }   // MY MODS: the window that asks to import
+    if (e.key !== 'Escape' || !ST.on || !main.querySelector('.st')) return;
+    if (ST.slot || ST.ch) { ST.slot = ''; ST.ch = 0; ST.q = ''; ST.y = ST.back || 0; geRefresh(); }
+  });
   function geEditor(s, plan) {
     const G = S.garage[s.file], E = S.ga.ge, cars = geCars(s, plan), expOn = gaExpOn(s.file), X = gaIndex(G);
-    const head = `<div class="section-head"><h3>Mod shop</h3>${riskTag('experimental')}
+    const head = `<div class="section-head"><h3>Mod shop</h3>${riskTag('experimental')}<button type="button" class="btn small primary st-enter-b" data-act="st-enter">${ic('sparkles')}Open Car Studio</button>
       <p>Your cars in 3D. Pick a car, then try parts, a livery, paint and window tint on it. Parts and liveries are written into the car when you save; paint and tint are shown only.</p>
       <p class="callout warn ge-exp" id="ge-exp">${esc(T(GE_EXP))}</p></div>`;
     if (!cars.length) return `<div class="group ge">${head}<div class="empty">${ic('car')}<p>No car in your garages yet.</p><div class="row"><button type="button" class="btn small primary" data-act="ga-sub" data-sub="add">${ic('plus')}Add a car</button></div></div></div>`;
@@ -12521,7 +13698,7 @@
   function mmKeep(file, car) {
     if (car?.kind !== 'car') return;
     const all = mmKept(), m = all[car.v.key] || {};
-    for (const e of Object.values(pmStore(file, car))) for (const w of e.put || []) if (e.from) m[w] = e.from;
+    for (const e of Object.values(pmStore(file, car))) for (const w of e.put || []) if (e.from && !(car.v.mods?.words || []).some(h => h.toLowerCase() === String(w).toLowerCase())) m[w] = e.from;
     all[car.v.key] = m;
     try { localStorage.setItem('mm-saved', JSON.stringify(all)); } catch { /* full or private */ }
   }
@@ -12661,6 +13838,14 @@
     gaTidy(file); renderPending(); geRefresh();
     alert(n ? `My Mods: leftovers\n\n${n} parts from other cars come off:\n${names.join('\n')}\n\nYour liveries and picks stay. Click "Save edits" to write it.` : 'My Mods: no leftovers found. Every part from another car is one you put on, or one the car had before My Mods.');
   }
+  function pmRequest(g) {
+    return Object.entries(g.mm || {}).map(([key, set]) => {
+      const put = [], drop = [], rows = {};
+      for (const m of Object.values(set || {})) { if (m.hidden || m.gone) continue; const off = new Set([...(m.offW || []), ...(m.goneW || [])]); put.push(...(m.put || []).filter(w => !off.has(w))); drop.push(...(m.drop || [])); for (const r of m.rows || []) rows[r.slot] = r; }
+      const P = [...new Set(put)].filter(w => /^[0-9a-f]{8}$/.test(w)), R = Object.values(rows);
+      return {key, put: P, drop: [...new Set(drop)].filter(w => /^[0-9a-f]{8}$/.test(w) && !P.includes(w)), ...(R.length ? {rows: R} : {})};
+    }).filter(x => x.put.length || x.drop.length || x.rows?.length);
+  }
   // what a merge puts into the record and takes out: a part takes the place of the car's own part(s) in that slot
   function pmWords(car, src, m) {
     if (m.kit != null) { const k = G3D_MOD_SYNC.donorKits(pmGarage()[m.from]).find(x => x.cfg === String(m.kit)); return {put: k ? k.words : [], drop: []}; }
@@ -12700,6 +13885,25 @@
   }
   // one-click looks: a donor's parts by slot name and/or its lights-and-extras kits; presets add up (monster + police)
   const PM_PRESETS = [
+    // MY MODS: WHEEL GLITCHES (found with the glitch roulette, 7 Dec 2026): one trailer/truck sticker each, raw record words
+    {id: 'invtyres', name: 'Invisible tyres', what: 'The tyres vanish, the rims stay, and the car drives normally (a livestock trailer sticker)', from: 'ea794ba2', perf: {put: ['70c21975'], rows: []}},
+    {id: 'dozerhubs', name: 'Bulldozer hubs', what: 'Steel bulldozer hubs stick far out of every wheel, on deep bolted truck rims (the bulldozer’s rims, found 8 Dec)', from: '7074f39d', perf: {put: ['b28fba01'], rows: []}},
+    {id: 'jettyres', name: 'Aircraft tyres', what: 'The tyre every plane shares (jet, Duster, Mammatus): fat chunky tyres; on the Kamacho only the back ones changed. Found 8 Dec', from: '8e6971d3', perf: {put: ['cb364a52'], rows: []}},
+    {id: 'trainaxles', name: 'Train axles', what: 'A long steel axle pin sticks out of every wheel (the train engine’s rims, found 8 Dec)', from: '3c8e7b9d', perf: {put: ['c6330e20'], rows: []}},
+    {id: 'fuelrimA', name: 'Jet fuel trailer rims A', what: 'A trailer rim (the jet fuel trailer, first one), looked cool on the Carbonizzare. Found 8 Dec', from: '65770e12', perf: {put: ['b0bbc720'], rows: []}},
+    {id: 'fuelrimB', name: 'Jet fuel trailer rims B', what: 'A trailer rim (the jet fuel trailer, second one), looked cool on the Comet S2. Found 8 Dec', from: '65770e12', perf: {put: ['e29faaef'], rows: []}},
+    {id: 'balloontyres', name: 'Balloon slicks', what: 'Fat round slick tyres with a tiny rim, low grip, fun to slide (the Cruiser bicycle’s tyre, found on the Furia 8 Dec)', from: '1aba13b5', perf: {put: ['ad43cd58'], rows: []}},
+    {id: 'widetyres', name: 'Wide balloon tyres', what: 'Like Balloon slicks but much wider and more aggressive, with a hollow hub (the Scorcher bicycle’s tyre, found on the Itali RSX 8 Dec)', from: 'f4e1aa15', perf: {put: ['35864086'], rows: []}},
+    {id: 'unsure', name: 'Unsure', what: 'Wide off-road wheels (the golf cart hot rod’s rear rim, found on the Thrax 8 Dec)', from: '77f52591', perf: {put: ['66e1b7cf'], rows: []}},
+    {id: 'fuelwide', name: 'Fuel rims + wide tyres', what: 'Jet fuel trailer rims A on the very wide Scorcher tyres, both show (the combo found on the Coquette 8 Dec)', from: '65770e12', perf: {put: ['b0bbc720', '35864086'], rows: []}},
+    {id: 'fuelwideB', name: 'Fuel rims B + wide tyres', what: 'Jet fuel trailer rims B on the very wide Scorcher tyres, both show, super wide (the combo found on the Itali RSX 8 Dec)', from: '65770e12', perf: {put: ['e29faaef', '35864086'], rows: []}},
+    {id: 'triple', name: 'Hubs + fuel rims + wide tyres', what: 'Bulldozer hubs, jet fuel trailer rims A and the very wide Scorcher tyres, all three show (the combo found on the Zorrusso 8 Dec)', from: '7074f39d', perf: {put: ['b28fba01', 'b0bbc720', '35864086'], rows: []}},
+    {id: 'invwheels', name: 'Invisible wheels', what: 'The whole wheel vanishes, only the brake disc shows, and the car drives normally (a Mule sticker)', from: '35ed670b', perf: {put: ['2c16065c'], rows: []}},
+    {id: 'stripetest', name: 'White striped tyres (test)', what: 'TEST: the Mammatus livery alone, the best guess for the white stripes on the tyres. Take the stacked liveries off first', from: '97e55d11', perf: {put: ['b856fb34'], rows: []}},
+    {id: 'blackglass', name: 'Pitch black glass', what: 'The Stanier’s blacked-out windows; pitch black but can sit out of line, depends on the car. Take the window tests off first', from: 'a7ede74d', perf: {put: ['7bd6cf75', '95f3a6ca'], rows: []}},
+    {id: 'smashglass', name: 'Smashed glass', what: 'The Chino’s windows, drawn smashed with floating shards. Take the window tests off first', from: '14d69010', perf: {put: ['e766cd8d'], rows: []}},
+    {id: 'jetcam', name: 'Far camera (jet glass)', what: 'The Jet’s cockpit glass: the driving camera pulls far back, like a drone view. Take the window tests off first', from: '3f119114', perf: {put: ['3cdfaec1'], rows: []}},
+    {id: 'busglass', name: 'Black bus panels', what: 'The rental bus’s windows: big black glass slabs stick out of the car. Take the window tests off first', from: 'be819c63', perf: {put: ['502689bd', '5feb307e'], rows: []}},
     {id: 'police', name: 'Police car', what: 'The ’19 Buffalo’s light bar, lamps, siren and police livery', from: '36f2d2cf', kits: ['3']},
     {id: 'slicktop', name: 'Unmarked police', what: 'The ’19 Buffalo slicktop: hidden lights and siren, no roof bar', from: '36f2d2cf', kits: ['7']},
     {id: 'tow', name: 'Tow truck', what: 'The ’70 Reclaimer Tow’s tow rig and beacons', from: '6e7590fc', kits: ['0']},
@@ -12714,6 +13918,96 @@
     {id: 'swamproof', name: 'Swamp buggy roof', what: 'The swamp buggy’s roof', from: '12516aec', slots: {roof: '78bf93ce'}},
     // MY MODS 12-07 round 4: emergency and work vehicles (look in 3D first; untested in game)
     // MY MODS 12-07 round 5: parts that carry their own moving joints, like the cement drum that spins (untested in game)
+    {id: 'planeliv1', name: 'Mallard livery', what: 'The Mallard plane’s livery: in the game it can also show on the tyres', from: '8c0b8052', slots: {livery: '67126331'}},
+    {id: 'planeliv2', name: 'Mammatus livery', what: 'The Mammatus plane’s livery: in the game it can also show on the tyres', from: '97e55d11', slots: {livery: 'b856fb34'}},
+    {id: 'gl_04106ea6', name: "015A livery 1", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '04106ea6'}},
+    {id: 'gl_0a72033c', name: "015A livery 2", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '0a72033c'}},
+    {id: 'gl_0d86a39f', name: "015A livery 3", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '0d86a39f'}},
+    {id: 'gl_27da7e58', name: "015A livery 4", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '27da7e58'}},
+    {id: 'gl_2bd85bbc', name: "015A livery 5", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '2bd85bbc'}},
+    {id: 'gl_2c810cda', name: "015A livery 6", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '2c810cda'}},
+    {id: 'gl_6160879a', name: "015A livery 7", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '6160879a'}},
+    {id: 'gl_75d54939', name: "015A livery 8", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '75d54939'}},
+    {id: 'gl_887b3279', name: "015A livery 9", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '887b3279'}},
+    {id: 'gl_8ebc70ee', name: "015A livery 10", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '8ebc70ee'}},
+    {id: 'gl_992e390f', name: "015A livery 11", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '992e390f'}},
+    {id: 'gl_b7544a6c', name: "015A livery 12", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: 'b7544a6c'}},
+    {id: 'gl_eab3b7a4', name: "015A livery 13", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: 'eab3b7a4'}},
+    {id: 'gl_fac38381', name: "015A livery 14", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: 'fac38381'}},
+    {id: 'gl_fff87b71', name: "015A livery 15", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: 'fff87b71'}},
+    {id: 'gl_2c7d2850', name: "020 livery 1", what: "A plane or helicopter livery (020): in the game it can also show on the tyres", from: '3f119114', slots: {livery: '2c7d2850'}},
+    {id: 'gl_4542caf5', name: "020 livery 2", what: "A plane or helicopter livery (020): in the game it can also show on the tyres", from: '3f119114', slots: {livery: '4542caf5'}},
+    {id: 'gl_9343746c', name: "020 livery 3", what: "A plane or helicopter livery (020): in the game it can also show on the tyres", from: '3f119114', slots: {livery: '9343746c'}},
+    {id: 'gl_b08ad829', name: "020 livery 4", what: "A plane or helicopter livery (020): in the game it can also show on the tyres", from: '3f119114', slots: {livery: 'b08ad829'}},
+    {id: 'gl_a66effc6', name: "Dodo livery", what: "A plane or helicopter livery (Dodo): in the game it can also show on the tyres", from: 'ca495705', slots: {livery: 'a66effc6'}},
+    {id: 'gl_7fd6fb6d', name: "Duster livery", what: "A plane or helicopter livery (Duster): in the game it can also show on the tyres", from: '39d6779e', slots: {livery: '7fd6fb6d'}},
+    {id: 'gl_5efc84a9', name: "Mammatus livery 1", what: "A plane or helicopter livery (Mammatus): in the game it can also show on the tyres", from: '97e55d11', slots: {livery: '5efc84a9'}},
+    {id: 'gl_2d51b2d4', name: "Mammatus livery 2", what: "A plane or helicopter livery (Mammatus): in the game it can also show on the tyres", from: '97e55d11', slots: {livery: '2d51b2d4'}},
+    {id: 'gl_8bc08a6b', name: "Mammatus livery 3", what: "A plane or helicopter livery (Mammatus): in the game it can also show on the tyres", from: '97e55d11', slots: {livery: '8bc08a6b'}},
+    {id: 'gl_5261d622', name: "Mammatus livery 5", what: "A plane or helicopter livery (Mammatus): in the game it can also show on the tyres", from: '97e55d11', slots: {livery: '5261d622'}},
+    {id: 'gl_287682b4', name: "Maverick livery 1", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: '287682b4'}},
+    {id: 'gl_7428ba8b', name: "Maverick livery 2", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: '7428ba8b'}},
+    {id: 'gl_c9dd5b18', name: "Maverick livery 3", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: 'c9dd5b18'}},
+    {id: 'gl_58b833fa', name: "Maverick livery 4", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: '58b833fa'}},
+    {id: 'gl_22bef118', name: "Maverick livery 5", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: '22bef118'}},
+    {id: 'gl_e4c36160', name: "Maverick livery 6", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: 'e4c36160'}},
+    {id: 'gl_ba41d17d', name: "Maverick livery 7", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: 'ba41d17d'}},
+    {id: 'gl_82e64fa9', name: "Nimbus livery 1", what: "A plane or helicopter livery (Nimbus): in the game it can also show on the tyres", from: 'b2cf7250', slots: {livery: '82e64fa9'}},
+    {id: 'gl_c81c7231', name: "Nimbus livery 2", what: "A plane or helicopter livery (Nimbus): in the game it can also show on the tyres", from: 'b2cf7250', slots: {livery: 'c81c7231'}},
+    {id: 'gl_0e26dca7', name: "Police Maverick livery 1", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: '0e26dca7'}},
+    {id: 'gl_196efd32', name: "Police Maverick livery 2", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: '196efd32'}},
+    {id: 'gl_29de9a36', name: "Police Maverick livery 3", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: '29de9a36'}},
+    {id: 'gl_6e476f3f', name: "Police Maverick livery 4", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: '6e476f3f'}},
+    {id: 'gl_889d9d76', name: "Police Maverick livery 5", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: '889d9d76'}},
+    {id: 'gl_c052da86', name: "Police Maverick livery 6", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: 'c052da86'}},
+    {id: 'gl_c7ebe897', name: "Police Maverick livery 7", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: 'c7ebe897'}},
+    {id: 'gl_c93c64b8', name: "Police Maverick livery 8", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: 'c93c64b8'}},
+    {id: 'gl_e870d9f7', name: "Police Maverick livery 9", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: 'e870d9f7'}},
+    {id: 'gl_320b477e', name: "Swift livery", what: "A plane or helicopter livery (Swift): in the game it can also show on the tyres", from: 'ebc24df2', slots: {livery: '320b477e'}},
+    {id: 'gl_2a180d50', name: "Volatus livery", what: "A plane or helicopter livery (Volatus): in the game it can also show on the tyres", from: '920016f1', slots: {livery: '2a180d50'}},
+    {id: 'gl_11da3ce8', name: "500 livery", what: "A boat livery (500): in the game it can also show on the tyres", from: '3c7261b2', slots: {livery: '11da3ce8'}},
+    {id: 'gl_28c72879', name: "Airgator livery 1", what: "A boat livery (Airgator): in the game it can also show on the tyres", from: '32e37f93', slots: {livery: '28c72879'}},
+    {id: 'gl_628dae3e', name: "Airgator livery 2", what: "A boat livery (Airgator): in the game it can also show on the tyres", from: '32e37f93', slots: {livery: '628dae3e'}},
+    {id: 'gl_96a28287', name: "Airgator livery 3", what: "A boat livery (Airgator): in the game it can also show on the tyres", from: '32e37f93', slots: {livery: '96a28287'}},
+    {id: 'gl_df8f4eb5', name: "Clarion livery", what: "A boat livery (Clarion): in the game it can also show on the tyres", from: '69f61675', slots: {livery: 'df8f4eb5'}},
+    {id: 'gl_0e60dc61', name: "Como livery 1", what: "A boat livery (Como): in the game it can also show on the tyres", from: '3d961290', slots: {livery: '0e60dc61'}},
+    {id: 'gl_305c416d', name: "Como livery 2", what: "A boat livery (Como): in the game it can also show on the tyres", from: '3d961290', slots: {livery: '305c416d'}},
+    {id: 'gl_bfa3a35e', name: "Como livery 3", what: "A boat livery (Como): in the game it can also show on the tyres", from: '3d961290', slots: {livery: 'bfa3a35e'}},
+    {id: 'gl_e74ae0d3', name: "Fortune livery", what: "A boat livery (Fortune): in the game it can also show on the tyres", from: '255fc509', slots: {livery: 'e74ae0d3'}},
+    {id: 'gl_180b18d1', name: "Hemming livery", what: "A boat livery (Hemming): in the game it can also show on the tyres", from: '4912da6a', slots: {livery: '180b18d1'}},
+    {id: 'gl_70a93936', name: "Kayak livery 1", what: "A boat livery (Kayak): in the game it can also show on the tyres", from: 'e593f7e3', slots: {livery: '70a93936'}},
+    {id: 'gl_786b110b', name: "Kayak livery 2", what: "A boat livery (Kayak): in the game it can also show on the tyres", from: 'e593f7e3', slots: {livery: '786b110b'}},
+    {id: 'gl_7ef247e6', name: "L20S livery 1", what: "A boat livery (L20S): in the game it can also show on the tyres", from: '928c8bbc', slots: {livery: '7ef247e6'}},
+    {id: 'gl_7f294bb1', name: "L20S livery 2", what: "A boat livery (L20S): in the game it can also show on the tyres", from: '928c8bbc', slots: {livery: '7f294bb1'}},
+    {id: 'gl_9c286e5f', name: "L20S livery 3", what: "A boat livery (L20S): in the game it can also show on the tyres", from: '928c8bbc', slots: {livery: '9c286e5f'}},
+    {id: 'gl_b71e3cbe', name: "L20S livery 4", what: "A boat livery (L20S): in the game it can also show on the tyres", from: '928c8bbc', slots: {livery: 'b71e3cbe'}},
+    {id: 'gl_6f00ac4c', name: "Lure Predator livery 1", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: '6f00ac4c'}},
+    {id: 'gl_98d69c59', name: "Lure Predator livery 2", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: '98d69c59'}},
+    {id: 'gl_bad237a6', name: "Lure Predator livery 3", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: 'bad237a6'}},
+    {id: 'gl_c7960d78', name: "Lure Predator livery 4", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: 'c7960d78'}},
+    {id: 'gl_d81e46c4', name: "Lure Predator livery 5", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: 'd81e46c4'}},
+    {id: 'gl_9d091df3', name: "Lure Predator livery 6", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: '9d091df3'}},
+    {id: 'gl_46f0f810', name: "Lure Predator livery 7", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: '46f0f810'}},
+    {id: 'gl_0f7e5ca7', name: "Rhode livery 1", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: '0f7e5ca7'}},
+    {id: 'gl_6f7cfddd', name: "Rhode livery 2", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: '6f7cfddd'}},
+    {id: 'gl_72a42419', name: "Rhode livery 3", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: '72a42419'}},
+    {id: 'gl_89d2d7be', name: "Rhode livery 4", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: '89d2d7be'}},
+    {id: 'gl_8c22c914', name: "Rhode livery 5", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: '8c22c914'}},
+    {id: 'gl_a3f0034c', name: "Rhode livery 6", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: 'a3f0034c'}},
+    {id: 'gl_72f65c0d', name: "Sea Enchantress livery 1", what: "A boat livery (Sea Enchantress): in the game it can also show on the tyres", from: '65ec9656', slots: {livery: '72f65c0d'}},
+    {id: 'gl_cd0e52cb', name: "Sea Enchantress livery 2", what: "A boat livery (Sea Enchantress): in the game it can also show on the tyres", from: '65ec9656', slots: {livery: 'cd0e52cb'}},
+    {id: 'gl_b57503d2', name: "Seashark livery 1", what: "A boat livery (Seashark): in the game it can also show on the tyres", from: 'c2974024', slots: {livery: 'b57503d2'}},
+    {id: 'gl_3d16a477', name: "Seashark livery 2", what: "A boat livery (Seashark): in the game it can also show on the tyres", from: 'c2974024', slots: {livery: '3d16a477'}},
+    {id: 'gl_570fd895', name: "Seashark livery 3", what: "A boat livery (Seashark): in the game it can also show on the tyres", from: 'c2974024', slots: {livery: '570fd895'}},
+    {id: 'gl_e8631087', name: "Seashark livery 4", what: "A boat livery (Seashark): in the game it can also show on the tyres", from: 'c2974024', slots: {livery: 'e8631087'}},
+    {id: 'gl_4ed49747', name: "Seashark livery 5", what: "A boat livery (Seashark): in the game it can also show on the tyres", from: 'c2974024', slots: {livery: '4ed49747'}},
+    {id: 'snorkel', name: 'Snorkel (big)', what: 'The Sandking XL’s tall off-road air intake snorkel (the biggest of the game’s snorkels)', from: 'ddc0337e', slots: {snorkel: '609e6d36'}},
+    {id: 'snorkel2', name: 'Snorkel (Rancher)', what: 'The ’86 Rancher’s snorkel pipe', from: '52db01e0', slots: {snorkel: '470c3a12'}},
+    {id: 'snorkel3', name: 'Snorkel (Bison)', what: 'The Bison 1800’s snorkel pipe', from: '17b17bf8', slots: {snorkel: '355b16b0'}},
+    {id: 'stacks', name: 'Smoke stacks (monster truck)', what: 'The Marshall monster truck’s twin vertical exhaust stacks, about 1.2 m tall, behind the cab', from: '49863e9c', slots: {exhaust: 'ffd97801'}},
+    {id: 'stacks2', name: 'Bed smoke stacks', what: 'The Kamacho’s twin exhaust stacks in the truck bed, about 1 m tall', from: 'f8c2e0e7', slots: {exhaust: 'e821d57a'}},
+    {id: 'stack1', name: 'Single tall exhaust stack', what: 'The ’82 Crawler’s single upright exhaust pipe', from: 'cf37bcc3', slots: {exhaust: 'b6bcb656'}},
+    {id: 'searchlight', name: 'Police spotlight', what: 'The Stanier G2 police car’s A-pillar spotlight', from: '33f2dea5', slots: {searchlight: '454727a6'}},
   ];
   const pmPresetOn = (set, p) => { if (p.perf) return !!set[`perf:${p.id}`]; if (p.combo) return p.combo.every(id => { const q = PM_PRESETS.find(x => x.id === id); return q && pmPresetOn(set, q); }); const d = pmGarage()[p.from]; if (!d) return false;
     const inv = Object.fromEntries(Object.entries(d.slotNames || {}).map(([h, n]) => [n, h]));
@@ -12783,14 +14077,16 @@
     PM.randNew = new Set(Object.keys(set).filter(k => !before.has(k)));
     pmAfter(s, car);
   }
-  const MM_CATS = [['all', 'All'], ['on', 'On this car'], ['work', 'Trucks and work'], ['police', 'Police and lights'], ['guns', 'Weapons'],
-    ['air', 'Air and water'], ['road', 'Off-road and engine'], ['fun', 'Fun']];
+  const MM_CATS = [['all', 'All'], ['on', 'On this car'], ['glitch', 'Aircraft and boat liveries'], ['work', 'Trucks and work'], ['police', 'Police and lights'], ['guns', 'Weapons'],
+    ['air', 'Air and water'], ['road', 'Off-road and engine'], ['fun', 'Fun'], ['wheels', 'Wheel and window glitches']];
   const MM_CAT_OF = Object.fromEntries([
+    ['wheels', 'invtyres dozerhubs trainaxles fuelrimA fuelrimB balloontyres widetyres unsure fuelwide fuelwideB triple jettyres invwheels stripetest blackglass smashglass jetcam busglass'],
     ['work', 'tow bigtow bigrig towrig flatbed mixer tanker cage dumpbed boxbed iotabed mulebox sleeper fueltanks loader digger claw sprayer spraytank ladder freightcar towhitch towhitch2 sparewheel'],
     ['police', 'police slicktop ambulance ambulights pushbar watercannon searchlight searchlight2 beacons bedlights armoredbadge'],
     ['guns', 'tankgun apcgun roofgun heligun valkyrie rocketpods apcmount gardaturret ridgwayturret'],
     ['air', 'rotor helibody biplane seaplane jetwings geardoors blimp speedboat flatdeck ridgway cretacean clarion mast airboat boatmotor quadmotor bimini pontoon radar'],
     ['road', 'monster snorkel snorkel2 snorkel3 stacks stacks2 stack1 blower rollcage curbfeelers swamproof'],
+    ['glitch', 'planeliv1 planeliv2 gl_04106ea6 gl_0a72033c gl_0d86a39f gl_27da7e58 gl_2bd85bbc gl_2c810cda gl_6160879a gl_75d54939 gl_887b3279 gl_8ebc70ee gl_992e390f gl_b7544a6c gl_eab3b7a4 gl_fac38381 gl_fff87b71 gl_2c7d2850 gl_4542caf5 gl_9343746c gl_b08ad829 gl_a66effc6 gl_7fd6fb6d gl_5efc84a9 gl_2d51b2d4 gl_8bc08a6b gl_5261d622 gl_287682b4 gl_7428ba8b gl_c9dd5b18 gl_58b833fa gl_22bef118 gl_e4c36160 gl_ba41d17d gl_82e64fa9 gl_c81c7231 gl_0e26dca7 gl_196efd32 gl_29de9a36 gl_6e476f3f gl_889d9d76 gl_c052da86 gl_c7ebe897 gl_c93c64b8 gl_e870d9f7 gl_320b477e gl_2a180d50 gl_11da3ce8 gl_28c72879 gl_628dae3e gl_96a28287 gl_df8f4eb5 gl_0e60dc61 gl_305c416d gl_bfa3a35e gl_e74ae0d3 gl_180b18d1 gl_70a93936 gl_786b110b gl_7ef247e6 gl_7f294bb1 gl_9c286e5f gl_b71e3cbe gl_6f00ac4c gl_98d69c59 gl_bad237a6 gl_c7960d78 gl_d81e46c4 gl_9d091df3 gl_46f0f810 gl_0f7e5ca7 gl_6f7cfddd gl_72a42419 gl_89d2d7be gl_8c22c914 gl_a3f0034c gl_72f65c0d gl_cd0e52cb gl_b57503d2 gl_3d16a477 gl_570fd895 gl_e8631087 gl_4ed49747'],
   ].flatMap(([c, ids]) => ids.split(' ').map(id => [id, c])));
   // MY MODS: PRESET EDITOR. A look that is on lists its parts (a slot it fills, or each record word of its lights kit):
   // the eye hides one (not shown, not saved, kept in the list), the x removes it from the look; Show all brings them back
@@ -12840,6 +14136,11 @@
     const P = GE.pick;
     if (!P) return '';
     const style = `left:${Math.round(P.x)}px;top:${Math.round(P.y)}px`;
+    if (P.hq) {
+      const dd = MMHQ.data[mmHqCar(P.from)], nm = dd && !dd.failed ? stChTxt(dd.parts.labels?.[String(parseInt(P.w, 16) >>> 0)] || '') : '';
+      return `<div class="mm-pick" style="${style}" role="dialog" aria-label="Picked part"><p><b data-no-i18n>${esc(nm || T('Part'))}</b> ${esc(T('from'))} <span data-no-i18n>${esc((v => [v?.make, v?.name].filter(Boolean).join(' '))(pmGarage()[P.from]) || P.from)}</span></p>
+        <div class="mm-pick-btns">${P.k ? `<button type="button" class="btn small" data-act="st-mg-del" data-k="${esc(P.k)}">✕ ${esc(T('Take off'))}</button>` : `<button type="button" class="btn small" data-act="st-mg-off" data-w="${esc(P.w)}" data-m="${esc(P.from)}">✕ ${esc(T('Take off'))}</button>`}<button type="button" class="btn small quiet" data-act="pm-3dclose">${esc(T('Close'))}</button></div></div>`;
+    }
     if (P.own) return `<div class="mm-pick" style="${style}" role="dialog" aria-label="Picked part"><p>That’s this car’s own part. Press <b>Parts only</b> to hide the car and reach the parts from other cars.</p><div class="mm-pick-btns"><button type="button" class="btn small quiet" data-act="pm-3dclose">OK</button></div></div>`;
     const set = pmStore(s.file, car), m = set[P.k], G = pmGarage(), d = G[P.mm.from];
     if (!m || !d) return '';
@@ -12862,6 +14163,11 @@
     const hit = GE.viewer.mmPick(e.clientX, e.clientY), wrap = host.closest('.gp-stage-wrap') || host, r = wrap.getBoundingClientRect();
     const at = {x: Math.min(Math.max(e.clientX - r.left, 8), Math.max(r.width - 250, 8)), y: Math.min(Math.max(e.clientY - r.top + 10, 8), Math.max(r.height - 130, 8))};
     if (!hit) { if (GE.pick) { GE.pick = null; mmPickShow(); } return; }
+    if (hit.hq) {                              // MY MODS: a merged part in the studio's high-quality view
+      const w = (Number(String(hit.hq.grp).split(':')[1]) >>> 0).toString(16).padStart(8, '0');
+      const k = Object.entries(pmStore(s.file, car)).find(([, m]) => m && m.from === hit.hq.from && (m.put || []).includes(w))?.[0] || '';
+      GE.pick = {hq: true, from: hit.hq.from, w, k, ...at}; mmPickShow(); return;
+    }
     if (hit.own) { GE.pick = {own: true, ...at}; mmPickShow(); return; }
     const k = hit.mm && mmFindEntry(pmStore(s.file, car), hit.mm);
     GE.pick = k ? {k, mm: hit.mm, w: hit.mm.kit != null ? hit.mm.w : '', ...at} : null;
@@ -12880,9 +14186,235 @@
   function mmPickShow() {
     const s = slotOf(S.slot), car = geCar();
     main.querySelector('.mm-pick')?.remove();
-    const cams = main.querySelector('.ge-cams');
+    const cams = main.querySelector('.ge-cams, .st-cams');
     if (s && car && cams) cams.insertAdjacentHTML('beforebegin', mmPickBox(s, car));
   }
+  // MY MODS: TYRE GLITCH LIVERIES at the top of the Liveries tab: plane, helicopter and boat liveries (the same looks as the
+  // Quick looks chip), each tile a still of that livery on its own vehicle
+  // MY MODS: LIVERY ON EVERY CAR. A different plane or helicopter livery on each car of the garage (not bikes, boats or
+  // aircraft), or only the colourful ones (MM_LIV_COL: the liveries whose own colour picture is mostly colour, measured
+  // from the 3D files), for coloured tyre glitches
+  const MM_LIV_COL = new Set(["gl_0d86a39f", "gl_0f7e5ca7", "gl_11da3ce8", "gl_196efd32", "gl_27da7e58", "gl_287682b4", "gl_2a180d50", "gl_2bd85bbc", "gl_2c7d2850", "gl_2c810cda", "gl_320b477e", "gl_4542caf5", "gl_628dae3e", "gl_6e476f3f", "gl_6f00ac4c", "gl_72f65c0d", "gl_75d54939", "gl_7ef247e6", "gl_7f294bb1", "gl_82e64fa9", "gl_887b3279", "gl_89d2d7be", "gl_8c22c914", "gl_8ebc70ee", "gl_9343746c", "gl_96a28287", "gl_992e390f", "gl_9c286e5f", "gl_a3f0034c", "gl_a66effc6", "gl_b08ad829", "gl_b7544a6c", "gl_bad237a6", "gl_c052da86", "gl_c7960d78", "gl_c93c64b8", "gl_c9dd5b18", "gl_cd0e52cb", "gl_d81e46c4", "gl_eab3b7a4", "gl_fac38381", "gl_fff87b71"]);
+  const mmIsAir = p => /^planeliv/.test(p.id) || /plane or helicopter/.test(p.what);
+  function mmEveryCars(s) {
+    const out = [];
+    for (const c of geCars(s, gaPlan(s.file))) {
+      const src = geSource(c), sn = Object.values(src.gv?.mods || {}).map(m => src.gv.slotNames?.[m.slot]);
+      if (src.gv && !sn.some(n => /^(bike_forks|sprocket|heli_body|turret)$/.test(n))) out.push(c);
+    }
+    return out;
+  }
+  function mmLivEvery(s, mode, id) {
+    const all = PM_PRESETS.filter(p => MM_CAT_OF[p.id] === 'glitch' && pmGarage()[p.from]);
+    const cars = mmEveryCars(s);
+    for (const c of cars) for (const p of all) if (pmPresetOn(pmStore(s.file, c), p)) pmPreset(s, c, p.id, true);
+    if (mode === 'one') { const p = all.find(x => x.id === id); if (p) for (const c of cars) pmPreset(s, c, p.id, true); }
+    else if (mode !== 'off') {
+      let pool = mode === 'col' ? all.filter(p => MM_LIV_COL.has(p.id)) : all.filter(mmIsAir);
+      if (mode === 'col') pool = [...pool.filter(mmIsAir), ...pool.filter(p => !mmIsAir(p))];
+      const air = pool.filter(mmIsAir), rest = pool.filter(p => !mmIsAir(p));
+      const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      pool = [...mix(air), ...mix(rest)];
+      cars.forEach((c, i) => { if (pool.length) pmPreset(s, c, pool[i % pool.length].id, true); });
+    }
+    for (const c of cars) { mmKeep(s.file, c); pmDropEmpty(s.file, c); }
+    gaTidy(s.file);
+    return cars.length;
+  }
+  // MY MODS: STACKED LIVERIES (test). Livery words put on next to each other, none taken out: {test, name, put, drop: []}
+  // under 'lst:<word>' (a test entry: written, not drawn in 3D)
+  let MM_ALL_LIVS = null;
+  function mmAllLivs() {
+    if (MM_ALL_LIVS) return MM_ALL_LIVS;
+    const out = [];
+    for (const [h, d] of Object.entries(pmGarage())) {
+      if (MM_TRAILERS.has(h)) continue;
+      const liv = Object.entries(d.slotNames || {}).find(([, n]) => n === 'livery')?.[0];
+      if (liv) for (const [w, mo] of Object.entries(d.mods || {})) if (mo.slot === liv) out.push({h, w, name: (d.name || h) + ' livery'});
+    }
+    return out.length ? (MM_ALL_LIVS = out) : out;
+  }
+  function mmStackPut(set, h, w, name) { set['lst:' + w] = {test: true, name: name + ' (stacked)', from: h, put: [w], drop: []}; }
+  function mmStackAct(s, car, n, id) {
+    const set = pmStore(s.file, car, true), gl = PM_PRESETS.filter(p => MM_CAT_OF[p.id] === 'glitch' && pmGarage()[p.from]);
+    const fromP = p => [p.from, Object.values(p.slots || {})[0], p.name];
+    if (id) { const p = gl.find(x => x.id === id); if (!p) return; const [h, w, nm] = fromP(p); if (set['lst:' + w]) delete set['lst:' + w]; else mmStackPut(set, h, w, nm); }
+    else if (n === 'off') { for (const k of Object.keys(set)) if (k.startsWith('lst:')) delete set[k]; }
+    else if (n === 'air') for (const p of gl) { const [h, w, nm] = fromP(p); mmStackPut(set, h, w, nm); }
+    else if (n === 'every') for (const x of mmAllLivs()) mmStackPut(set, x.h, x.w, x.name);
+    else { const pool = gl.filter(p => !set['lst:' + Object.values(p.slots || {})[0]]); for (let i = 0; i < Number(n) && pool.length; i++) { const [h, w, nm] = fromP(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); mmStackPut(set, h, w, nm); } }
+    pmAfter(s, car);
+  }
+  // MY MODS: STICKERS. Every car's stickers and vinyls (decal parts outside the livery slot), by car: a click puts one on
+  // next to everything else ('stk:<word>', put only, nothing taken out); 3D draws them on this car
+  let MM_STK = null;
+  const MM_TRAILERS = new Set(["08a1e122","0afd22a6","1644d1b5","22eddc30","2a72beab","36e13b7a","3cc7f596","3d6aaa9b","3d8bfbdc","65770e12","7e84a23f","809683a6","812a4f6f","8ba251f2","9260426b","a85f3a53","b44e0dd1","c05db7e1","c4a0e84a","c69dd688","caeaccef","cbb2be0e","d0cac6ca","d1abb666","d9484c05","e1ffe934","e82ae656","ea794ba2","f4ad296a","f589baf2"]);  // MY MODS: trailer and train models: their stickers put a whole trailer box on the car in game
+  function mmStkCars() {
+    if (MM_STK) return MM_STK;
+    const out = [];
+    for (const [h, d] of Object.entries(pmGarage())) {
+      if (MM_TRAILERS.has(h)) continue;
+      const ws = Object.entries(d.decals || {}).filter(([, x]) => d.slotNames?.[x.slot] !== 'livery').map(([w]) => w);
+      if (ws.length) out.push({h, ws});
+    }
+    return out.length ? (MM_STK = out) : out;
+  }
+  function mmStickers(s, car, nm) {
+    const set = pmStore(s.file, car), cars = mmStkCars().map(x => ({...x, name: nm(x.h)})).sort((a, b) => a.name.localeCompare(b.name));
+    if (!cars.length) return '<p class="ge-fine">No stickers in the 3D data.</p>';
+    const pick = cars.find(x => x.h === MMT.stkCar) || cars[0]; MMT.stkCar = pick.h;
+    const n = Object.keys(set).filter(k => k.startsWith('stk:')).length, total = cars.reduce((a, x) => a + x.ws.length, 0);
+    return `<section class="mm-card"><h5 class="ga3-pgroup-h">${ic('sparkles')}<span>Stickers and vinyls (${total} from ${cars.length} cars)</span> ${PM_BADGE}</h5>
+      <p class="ge-fine">Each sticker goes on next to everything else: as many as you like. They are placed for their own car, so on yours they can sit oddly or float.</p>
+      <div class="mm-pe-foot"><select data-mm-stkcar>${cars.map(x => `<option value="${x.h}"${x === pick ? ' selected' : ''}>${esc(x.name)} (${x.ws.length})</option>`).join('')}</select>
+        <button type="button" class="btn small quiet" data-act="pm-stkall">All ${pick.ws.length} of this car</button>
+        <button type="button" class="btn small quiet" data-act="pm-stkrand">🎲 5 random stickers</button>
+        ${n ? `<button type="button" class="btn small quiet" data-act="pm-stkoff">${ic('trash')}Take ${n} off</button>` : ''}</div>
+      <div class="mm-pe-foot"><button type="button" class="btn small" data-act="pm-everyall" data-what="stk" data-on="1">All ${total} stickers on EVERY car</button>
+        ${mmEveryOn(s, 'stk-all') ? `<button type="button" class="btn small quiet" data-act="pm-everyall" data-what="stk">${ic('trash')}Take ALL stickers off every car (saved ones too)</button>` : ''}</div>
+      <div class="pm-tiles">${pick.ws.map((w, i) => `<button type="button" class="pm-tile${set['stk:' + w] ? ' is-on' : ''}" data-act="pm-stk" data-m="${pick.h}" data-part="${w}" aria-pressed="${!!set['stk:' + w]}" title="Sticker ${i + 1}"><img data-pm-thumb="${pick.h}:${w}:livery" alt="" width="72" height="72"><span>${i + 1}</span></button>`).join('')}</div></section>`;
+  }
+  document.addEventListener('change', e => { if (e.target.matches?.('[data-mm-stkcar]')) { MMT.stkCar = e.target.value; MMT.y.stk = 0; geRefresh(); } });
+  // MY MODS: EVERY CAR. All stickers and/or every livery on every car that can be written, one bundled test entry per
+  // car ('stk-all' / 'lst-all': written, not drawn in 3D, one line in More)
+  function mmAllCars(s) { return (S.garage[s.file]?.vehicles || []).filter(v => v.modEdit && v.key).map(v => ({kind: 'car', v, model: v.model, id: 'v:' + v.key})); }
+  function mmEveryAll(s, what, on) {
+    const stk = mmStkCars().flatMap(x => x.ws), livs = mmAllLivs().map(x => x.w), cars = mmAllCars(s);
+    if (on && !confirm(`My Mods: put ${what === 'stk' ? `all ${stk.length} stickers` : `all ${livs.length} liveries`} on ALL ${cars.length} cars?\n\nThat is ${(what === 'stk' ? stk.length : livs.length) * cars.length} parts: a much bigger save. Untested in game: keep a backup.`)) return;
+    for (const c of cars) {
+      const set = pmStore(s.file, c, true), k = what === 'stk' ? 'stk-all' : 'lst-all';
+      if (on) set[k] = {test: true, name: what === 'stk' ? `All ${stk.length} stickers` : `All ${livs.length} liveries (stacked)`, from: '', put: what === 'stk' ? stk : livs, drop: []};
+      else { delete set[k]; if (what === 'stk') mmStkStrip(set); }
+      pmDropEmpty(s.file, c);
+    }
+    gaTidy(s.file); renderPending(); renderCounts(); geRefresh();
+  }
+  // MY MODS: every sticker word of any car (trailers included), for taking them off saved merges too
+  let MM_STK_ALLW = null;
+  const mmStkAllW = () => MM_STK_ALLW ||= new Set(Object.values(pmGarage()).flatMap(d => Object.entries(d.decals || {}).filter(([, x]) => d.slotNames?.[x.slot] !== 'livery').map(([w]) => w)));
+  function mmStkStrip(set) {
+    const W = mmStkAllW();
+    for (const [k, m] of Object.entries(set)) {
+      if (k.startsWith('stk:') || k === 'stk-all') { delete set[k]; continue; }
+      const hit = (m.put || []).filter(w => W.has(w));
+      if (hit.length) { m.goneW = [...new Set([...(m.goneW || []), ...hit])]; m.offW = (m.offW || []).filter(w => !W.has(w)); }
+    }
+  }
+  const mmStkHas = set => { const W = mmStkAllW(); return Object.values(set).some(m => (m.put || []).some(w => W.has(w) && !(m.goneW || []).includes(w))); };
+  // MY MODS: GLITCH ROULETTE. Each writable car gets the stickers (and for some groups the body parts) of a different
+  // kind of big vehicle, as one test entry 'gx', so one trip to the PS5 shows which donors carry geometry (the trailer box).
+  const MM_GX = [{"name": "Advert trailer", "hs": ["812a4f6f"], "mods": false}, {"name": "Box trailer", "hs": ["3d8bfbdc"], "mods": false}, {"name": "Food trailer", "hs": ["809683a6"], "mods": false}, {"name": "Freight trailer", "hs": ["d1abb666"], "mods": false}, {"name": "Livestock trailer", "hs": ["ea794ba2"], "mods": false}, {"name": "Tanker wagon", "hs": ["22eddc30"], "mods": true}, {"name": "Jets", "hs": ["3f119114", "8e6971d3"], "mods": true}, {"name": "Small planes", "hs": ["b39b0ae6", "b79c1bf5", "b2cf7250", "ca495705", "97e55d11", "39d6779e", "05071b2d"], "mods": true}, {"name": "Helicopters", "hs": ["9d0450ca", "2f03547b", "1517d4d9", "920016f1", "2a54c47d", "d4ae63d9", "a09e15fd"], "mods": true}, {"name": "Buses", "hs": ["f57463bb", "be819c63", "84718d34", "4c80eb0e", "875550ce"], "mods": true}, {"name": "Trains", "hs": ["3d6aaa9b", "3c8e7b9d", "194ee929", "42cb66d8", "0afd22a6"], "mods": true}, {"name": "Boats", "hs": ["3d961290", "c2974024", "17df5ec2", "c1ce1183", "f0e46aee", "9a0dc77f", "65ec9656", "e36b87a2", "5f677ec0"], "mods": true}, {"name": "Box trucks", "hs": ["7a61b330", "35ed670b"], "mods": false}, {"name": "Vans", "hs": ["898eccea", "cfb3870c", "afbb2ca4", "4543b74d"], "mods": false}, {"name": "Truck cabs", "hs": ["5a82f9ae", "21eee87d", "0a90ed5c"], "mods": false}, {"name": "Dump trucks", "hs": ["02e19879", "9a5b1dcc", "32b91ae8"], "mods": false}, {"name": "Tow truck", "hs": ["b12314e0"], "mods": true}, {"name": "Emergency", "hs": ["65bca221", "45d56ada", "b822a1aa", "6827cf72"], "mods": true}, {"name": "Military", "hs": ["2ea68690", "2189d250"], "mods": true}, {"name": "Building machines", "hs": ["7074f39d", "0bee388d", "5e2e6cb6", "58e49664", "5dbbf4ba"], "mods": true}, {"name": "Car trailers", "hs": ["cbb2be0e", "c69dd688"], "mods": true}, {"name": "Odd ones", "hs": ["44623884", "a9cd7aa5", "b9c8d333", "b91f76b2", "e593f7e3", "5d0aac8f"], "mods": true}, {"name": "Small and boat trailers", "hs": ["2a72beab", "1644d1b5", "b44e0dd1", "e1ffe934", "d0cac6ca", "7e84a23f", "f4ad296a"], "mods": true}];
+  // round 2: ONE sticker per car from the wheel-ish slot (573f2ff0 'X', 2b768e01 'Y') of the round-1 keepers
+  const MM_GX2 = [{"name": "nothing (Livestock X1 crashed the game)", "h": "ea794ba2", "w": "", "crash": "2a8c2920"}, {"name": "Livestock trailer X2", "h": "ea794ba2", "w": "43b520bf"}, {"name": "Tow truck X1", "h": "b12314e0", "w": "650b88a7"}, {"name": "Livestock trailer X3", "h": "ea794ba2", "w": "524dbab6"}, {"name": "Livestock trailer X4", "h": "ea794ba2", "w": "70c21975"}, {"name": "Livestock trailer X5", "h": "ea794ba2", "w": "9d1c2006"}, {"name": "Livestock trailer X6", "h": "ea794ba2", "w": "d88d63de"}, {"name": "Livestock trailer Y", "h": "ea794ba2", "w": "e2e36d1b"}, {"name": "Benson X1", "h": "7a61b330", "w": "2df56dd1"}, {"name": "Benson X2", "h": "7a61b330", "w": "497e24de"}, {"name": "Benson X3", "h": "7a61b330", "w": "571dc01d"}, {"name": "Benson X4", "h": "7a61b330", "w": "6ef19c15"}, {"name": "Mule Y", "h": "35ed670b", "w": "2c16065c"}, {"name": "Food trailer X", "h": "809683a6", "w": "c538314c"}, {"name": "Tipper X1", "h": "02e19879", "w": "8cffb202"}, {"name": "Tipper X2", "h": "02e19879", "w": "facf1933"}, {"name": "Forklift X", "h": "58e49664", "w": "bdae717e"}, {"name": "Iota X", "h": "2954a08a", "w": "ef9a3d15"}, {"name": "Box trailer X", "h": "3d8bfbdc", "w": "cff5e273"}, {"name": "Car trailer X", "h": "cbb2be0e", "w": "64efadf6"}, {"name": "Grain trailer X", "h": "3cc7f596", "w": "23a4805b"}, {"name": "Bale trailer X", "h": "e82ae656", "w": "10fc384e"}, {"name": "Nimbus plane X", "h": "b2cf7250", "w": "bdb3cdb3"}];
+  // MY MODS: window roulette: per model, its parts in a slot named 'windows' (91 parts of 21 models in the 3D data)
+  const mmGxWin = () => Object.entries(pmGarage()).map(([h, d]) => ({name: (d.name || h) + ' windows', h,
+    ws: Object.entries(d.mods || {}).filter(([, m]) => d.slotNames?.[m.slot] === 'windows').map(([w]) => w)})).filter(g => g.ws.length)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  // MY MODS: wheel roulette: each car gets ONE odd vehicle's whole wheel set (its parts in rims/tyres slots)
+  const MM_GXWH = [{"name": "Bus", "h": "f57463bb"}, {"name": "Coach", "h": "84718d34"}, {"name": "Hauler truck cab", "h": "5a82f9ae"}, {"name": "Phantom truck cab", "h": "0a90ed5c"}, {"name": "Dump truck (giant)", "h": "810369e2"}, {"name": "Rubble tipper", "h": "9a5b1dcc"}, {"name": "Tractor", "h": "843b73de"}, {"name": "Muck spreader", "h": "07f1287f"}, {"name": "Bulldozer", "h": "7074f39d"}, {"name": "Digger", "h": "0bee388d"}, {"name": "Crane", "h": "5e2e6cb6"}, {"name": "Rhino tank", "h": "2ea68690"}, {"name": "APC", "h": "2189d250"}, {"name": "Lazer jet", "h": "b39b0ae6"}, {"name": "Jet", "h": "8e6971d3"}, {"name": "Duster plane", "h": "39d6779e"}, {"name": "Train engine", "h": "3c8e7b9d"}, {"name": "Freight car", "h": "0afd22a6"}, {"name": "Wheelchair", "h": "b9c8d333"}, {"name": "Mobility scooter", "h": "a9cd7aa5"}, {"name": "Forklift", "h": "58e49664"}, {"name": "Sanchez dirt bike", "h": "2ef89e46"}, {"name": "Wastelander", "h": "8e08ec82"}];
+  // wheel round 2 (8 Dec): ONE rare wheel part per car from trains, trailers, bikes, carts, the RC car, never tested before
+  const MM_GXWH2 = [{"name": "Train car rear rim", "h": "194ee929", "w": "1ef0ca9d"}, {"name": "Metro train rim", "h": "42cb66d8", "w": "80e9d7f2"}, {"name": "Crusher tyre", "h": "20898aff", "w": "13aa41ed"}, {"name": "Crop sprayer tyre", "h": "3a23b2a1", "w": "ff386b0f"}, {"name": "Mule rear tyre", "h": "35ed670b", "w": "a2d9c794"}, {"name": "Mule tyre", "h": "35ed670b", "w": "c50b83f2"}, {"name": "Quad trailer rim", "h": "8ba251f2", "w": "4f1a00a6"}, {"name": "Tipper trailer rim", "h": "c05db7e1", "w": "fc375e1e"}, {"name": "Jet fuel trailer rim A", "h": "65770e12", "w": "b0bbc720"}, {"name": "Jet fuel trailer rim B", "h": "65770e12", "w": "e29faaef"}, {"name": "Airboat tyre", "h": "12516aec", "w": "d651eac4"}, {"name": "Airboat rim", "h": "12516aec", "w": "66a19d20"}, {"name": "Cruiser bicycle tyre", "h": "1aba13b5", "w": "ad43cd58"}, {"name": "Tri-bike tyre", "h": "4339cd69", "w": "b3445731"}, {"name": "Scorcher bicycle tyre", "h": "f4e1aa15", "w": "35864086"}, {"name": "RC Bandito rear tyre A", "h": "0b6cd7a4", "w": "3e90c29f"}, {"name": "RC Bandito rear tyre B", "h": "0b6cd7a4", "w": "5cd57743"}, {"name": "RC Bandito rim", "h": "0b6cd7a4", "w": "113af486"}, {"name": "Golf caddy rim", "h": "44623884", "w": "30f16515"}, {"name": "Golf caddy tyre", "h": "44623884", "w": "8d7c31b0"}, {"name": "Golf cart hot rod rear rim", "h": "77f52591", "w": "66e1b7cf"}, {"name": "E-bike rear rim", "h": "015e402d", "w": "13fcaaef"}, {"name": "Small trailer rim", "h": "2a72beab", "w": "d8c89741"}];
+  // combo round (8 Dec): pairs of the wheel hits, one combo per car (the first car, the '50 Hermes, crashes: nothing)
+  const MM_COMBO = [[], ["dozerhubs", "balloontyres"], ["dozerhubs", "widetyres"], ["dozerhubs", "jettyres"], ["dozerhubs", "unsure"], ["trainaxles", "balloontyres"], ["trainaxles", "widetyres"], ["trainaxles", "jettyres"], ["trainaxles", "unsure"], ["fuelrimA", "balloontyres"], ["fuelrimA", "widetyres"], ["fuelrimA", "jettyres"], ["fuelrimA", "unsure"], ["fuelrimB", "balloontyres"], ["fuelrimB", "widetyres"], ["fuelrimB", "jettyres"], ["fuelrimB", "unsure"], ["dozerhubs", "trainaxles"], ["balloontyres", "widetyres"], ["dozerhubs", "trainaxles", "widetyres"], ["fuelrimA", "fuelrimB"], ["widetyres", "unsure"], ["dozerhubs", "fuelrimA", "widetyres"]];
+  const mmCombo = () => MM_COMBO.map(ids => { const ps = ids.map(id => PM_PRESETS.find(p => p.id === id)).filter(Boolean);
+    return {name: ps.length ? ps.map(p => p.name).join(' + ') : 'nothing (this car crashes)', h: ps[0]?.from || '', ws: [...new Set(ps.flatMap(p => p.perf.put))]}; });
+  const MM_WHSLOTS = new Set(['rims', 'rims_front', 'rims_rear', 'tyres', 'tyres_rear']);
+  const mmGxWheel = () => { const G = pmGarage(); return MM_GXWH.map(g => ({...g, name: g.name + ' wheels',
+    ws: Object.entries(G[g.h]?.mods || {}).filter(([, m]) => MM_WHSLOTS.has(G[g.h]?.slotNames?.[m.slot])).map(([w]) => w)})).filter(g => g.ws.length); };
+  const mmGxWords = g => { const G = pmGarage(); return [...new Set(g.hs.flatMap(h => [...Object.keys(G[h]?.decals || {}), ...(g.mods ? Object.keys(G[h]?.mods || {}) : [])]))]; };
+  const mmGxCars = s => mmAllCars(s).sort((a, b) => String(a.v.label || '').localeCompare(String(b.v.label || '')));
+  // MY MODS: every word the glitch tests (round 1 groups, round 2 stickers) can put on, less the words of any preset, so a
+  // saved test (folded into the car's saved parts on reopen) comes off again; a preset's look stays
+  let MM_GX_ALLW = null;
+  const mmGxAllW = () => {
+    if (MM_GX_ALLW) return MM_GX_ALLW;
+    const keep = new Set(PM_PRESETS.flatMap(p => [...Object.values(p.slots || {}), ...(p.put || []), ...(p.perf?.put || [])]));
+    return MM_GX_ALLW = new Set([...mmCombo().flatMap(g => g.ws), ...[...MM_GX.flatMap(mmGxWords), ...MM_GX2.flatMap(g => [g.w, g.crash].filter(Boolean)), ...mmGxWin().flatMap(g => g.ws), ...mmGxWheel().flatMap(g => g.ws), ...MM_GXWH2.map(g => g.w)].filter(w => !keep.has(w))]);
+  };
+  function mmGxStrip(set) {
+    const W = mmGxAllW();
+    for (const [k, m] of Object.entries(set)) {
+      if (k === 'gx') { delete set[k]; continue; }
+      if (k.startsWith('perf:')) continue;           // a preset (wheel glitches) stays
+      const hit = (m.put || []).filter(w => W.has(w));
+      if (hit.length) { m.goneW = [...new Set([...(m.goneW || []), ...hit])]; m.offW = (m.offW || []).filter(w => !W.has(w)); }
+    }
+  }
+  function mmGxAct(s, on, round) {
+    const r2 = round === '2', cars = mmGxCars(s), rc = round === 'combo', rh2 = round === 'wh2' || rc, rh = round === 'wh' || rh2, rw = round === 'w' || rh, tests = rc ? mmCombo() : rh2 ? MM_GXWH2.map(g => ({...g, ws: [g.w]})) : rh ? mmGxWheel() : rw ? mmGxWin() : r2 ? MM_GX2.map(g => ({...g, ws: g.w ? [g.w] : []})) : MM_GX.map(g => ({...g, ws: mmGxWords(g)})).filter(g => g.ws.length);
+    if (on && !confirm(`My Mods: put a different ${rh ? 'wheel ' : rw ? 'window ' : r2 ? 'round 2 ' : ''}glitch test on ${Math.min(cars.length, tests.length)} cars?
+
+Each car gets the stickers/parts of one kind of big vehicle. Your other looks stay. Keep a backup.`)) return;
+    cars.forEach((c, i) => {
+      const set = pmStore(s.file, c, true), g = tests[i];
+      mmGxStrip(set);
+      if (on && g && g.ws.length) set.gx = {test: true, name: `${rc ? 'Combo test' : rh2 ? 'Wheel 2 test' : rh ? 'Wheel test' : rw ? 'Window test' : r2 ? 'Round 2 test' : 'Glitch test'} ${i + 1}: ${g.name}`, from: r2 || rw ? g.h : '', put: g.ws, drop: []}; else delete set.gx;
+      pmDropEmpty(s.file, c);
+    });
+    gaTidy(s.file); renderPending(); renderCounts(); geRefresh();
+  }
+  // MY MODS: WHEEL GLITCHES card: each wheel preset on this car, on every car, off every car; and the stacked liveries off
+  const MM_WHEEL = ['invtyres', 'dozerhubs', 'trainaxles', 'fuelrimA', 'fuelrimB', 'balloontyres', 'widetyres', 'unsure', 'fuelwide', 'fuelwideB', 'triple', 'jettyres', 'invwheels', 'stripetest', 'blackglass', 'smashglass', 'jetcam', 'busglass'];
+  let MM_LIVW = null;
+  const mmLivW = () => MM_LIVW ||= new Set(Object.values(pmGarage()).flatMap(d => { const sl = Object.entries(d.slotNames || {}).find(([, n]) => n === 'livery')?.[0];
+    return sl ? [...Object.entries(d.mods || {}).filter(([, m]) => m.slot === sl).map(([w]) => w), ...Object.entries(d.decals || {}).filter(([, x]) => x.slot === sl).map(([w]) => w)] : []; }));
+  function mmWheelEvery(s, id, on) {
+    const p = PM_PRESETS.find(x => x.id === id), cars = mmAllCars(s);
+    if (!p) return;
+    if (on && !confirm(`My Mods: put ${p.name} on all ${cars.length} cars?`)) return;
+    for (const c of cars) { const set = pmStore(s.file, c, true), k = `perf:${p.id}`; if (on) set[k] = {perf: true, from: p.from, name: p.name, put: [...p.perf.put], drop: [], rows: []}; else delete set[k]; pmDropEmpty(s.file, c); }
+    gaTidy(s.file); renderPending(); renderCounts(); geRefresh();
+  }
+  function mmLivOffAll(s) {
+    const cars = mmAllCars(s), W = mmLivW();
+    if (!confirm(`My Mods: take every livery off all ${cars.length} cars, saved ones too? (The white striped tyres test needs this.)`)) return;
+    for (const c of cars) { const set = pmStore(s.file, c, true);
+      for (const [k, m] of Object.entries(set)) { if (k.startsWith('perf:')) continue; const hit = (m.put || []).filter(w => W.has(w));
+        if (hit.length) { m.goneW = [...new Set([...(m.goneW || []), ...hit])]; m.offW = (m.offW || []).filter(w => !W.has(w)); } }
+      pmDropEmpty(s.file, c); }
+    gaTidy(s.file); renderPending(); renderCounts(); geRefresh();
+  }
+  function mmWheelCard(s, car) {
+    const set = pmStore(s.file, car), every = id => mmAllCars(s).filter(c => pmStore(s.file, c)[`perf:${id}`]).length;
+    const rows = MM_WHEEL.map(id => { const p = PM_PRESETS.find(x => x.id === id), on = !!set[`perf:${id}`], n = every(id);
+      return `<li><b>${esc(p.name)}</b> <span class="ge-fine">${esc(p.what)}</span><div class="mm-pe-foot">
+        <button type="button" class="btn small${on ? '' : ' quiet'}" data-act="pm-preset" data-id="${id}" aria-pressed="${on}">${on ? 'On this car (take off)' : 'This car'}</button>
+        <button type="button" class="btn small quiet" data-act="pm-wheelevery" data-id="${id}" data-on="1">Every car</button>
+        ${n ? `<button type="button" class="btn small quiet" data-act="pm-wheelevery" data-id="${id}">${ic('trash')}Off ${n} cars</button>` : ''}</div></li>`; }).join('');
+    return `<section class="mm-card"><h5 class="ga3-pgroup-h">${ic('sparkles')}<span>Wheel and window glitches</span> ${PM_BADGE}</h5>
+      <ul class="mm-try-list">${rows}</ul>
+      <div class="mm-pe-foot"><button type="button" class="btn small quiet" data-act="pm-livoffall">${ic('trash')}Take every livery off all cars (saved ones too)</button></div></section>`;
+  }
+  function mmGxCard(s) {
+    const cars = mmGxCars(s), on = cars.map(c => [c, pmStore(s.file, c).gx]).filter(x => x[1]);
+    return `<section class="mm-card"><h5 class="ga3-pgroup-h">${ic('sparkles')}<span>Glitch roulette</span> ${PM_BADGE}</h5>
+      <p class="ge-fine">Every car gets the stickers of a different big vehicle (jets, buses, trains, trailers…). Some bring their body along, like the trailer box. Send once, look at your cars, keep the ones you like.</p>
+      <div class="mm-pe-foot"><button type="button" class="btn small" data-act="pm-gx" data-on="1" data-round="combo">Combos: two wheel hits per car</button><button type="button" class="btn small" data-act="pm-gx" data-on="1" data-round="wh2">Wheels round 2: one rare wheel part per car</button><button type="button" class="btn small" data-act="pm-gx" data-on="1" data-round="wh">Wheels: one odd vehicle’s wheels per car</button><button type="button" class="btn small" data-act="pm-gx" data-on="1" data-round="2">Round 2: one wheel sticker per car</button><button type="button" class="btn small" data-act="pm-gx" data-on="1" data-round="w">Windows: other vehicles’ glass per car</button><button type="button" class="btn small quiet" data-act="pm-gx" data-on="1">Round 1 again</button>
+        ${on.length ? `<button type="button" class="btn small quiet" data-act="pm-gx">${ic('trash')}Take all glitch tests off</button>` : ''}</div>
+      ${on.length ? `<ul class="mm-try-list">${on.map(([c, m]) => `<li><b>${esc(c.v.label || c.v.key)}</b>: ${esc(m.name)}</li>`).join('')}</ul>` : ''}</section>`;
+  }
+  const mmEveryOn = (s, k) => mmAllCars(s).some(c => { const set = pmStore(s.file, c); return set[k] || (k === 'stk-all' && mmStkHas(set)); });
+  function mmStkPut(set, h, w) { const d = pmGarage()[h]; set['stk:' + w] = {from: h, slot: d?.decals?.[w]?.slot || 'stk', part: w, put: [w], drop: []}; }
+  function mmGlitchLivs(s, car) {
+    const onAny = s => { const L = PM_PRESETS.filter(p => MM_CAT_OF[p.id] === 'glitch'); return mmEveryCars(s).some(c => L.some(p => pmPresetOn(pmStore(s.file, c), p))); };
+    const set = pmStore(s.file, car), X = gaIndex(S.garage[s.file]), list = PM_PRESETS.filter(p => MM_CAT_OF[p.id] === 'glitch' && pmGarage()[p.from]);
+    if (!list.length) return '';
+    const onN = list.filter(p => pmPresetOn(set, p)).length, cur = list.find(p => pmPresetOn(set, p)), nSt = Object.keys(set).filter(k => k.startsWith('lst:')).length;
+    return `<details class="pm-livs mm-glitch"${MMT.glitch !== false ? ' open' : ''}><summary class="ga3-pgroup-h">${ic('sparkles')}<span>Aircraft and boat liveries (${list.length})${onN ? ' · 1 on' : ''}</span> ${PM_BADGE}</summary>
+      <p class="ge-fine">Liveries of planes, helicopters and boats for your car. In the game an aircraft livery can also show on the tyres as a pattern. One livery at a time: a new one replaces the last.</p>
+      <div class="mm-pe-foot">${cur ? `<button type="button" class="btn small" data-act="pm-liv-every" data-mode="one" data-id="${cur.id}">${ic('copy')}Put ${esc(cur.name)} on every car</button>` : '<span class="ge-fine">Pick a livery for this car, then you can put the same one on every car.</span>'}${onAny(s) ? `<button type="button" class="btn small quiet" data-act="pm-liv-every" data-mode="off">${ic('trash')}Take them off every car</button>` : ''}</div>
+      <div class="mm-pe-foot mm-stackbar"><label class="mm-stackchk"><input type="checkbox" data-act="pm-stack" ${MMT.stack ? 'checked' : ''}> Stack liveries (test): a click adds one and keeps the others</label>
+        <button type="button" class="btn small quiet" data-act="pm-stackn" data-n="10">Stack 10 random</button>
+        <button type="button" class="btn small quiet" data-act="pm-stackn" data-n="air">Stack all ${list.length}</button>
+        <button type="button" class="btn small quiet" data-act="pm-stackn" data-n="every">Stack every livery of every car (${mmAllLivs().length})</button>
+        ${nSt ? `<button type="button" class="btn small quiet" data-act="pm-stackn" data-n="off">${ic('trash')}Take ${nSt} stacked off</button>` : ''}
+        <button type="button" class="btn small" data-act="pm-everyall" data-what="liv" data-on="1">Every livery (${mmAllLivs().length}) on EVERY car</button>
+        ${mmEveryOn(s, 'lst-all') ? `<button type="button" class="btn small quiet" data-act="pm-everyall" data-what="liv">${ic('trash')}Take them off every car</button>` : ''}</div>
+      <p class="ge-fine">Stacked liveries are written into the car next to each other (nothing is taken out). Whether the game shows one, mixes them or ignores them is untested. They aren’t drawn in 3D.</p>
+      <ul class="mm-qgrid">${list.map(p => { const o = pmPresetOn(set, p) || !!set['lst:' + Object.values(p.slots || {})[0]];
+        return `<li><button type="button" class="mm-qtile${o ? ' is-on' : ''}" data-act="pm-preset" data-id="${p.id}" aria-pressed="${o}" title="${esc(p.what + (o ? ' (on: click to take it off)' : ''))}">${gaArt(X.byId.get(p.from)) ? gaPicImg(X.byId.get(p.from)) : ''}<b>${esc(p.name.replace('Tyre glitch: ', ''))}</b>${o ? '<i aria-hidden="true">✓</i>' : ''}</button></li>`; }).join('')}</ul></details>`;
+  }
+  document.addEventListener('toggle', e => { if (e.target.matches?.('.mm-glitch')) MMT.glitch = e.target.open; }, true);
   function pmPresets(s, car) {
     const set = pmStore(s.file, car), X = gaIndex(S.garage[s.file]);
     const list = PM_PRESETS.filter(p => MM_CAT_OF[p.id] !== 'glitch' && (p.combo ? p.combo.every(id => pmGarage()[PM_PRESETS.find(x => x.id === id)?.from]) : pmGarage()[p.from]));   // MY MODS: tyre glitch liveries live in the Liveries tab only
@@ -12895,7 +14427,7 @@
     const editor = onNow.length ? `<section class="mm-edit"><h5 class="ga3-pgroup-h">${ic('check')}<span>On this car (${onNow.length}): open one to see and change its parts</span></h5>${onNow.map(p => mmPresetEditor(set, p)).join('')}</section>` : '';
     return `${editor}<div class="mm-cats" role="group" aria-label="Kinds of looks">${chips}</div>
       ${shown.length ? `<ul class="mm-qgrid">${shown.map(p => { const o = on(p), m = X.byId.get(p.from);
-        return `<li><button type="button" class="mm-qtile${o ? ' is-on' : ''}" data-act="pm-preset" data-id="${p.id}" aria-pressed="${o}" title="${esc(p.what + (o ? ' (on: click to take it off)' : ''))}">${gaArt(m) ? gaPicImg(m) : `<img class="ge-card-pic" data-pm-thumb="${p.from}:body:body" alt="" width="120" height="68">`}<b>${esc(p.name)}</b>${o ? '<i aria-hidden="true">✓</i>' : ''}</button></li>`; }).join('')}</ul>`
+        return `<li><button type="button" class="mm-qtile${o ? ' is-on' : ''}" data-act="pm-preset" data-id="${p.id}" aria-pressed="${o}" title="${esc(p.what + (o ? ' (on: click to take it off)' : ''))}">${gaArt(m) ? gaPicImg(m) : MM_CAT_OF[p.id] === 'glitch' ? '' : `<img class="ge-card-pic" data-pm-thumb="${p.from}:body:body" alt="" width="120" height="68">`}<b>${esc(p.name)}</b>${o ? '<i aria-hidden="true">✓</i>' : ''}</button></li>`; }).join('')}</ul>`
         : '<p class="ge-fine">Nothing on this car yet. Pick a look from All, or press 🎲 Randomize above the 3D view.</p>'}`;
   }
   // MY MODS: every livery of every car in one list (search box filters by car name); a click puts it on this car
@@ -12960,7 +14492,7 @@
   }
   // MY MODS: WORKBENCH. The right column is one panel with tabs (Quick looks, Other cars, This car's parts, Liveries,
   // Paint and plate, More); only the open tab is drawn and only it scrolls, so the 3D view and the tabs stay in sight
-  const MMT = {tab: (() => { try { return localStorage.getItem('mm-tab') || 'quick'; } catch { return 'quick'; } })(), cat: 'all', y: {}};
+  const MMT = {stack: (() => { try { return localStorage.getItem('pm-stack') === '1'; } catch { return false; } })(), tab: (() => { try { return localStorage.getItem('mm-tab') || 'quick'; } catch { return 'quick'; } })(), cat: 'all', y: {}};
   function pmWriteNote(s, car) {
     if (pmWrites(s.file, car)) return '';
     const note = car.kind !== 'car' ? 'Shown only: parts from other cars are written into cars already parked in your garages.'
@@ -12977,9 +14509,9 @@
     const isLiv = m => G[m.from]?.slotNames?.[m.slot] === 'livery';
     const ent = Object.entries(set);
     const merges = ent.filter(([k, m]) => m.from && !m.clean && !m.test && !m.perf && !isLiv(m) && !used.has(k)).length;
-    const livs = ent.filter(([, m]) => isLiv(m)).length, more = ent.filter(([, m]) => m.test || m.clean).length;
+    const livs = ent.filter(([, m]) => isLiv(m)).length, more = ent.filter(([, m]) => m.test || m.clean).length, stks = ent.filter(([k]) => k.startsWith('stk:')).length;
     const tabs = [['quick', '🎲', 'Quick looks', presets], ['donor', '🚗', 'Other cars', merges], ['car', '🔧', 'Own parts', nPicked],
-      ['liv', '🎨', 'Liveries', livs], ['paint', '🖌', 'Paint, plate', 0], ['more', '🧪', 'More', more]];
+      ['liv', '🎨', 'Liveries', livs], ['stk', '🏷', 'Stickers', stks], ['lab', '⚡', 'Glitch lab', 0], ['paint', '🖌', 'Paint, plate', 0], ['more', '🧪', 'More', more]];
     return `<div class="mm-tabs" role="tablist" aria-label="My Mods workbench">${tabs.map(([k, i, l, n]) => `<button type="button" role="tab" class="mm-tab${MMT.tab === k ? ' is-on' : ''}" aria-selected="${MMT.tab === k}" data-act="pm-tab" data-tab="${k}"><span aria-hidden="true">${i}</span><span>${l}</span>${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div>`;
   }
   function pmPanel(s, car, src, mode) {
@@ -12988,7 +14520,8 @@
     const set = pmStore(s.file, car), donor = PM.donor[car.id] && G[PM.donor[car.id]] ? PM.donor[car.id] : null, d = donor && G[donor];
     const nm = h => G[h]?.name || h;
     if (mode === 'quick') return pmPresets(s, car);
-    if (mode === 'liv') return pmLiveries(s, car, nm, true);
+    if (mode === 'liv') return mmGlitchLivs(s, car) + pmLiveries(s, car, nm, true);
+    if (mode === 'stk') return mmStickers(s, car, nm);
     if (mode === 'more') {
       const list = Object.entries(set).map(([k, m]) => m.perf ? `<li>${esc(m.name)} (performance) <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`
         : m.leftover ? `<li>Leftovers from earlier merges: ${m.drop.length} parts come off when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Keep them</button></li>`
@@ -13115,7 +14648,22 @@
       if (st[sl]?.part === mm.part) delete st[sl]; else st[sl] = {...mm, ...pmWords(car, src, mm)};
       pmAfter(s, car); return;
     }
-    if (b.dataset.act === 'pm-preset') { pmPreset(s, car, b.dataset.id); return; }
+    if (b.dataset.act === 'pm-preset') { if (MMT.stack && MM_CAT_OF[b.dataset.id] === 'glitch') { mmStackAct(s, car, null, b.dataset.id); return; } pmPreset(s, car, b.dataset.id); return; }
+    if (b.dataset.act === 'pm-stack') { MMT.stack = !!b.checked; try { localStorage.setItem('pm-stack', MMT.stack ? '1' : '0'); } catch { /* private mode */ } geRefresh(); return; }
+    if (b.dataset.act === 'pm-wheelevery') { mmWheelEvery(s, b.dataset.id, !!b.dataset.on); return; }
+    if (b.dataset.act === 'pm-livoffall') { mmLivOffAll(s); return; }
+    if (b.dataset.act === 'pm-gx') { mmGxAct(s, !!b.dataset.on, b.dataset.round); return; }
+    if (b.dataset.act === 'pm-everyall') { mmEveryAll(s, b.dataset.what, !!b.dataset.on); return; }
+    if (b.dataset.act === 'pm-stackn') { mmStackAct(s, car, b.dataset.n); return; }
+    if (b.dataset.act === 'pm-stk') { const st = pmStore(s.file, car, true), k = 'stk:' + b.dataset.part; if (st[k]) delete st[k]; else mmStkPut(st, b.dataset.m, b.dataset.part); pmAfter(s, car); return; }
+    if (b.dataset.act === 'pm-stkall' || b.dataset.act === 'pm-stkrand') {
+      const st = pmStore(s.file, car, true), cars = mmStkCars();
+      if (b.dataset.act === 'pm-stkall') { const x = cars.find(c => c.h === MMT.stkCar) || [...cars].sort((a, c) => (pmGarage()[a.h]?.name || a.h).localeCompare(pmGarage()[c.h]?.name || c.h))[0]; if (x) for (const w of x.ws) mmStkPut(st, x.h, w); }
+      else for (let i = 0; i < 5; i++) { const x = cars[Math.floor(Math.random() * cars.length)], w = x.ws[Math.floor(Math.random() * x.ws.length)]; mmStkPut(st, x.h, w); }
+      pmAfter(s, car); return;
+    }
+    if (b.dataset.act === 'pm-stkoff') { const st = pmStore(s.file, car, true); for (const k of Object.keys(st)) if (k.startsWith('stk:')) delete st[k]; pmAfter(s, car); return; }
+    if (b.dataset.act === 'pm-liv-every') { mmLivEvery(s, b.dataset.mode, b.dataset.id); pmAfter(s, car); return; }
     if (b.dataset.act === 'pm-rand' || b.dataset.act === 'pm-randmore') { mmRandom(s, car, b.dataset.act === 'pm-rand'); return; }
     if (b.dataset.act === 'pm-pickcar') { PM.pick[car.id] = !PM.pick[car.id]; MMT.tab = 'donor'; MMT.y.donor = 0; geRefresh(); return; }
     if (b.dataset.act === 'pm-donor') { PM.donor[car.id] = b.dataset.m; PM.pick[car.id] = false; MMT.tab = 'donor'; MMT.y.donor = 0; geRefresh(); return; }
@@ -13245,8 +14793,11 @@
     (row.querySelector('select,input') || row).focus?.({preventScroll: true});
   }
   // after a redraw: the kept canvas into the new drawing, and the car loaded if asked for (closed when not shown)
+  m3dHqHigh = () => !!GE.hqNow && !!main.querySelector('.st') && !Q3.lowEnd();   // MY MODS: see m3dQuality
   async function geMount() {
-    const host = main.querySelector('[data-ge3d-host]');
+    const host = main.querySelector('[data-ge3d-host]'), stOn = !!main.querySelector('.st');   // MY MODS: CAR STUDIO
+    document.body.classList.toggle('st-open', stOn);
+    if (stOn) { const l = main.querySelector('.st .st-list'); if (l) l.scrollTop = ST.y || 0; requestAnimationFrame(() => GE.viewer?.resize()); }
     if (host) { pmPin(); pmApply(); pmThumbs(); mmCarsKeep(); const pane = main.querySelector('.mm-pane'); if (pane) pane.scrollTop = MMT.y[pane.dataset.mmPane] || 0; }                   // MY MODS: the pinned view and the search
     if (!host) { geClose(); return; }
     if (!G3D_MOD_SYNC) { try { G3D_MOD_SYNC = await g3dModule(); } catch { return; } gaRender(); return; }
@@ -13258,13 +14809,21 @@
     if (!G) return;
     const car = geCars(s, gaPlan(s.file)).find(c => c.id === E.sel);
     if (!car) return;
+    const hq = ST.on ? mmHqSpec(s.file, car) : null;       // HQ models belong to Car Editor Studio
+    if (hq === 'wait') return;
+    // MY MODS: a one-click look (police kit, cement mixer...) is made of parts the high-quality files don't have: while
+    // one is on, the car is drawn on Save Garage's own model, which shows them
+    const lookOn = Object.values(pmStore(s.file, car)).some(m => m && !m.mg && !m.saved && !m.clean && !m.perf && (m.kit != null || m.slot));
+    GE.basic = !!(hq && lookOn);
+    GE.hqNow = !!(hq && !lookOn);                        // MY MODS: drawn from the high-quality files: High unless picked (m3dHqHigh)
+    if (hq && !lookOn) { const q0 = m3dQuality(), k0 = `${car.id}|hq:${hq.sig}|${q0}`; if (k0 === GE.key || k0 === GE.fail || GE.busy) return; geLoad(car, {hq}, null, k0, q0); return; }
     const src = geSource(car);
     if (src.wait || src.none) return;
     const slots = geSlots(s.file, car.model) || [];
-    const view = geView(s.file, car, slots), foreign = geForeign(s.file, car), mm = S.ga.sub === 'merge';   // MY MODS: Merge Cars draws its own merges
+    const view = geView(s.file, car, slots), foreign = geForeign(s.file, car), mm = ['merge', 'car-editor'].includes(S.ga.sub);   // MY MODS: Merge Cars draws its own merges
     const q = m3dQuality(), key = `${car.id}|${src.cfg}:${JSON.stringify(view)}:${mm ? 'mm:' + JSON.stringify(pmList(s.file, car)) : JSON.stringify(foreign)}|${q}`;
     if (key === GE.key || key === GE.fail || GE.busy) return;   // a failed load waits for Load or another car: no retry loop
-    geLoad(car, src, view, key, q, foreign);
+    geLoad(car, src, view, key, q, car.kind === 'car' ? geForeign(s.file, car) : {});
   }
   async function geLoad(car, src, view, key, q, foreign = {}) {
     GE.ctl?.abort();
@@ -13287,7 +14846,8 @@
       done = await m3dGuard('mod-shop', GE.viewer.quality);
       if (ctl.signal.aborted) return;
       const progress = (got, total) => { GE.msg = total ? `Loading the 3D model: ${M3D_MB(got)} of ${M3D_MB(total)} MB` : `Loading the 3D model: ${M3D_MB(got)} MB`; const m = main.querySelector('.ge-msg'); if (m) m.textContent = GE.msg; };
-      if (src.gv) await GE.viewer.loadAssembly(key.includes(':mm:') ? pmAsm(slotOf(S.slot)?.file, car, src, q === 'hd' ? 'hd' : 'web', view) : geAsm(src, view, foreign, q === 'hd' ? 'hd' : 'web'), {signal: ctl.signal, onProgress: progress, keepView: same});
+      if (src.hq) await GE.viewer.loadHQ({...src.hq}, {signal: ctl.signal, onProgress: progress, keepView: same, wide: !!main.querySelector('.st')});   // MY MODS
+        else if (src.gv) await GE.viewer.loadAssembly(key.includes(':mm:') ? pmAsm(slotOf(S.slot)?.file, car, src, q === 'hd' ? 'hd' : 'web', view) : geAsm(src, view, foreign, q === 'hd' ? 'hd' : 'web'), {signal: ctl.signal, onProgress: progress, keepView: same});
       else await GE.viewer.loadVehicle(src.one, {signal: ctl.signal});
       if (ctl.signal.aborted) return;
       const paint = S.ga.ge.paint[car.id];
@@ -13322,7 +14882,7 @@
     const old = main.querySelector('.group.ge'), s = slotOf(S.slot);
     if (!old || !s) return;
     const had = old.contains(document.activeElement) ? focusKey(document.activeElement) : null;
-    const t = document.createElement('div'); t.innerHTML = (S.ga.sub === 'merge' ? mmEditor : geEditor)(s, gaPlan(s.file));   // MY MODS: Merge Cars
+    const t = document.createElement('div'); t.innerHTML = (S.ga.sub === 'car-editor' ? stEditor : S.ga.sub === 'merge' ? mmEditor : geEditor)(s, gaPlan(s.file));   // MY MODS: Merge Cars
     const neu = t.firstElementChild, host = neu.querySelector('[data-ge3d-host]');
     if (GE.el && host) host.append(GE.el);
     old.replaceWith(neu);
@@ -13330,6 +14890,7 @@
     geMount();
   }
   function geClose() {
+    document.body.classList.remove('st-open');   // MY MODS: CAR STUDIO
     GE.ctl?.abort(); GE.ctl = null; GE.busy = false;
     GE.viewer?.dispose(); GE.viewer = null; GE.el?.remove(); GE.el = null; GE.key = ''; GE.fail = ''; GE.msg = ''; GE.err = false;
     S.ga.ge.want = false;
@@ -13346,8 +14907,13 @@
     if (a === 'ge-tint') { E.tint[E.sel] = +b.dataset.tint || 0; v?.setWindowTint?.(+b.dataset.tint || 0); geRefresh(); return; }
     if (a === 'ge-reset') {
       const car = geCar(), g = s && gaDraft(s.file);
-      if (S.ga.sub === 'merge') {                          // MY MODS: Merge Cars' undo: own-part picks and merges
-        if (car?.kind === 'car') { delete g.mods[car.v.key]; delete g.mm[car.v.key]; } else if (car?.kind === 'add') delete car.a.mods; else if (car) delete E.look[car.id];
+      if (['merge', 'car-editor'].includes(S.ga.sub)) {      // MY MODS: Merge Cars' undo: own-part picks and merges
+        if (ST.on && car) { ST.hist.push({...stSnap(s.file), pm: JSON.stringify(E.pm?.[car.id] || {}), car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = []; }
+        if (car?.kind === 'car') {
+          delete g.mods[car.v.key];
+          const m = g.mm[car.v.key];            // what is already saved stays: only the unsaved picks go
+          if (m) { for (const k of Object.keys(m)) if (!m[k]?.saved) delete m[k]; if (!Object.keys(m).length) delete g.mm[car.v.key]; }
+        } else if (car?.kind === 'add') delete car.a.mods; else if (car) delete E.look[car.id];
         if (car) delete E.pm?.[car.id];
         gaTidy(s.file); gaRender(); return;
       }
@@ -13868,7 +15434,7 @@
     ...Object.entries(g.sirens || {}).filter(([, sp]) => sp && 'bar' in sp).map(([k, sp]) => { const v = (G.vehicles || []).find(x => x.key === k), bar = h => h ? ((G.sirens?.options || []).find(o => o.hash === h)?.name || h) : 'none'; return {label: `Roof light bar: ${v ? name(v.model) : k}`, value: bar(v?.siren?.bar), newValue: bar(sp.bar)}; }),
     ...Object.entries(g.mods || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Visual mods: ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} slot${Object.keys(m).length === 1 ? '' : 's'}`}; }),
     ...Object.entries(g.swaps || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Parts from other cars (experimental): ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} slot${Object.keys(m).length === 1 ? '' : 's'}`}; }),
-    ...Object.entries(g.mm || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Merge Cars (My Mods): ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} merge${Object.keys(m).length === 1 ? '' : 's'}`}; }),   // MY MODS
+    ...Object.entries(g.mm || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Car Editor Studio (My Mods): ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} merge${Object.keys(m).length === 1 ? '' : 's'}`}; }),   // MY MODS
     ...Object.entries(g.owners || {}).map(([k, ow]) => { const v = (G.vehicles || []).find(x => x.key === k || gaLooseId(x) === k); return {label: `Registered to: ${v ? name(v.model) : k}`, value: gaOwnerLabel(v?.owner), newValue: gaOwnerLabel(ow)}; }),
     ...[...gaMoveSim(file).final].map(([from, to]) => { const v = (G.vehicles || []).find(x => x.spotId === from);
       return {label: `Vehicle moved (experimental): ${v ? name(v.model) : from}`, value: gaSpotWords(file, from), newValue: gaSpotWords(file, to)}; }),
@@ -19272,6 +20838,7 @@
       wdRender(true);
       return;
     }
+    if (a.startsWith('st-')) { stAct(b); return; }   // MY MODS: CAR STUDIO
     if (a.startsWith('pm-')) { pmAct(b); return; }   // MY MODS: PART MERGE
     if (a.startsWith('ge-')) { geAct(b); return; }   // the Garage's 3D editor
     if (a.startsWith('ga-')) {                  // Garage
@@ -19280,7 +20847,7 @@
       const g = gaDraft(s.file), list = () => { const m = $('#ga-models'); if (m) m.innerHTML = gaModelList(s, gaPlan(s.file), gaCanAdd(s.file, gaPlan(s.file))); };
       if (a === 'ga-sub') {
         const sub = b.dataset.sub;
-        if (['mine', 'studio', 'merge', 'add', 'police', 'special', 'props', 'share'].includes(sub)) { S.ga.sub = sub; gaRender(); $(`#ga-tab-${sub}`)?.focus({preventScroll: true}); }
+        if (['mine', 'studio', 'merge', 'car-editor', 'add', 'police', 'special', 'props', 'share'].includes(sub)) { if (sub === 'car-editor') { ST.on = true; S.ga.ge.want = true; } else { ST.on = false; document.body.classList.remove('st-open'); } S.ga.sub = sub; gaRender(); $(`#ga-tab-${sub}`)?.focus({preventScroll: true}); }
         return;
       }
       if (a.startsWith('ga-pol-')) { gpAct(b); return; }

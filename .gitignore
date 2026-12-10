@@ -17,3 +17,6 @@ screenshots/
 relay.token
 # local checkouts or downloads of the external hash database
 gta6-hash-database*/
+
+# Optional Car Editor Studio model assets are local runtime data, never source.
+/ui/mm-hq/

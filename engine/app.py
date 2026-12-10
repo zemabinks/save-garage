@@ -6393,6 +6393,21 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=garment_names(lang if re.fullmatch(r'[a-zA-Z]{2}(?:-[A-Za-z]{2})?', lang) else 'en'))
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
+        if path == '/api/mymods/hq':
+            import car_models
+            return self._send(200, car_models.status(DATA))
+        if path.startswith('/mm-hq/'):
+            import mmhq
+            name = unquote(path[len('/mm-hq/'):])
+            if not mmhq.NAME.fullmatch(name):
+                return self._send(404, {'error': 'not_found'})
+            folder = (DATA / 'car-editor' / 'mm-hq').resolve()
+            model = (folder / name).resolve()
+            if model.parent != folder or not model.is_file():
+                return self._send(404, {'error': 'not_found'})
+            ctype = mimetypes.guess_type(name)[0] or 'application/octet-stream'
+            return self._send(200, raw=model.read_bytes(), ctype=ctype,
+                              headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache'})
         if path == '/api/models3d':                    # 3D: where the Save Garage 3D models are (static)
             return self._send(200, models3d.index(CFG))
         if path == '/api/outfit-art':                  # local user-supplied outfit screenshots (read only, never cached)
@@ -6618,6 +6633,24 @@ class H(BaseHTTPRequestHandler):
                 raise Fail('draft_too_big')
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
+            if path in ('/api/mymods/hq/ls', '/api/mymods/hq/import', '/api/mymods/hq/download', '/api/mymods/hq/cancel'):
+                import mmhq, car_models
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                    raise Fail('forbidden')
+                if not isinstance(body, dict):
+                    raise Fail('bad_request')
+                try:
+                    if path.endswith('/download'):
+                        result = car_models.start_download(DATA)
+                    elif path.endswith('/cancel'):
+                        result = car_models.cancel(DATA)
+                    elif path.endswith('/import'):
+                        result = car_models.start_import(str(body.get('path') or ''), DATA)
+                    else:
+                        result = mmhq.ls(str(body.get('path') or ''))
+                    return self._send(200, result)
+                except mmhq.ImportError_ as exc:
+                    raise Fail(str(exc))
             if path == '/api/drafts':                  # one save's unsaved edits kept ({key, draft}), or dropped (draft null)
                 if not isinstance(body, dict) or body.get('key') not in draft_keys():
                     raise Fail('bad_slot')       # only a save open now: a draft never lands on another save
