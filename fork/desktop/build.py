@@ -158,7 +158,11 @@ def icons():
     return d
 
 
-def build(version):
+def build(version, model_gui=False):
+    def smoke(exe, form, entry):
+        args = ['--gui', entry, '--evidence', form] if model_gui else []
+        run(sys.executable, ROOT/'fork/desktop/smoke.py', '--exe', exe, '--version', version, *args)
+
     target = stage(version); licenses(target); ico = icons(); OUT.mkdir(parents=True, exist_ok=True)
     dist = BUILD / 'dist'; work = BUILD / 'work'
     cmd = [sys.executable, '-m', 'PyInstaller', str(target/'engine/main.py'), '--name', NAME, '--onedir', '--noconfirm', '--clean',
@@ -192,7 +196,7 @@ def build(version):
         app.rename(renamed)
         run('codesign','--force','--deep','--sign','-',renamed)
         run('codesign','--verify','--deep','--strict',renamed)
-        run(sys.executable,ROOT/'fork/desktop/smoke.py','--exe',renamed/'Contents/MacOS'/NAME,'--version',version)
+        smoke(renamed/'Contents/MacOS'/NAME, 'mac', 'preview')
         zipout=OUT/(stem+'.zip')
         if zipout.exists(): zipout.unlink()
         run('ditto','-c','-k','--keepParent',renamed,zipout)
@@ -208,14 +212,14 @@ def build(version):
     else:
         folder=dist/NAME; exe=folder/(NAME+'.exe' if os.name=='nt' else NAME)
         shutil.copyfile(target/'START-HERE.txt',folder/'START-HERE.txt')
-        run(sys.executable,ROOT/'fork/desktop/smoke.py','--exe',exe,'--version',version)
+        smoke(exe, 'portable' if os.name == 'nt' else 'linux', 'main' if os.name == 'nt' else 'preview')
         if os.name == 'nt':
             shutil.make_archive(str(OUT/stem),'zip',dist,NAME)
             compiler=shutil.which('ISCC') or r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
             run(compiler,f'/DStage={folder}',f'/DOutput={OUT}',f'/DBuildVersion={version}',f'/DOutputName={stem}-setup',ROOT/'fork/desktop/windows.iss')
             setup=OUT/(stem+'-setup.exe'); installed=BUILD/'installed-test'
             run(setup,'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',f'/DIR={installed}')
-            run(sys.executable,ROOT/'fork/desktop/smoke.py','--exe',installed/(NAME+'.exe'),'--version',version)
+            smoke(installed/(NAME+'.exe'), 'installed', 'preview')
             run(installed/'unins000.exe','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
         else:
             with tarfile.open(OUT/(stem+'.tar.gz'),'w:gz') as archive: archive.add(folder,arcname=NAME)
@@ -224,5 +228,6 @@ def build(version):
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(); parser.add_argument('--version',required=True); parser.add_argument('--stage-only',action='store_true')
+    parser.add_argument('--model-gui', action='store_true', help='Verify every native package form with the real model setup dialog')
     args=parser.parse_args()
-    print(stage(args.version)) if args.stage_only else build(args.version)
+    print(stage(args.version)) if args.stage_only else build(args.version,args.model_gui)

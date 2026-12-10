@@ -14,9 +14,9 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def smoke(command, version, models=False):
+def smoke(command, version, models=False, gui=None, evidence=None):
     work=ROOT/'build_out/fork'; work.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='smoke-',dir=work) as td:
+    with tempfile.TemporaryDirectory(prefix='Studio Å test ',dir=work) as td:
         data=Path(td)/'runtime'
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
@@ -65,10 +65,17 @@ def smoke(command, version, models=False):
             try: post('/api/update/install')
             except urllib.error.HTTPError as error: assert error.code>=400
             else: raise AssertionError('A fork package must never install an official update')
-            if models:
+            if gui:
+                assert not (data/'car-editor/cache/mm-hq.zip').exists()
+                report = work / ('model-gui-' + evidence + '.json')
+                subprocess.run(['node', str(ROOT/'fork/desktop/model-gui.cjs'), base, gui, str(report)],
+                               cwd=ROOT, check=True, timeout=3000)
+                assert json.loads(report.read_text(encoding='utf-8'))['status'] == 'passed'
+            if models or gui:
                 # Opt-in native release gate: use the actual packaged API and the pinned public archive.
                 # Disposable model data belongs to this test only; a user's profile is never opened.
-                post('/api/mymods/hq/download')
+                if not gui:
+                    post('/api/mymods/hq/download')
                 deadline=time.monotonic()+1200
                 last=None; report_at=0
                 while True:
@@ -99,11 +106,11 @@ def smoke(command, version, models=False):
             result=dict(status='passed',version=version,platform=sys.platform,nativeExecutable=str(command[0]),
                         checks=['startup','isolated disposable data','unofficial identity and legal credits','manual updates only',
                                 'model installer','bulk plates','actual in-memory Edit and garage','example writes blocked','empty real session'])
-            if models:
-                result['checks']+=['live HTTPS model download through packaged API','complete pinned archive size and SHA-256',
+            if models or gui:
+                result['checks']+=['live HTTPS model download through ' + ('pink GUI button from ' + gui if gui else 'packaged API'),'complete pinned archive size and SHA-256',
                                    '184 cars and 3954 files imported','front/rear fitment and six rim offsets indexed','installed GLB served']
                 result['models']={'cars':184,'files':3954,'archiveBytes':cached.stat().st_size,'sha256':digest.hexdigest()}
-            (work/'smoke-result.json').write_text(json.dumps(result,indent=2)+'\n', encoding='utf-8')
+            (work/('smoke-result-' + evidence + '.json' if evidence else 'smoke-result.json')).write_text(json.dumps(result,indent=2)+'\n', encoding='utf-8')
             print(json.dumps(result,indent=2))
         finally:
             if p.poll() is None:
@@ -121,5 +128,8 @@ if __name__=='__main__':
     target.add_argument('--exe',type=Path); target.add_argument('--source',type=Path)
     parser.add_argument('--version',required=True)
     parser.add_argument('--models',action='store_true',help='Download and fully install the pinned 1.93 GiB model pack in disposable test data')
+    parser.add_argument('--gui', choices=['main', 'preview'], help='Run the full pink-button installation using the installed Chrome browser')
+    parser.add_argument('--evidence', choices=['mac', 'linux', 'portable', 'installed'], help='Keep native results for each packaging form')
     a=parser.parse_args()
-    smoke([a.exe] if a.exe else [sys.executable,a.source],a.version,a.models)
+    if a.gui and not a.evidence: parser.error('--gui requires --evidence')
+    smoke([a.exe] if a.exe else [sys.executable,a.source],a.version,a.models,a.gui,a.evidence)

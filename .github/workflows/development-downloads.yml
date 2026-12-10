@@ -5,7 +5,7 @@ on:
       version:
         description: Unofficial build version (upstream version followed by -dev.N)
         required: true
-        default: 1.56.0-dev.2
+        default: 1.56.0-dev.3
 permissions:
   contents: read
 concurrency:
@@ -51,7 +51,7 @@ jobs:
           - os: ubuntu-22.04
             name: linux-x64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -59,18 +59,19 @@ jobs:
           python-version: '3.12'
       - name: Install build dependencies
         run: python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt pytest
-      - name: Windows model download and import regressions
-        if: runner.os == 'Windows'
-        run: python -m pytest tests/test_car_models.py -q
+      - name: Install browser test driver for the image's existing Chrome
+        run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
+      - name: Native model download and import regressions
+        run: python -m pytest tests/test_model_download.py tests/test_car_models.py -q
       - name: Build and test native downloads
         env:
           BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/build.py --version "$env:BUILD_VERSION"
+        run: python fork/desktop/build.py --model-gui --version "$env:BUILD_VERSION"
         if: runner.os == 'Windows'
       - name: Build and test native downloads
         env:
           BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/build.py --version "$BUILD_VERSION"
+        run: python fork/desktop/build.py --model-gui --version "$BUILD_VERSION"
         if: runner.os != 'Windows'
       - name: Download and install the real model pack through the Windows executable
         if: runner.os == 'Windows'
@@ -87,5 +88,6 @@ jobs:
         with:
           name: native-check-${{ matrix.name }}
           path: |
-            build_out/fork/smoke-result.json
+            build_out/fork/model-gui-*.json
+            build_out/fork/smoke-result*.json
             build_out/fork/stage/fork-build.json

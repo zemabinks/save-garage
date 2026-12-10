@@ -1,0 +1,132 @@
+// Exercise the shipped application with the runner's installed browser and an empty disposable profile.
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const {chromium} = require(require.resolve('playwright-core', {paths: [__dirname + '/gui', __dirname]}));
+const [base, entry, report] = process.argv.slice(2);
+assert.equal(new URL(base).hostname, '127.0.0.1');
+assert(['main', 'preview'].includes(entry));
+const result = {entry, stages: [], status: 'started'};
+
+async function run() {
+  const browser = await chromium.launch({channel: 'chrome', headless: true,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
+  try {
+    const context = await browser.newContext({viewport: {width: 1360, height: 900}});
+    const page = await context.newPage();
+    page.setDefaultTimeout(45000);
+    const writes = [], errors = [], bodies = new Set();
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', req => {
+      if (req.method() !== 'GET' && req.frame() !== page.mainFrame()) writes.push(new URL(req.url()).pathname);
+    });
+    page.on('response', r => {
+      const path = new URL(r.url()).pathname;
+      if (r.ok() && path.startsWith('/mm-hq/') && path.endsWith('.glb')) bodies.add(path);
+    });
+    const read = async path => {
+      const res = await context.request.get(base + path);
+      assert.equal(res.status(), 200);
+      return res.json();
+    };
+    const openStudio = async () => {
+      await page.locator('[data-view="edit"]').first().click();
+      const f = await (await page.locator('.ep-frame iframe').elementHandle()).contentFrame();
+      await f.locator('[data-act="tab"][data-tab="garage"]').first().click();
+      await f.locator('#ga-tab-car-editor').click();
+      await f.locator('[data-st]').waitFor();
+      return f;
+    };
+    let frame;
+    const initial = await read('/api/mymods/hq');
+    assert.equal(initial.have.cars, 0);
+    assert.equal(initial.resumeBytes, 0);
+    assert.equal(initial.ready, false);
+    await page.goto(base);
+    const dialog = page.locator('.cm-dialog[open]');
+    await dialog.waitFor();
+    if (entry === 'preview') {
+      await dialog.locator('[data-cm-close]').click();
+      frame = await openStudio();
+      const ask = frame.locator('[data-st-ask] [data-act="st-hq-download"]');
+      await ask.click();
+      await dialog.waitFor();
+      assert(await page.locator('.ep-frame[open]').isVisible());
+    }
+    const pink = dialog.getByRole('button', {name:'Download and install models', exact:true});
+    const post = page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === '/api/mymods/hq/download');
+    await pink.click();
+    assert.equal((await post).frame(), page.mainFrame());
+    let last = '', sawProgress = false, reopened = false, lastPrint = 0;
+    const deadline = Date.now() + 40 * 60 * 1000;
+    while (Date.now() < deadline) {
+      const j = await read('/api/mymods/hq');
+      const progress = await dialog.locator('.cm-progress').innerText();
+      if (j.stage !== last || Date.now() - lastPrint >= 20000) {
+        console.log(JSON.stringify({stage:j.stage, done:j.done, total:j.total, state:j.state, error:j.error}));
+        last = j.stage; lastPrint = Date.now();
+      }
+      if (j.stage && !result.stages.includes(j.stage)) result.stages.push(j.stage);
+      if (j.state === 'error' || j.state === 'cancelled') throw new Error(JSON.stringify(await read('/api/mymods/hq/diagnostics')));
+      if (j.state === 'done' && j.ready) break;
+      if (/Downloading Car Editor Studio models/.test(progress) && j.stage === 'download' && j.done > 0) {
+        sawProgress = true;
+        if (!reopened) {
+          await dialog.locator('[data-cm-close]').click();
+          if (frame) await frame.locator('[data-st-ask] [data-act="st-hq-download"]').click();
+          else await page.locator('[data-cm-open]').click();
+          await dialog.waitFor();
+          reopened = true;
+        }
+      }
+      await new Promise(resolve => setTimeout(resolve, 600));
+    }
+    const final = await read('/api/mymods/hq');
+    assert.equal(final.state, 'done');
+    assert.equal(final.ready, true);
+    assert.equal(sawProgress && reopened, true);
+    assert.deepEqual(final.have, {cars:184, files:3954});
+    await dialog.getByText(/Installation complete.*184 cars ready/).waitFor();
+    await dialog.locator('[data-cm-close]').click();
+    frame ||= await openStudio();
+    const idx = await read('/mm-hq/index.json');
+    assert.equal(idx.colours.length, 213);
+    assert.equal(Object.keys(idx.paint).length, 181);
+    const donor = idx.fitment.rim_offset;
+    for (const k of ['rim_offset', 'rim_offset_f', 'rim_offset_r']) assert.equal(idx.fitment[k].n, 6);
+    await frame.locator('.st-strip [data-act="st-all"]').click();
+    const choice = frame.locator('[data-act="st-pickcar"][data-m="' + donor.m + '"]');
+    assert.match(await choice.innerText(), /HQ/);
+    await choice.click();
+    await frame.locator('.st-title .st-pill').filter({hasText:'High quality'}).waitFor();
+    await frame.locator('.st-cams [data-do="left"]:enabled').waitFor({timeout:180000});
+    const canvas = frame.locator('[data-ge3d-host] canvas').first();
+    await canvas.waitFor();
+    const asset = idx.cars[donor.m];
+    assert(bodies.has('/mm-hq/' + asset + '.glb'), 'Studio did not load the chosen installed body');
+    const before = await canvas.screenshot({timeout:90000});
+    await frame.locator('.st-cams [data-do="left"]').click();
+    const after = await canvas.screenshot({timeout:90000});
+    assert(before.length > 2000 && !before.equals(after), 'Rotating the HQ vehicle did not change its rendered pixels');
+    await frame.locator('[data-act="st-cat"][data-cat="wheels"]').click();
+    const offsets = frame.locator('[data-act="st-chopen"][data-cat="' + donor.cat + '"]');
+    await offsets.click();
+    const rows = frame.locator('[data-act="st-chpick"][data-w]:not([data-w=""])');
+    assert((await rows.count()) >= 6, 'Expected six usable rim offsets in Studio');
+    for (const path of ['patch', 'local/export', 'upload', 'mymods/hq/download']) {
+      const code = await frame.evaluate(async p => (await fetch('/api/'+p, {method:'POST'})).status, path);
+      assert.equal(code, 403);
+    }
+    assert.deepEqual(writes, []);
+    const real = await read('/api/state');
+    assert(!real.hasSession && !real.localEdit && !real.slots.length);
+    assert.deepEqual(errors, []);
+    Object.assign(result, {status:'passed', cars:final.have.cars, files:final.have.files, renderedAsset:asset,
+      changedPixelsAfterRotation:true, rimOffsetRows:await rows.count(), visibleProgress:sawProgress,
+      dialogReopened:reopened, previewWrites:writes, diagnostics:await read('/api/mymods/hq/diagnostics')});
+  } finally {
+    await browser.close();
+    await fs.writeFile(report, JSON.stringify(result, null, 2));
+  }
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });
