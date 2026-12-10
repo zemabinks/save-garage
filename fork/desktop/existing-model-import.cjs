@@ -35,7 +35,9 @@ async function run() {
     assert(ready,'Packaged service must start');
     browser = await chromium.launch({channel:'chrome',headless:true});
     const page = await browser.newPage();
-    page.setDefaultTimeout(90000);
+    page.setDefaultTimeout(40000);
+    page.on('pageerror', e=>console.log('Page error',e.message));
+    page.on('request', r=>{const u=new URL(r.url());if(r.method()==='POST' && u.pathname.includes('mymods/hq')) console.log('Model action',u.pathname);});
     await page.goto(base);
     const dialog = page.locator('.cm-dialog[open]').first();
     const pink = dialog.getByRole('button',{name:'Download and install models',exact:true});
@@ -58,11 +60,36 @@ async function run() {
     assert.equal(record.folder,await fs.realpath(path.join(folder,'Garage Studio Models')));
     await dialog.getByRole('button',{name:'Import an existing zip or folder'}).click();
     const source = dialog.getByRole('textbox',{name:'Folder or zip file on this computer'});
+    await dialog.locator('.cm-picker').getByRole('button',{name:'Import this folder'}).waitFor();
     await source.fill(archive);
-    await dialog.getByRole('button',{name:'Open',exact:true}).click();
-    await dialog.getByRole('button',{name:'Import this zip'}).click();
-    await page.waitForFunction(async ()=>(await (await fetch('/api/mymods/hq')).json()).state==='done',null,{timeout:900000});
-    const status = await (await fetch(base+'/api/mymods/hq')).json();
+    const [listed] = await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname==='/api/mymods/hq/ls' && r.request().postDataJSON().path===archive),
+      dialog.getByRole('button',{name:'Open',exact:true}).click()
+    ]);
+    const result = await listed.json();
+    console.log('Selected archive',result.found?.cars,result.found?.files,'dialogs',await page.locator('dialog[open]').evaluateAll(nodes=>nodes.map(el=>[el.className,el.innerText.slice(-340)])));
+    assert.equal(result.found.cars,Number(cars));
+    const importButton=dialog.getByRole('button',{name:'Import this zip'});
+    console.log('Preview of selected ZIP:',await dialog.locator('.cm-picker p').innerText());
+    console.log('Import button enabled:',await importButton.isEnabled());
+    const [post] = await Promise.all([
+      page.waitForRequest(r => r.method()==='POST' && new URL(r.url()).pathname==='/api/mymods/hq/import'),
+      importButton.press('Enter'),
+    ]);
+    assert.equal(post.postDataJSON().path,archive);
+    let status, previous;
+    const deadline=Date.now()+900000;
+    do {
+      status=await (await fetch(base+'/api/mymods/hq')).json();
+      if (previous!==status.state+status.stage) {
+        console.log('Import',status.state,status.stage,status.have,status.error);
+        previous=status.state+status.stage;
+      }
+      if (status.state==='done' && status.ready) break;
+      if (status.state==='error' && status.error!=='download_http') throw new Error(JSON.stringify(status));
+      await delay(800);
+    } while (Date.now()<deadline);
+    assert(status.ready);
     assert.deepEqual(status.have,{cars:Number(cars),files:Number(files)});
     const index = await (await fetch(base+'/mm-hq/index.json')).json();
     assert.equal(Object.keys(index.cars).length,Number(cars));
