@@ -206,6 +206,7 @@ def build(version, model_gui=False):
         app.rename(renamed)
         run('codesign','--force','--deep','--sign','-',renamed)
         run('codesign','--verify','--deep','--strict',renamed)
+        run(sys.executable, ROOT/'fork/desktop/mac-window-smoke.py', renamed)
         smoke(renamed/'Contents/MacOS'/NAME, 'mac', 'preview')
         zipout=OUT/(stem+'.zip')
         if zipout.exists(): zipout.unlink()

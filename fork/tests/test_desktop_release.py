@@ -1,4 +1,6 @@
 """Distribution boundaries: exact tracked-source staging, isolation, attribution and no official updates."""
+from io import BytesIO
+from unittest.mock import patch
 import importlib.util
 import json
 import re
@@ -55,10 +57,28 @@ class DesktopDistribution(unittest.TestCase):
         spec=importlib.util.spec_from_file_location('manual',ROOT/'fork/desktop/manual_updates.py')
         mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         manager=mod.ManualUpdater('1.56.0')
-        manager.set_auto(True); manager.check_now(); manager.start()
+        manager.set_auto(True)
+        with patch.object(mod.threading, 'Thread') as thread:
+            manager.check_now(); manager.start()
+            thread.assert_called_once()
         self.assertFalse(manager.public()['auto']); self.assertFalse(manager.ready())
         self.assertEqual(manager.install_now(),'no_update')
         self.assertEqual(manager.public()['notes'],'https://github.com/zemabinks/save-garage/releases')
+
+    def test_notification_compares_fork_prereleases_numerically(self):
+        spec = importlib.util.spec_from_file_location('manual', ROOT/'fork/desktop/manual_updates.py')
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        manager = mod.ManualUpdater('1.56.0-dev.9')
+        tags = [{'prerelease': True, 'tag_name': 'v1.56.0-dev.10'},
+                {'prerelease': True, 'tag_name': 'v1.56.0-dev.8'},
+                {'prerelease': False, 'tag_name': 'v8.0.0'},
+                {'prerelease': True, 'draft': True, 'tag_name': 'v2.0.0-dev.1'}]
+        with patch.object(mod.urllib.request, 'urlopen', return_value=BytesIO(json.dumps(tags).encode())) as fetch:
+            manager._check()
+        self.assertIn('repos/zemabinks/save-garage/releases', fetch.call_args.args[0].full_url)
+        self.assertEqual(manager.public()['latest'], '1.56.0-dev.10')
+        self.assertFalse(manager.ready())
+        self.assertEqual(manager.install_now(), 'no_update')
 
     def test_staged_editor_starts_and_reads_example_without_a_real_save(self):
         subprocess.run([sys.executable,str(ROOT/'fork/desktop/smoke.py'),'--source',str(self.stage/'engine/main.py'),

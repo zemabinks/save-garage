@@ -28,3 +28,17 @@ Record your PS5 Pro system software, GTA VI game version and edition, save slot,
 Capture app counts, the preview, pending edits, and in-game before/after/reload evidence. Do not share the save itself. If anything unexpected occurs, stop testing, preserve the original and modified copies, and use the official recovery path to restore the known-working backup. Do not overwrite that backup with a failed test.
 
 Report which records and scopes passed, which were skipped, and which remain untested. Only then can actual console evidence be added to a future PR.
+
+
+## Studio fitment on PS5 Pro
+
+Use the backed-up test slot above. Record the game build, fork version, vehicle, original wheels and the exact option label. Change one value per run so you can identify which change persisted.
+
+| Test | Compare in Studio, after transfer, and after restarting the game |
+| --- | --- |
+| Front rim offset | Photograph both axles at stock, then change only the front and check the rear stays at stock. |
+| Rear rim offset | Repeat with only the rear changed. Record clipping at steering lock. |
+| Camber | Compare the wheel angle on level ground with the same camera position. |
+| Borrowed fitment | Note the donor model and compare the result with a native fitment option on the same car. |
+
+Record each setting as persisted, reverted, visually different, or untested. Keep the unmodified slot available for recovery.

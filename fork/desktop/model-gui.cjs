@@ -174,6 +174,21 @@ async function run() {
       const code = await frame.evaluate(async p => (await fetch('/api/'+p, {method:'POST'})).status, path);
       assert.equal(code, 403);
     }
+    const rimOffsetRows = await rows.count();
+    const legacy = {id:'browser-preset', name:'Migrated fitment', model:donor.m, items:[[null, 42, donor.m]]};
+    await frame.evaluate(p => localStorage.setItem('sg-st-presets', JSON.stringify([p])), legacy);
+    await activate(frame.locator('[data-act="st-cat"][data-cat="presets"]'));
+    await frame.getByText('Migrated fitment', {exact:false}).first().waitFor();
+    assert.deepEqual((await read('/api/studio-presets')).presets, [legacy]);
+    const fresh = await browser.newContext();
+    try {
+      const library = await fresh.request.get(base + '/api/studio-presets');
+      assert.deepEqual((await library.json()).presets, [legacy]);
+    } finally { await fresh.close(); }
+    assert.equal(await frame.evaluate(() => localStorage.getItem('sg-st-presets')), null);
+    await activate(frame.locator('[data-act="st-pre-del"][data-id="browser-preset"]'));
+    await page.waitForFunction(async () => !(await (await fetch('/api/studio-presets')).json()).presets.length);
+    result.presetMigrationAndDeletion = true;
     assert.deepEqual(writes, []);
     const real = await read('/api/state');
     assert(!real.hasSession && !real.localEdit && !real.slots.length);
@@ -182,7 +197,7 @@ async function run() {
     if (result.pausedAt) assert.equal(diagnostics.resumeOffset, result.pausedAt);
     if (process.platform === 'linux') await checkErrorFeedback(browser);
     Object.assign(result, {status:'passed', cars:final.have.cars, files:final.have.files, renderedAsset:asset,
-      changedPixelsAfterRotation:true, rimOffsetRows:await rows.count(), visibleProgress:sawProgress,
+      changedPixelsAfterRotation:true, rimOffsetRows, visibleProgress:sawProgress,
       dialogReopened:reopened, previewWrites:writes, diagnostics});
   } finally {
     await browser.close();

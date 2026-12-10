@@ -128,6 +128,15 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         quitting = true
         lifeline.fileHandleForWriting.closeFile()
     }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let url = webView.url, local(url) else { return }
+        // Confirm that the actual editor scripts loaded in WebKit. Avoid logging session URLs.
+        webView.evaluateJavaScript("Boolean(document.querySelector('main') && window.SGEditorPreview && window.SG_CAR_MODELS)") { value, _ in
+            if value as? Bool == true {
+                FileHandle.standardOutput.write(Data("Native editor loaded in WebKit\n".utf8))
+            }
+        }
+    }
     private func local(_ url: URL) -> Bool { url.scheme == "http" && url.host == "127.0.0.1" && url.port == port }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
