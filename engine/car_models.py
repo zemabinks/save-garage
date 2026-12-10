@@ -1,6 +1,7 @@
 # Save Garage contribution fork: optional Car Editor Studio model installation.
 # GPL-3.0 with the additional terms in NOTICE. Car Editor Studio is by expcodes.
 """One model-only setup job, with resumable network data and a transactional installation."""
+from contextlib import ExitStack
 import errno
 import json
 import os
@@ -37,7 +38,70 @@ RATE = {'at': 0.0, 'done': 0, 'speed': 0.0}
 
 
 def store(data):
-    return Path(data) / 'car-editor'
+    record = updater.read_json(Path(data) / 'model-location.json') or {}
+    path = Path(record.get('folder') or '')
+    return path if path.is_absolute() and path.name == LIBRARY else Path(data) / 'car-editor'
+
+
+LIBRARY = 'Garage Studio Models'
+MARKER = '.garage-model-library'
+
+
+def _destination(data, chosen):
+    default = Path(data) / 'car-editor'
+    if chosen is None:
+        return store(data)
+    if not isinstance(chosen, str) or not chosen or not Path(chosen).is_absolute():
+        raise mmhq.ImportError_('no_folder')
+    folder = Path(chosen)
+    if folder == default:
+        return default
+    if not folder.is_dir():
+        raise mmhq.ImportError_('no_folder')
+    folder = folder.resolve()
+    # Never nest a new library inside model caches or transactional staging.
+    for parent in (folder, *folder.parents):
+        if parent == default.resolve() or (parent / MARKER).is_file():
+            if parent != folder or parent == default.resolve():
+                raise mmhq.ImportError_('folder_in_use')
+            break
+    target = folder if folder.name == LIBRARY else folder / LIBRARY
+    if target.is_symlink() or (target.exists() and not (target / MARKER).is_file()):
+        raise mmhq.ImportError_('folder_in_use')
+    return target
+
+
+def locations(data, chosen=None):
+    """Browse the service computer. Reading a destination never creates files."""
+    active = store(data)
+    folder = active if chosen is None else Path(chosen) if chosen else None
+    if folder is None:
+        roots = mmhq.ls('')['folders']
+        if sys.platform == 'darwin' and Path('/Volumes').is_dir():
+            roots.extend({'name': p.name, 'path': str(p)} for p in Path('/Volumes').iterdir() if p.is_dir())
+        return {'folders': roots, 'path': '', 'parent': None}
+    if not folder.is_absolute():
+        raise mmhq.ImportError_('no_folder')
+    if not folder.is_dir() and folder != active and folder != Path(data) / 'car-editor':
+        raise mmhq.ImportError_('no_folder')
+    target = None
+    try:
+        target = _destination(data, str(folder))
+    except mmhq.ImportError_:
+        pass
+    try:
+        entries = [] if not folder.is_dir() else sorted(
+            (p for p in folder.iterdir() if not p.name.startswith('.') and p.is_dir()), key=lambda p: p.name.casefold())
+        parent = folder.parent
+        probe = folder if folder.is_dir() else parent
+        free = shutil.disk_usage(probe).free if probe.is_dir() else None
+    except OSError:
+        raise mmhq.ImportError_('cant_read') from None
+    return {'path': str(folder), 'target': str(target) if target else None, 'active': str(active),
+            'freeBytes': free, 'default': str(Path(data) / 'car-editor'),
+            'parent': str(parent) if parent != folder else '',
+            'folders': [{'name': p.name, 'path': str(p)} for p in entries[:2000]]}
+
 
 
 def app_info():
@@ -80,6 +144,7 @@ def status(data):
         out.update(state='cancelled', stage='download', done=out['resumeBytes'], total=PACK['bytes'], error='paused')
     committed = mmhq.installed(store(data)) if out['state'] != 'running' else None
     out['ready'] = bool(committed)
+    out['cachedArchive'] = (store(data) / 'cache' / PACK['name']).is_file()
     out['pack'] = dict(PACK)
     out['installerProtocol'] = 2
     out['storage'] = dict(DIAGNOSTIC.get('storage') or {})
@@ -132,18 +197,35 @@ def _storage_error(exc):
             else 'storage_failed')
 
 
-def _acquire(data):
-    lock = updater.FileLock(store(data) / '.setup.lock')
+def _acquire(data, chosen=None):
+    locks = ExitStack()
     try:
-        if not lock.acquire():
-            raise mmhq.ImportError_('busy')
+        def take(path):
+            lock = updater.FileLock(path)
+            if not lock.acquire():
+                raise mmhq.ImportError_('busy')
+            locks.callback(lock.release)
+        take(Path(data) / '.model-location.lock')
+        target = _destination(data, chosen)
+        if target != Path(data) / 'car-editor':
+            # Never recreate a disconnected volume or adopt an unrelated directory.
+            if not target.exists() and chosen is not None:
+                target.mkdir()
+                (target / MARKER).touch(exist_ok=False)
+            if not (target / MARKER).is_file():
+                raise mmhq.ImportError_('location_missing')
+        take(target / '.setup.lock')
+        if chosen is not None and store(data) != target:
+            updater.write_json(Path(data) / 'model-location.json', {'folder': str(target)})
+        return locks.pop_all()
     except OSError as exc:
         code = _storage_error(exc)
         with LOCK:
             DIAGNOSTIC.clear()
             DIAGNOSTIC.update(stage='preflight', error=code, storage={'writable': False})
         raise mmhq.ImportError_(code) from None
-    return lock
+    finally:
+        locks.close()
 
 
 def recover_on_start(data):
@@ -159,7 +241,7 @@ def recover_on_start(data):
         except OSError as exc:
             _settle_error(_storage_error(exc))
         finally:
-            lock.release()
+            lock.close()
 
 
 def _settle_error(code, **details):
@@ -217,14 +299,14 @@ def _download(data, proxy='', setup_lock=None):
         _settle_error('failed')
     finally:
         if lock:
-            lock.release()
+            lock.close()
 
 
-def start_download(data, proxy=''):
+def start_download(data, proxy='', destination=None):
     with LOCK:
         if DOWNLOAD['state'] in ('running', 'installing') or mmhq.status(store(data))['state'] == 'running':
             raise mmhq.ImportError_('busy')
-        lock = _acquire(data)
+        lock = _acquire(data, destination)
         CANCEL.clear()
         mmhq.CANCEL.clear()
         DIAGNOSTIC.clear()
@@ -253,7 +335,7 @@ def start_import(path, data):
         except Exception:
             _settle_error('failed')
         finally:
-            lock.release()
+            lock.close()
     threading.Thread(target=run, name='car-model-import', daemon=True).start()
     return status(data)
 
@@ -273,5 +355,10 @@ def discard_partial(data):
             model_download.discard(store(data) / 'cache', PACK)
             DOWNLOAD.update(state='idle', stage='', done=0, error='')
         finally:
-            lock.release()
+            lock.close()
+    return status(data)
+
+def clear_archive(data):
+    with LOCK, _acquire(data):
+        (store(data) / 'cache' / PACK['name']).unlink(missing_ok=True)
     return status(data)

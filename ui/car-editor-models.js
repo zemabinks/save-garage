@@ -22,6 +22,10 @@
     failed: 'The models could not be imported. You can retry or choose another archive.'
   };
   Object.assign(errors, {
+    no_folder: 'Choose an existing folder on this computer.',
+    cant_read: 'This folder could not be opened. Choose a readable folder.',
+    folder_in_use: 'This folder contains another library. Choose another location.',
+    location_missing: 'Reconnect the drive containing your model library or choose another folder.',
     paused: 'Model setup is paused. Verified download checkpoints are kept for Resume.',
     index_failed: 'The app could not finish building the customization lists. Retry the installation.',
     incomplete: 'The model files or customization lists are incomplete. Retry to repair the installation.',
@@ -52,12 +56,15 @@
       <p>Optional pack for 184 vehicles, including parts, rims, tyres and textures. It unlocks the studio’s full parts lists, fitment, rim offset and handling options.</p>
       <p class="note">1.93 GiB download + 3.63 GiB extracted models. Allow about 6 GiB free for a fresh installation and staging. Existing model storage is checked before any download. Your saves and settings are not changed.</p>
       <div class="cm-progress" role="status" aria-live="polite"></div>
-      <div class="cm-actions"><button type="button" class="btn primary" data-cm-download>Download and install models</button><button type="button" class="btn quiet" data-cm-import>Import an existing zip or folder</button><button type="button" class="btn quiet" data-cm-cancel hidden>Pause setup</button><button type="button" class="btn quiet" data-cm-discard hidden>Discard partial download</button><button type="button" class="btn quiet" data-cm-diagnostics hidden>Copy diagnostic information</button></div><p class="note cm-copy" role="status"></p>
+      <div class="cm-actions"><button type="button" class="btn primary" data-cm-download>Download and install models</button><button type="button" class="btn quiet" data-cm-cache hidden>Remove cached zip</button><button type="button" class="btn quiet" data-cm-import>Import an existing zip or folder</button><button type="button" class="btn quiet" data-cm-cancel hidden>Pause setup</button><button type="button" class="btn quiet" data-cm-discard hidden>Discard partial download</button><button type="button" class="btn quiet" data-cm-diagnostics hidden>Copy diagnostic information</button></div><p class="note cm-copy" role="status"></p>
       <p class="note">If the in-app download is unavailable, <a href="https://github.com/expcodes/save-garage/releases/download/v1.56.0-mymods.3/mm-hq.zip" target="_blank" rel="noopener">download mm-hq.zip in your browser</a>, then choose Import an existing zip or folder above.</p>
       <p class="note">Car Editor Studio by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. <a href="https://github.com/expcodes/save-garage/releases/tag/v1.56.0-mymods.3" target="_blank" rel="noopener">Model pack release</a>. Game models and artwork remain the property of their respective owners.</p>`;
     document.body.append(dialog);
     dialog.querySelector('[data-cm-close]').addEventListener('click', () => dialog.close());
-    dialog.querySelector('[data-cm-download]').addEventListener('click', () => act('download'));
+    dialog.querySelector('[data-cm-download]').addEventListener('click', chooseDestination);
+    dialog.querySelector('[data-cm-cache]').addEventListener('click', () => {
+      if (confirm('Remove the cached model zip? Your installed models will stay available.')) act('clear-archive');
+    });
     dialog.querySelector('[data-cm-cancel]').addEventListener('click', () => act('cancel'));
     dialog.querySelector('[data-cm-discard]').addEventListener('click', () => act('discard'));
     dialog.querySelector('[data-cm-diagnostics]').addEventListener('click', async () => {
@@ -70,6 +77,52 @@
     });
     dialog.addEventListener('close', () => { if (current?.state !== 'running') { clearTimeout(timer); timer = null; } });
     return dialog;
+  }
+  async function chooseDestination() {
+    const picker = document.createElement('dialog');
+    picker.className = 'cm-dialog cm-destination';
+    picker.setAttribute('aria-label', 'Choose model storage');
+    picker.innerHTML = `<h2>Choose model storage</h2><p>The downloaded zip and installed models will stay in this folder on the computer running the app. A fresh installation needs about 6 GiB.</p>
+      <form class="cm-path"><label>Folder <input type="text" autocomplete="off" spellcheck="false"></label><button class="btn small quiet">Go</button></form>
+      <div class="cm-actions"><button type="button" class="btn small quiet" data-places>Drives and places</button><button type="button" class="btn small quiet" data-up>Parent folder</button><button type="button" class="btn small quiet" data-default>Use default</button></div>
+      <div class="cm-folder-list" aria-label="Folders"></div><p class="note" role="status"></p><div class="cm-actions"><button class="btn primary" data-cm-confirm disabled>Install here</button><button class="btn quiet" data-back>Cancel</button></div>`;
+    document.body.append(picker);
+    picker.addEventListener('close', () => picker.remove(), {once: true});
+    picker.showModal();
+    const input = picker.querySelector('input'), note = picker.querySelector('[role=status]');
+    const confirmButton = picker.querySelector('[data-cm-confirm]'), up = picker.querySelector('[data-up]');
+    let folder, defaultPath, serial = 0;
+    async function browse(path) {
+      const turn = ++serial;
+      folder = null; confirmButton.disabled = true; up.disabled = true;
+      const list = picker.querySelector('.cm-folder-list'); list.replaceChildren();
+      note.textContent = 'Reading folders…';
+      try {
+        const view = await request('locations', path === undefined ? {} : {path});
+        if (!picker.open || turn !== serial) return;
+        folder = view; defaultPath = view.default || defaultPath; input.value = view.path;
+        up.disabled = view.parent == null;
+        note.textContent = view.target ? `Install location: ${view.target}${view.freeBytes == null ? '' : ' · ' + bytes(view.freeBytes) + ' available'}` : view.path ? 'This location is unavailable. Reconnect the drive or choose another folder.' : 'Choose a drive or folder.';
+        for (const item of view.folders) {
+          const button = document.createElement('button'); button.type = 'button'; button.className = 'btn small quiet';
+          button.textContent = item.name; button.onclick = () => browse(item.path); list.append(button);
+        }
+        confirmButton.disabled = !view.target;
+      } catch (error) {
+        if (turn === serial) note.textContent = errors[error.message] || 'Could not open this folder.';
+      }
+    }
+    input.oninput = () => { ++serial; confirmButton.disabled = true; };
+    picker.querySelector('form').onsubmit = event => { event.preventDefault(); browse(input.value); };
+    picker.querySelector('[data-back]').onclick = () => picker.close();
+    picker.querySelector('[data-default]').onclick = () => browse(defaultPath);
+    picker.querySelector('[data-places]').onclick = () => browse('');
+    up.onclick = () => browse(folder.parent);
+    confirmButton.onclick = () => {
+      if (!folder?.target || input.value !== folder.path) return;
+      const destination = folder.path; picker.close(); act('download', {destination});
+    };
+    await browse();
   }
   async function showPicker(path = '') {
     makeDialog();
@@ -134,6 +187,7 @@
     const code = failure || (j.state === 'error' ? j.error : '');
     if (errors[code]) { const detail = document.createElement('p'); detail.className = 'note'; detail.textContent = `Error code: ${code}`; message.append(detail); }
     const download = dialog.querySelector('[data-cm-download]');
+    dialog.querySelector('[data-cm-cache]').hidden = running || !j.cachedArchive;
     download.disabled = running || failure === 'outdated';
     download.textContent = j.resumeBytes ? 'Resume download and install models' : j.ready ? 'Check and repair model pack' : 'Download and install models';
     dialog.querySelector('[data-cm-import]').disabled = running;
@@ -151,9 +205,12 @@
     if (wasRunning && current?.state === 'done' && current.ready) globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed'));
     if (current?.state === 'running') timer = setTimeout(poll, 700);
   }
-  async function act(action) {
+  async function act(action, data = {}) {
     failure = '';
-    try { current = await request(action); }
+    try {
+      current = await request(action, data);
+      if (action === 'download' && current.state === 'done' && current.ready) globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed'));
+    }
     catch (error) { failure = error.message; }
     paint();
     if (current?.state === 'running') { clearTimeout(timer); timer = setTimeout(poll, 500); }
