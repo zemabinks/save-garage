@@ -3465,6 +3465,7 @@
   const DK = {asked: {}, offers: {}, sent: {}, timer: 0, busy: false};
   const dkLocal = () => { try { const v = JSON.parse(localStorage.getItem(DK_LOCAL) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
   function dkLocalSet(key, rec) {
+    if (globalThis.SG_EDITOR_EXAMPLE) return;
     try {
       const all = dkLocal(), now = Date.now() / 1000;
       if (rec) all[key] = rec; else delete all[key];
@@ -3476,6 +3477,7 @@
   }
   // each state: ask once for the drafts kept for the saves open now, then keep the drafts up to date
   function dkState(st) {
+    if (globalThis.SG_EDITOR_EXAMPLE) return;
     const ask = (st.slots || []).filter(x => x.draftKey && !(x.draftKey in DK.asked));
     if (ask.length && !DK.busy) {
       DK.busy = true;
@@ -3522,6 +3524,7 @@
   function dkSchedule() { if (!DK.timer) DK.timer = setTimeout(() => dkFlush(false), 800); }
   // the drafts that changed, kept (final: the page is going away, so the request outlives it)
   function dkFlush(final) {
+    if (globalThis.SG_EDITOR_EXAMPLE) return;
     clearTimeout(DK.timer); DK.timer = 0;
     const sent = [];
     for (const s of S.state?.slots || []) {
@@ -10324,6 +10327,7 @@
     police: ['Add police cars, fire trucks and ambulances.', ['Pick a look', 'Select Add', GA3_SAVE]],
     special: ['Add edition cars, standout looks and special vehicles.', ['Pick a car', 'Select Add', GA3_SAVE]],
     props: ['Give your save garages and properties, so you have more spots.', ['Turn on a garage or property', GA3_SAVE]],
+    share: ['Share a car, or import a shared car into a free spot.', ['Export a car or choose an import', 'Check the destination', GA3_SAVE]],
   };
   // the changes waiting on a spot: a car picked for it, a parked car removed, replaced or changed
   function ga3SpotWaiting(file, o) {
@@ -19725,6 +19729,7 @@
   // can't start a second save, which the engine refused as busy and the bar then kept saying.
   function saveCurrentSlot(checked = false) { return saveSlot(S.slot, {checked}); }
   function saveSlot(file, opts = {}) {
+    if (globalThis.SG_EDITOR_EXAMPLE) { toast('Built-in example: changes cannot be saved or sent.', 'info'); return false; }
     const s = slotOf(file);
     if (!s) { saveRefused('bad_slot', String(file || '')); return false; }
     if (S.saving && !opts.again) return false;
@@ -20167,6 +20172,7 @@
   });
 
   window.addEventListener('beforeunload', e => {
+    if (globalThis.SG_EDITOR_EXAMPLE) return;
     if (reloading) return;                       // reloadForVersion: the edits come back after the reload
     const s = S.state?.slots?.find(x => editCount(draftOf(x.file), x.file) && dirty(x));
     if (s) { e.preventDefault(); e.returnValue = ''; }
