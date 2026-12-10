@@ -69,7 +69,9 @@ class NavigationParity(unittest.TestCase):
                   "\nconst labels=html=>[...html.matchAll(/class=\"ga-tab-lbl\">([^<]+)/g)].map(m=>m[1]);"
                   "const real=gaSubTabs({file:'test'},null,'special');assert(reads>0);reads=0;S.editorPreview=true;"
                   "const preview=gaSubTabs({catalogueReference:data},null,'special');"
-                  "assert.deepEqual(labels(preview),labels(real));assert.equal(labels(preview).length,8);"
+                  "assert.deepEqual(labels(preview),labels(real));"
+                  "assert.deepEqual(labels(preview),['Your garages','Mod shop','Merge Cars','Car Editor Studio',"
+                  "'Add a car','Police & emergency','Edition & Special','Garages and properties','Share & import']);"
                   "assert(labels(preview).includes('Edition & Special'));assert(preview.includes('ga-tab-special'));"
                   "assert(preview.includes('data-act=\"ga-sub\"'));assert(preview.includes('—')); assert.equal(reads,0);")
 
