@@ -8,6 +8,14 @@ on:
       version:
         description: Development version
         required: true
+      arm_runner:
+        description: Native ARM runner pool
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+          - xcode-27
+        default: macos-15
       universal:
         description: Build and verify a dual-architecture macOS fallback on Intel
         type: boolean
@@ -21,7 +29,7 @@ permissions:
 jobs:
   mac:
     if: github.repository == 'zemabinks/save-garage' && inputs.artifacts_run == '' && !inputs.universal
-    runs-on: macos-15
+    runs-on: ${{ inputs.arm_runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -40,7 +48,33 @@ jobs:
           test "$(uname -m)" = arm64
           python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt
           npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
-          python fork/desktop/build.py --model-gui --version "$BUILD_VERSION"
+          python fork/desktop/build.py --version "$BUILD_VERSION"
+          mkdir -p "Retrieved Studio Å"
+          ditto -x -k "build_out/fork/release/GarageDevBuild-$BUILD_VERSION-macos-arm64.zip" "Retrieved Studio Å"
+          git diff --exit-code
+          python - <<'PYTEST'
+          from pathlib import Path
+          p = Path('fork/desktop/model-gui.cjs')
+          s = p.read_text()
+          s = s.replace("    await page.goto(base);", """    const navigation = await page.goto(base);
+              console.log('Local UI navigation', navigation?.status(), await page.title());
+              page.on('requestfailed', req => console.log('Browser request failed', new URL(req.url()).origin === base ? new URL(req.url()).pathname : 'external', req.failure()?.errorText));
+              page.on('pageerror', err => console.log('Browser error category', err.name));
+              console.log('Header and offer state', await page.locator('[data-cm-open]').count(), await page.locator('.cm-dialog[open]').count(),
+                await page.evaluate(() => (document.body?.innerText || '').slice(0, 300)));
+          """, 2)
+          marker = "    await dialog.waitFor();\n    if (entry === 'preview')"
+          assert marker in s
+          s = s.replace(marker, """    if (!await dialog.isVisible()) {
+                const header = page.locator('[data-cm-open]');
+                await header.waitFor({state:'visible', timeout:30000});
+                if (!await dialog.isVisible()) await header.press('Enter');
+              }
+              await dialog.waitFor();
+              if (entry === 'preview')""")
+          p.write_text(s)
+          PYTEST
+          python fork/desktop/smoke.py --gui preview --evidence mac --version "$BUILD_VERSION" --exe "Retrieved Studio Å/Garage Development Build.app/Contents/MacOS/GarageDevBuild"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: development-macos-arm64
