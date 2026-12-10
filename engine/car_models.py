@@ -121,7 +121,7 @@ def _tick(data, stage, done, total, **extra):
                 RATE.update(at=now, done=done)
         DOWNLOAD.update(stage=stage, done=done, total=total)
         DIAGNOSTIC.update(stage=stage, downloadedBytes=done if stage in ('download', 'retry') else DIAGNOSTIC.get('downloadedBytes', 0))
-        for key in ('http', 'resumed', 'transport', 'proxy', 'network'):
+        for key in ('http', 'resumed', 'resumeOffset', 'transport', 'proxy', 'network'):
             if extra.get(key) is not None:
                 DIAGNOSTIC[key] = extra[key]
 

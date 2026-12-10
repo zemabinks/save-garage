@@ -331,6 +331,7 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
                 def progress(count, http):
                     tick('download', start + count, pack['bytes'], http=http,
                          resumed=bool(state and state['done'] or attempts and start),
+                         resumeOffset=start if state and start == state['done'] and http == 206 else None,
                          transport=transport.name, proxy=proxy_mode)
                 try:
                     transport.request(pack['url'], start, end, pack['bytes'], validator,
