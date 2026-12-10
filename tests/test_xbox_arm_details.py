@@ -49,6 +49,9 @@ class Arm(unittest.TestCase):
         self.assertNotIn('xbox_account_changed', native_bridge.ARM_SUSPECT)
 
     def test_machine_from_the_environment(self):
+        for unavailable in (patch('ctypes.WinDLL', side_effect=OSError, create=True), patch.dict('sys.modules', {'winreg': None})):
+            unavailable.start()
+            self.addCleanup(unavailable.stop)
         # off Windows (no IsWow64Process2) it falls back to the environment; the real processor comes first
         with patch.object(native_bridge, 'os', SimpleNamespace(environ={'PROCESSOR_ARCHITECTURE': 'x86', 'PROCESSOR_ARCHITEW6432': 'ARM64'})):
             self.assertEqual(native_bridge.native_machine(), 'ARM64')

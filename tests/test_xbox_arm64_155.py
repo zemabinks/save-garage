@@ -166,7 +166,7 @@ class RunAsArm64(unittest.TestCase):
         self.assertEqual(k.live, {'lists': 0, 'handles': set()})
 
     def test_not_windows_is_a_refusal(self):
-        with self.assertRaises(AttributeError):                     # no ctypes.WinDLL here
+        with patch('ctypes.WinDLL', side_effect=AttributeError, create=True), self.assertRaises(AttributeError):
             nb.run_as_arm64(COMMAND, 30)
 
 
