@@ -1,0 +1,115 @@
+# Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
+"""The preview uses the actual editor with an isolated, valid, synthetic example; never a player slot."""
+import email.message
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+from unittest.mock import patch
+
+import synth  # noqa: F401
+import app
+import editor_example as E
+import featurelib as fl
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ExampleModels(unittest.TestCase):
+    def test_example_opens_as_a_normal_save_and_has_both_characters_and_real_garage_models(self):
+        data = E.example_bytes()
+        app.validate_recovery(data)
+        slot = E.example_slot()
+        self.assertEqual(app.slot_bytes(slot), data)
+        self.assertGreater(len(E.response(app, 'garage', {})['vehicles']), 0)
+        items = E.response(app, 'items', {})
+        self.assertEqual({c['key'] for c in items['characters']}, {'lucia', 'jason'})
+        self.assertTrue(all(c['problem'] is None for c in items['characters']))
+
+    def test_every_editor_read_model_is_available_without_layout_errors(self):
+        for path in ('slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'outfit-editor'):
+            with self.subTest(path=path):
+                result = E.response(app, path, {})
+                self.assertFalse(result.get('errors'), result.get('errors'))
+                self.assertIsNone(result.get('problem'))
+                json.dumps(result)
+
+    def test_preview_readers_never_resolve_a_live_slot_session_or_user_file(self):
+        class PrivateState(dict):
+            def __getitem__(self, key): raise AssertionError('live state read: ' + key)
+            def get(self, *args): raise AssertionError('live state read')
+        with patch.object(app, 'STATE', PrivateState()), patch.object(app, 'CACHE', {}), \
+             patch.object(app, 'CACHE_BUILDING', {}), \
+             patch.object(app, 'slot_by_file', side_effect=AssertionError('live slot lookup')), \
+             patch.object(app, 'ready_slots', side_effect=AssertionError('live save enumeration')):
+            for path in ('state', 'slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'outfit-editor'):
+                with self.subTest(path=path):
+                    result = E.response(app, path, {'file': ['../../private-save']})
+                    self.assertIsInstance(result, dict)
+            self.assertTrue(all(key[0] == 'editor-example' for key in app.CACHE))
+
+    def test_public_example_state_contains_no_bytes_paths_account_or_draft_storage_key(self):
+        state = E.response(app, 'state', {})
+        self.assertTrue(state['editorExample'])
+        self.assertEqual(state['selectionId'], 'editor-example')
+        for slot in state['slots']:
+            for key in ('dir', 'account', 'draftKey', '_example_bytes'):
+                self.assertNotIn(key, slot)
+        json.dumps(state)
+
+    def test_example_endpoint_never_accepts_a_post(self):
+        h = app.H.__new__(app.H)
+        h.client_address, h.path, h.command, h.request_version = ('127.0.0.1', 12345), '/api/editor-example/patch', 'POST', 'HTTP/1.1'
+        h.requestline = 'POST /api/editor-example/patch HTTP/1.1'
+        h.headers = email.message.Message(); h.headers['Host'] = 'localhost'
+        h.rfile, h.wfile = io.BytesIO(b'{}'), io.BytesIO()
+        with patch.object(app, 'TOKEN', ''): h.do_POST()
+        head, _, body = h.wfile.getvalue().partition(b'\r\n\r\n')
+        self.assertEqual(int(head.split()[1]), 403)
+        self.assertEqual(json.loads(body)['error'], 'preview_read_only')
+
+    def test_preview_controller_opens_the_real_app_instead_of_rendering_duplicate_cards(self):
+        controller = (ROOT / 'ui/editor-preview.js').read_text('utf-8')
+        self.assertIn('src="/?editor-example=1"', controller)
+        self.assertNotIn('function card(', controller)
+        self.assertNotIn('function gallery(', controller)
+        self.assertNotIn('art/vehicles/', controller)
+        self.assertNotIn('data-ep-item', controller)
+
+
+@unittest.skipUnless(shutil.which('node'), 'node unavailable')
+class ExampleTransport(unittest.TestCase):
+    def test_transport_routes_example_reads_blocks_all_writes_and_isolates_storage(self):
+        script = """
+const assert=require('node:assert/strict'), vm=require('node:vm');
+const calls=[],originalStorage={sentinel:'personal'};
+const window={fetch:async(url,options)=>{calls.push(String(url));return new Response('{}')},localStorage:originalStorage};
+const ctx={window,URL,URLSearchParams,Request,Response,location:{search:'?editor-example=1',href:'http://localhost/',origin:'http://localhost'},document:{addEventListener(){}}};
+vm.runInNewContext(SOURCE,ctx);
+(async()=>{
+assert(window.SG_EDITOR_EXAMPLE);
+for(const url of ['/api/patch','/api/drafts','/api/console','/api/upload','https://discord.com/api/example'])
+ assert.equal((await window.fetch(url,{method:'POST',body:'{}'})).status,403);
+assert.equal(calls.length,0);
+await window.fetch('/api/state?poll=1');assert.equal(calls[0],'http://localhost/api/editor-example/state?poll=1');
+await window.fetch('/api/items?file=private');assert.equal(calls[1],'http://localhost/api/editor-example/items?file=private');
+assert.equal((await window.fetch('/api/local-file?selectionId=private')).status,403);
+assert.equal(calls.length,2);
+await window.fetch('/api/items/catalog');assert.equal(calls.length,3);
+window.localStorage.setItem('sentinel','example');assert.equal(originalStorage.sentinel,'personal');
+assert.equal(window.localStorage.getItem('sentinel'),'example');
+})().catch(e=>{console.error(e);process.exitCode=1});
+""".replace('SOURCE', json.dumps((ROOT / 'ui/editor-example-runtime.js').read_text('utf-8')))
+        p = subprocess.run([shutil.which('node')], input=script, text=True, capture_output=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_every_real_garage_subpage_has_its_intro_so_share_import_can_render(self):
+        js = (ROOT / 'ui/app.js').read_text('utf-8')
+        a = js.index('  const GA3_LEAD = {')
+        source = js[a:js.index('  // the changes waiting', a)]
+        script = "const assert=require('node:assert/strict');const GA3_SAVE='Save edits';\n" + source + "\n"
+        script += "for(const id of ['mine','studio','merge','add','police','special','props','share']) {assert(Array.isArray(GA3_LEAD[id]),id);assert(Array.isArray(GA3_LEAD[id][1]),id)}"
+        p = subprocess.run([shutil.which('node')], input=script, text=True, capture_output=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)

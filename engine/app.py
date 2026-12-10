@@ -2060,6 +2060,7 @@ def mm_base_words(slot):
 
 
 def slot_bytes(slot):
+    if isinstance(slot.get('_example_bytes'), bytes): return slot['_example_bytes']
     return (Path(slot['dir']) / slot['inner']).read_bytes()
 
 
@@ -2071,7 +2072,7 @@ def cached(key, fn):
     """fn() for this session, built once: the page asks for the same data from several places at once (four GET
     /api/items when Wardrobe and gear opened, each building it, 1.53.0), so a second request for a key being built
     waits for that build instead of starting its own."""
-    k = (STATE['session'],) + key
+    k = ('editor-example' if len(key) > 1 and key[1] == '__editor_example__SARC0001' else STATE['session'],) + key
     got = CACHE.get(k, _MISSING)
     if got is not _MISSING:
         return got
@@ -2100,7 +2101,7 @@ def is_ps5_session():
     return str(plat.get('source') or 'ps5').lower() == 'ps5'
 
 
-def completion_readers(b, parts=None):
+def completion_readers(b, parts=None, ps5=None):
     """(key, reader) for every part of the Completion tab. The checklist comes last: run in order with parts = the dict
     the results go into, it checks each line against the other parts' items (itemsAgree) without reading them again."""
     import compendium, discovery, challenges, gyms, activities, checklist, tasks, gangs, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, sidemissions, hideoutwatches, heistprep
@@ -2113,7 +2114,7 @@ def completion_readers(b, parts=None):
                ('collectibles', lambda: collectibles.read(b)), ('missedEvents', lambda: socialposts.read(b)), ('storyFixes', lambda: storyfixes.read(b)),
                ('hideoutWatches', lambda: hideoutwatches.read(b)), ('heistPrep', lambda: heistprep.read(b)),
                ('cheats', lambda: challenges.read_cheats(b))]
-    if is_ps5_session():
+    if (is_ps5_session() if ps5 is None else ps5):
         readers.append(('sidemissions', lambda: sidemissions.read(b)))
     readers.append(('checklist', lambda: checklist.read(b, parts=parts)))
     return readers
@@ -2394,10 +2395,11 @@ def outfit_art_remove(key):
     return outfit_art_manifest()
 
 
-def outfit_art_manifest():
+def outfit_art_manifest(bundled_only=False):
     """Local user-supplied outfit screenshots in ui/art/outfits/ or <DATA>/outfit-art/ (read only: stem -> URL)."""
     items = {}
-    sources = ((UI / 'art' / 'outfits', 'art/outfits/'), (DATA / 'outfit-art', '/api/outfit-art/'))
+    sources = ((UI / 'art' / 'outfits', 'art/outfits/'),)
+    if not bundled_only: sources += ((DATA / 'outfit-art', '/api/outfit-art/'),)
     for folder, prefix in sources:
         if not folder.is_dir():
             continue
@@ -2464,7 +2466,7 @@ def slot_detail(slot):
 def slot_stats(slot):
     def build():
         t = savedit.stats_table(savedit.section(slot_bytes(slot), money.SEC_STAT))
-        vk = varying_keys()
+        vk = set() if slot.get('_example_bytes') else varying_keys()
         for G in t['groups']:
             G['varies'] = [r for r in range(len(G['value'])) if (G['key'], G['base'][r], G['qual'][r], G['owner'][r]) in vk]
         return json.dumps(t, ensure_ascii=False).encode('utf-8')
@@ -6238,6 +6240,14 @@ class H(BaseHTTPRequestHandler):
             if TOKEN and not path.startswith('/api/') and self._local_only(token=False):
                 return self._send(403, raw=CLOSED_PAGE, ctype='text/html; charset=utf-8')
             return self._send(403, {'error': 'forbidden'})
+        if path.startswith('/api/editor-example/'):
+            try:
+                import editor_example
+                return self._send(200, editor_example.response(sys.modules[__name__], path[len('/api/editor-example/'):], parse_qs(url.query)))
+            except KeyError:
+                return self._send(404, {'error': 'not_found'})
+            except Exception as e:
+                return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
         if path.startswith(('/api/xbox/', '/api/platform/')):
             return self._xbox('GET', url)
         if path.startswith('/api/local-enc/'):
@@ -6560,13 +6570,18 @@ class H(BaseHTTPRequestHandler):
                           rb'\1="\2?v=' + VERSION.encode() + rb'"', data)
         headers = {'X-Content-Type-Options': 'nosniff'}
         if f.suffix == '.html':                          # engine/models3d.py: the page's one policy (Teleport map, View in 3D)
-            headers.update({'Content-Security-Policy': models3d.page_csp(data, CFG), 'Referrer-Policy': 'no-referrer'})
+            policy = models3d.page_csp(data, CFG)
+            if f.name == 'index.html' and parse_qs(url.query).get('editor-example') == ['1']:
+                policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+            headers.update({'Content-Security-Policy': policy, 'Referrer-Policy': 'no-referrer'})
         ctype = STATIC_TYPES.get(f.suffix.lower()) or mimetypes.guess_type(str(f))[0] or 'application/octet-stream'
         self._send(200, raw=data, ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.mjs', '.css') else ''), headers=headers)
 
     def do_POST(self):
         if not self._local_only():
             return self._send(403, {'error': 'forbidden'})
+        if urlsplit(self.path).path.startswith('/api/editor-example/'):
+            return self._send(403, {'error': 'preview_read_only'})
         try:
             n = int(self.headers.get('Content-Length') or 0)
             if urlsplit(self.path).path.startswith('/api/xbox-cloud/'):

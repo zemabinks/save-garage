@@ -5215,3 +5215,14 @@ button.gg3-sw.gg3-hit, li.gg3-sw.gg3-hit .gg3-chip { outline: 2px dotted var(--s
 .ep .wd-cats button { width:100%; text-align:start; display:flex; gap:.5rem; align-items:center; }
 .ep .ga-tab-n { white-space:normal; }
 @media (max-width:700px) { .ep-wardrobe-layout { grid-template-columns:1fr; } .ep .wd-cats { display:flex; flex-wrap:wrap; gap:.35rem; } .ep .wd-cats button { width:auto; } }
+
+/* The real editor runs in an isolated full-window browsing context. Only this safety ribbon is extra. */
+.ep-frame { position:fixed; inset:0; width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:0; border-radius:0; background:var(--sg-bg); color:var(--sg-text-1); overflow:hidden; }
+.ep-frame[open] { display:grid; grid-template-rows:48px minmax(0,1fr); }
+.ep-frame::backdrop { background:var(--sg-bg); }
+.ep-frame-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem 1rem; padding:.35rem 1rem; min-height:0; border-bottom:1px solid var(--sg-line-2); background:var(--sg-surface-2); }
+.ep-frame-bar p { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem 1rem; font-size:.8rem; }
+.ep-frame-bar p span { color:var(--sg-text-2); }
+.ep-frame iframe { width:100%; height:100%; min-height:0; border:0; }
+
+@media (max-width:600px) { .ep-frame[open] { grid-template-rows:96px minmax(0,1fr); } }
