@@ -11,6 +11,8 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     private var page: WKWebView!
     private var ready = false
     private var quitting = false
+    private var checkingQuit = false
+    private var downloads: [ObjectIdentifier: (temporary: URL, final: URL)] = [:]
     private let port = Int(ProcessInfo.processInfo.environment["SAVEGARAGE_PORT"] ?? "7387") ?? 7387
     private let token = UUID().uuidString + UUID().uuidString
     private var base: URL { URL(string: "http://127.0.0.1:\(port)")! }
@@ -68,7 +70,7 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         engine.terminationHandler = { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self = self, !self.quitting else { return }
-                if self.ready { NSApp.terminate(nil) }
+                if self.ready { if !self.checkingQuit { NSApp.terminate(nil) } }
                 else { self.fail("The editor could not start. Quit any earlier development build that is running, then reopen this app.") }
             }
         }
@@ -124,9 +126,48 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     @objc func showEditor() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
     @objc func openBrowser() { if ready { NSWorkspace.shared.open(entry) } }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showEditor(); return true }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard ready, engine.isRunning, !quitting else { return .terminateNow }
+        if checkingQuit { return .terminateLater }
+        checkingQuit = true
+        // Ask the editor about pending edits and use its ordinary guarded Quit endpoint.
+        page.evaluateJavaScript("window.dispatchEvent(new Event('beforeunload', {cancelable: true}))") { clean, _ in
+            if (clean as? Bool) != true || !self.downloads.isEmpty {
+                let alert = NSAlert()
+                alert.messageText = "Quit the editor?"
+                alert.informativeText = "An edit or export may still be in progress."
+                alert.addButton(withTitle: "Keep Editing")
+                alert.addButton(withTitle: "Quit")
+                guard alert.runModal() == .alertSecondButtonReturn else {
+                    self.checkingQuit = false; sender.reply(toApplicationShouldTerminate: false); return
+                }
+            }
+            var req = URLRequest(url: self.base.appendingPathComponent("api/quit"))
+            req.httpMethod = "POST"
+            req.httpBody = Data("{}".utf8)
+            req.timeoutInterval = 5
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue(self.token, forHTTPHeaderField: "X-SaveGarage-Token")
+            URLSession.shared.dataTask(with: req) { _, response, _ in
+                DispatchQueue.main.async {
+                    let allowed = !self.engine.isRunning || (response as? HTTPURLResponse)?.statusCode == 200
+                    self.checkingQuit = false; self.quitting = allowed
+                    if !allowed {
+                        let alert = NSAlert()
+                        alert.messageText = "The editor is still running"
+                        alert.informativeText = "Check the current operation in the editor and quit again when it finishes."
+                        alert.runModal()
+                    }
+                    sender.reply(toApplicationShouldTerminate: allowed)
+                }
+            }.resume()
+        }
+        return .terminateLater
+    }
     func applicationWillTerminate(_ notification: Notification) {
         quitting = true
         lifeline.fileHandleForWriting.closeFile()
+        for file in downloads.values { try? FileManager.default.removeItem(at: file.temporary) }
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let url = webView.url, local(url) else { return }
@@ -159,7 +200,30 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = (suggestedFilename as NSString).lastPathComponent
-        panel.beginSheetModal(for: window) { answer in completionHandler(answer == .OK ? panel.url : nil) }
+        panel.beginSheetModal(for: window) { answer in
+            guard answer == .OK, let final = panel.url else { return completionHandler(nil) }
+            let temporary = final.deletingLastPathComponent().appendingPathComponent(".garage-export-" + UUID().uuidString)
+            self.downloads[ObjectIdentifier(download)] = (temporary, final)
+            completionHandler(temporary)
+        }
+    }
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        do {
+            if FileManager.default.fileExists(atPath: file.final.path) {
+                _ = try FileManager.default.replaceItemAt(file.final, withItemAt: file.temporary)
+            } else {
+                try FileManager.default.moveItem(at: file.temporary, to: file.final)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: file.temporary)
+            NSAlert(error: error).beginSheetModal(for: window)
+        }
+    }
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        guard let file = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        try? FileManager.default.removeItem(at: file.temporary)
+        NSAlert(error: error).beginSheetModal(for: window)
     }
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         let panel = NSOpenPanel()

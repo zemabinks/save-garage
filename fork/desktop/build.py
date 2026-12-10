@@ -200,6 +200,8 @@ def build(version, model_gui=False):
         run('xcrun', 'swiftc', '-O', '-target', arch_target + '-apple-macos12.0',
             ROOT/'fork/desktop/MacWindow.swift', '-o', app/'Contents/MacOS/GarageDesktop')
         meta['LSMinimumSystemVersion'] = '12.0'
+        meta['NSAppTransportSecurity'] = {'NSExceptionDomains': {
+            '127.0.0.1': {'NSExceptionAllowsInsecureHTTPLoads': True}}}
         plist.write_bytes(plistlib.dumps(meta))
         renamed = dist/(DISPLAY+'.app')
         if renamed.exists(): shutil.rmtree(renamed)
