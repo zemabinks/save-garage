@@ -71,6 +71,9 @@ def stage(version):
     s = s[:start] + 'from fork_release import ManualUpdater\nUPDATER = ManualUpdater(VERSION)' + s[end:]
     s = s.replace('<title>Save Garage</title>', '<title>Garage Development Build</title>')
     p.write_text(s)
+    p = target / 'engine/winfirewall.py'
+    firewall = change(p.read_text(), "RULE_TCP = 'Save Garage PS5 TCP 1004-1005'", "RULE_TCP = 'Garage Development Build PS5 TCP 1004-1005'")
+    p.write_text(change(firewall, "RULE_UDP = 'Save Garage PS5 UDP 1006'", "RULE_UDP = 'Garage Development Build PS5 UDP 1006'"))
     p = target / 'engine/main.py'
     p.write_text(change(p.read_text(), '        bootstrap.run(BASE)', '        pass  # Fork packages use manual downloads; never install official updates.'))
     p = target / 'ui/index.html'

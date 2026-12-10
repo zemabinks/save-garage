@@ -25,6 +25,7 @@ class DesktopDistribution(unittest.TestCase):
         self.assertIn("APP_SUPPORT / 'GarageDevBuild'",app)
         self.assertNotIn("DATA = APP_SUPPORT / 'SaveGarage'",app)
         self.assertIn('UPDATER = ManualUpdater(VERSION)',app)
+        self.assertIn("RULE_TCP = 'Garage Development Build",(self.stage/'engine/winfirewall.py').read_text())
         self.assertNotIn('bootstrap.run(BASE)',(self.stage/'engine/main.py').read_text())
 
     def test_notices_credits_models_and_private_files(self):
