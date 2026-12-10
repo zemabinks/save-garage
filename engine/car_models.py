@@ -97,7 +97,17 @@ def locations(data, chosen=None):
         free = shutil.disk_usage(probe).free if probe.is_dir() else None
     except OSError:
         raise mmhq.ImportError_('cant_read') from None
+    required = None
+    if target is not None:
+        cache = target / 'cache'
+        checkpoint = model_download.partial_info(cache, PACK) or {}
+        try:
+            complete_zip = (cache / PACK['name']).stat().st_size == PACK['bytes']
+        except OSError:
+            complete_zip = False
+        required = _required_space(checkpoint.get('done', 0), not complete_zip)
     return {'path': str(folder), 'target': str(target) if target else None, 'active': str(active),
+            'requiredBytes': required,
             'freeBytes': free, 'default': str(Path(data) / 'car-editor'),
             'parent': str(parent) if parent != folder else '',
             'folders': [{'name': p.name, 'path': str(p)} for p in entries[:2000]]}
@@ -117,7 +127,7 @@ def app_info():
     frozen = bool(getattr(sys, 'frozen', False))
     kind = ('installed' if (Path(sys.executable).parent / 'unins000.exe').is_file() else 'portable') if frozen and os.name == 'nt' else 'app bundle' if frozen and sys.platform == 'darwin' else 'packaged' if frozen else 'source'
     return {'appBuild': version, 'os': platform.system(), 'osRelease': platform.release(),
-            'architecture': platform.machine(), 'buildKind': kind, 'installerProtocol': 2}
+            'architecture': platform.machine(), 'buildKind': kind, 'installerProtocol': 3}
 
 
 def diagnostics(data):
@@ -146,7 +156,7 @@ def status(data):
     out['ready'] = bool(committed)
     out['cachedArchive'] = (store(data) / 'cache' / PACK['name']).is_file()
     out['pack'] = dict(PACK)
-    out['installerProtocol'] = 2
+    out['installerProtocol'] = 3
     out['storage'] = dict(DIAGNOSTIC.get('storage') or {})
     return out
 
@@ -156,6 +166,10 @@ def _update(**values):
         DOWNLOAD.update(values)
 
 
+def _required_space(done, needs_download):
+    return PACK.get('expanded', 0) + (max(0, PACK['bytes'] - done) if needs_download else 0) + (256 << 20)
+
+
 def _space(data, done=0, needs_download=True):
     cache = store(data) / 'cache'
     cache.mkdir(parents=True, exist_ok=True)
@@ -163,7 +177,7 @@ def _space(data, done=0, needs_download=True):
     os.close(fd)
     os.unlink(path)
     # Streaming writes go directly into the verified checkpoint, without a second archive.
-    required = PACK.get('expanded', 0) + (max(0, PACK['bytes'] - done) if needs_download else 0) + (256 << 20)
+    required = _required_space(done, needs_download)
     free = shutil.disk_usage(cache).free
     with LOCK:
         DIAGNOSTIC['storage'] = {'requiredBytes': required, 'freeBytes': free, 'enough': free >= required, 'writable': True}
