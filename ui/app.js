@@ -10855,7 +10855,7 @@
       eligible.push(v);
       if (v.plateTested === false) untested++;
       if (!problem) {
-        if (gaPlateNorm(g.plates[v.key]?.to ?? v.plate) === text) already++;
+        if ((g.plates[v.key]?.to ?? v.plate) === text) already++;
         else change.push(v);
       }
     }
@@ -10872,7 +10872,7 @@
     const action = [];
     for (const v of info.change) {
       const before = g.plates[v.key];
-      if (gaPlateNorm(v.plate) === info.text) delete g.plates[v.key];
+      if (v.plate === info.text) delete g.plates[v.key];
       else g.plates[v.key] = {key: v.key, from: v.plate || '', to: info.text};
       action.push({key: v.key, before, after: g.plates[v.key]});
     }

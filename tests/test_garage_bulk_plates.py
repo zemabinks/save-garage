@@ -101,6 +101,19 @@ class BulkPlates(unittest.TestCase):
           assert.equal(apply(), 3);
         """)
 
+    def test_a_reverting_saved_layout_is_rewritten_exactly_as_the_individual_editor(self):
+        data = _make_garage_save([{'model':'chavosxs','spot':0,'key':0x1001,'plate':b'ZE  MAN '}])
+        request = self.run_ui("""
+          assert.equal(G.vehicles[0].plateReverts,true);
+          set('ZE','MAN'); assert.equal(info().already,0); assert.equal(apply(),1);
+          console.log(JSON.stringify(gaEdit(g)));
+        """, data)
+        self.assertEqual(request['plates'], [{'key':'00001001','from':'ZE  MAN','to':'ZE   MAN'}])
+        out, _ = garage.apply(data, request)
+        car = garage.read(out)['vehicles'][0]
+        self.assertEqual(car['plate'], 'ZE   MAN')
+        self.assertFalse(car['plateReverts'])
+
     def test_supported_layouts_and_rejected_inputs_reuse_upstream_validation(self):
         self.run_ui("""
           for (const [l, r, text] of [['ZE','MAN','ZE   MAN'],['ABC','123','ABC  123'],['AB','CD','AB    CD'],['PAR','TYGRL','PARTYGRL'],['PAR','TYGR',' PARTYGR']]) {
