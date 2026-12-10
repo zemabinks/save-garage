@@ -152,6 +152,22 @@ class ResumableDownload(unittest.TestCase):
                 self.assertEqual(md.partial_info(self.cache, self.pack)['done'], 50000)
     def test_temporary_server_failure_recovers(self):
         self.mode = 'http503'; self.failures = 1; self.assert_complete()
+
+    def test_address_family_probes_do_not_strand_ipv6_only_connections(self):
+        for error, expected in [(md.DownloadError('download_http', http=503, retry=True), [False, False, False]),
+                                (md._curl_error(7), [False, True, False])]:
+            with self.subTest(error=error.code):
+                attempts = []
+                original = md.CurlTransport.request
+                def request(transport, *args, **kw):
+                    attempts.append(kw['ipv4'])
+                    if len(attempts) <= 2:
+                        raise error
+                    return original(transport, *args, **kw)
+                (self.cache / self.pack['name']).unlink(missing_ok=True)
+                with mock.patch.object(md.CurlTransport, 'request', request):
+                    self.assert_complete()
+                self.assertEqual(attempts[:3], expected)
     def test_missing_system_client_is_reported_without_downloading_a_replacement(self):
         with mock.patch.object(md.updater, 'curl_path', return_value=str(self.cache / 'does not exist')):
             with self.assertRaisesRegex(md.DownloadError, 'download_client'): self.download()

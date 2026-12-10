@@ -302,6 +302,7 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
         atomic_json(meta, {'pack': identity(pack), 'done': done, 'digest': digest.hexdigest(), 'validator': validator})
     checkpoint()
     full_request = False
+    ipv4_probe = False
     while done < pack['bytes']:
         if stop.is_set():
             raise DownloadError('cancelled')
@@ -333,7 +334,7 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
                          transport=transport.name, proxy=proxy_mode)
                 try:
                     transport.request(pack['url'], start, end, pack['bytes'], validator,
-                                      cache, stop, write, progress, ipv4=attempts > 0)
+                                      cache, stop, write, progress, ipv4=ipv4_probe)
                 finally:
                     if done > persisted:
                         sync()
@@ -353,11 +354,13 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
             attempts += 1
             if not exc.retry or attempts > 3:
                 raise
+            ipv4_probe = not ipv4_probe and exc.transport in ('curl_6', 'curl_7', 'curl_28')
             tick('retry', done, pack['bytes'], http=exc.http, network=exc.transport)
             if stop.wait(min(2 ** attempts, 30)):
                 raise DownloadError('cancelled')
         else:
             attempts = 0
+            ipv4_probe = False
     if verify(part, pack['bytes'], 'verify') != pack['sha256']:
         discard(cache, pack)
         raise DownloadError('checksum')
