@@ -22,7 +22,7 @@ import threading
 import time
 import unittest
 import zipfile
-from contextlib import redirect_stdout
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -463,7 +463,9 @@ class Pairing(unittest.TestCase):
                 opts['keyRetry'] = key_retry
             out = io.StringIO()
             t0 = time.monotonic()
-            with redirect_stdout(out), patch.object(dt_pair, 'KEY_SLOW', 0.2), patch.object(dt_pair, 'KEY_RETRY_WINDOW', 1.0):
+            # Capture only the pairing module's JSON stream. Other services log to process stdout.
+            with patch.object(dt_pair, 'print', partial(print, file=out), create=True), \
+                    patch.object(dt_pair, 'KEY_SLOW', 0.2), patch.object(dt_pair, 'KEY_RETRY_WINDOW', 1.0):
                 try:
                     dt_pair.pair(opts, discovery_port=free_port(socket.SOCK_DGRAM), command_port=tcp, bind_ip='127.0.0.1')
                     error = None
@@ -515,8 +517,6 @@ class Download(unittest.TestCase):
 
         def tried(opts):
             tries.append(opts)
-            if cancel_after and len(tries) == cancel_after:
-                threading.Timer(0.05, app.CANCEL.set).start()
             return {'entries': [], 'users': [], 'nosave': False, 'err': err, 'files': 0, 'chosen': None, 'stage': 'connecting'}
 
         class Keys:
@@ -527,6 +527,13 @@ class Download(unittest.TestCase):
                 def since(t0):
                     return [Derivation(why)]
         real_stage = app.stage
+
+        def record_stage(name, **kw):
+            stages.append(name)
+            result = real_stage(name, **kw)
+            if name == 'key_queue_wait' and len(tries) == cancel_after:
+                app.CANCEL.set()  # cancel as the requested attempt enters its actual retry wait
+            return result
         with tempfile.TemporaryDirectory() as folder, patch.object(app, 'DATA', Path(folder)), \
                 patch.dict(app.STATE, {'console': {'host': '192.168.1.5', 'hostId': 'AABBCCDDEEFF', 'firmware': '14400005'},
                                        'paired': True}), \
@@ -534,7 +541,7 @@ class Download(unittest.TestCase):
                 patch.object(app.G, 'reachable', return_value=True), patch.object(app, 'relay', return_value=Keys), \
                 patch.object(app, 'download_try', side_effect=tried), patch.object(app, 'QUEUE_RETRY_WAITS', (0.05, 0.1)), \
                 patch.object(app, 'KEY_RETRY_WAIT', 0.05), \
-                patch.object(app, 'stage', side_effect=lambda s, **kw: (stages.append(s), real_stage(s, **kw))):
+                patch.object(app, 'stage', side_effect=record_stage):
             app.CANCEL.clear()
             try:
                 with self.assertRaises(app.Fail) as got:
