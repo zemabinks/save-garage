@@ -3545,7 +3545,7 @@
     const status = preview ? {} : {money: (() => { const bank = (s.items || []).find(x => x.kind === 'bank'); return bank ? `<span>Bank</span> <span class="cash fig">$${nf.format(bank.value)}</span>` : ''; })(),
       complete: pct != null ? `<span class="fig">${esc(`${nf2.format(pct)}% complete`)}</span>` : ''};
     return `${preview ? '' : supportNudge()}<section class="hub" aria-labelledby="hub-h"><h2 class="hub-h" id="hub-h">What do you want to change?</h2>
-      ${preview ? '' : paCard(s)}
+      ${paCard(s)}
       <ul class="hub-grid" role="list">${TASKS.map(([id, title, line, icon, tab, sub, counts]) => `
         <li><button type="button" class="task${id === 'fix' ? ' is-fix' : ''}" data-act="tab" data-tab="${tab}"${sub ? ` data-sub="${sub}"` : ''} id="task-${id}" aria-describedby="task-${id}-d">
           <span class="task-ic" aria-hidden="true">${ic(icon)}</span>
@@ -8476,6 +8476,7 @@
   }
   // the card on the Edit step's main view: who is on offer, one button to the sheet, and what is picked
   function paCard(s) {
+    if (!s?.file) return ''; // Catalogue-only callers have no example or connected slot.
     const items = S.items[s.file], list = items?.charLooks?.characters ? paList(s.file).map(p => [p.id, p.name]) : PA_LOOKS;
     if (!list.length) return '';
     const picked = paPicked(s.file);

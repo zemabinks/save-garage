@@ -29,7 +29,7 @@ It fetches upstream main, fast-forwards the clean mirror only when history allow
 
 A conflict, test failure, diverged mirror or concurrent push preserves the working enhanced references. The Actions summary and downloadable compatibility artifact retain the reason, commit IDs, release metadata and check output. GitHub’s workflow status shows failure when intervention is needed. The workflow never resolves a conflict by discarding either side, bypasses a test, or publishes an unofficial release.
 
-A separate Codex scheduled check reads the private development record and upstream status to follow guideline changes, PR reopening, CI failures and local compatibility. Its registration and verification are recorded privately; this document alone is not evidence that scheduling is enabled.
+A separate Codex check runs every twelve hours and reads the private development record, NotHGM/save-garage and expcodes/save-garage commits and releases. It follows guideline changes, PR reopening, CI failures and local compatibility, and prepares isolated candidates when updates need integration. It does not publish releases or submit upstream PRs automatically. Its registration and verification are recorded privately; this document alone is not evidence that scheduling is enabled.
 
 ## Local use and active-session work
 
@@ -42,6 +42,8 @@ GitHub Actions runs in GitHub and does not change a running local app. Conflict 
 Bulk plates use `gaPlateField`, upstream validation and individual `{key, from, to}` draft edits. The engine is unchanged. Scope covers all garages or one chosen garage. New picks are deliberately left alone. Unsupported cars and vehicles being removed or replaced are skipped. Placeholder and street-form records retain the existing warning. Undo restores only the latest unsaved bulk operation, preserving later individual edits; saving ends its undo history.
 
 Save-free Editor Preview opens the actual Edit application against a deterministic, built-in example generated entirely in memory. It reuses the original pages, categories, controls and pictures. Example edits remain isolated in memory; save, export and transfer are disabled. No sign-in, pairing, download or personal save is needed. Its contribution branch contains no bulk-plate or fork-only branding changes.
+
+The 1.57 integration retains HGM’s updated Car Editor Studio and the optional external HQ editor in the same Garage tab. Both modes share car drafts while retaining their respective presets in application data. See [Studio and model installation](../docs/CAR-EDITOR-STUDIO.md).
 
 The bulk-plate feature remains **Not tested on a console** and awaits genuine human code and design review. Pull requests are currently paused upstream. Passing automated checks alone does not make it submission-ready.
 
