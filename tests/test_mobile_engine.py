@@ -259,7 +259,15 @@ class Host(unittest.TestCase):
 
     def test_adapter_addresses_without_psutil_on_a_computer_is_unchanged(self):
         got, own = run_python({}, self.ADAPTERS)
-        self.assertIn('the psutil package is missing', got)
+        if sys.platform == 'win32':
+            # The fork's portable Windows backend queries Get-NetIPAddress without psutil.
+            self.assertIsInstance(got, dict)
+            addresses = [address for rows in got.values() for address in rows]
+            self.assertIn('127.0.0.1', addresses)
+            for address in addresses:
+                ipaddress.ip_address(address)
+        else:
+            self.assertIn('the psutil package is missing', got)
 
     def test_shell_open_replaces_the_file_manager(self):
         import app
