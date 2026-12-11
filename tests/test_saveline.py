@@ -438,20 +438,28 @@ class Research(unittest.TestCase):
 
     def test_the_line_wait_counts_towards_the_limit_never_a_fresh_hold(self):
         gs = FakeGarlicSaves(checks=['queued'] * 100000)          # GarlicSaves never gets to it
-        t_admit = time.monotonic() + 0.3
+        clock = FakeClock()
+        t0 = clock()
+        t_admit = t0 + 0.3
+        states = []
 
         def line(url, body, headers):
             what = url.rsplit('/', 1)[1]
             if what in ('done', 'leave'):
                 return 200, b'{"ok":true}'
-            st = 'admitted' if time.monotonic() >= t_admit else 'waiting'
+            st = 'admitted' if clock() >= t_admit else 'waiting'
+            states.append(st)
             return 200, json.dumps(ans(state=st, poll=0.01)).encode()
         g = fast_garlic(gs, wait=0.6)
-        g.line = make_line(line)
-        t0 = time.monotonic()
-        with self.assertRaises(garlic.QueueWaitOver):
-            self.encrypt(g)
-        self.assertLess(time.monotonic() - t0, 0.95)              # 0.6 s in all: the line's 0.3 s counted
+        g.line = make_line(line, clock=clock, sleep=clock.sleep)
+        # Both the line's polling and the job's cancellable status waits advance one clock.
+        g.stop.wait = clock.sleep
+        with unittest.mock.patch.object(garlic, 'time', unittest.mock.Mock(wraps=time, monotonic=clock)):
+            with self.assertRaises(garlic.QueueWaitOver):
+                self.encrypt(g)
+        self.assertIn('waiting', states)
+        self.assertIn('admitted', states)
+        self.assertAlmostEqual(clock() - t0, 0.6, delta=0.011)    # one total budget, within one polling step
         self.assertEqual(gs.made, 1)
 
     def test_a_wait_used_up_in_the_line_ends_with_still_busy_and_sends_nothing(self):
