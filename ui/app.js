@@ -5794,11 +5794,7 @@
   // while a 3D view loaded (Q3.recover, at the start) or a view whose WebGL context was lost (m3dLost) goes to Simple.
   const Q3 = window.SGQuality3D || null;
   try { Q3?.recover(); } catch { /* storage off */ }
-  // EXPCODES' FORK: in Car Editor Studio, a car drawn from the imported high-quality files starts on High until the player
-  // picks a 3D quality (m3dHqHigh, set where the studio's 3D is mounted). A pick wins, and so does Save Garage's own
-  // switch to Simple after a load that didn't finish (it counts as a pick); never on a phone or a PC with little memory
-  let m3dHqHigh = () => false;
-  const m3dQuality = () => (Q3 ? (!Q3.picked() && m3dHqHigh() ? 'hd' : Q3.current()) : 'web');
+  const m3dQuality = () => Q3 ? Q3.current() : 'web';
   const m3dTier = t => (t ? (m3dQuality() === 'hd' && t.hd) || t.web : null);
   const M3D_QS = [['simple', 'Simple'], ['web', 'Normal'], ['hd', 'High']];
   // the 3D quality menu, the same beside every 3D view and in Help. Never disabled: a quality can be picked while a
@@ -21288,7 +21284,6 @@
     (row.querySelector('select,input') || row).focus?.({preventScroll: true});
   }
   // after a redraw: the kept canvas into the new drawing, and the car loaded if asked for (closed when not shown)
-  m3dHqHigh = () => !!GE.hqNow && !!main.querySelector('.st') && !Q3.lowEnd();   // EXPCODES' FORK: see m3dQuality
   async function geMount() {
     const host = main.querySelector('[data-ge3d-host]'), stOn = !!main.querySelector('.st');   // EXPCODES' FORK: CAR EDITOR STUDIO
     document.body.classList.toggle('st-open', stOn);
@@ -21314,7 +21309,7 @@
     // the car on Save Garage's own model, which fits those
     const lookOn = !!hq?.lookWheels && Object.values(pmStore(s.file, car)).some(m => m && !m.mg && !m.saved && !m.clean && !m.perf && (m.kit != null || m.slot));
     GE.basic = !!(hq && lookOn);
-    GE.hqNow = !!(hq && !lookOn);                        // EXPCODES' FORK: drawn from the high-quality files: High unless picked (m3dHqHigh)
+    GE.hqNow = !!(hq && !lookOn);                        // EXPCODES' FORK: the active model uses imported files; preview its parts on hover
     if (hq && !lookOn) { const q0 = m3dQuality(), k0 = `${car.id}|hq:${hq.sig}|${q0}`;
       // EXPCODES' FORK: the same build with other colours: recoloured in place, no rebuild (mmHqSpec lsig)
       if (k0 === GE.key && !GE.busy && GE.lsig !== hq.lsig && GE.viewer?.mmRelook) { GE.lsig = hq.lsig; GE.viewer.mmRelook(hq.look); return; }
