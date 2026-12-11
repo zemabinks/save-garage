@@ -81,8 +81,9 @@ class StartDump(unittest.TestCase):
     def test_no_dump_once_the_server_listens(self):
         # the real start: main's dump armed (1 s here), then app.main() opens its address and runs on past it
         port = free_port()
-        code = ('import sys, threading, time, os; sys.path.insert(0, %r)\n'
+        code = ('import sys, threading, time, os, socket; sys.path.insert(0, %r)\n'
                 'import main, app, car_models\n'  # preload modules: this checks cancellation at bind, not disk import speed
+                'socket.getfqdn = lambda host: host\n'  # bind cancellation does not depend on host reverse DNS
                 'app.already_running = lambda: False\n'  # unused local port: avoid Windows connect-refusal delay
                 'main.stack_dump_later(1.5)\n'
                 'threading.Thread(target=app.main, daemon=True).start()\n'
