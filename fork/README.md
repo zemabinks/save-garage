@@ -43,7 +43,7 @@ Bulk plates use `gaPlateField`, upstream validation and individual `{key, from, 
 
 Save-free Editor Preview opens the actual Edit application against a deterministic, built-in example generated entirely in memory. It reuses the original pages, categories, controls and pictures. Example edits remain isolated in memory; save, export and transfer are disabled. No sign-in, pairing, download or personal save is needed. Its contribution branch contains no bulk-plate or fork-only branding changes.
 
-The 1.57 integration retains HGM’s updated Car Editor Studio and the optional external HQ editor in the same Garage tab. Both modes share car drafts while retaining their respective presets in application data. See [Studio and model installation](../docs/CAR-EDITOR-STUDIO.md).
+The 1.59 integration uses the official Car Editor Studio, including its standard and high-quality model modes. The fork adds managed model installation and preserves both preset formats in application data. See [Studio and model installation](../docs/CAR-EDITOR-STUDIO.md).
 
 The bulk-plate feature remains **Not tested on a console** and awaits genuine human code and design review. Pull requests are currently paused upstream. Passing automated checks alone does not make it submission-ready.
 
