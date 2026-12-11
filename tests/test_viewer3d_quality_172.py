@@ -331,6 +331,25 @@ class ThePage(unittest.TestCase):
         self.assertEqual(out['stillOffered'], ['ka'])
         self.assertEqual(out['hook'], 'function')                     # the Windows app's call when the page answers again
 
+    def test_imported_studio_car_uses_the_shared_render_quality(self):
+        quality = cut(APP, '  const Q3 = window.SGQuality3D', '  const m3dTier')
+        studio = cut(APP, '  // after a redraw: the kept canvas into the new drawing, and the car loaded', '  async function geMount()')
+        code = f"globalThis.window = {{}}; require({json.dumps(str(Q3))});\n{STORE}\n"
+        out = node(code + """
+globalThis.localStorage = store;
+Object.defineProperty(globalThis, 'navigator', {value: {deviceMemory: 8}, configurable: true});
+const GE = {hqNow: true}, main = {querySelector: selector => selector === '.st' ? {} : null};
+""" + quality + studio + """
+const desktop = m3dQuality();
+navigator.deviceMemory = 4;
+const lowMemory = m3dQuality();
+Q3.choose('hd');
+const explicitHigh = m3dQuality();
+Q3.lost(explicitHigh);
+console.log(JSON.stringify([desktop, lowMemory, explicitHigh, m3dQuality()]));
+""")
+        self.assertEqual(out, ['web', 'simple', 'hd', 'simple'])
+
     def test_wiring(self):
         html = (UI / 'index.html').read_text('utf-8')
         self.assertLess(html.index('src="quality3d.js"'), html.index('src="app.js"'))
