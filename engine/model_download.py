@@ -109,7 +109,7 @@ def _headers(raw):
         elif pending and b':' in line:
             key, value = line.split(b':', 1)
             key, value = key.decode('ascii', 'ignore').lower(), value.strip().decode('latin-1')
-            if key not in {'content-encoding', 'content-range', 'content-length', 'etag', 'last-modified', 'retry-after'}:
+            if key not in {'content-type', 'content-encoding', 'content-range', 'content-length', 'etag', 'last-modified', 'retry-after'}:
                 continue
             values = pending[1]
             if key in values and values[key] != value:
@@ -128,6 +128,11 @@ def _validate(response, start, end, size, validator):
         raise DownloadError('download_protocol', retry=True)
     status, headers = response
     if status in (200, 206):
+        # Hosts can return an HTTP-200 suspension/login page, even to a Range
+        # request. Reject it before restarting or changing a valid checkpoint.
+        media_type = headers.get('content-type', '').partition(';')[0].strip().lower()
+        if media_type in ('text/html', 'application/xhtml+xml'):
+            raise DownloadError('model_source_unavailable', http=status)
         if headers.get('content-encoding', 'identity').lower() not in ('identity', ''):
             raise DownloadError('download_protocol', http=status)
         if status == 200 and start:
@@ -326,6 +331,11 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
     if state:
         done, validator = state['done'], state.get('validator', '')
         with part.open('r+b') as f:
+            # Older builds could checkpoint a host's HTTP-200 HTML error page.
+            # Its local digest is consistent but it can never be this ZIP.
+            prefix = f.read(min(done, 512)).removeprefix(b'\xef\xbb\xbf').lstrip().lower()
+            legacy_html = prefix.startswith((b'<!doctype html', b'<html'))
+            f.seek(0)
             left = done
             while left:
                 if stop.is_set():
@@ -337,7 +347,7 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
                 left -= len(chunk)
                 tick('resume-check', done - left, done)
             f.truncate(done)  # A crash during append may have left uncommitted bytes after the checkpoint.
-        if digest.hexdigest() != state['digest']:
+        if legacy_html or digest.hexdigest() != state['digest']:
             state = None
     if not state:
         discard(cache, pack)

@@ -18,6 +18,8 @@ The default library is `car-editor` in the app data folder. A custom destination
 
 ### Troubleshooting
 
+The Dropbox mirror is subject to the owner’s sharing bandwidth limit. If Dropbox temporarily suspends the link, neither the pink button nor a browser can obtain the ZIP until sharing is restored. The app reports `model_source_unavailable` when a host returns an HTML page instead of archive bytes, keeps valid existing checkpoints and models, and stops without repeatedly downloading the page. It also discards HTML-only partial files left by older builds before starting a new download. Retry after the host restores access, or import an archive you already have. This host restriction is separate from application installation errors.
+
 Open **3D models** again to see the current stage, storage requirements or saved download. If an error appears, choose **Copy diagnostic information** to share the build, platform, transport, HTTP code and last stage. A certificate error can indicate a system trust, clock or network issue. A proxy or DNS error identifies the failed connection step. Storage errors distinguish available space from write permissions. The exact cause on an affected computer requires its diagnostic report. On an older build, close it, replace the application with the corrected build for your platform and reopen the same data profile. The dialog also accepts an existing model zip or folder when the network requires a browser download.
 
 ## Storage and presets
