@@ -110,10 +110,9 @@ QUERIES = [
 class Queries(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        docs = pathlib.Path('/tmp') / 'sg_garment_queries.json'
-        docs.write_text(json.dumps({'docs': corpus(), 'queries': [q for q, _ in QUERIES]}), 'utf-8')
+        data = json.dumps({'docs': corpus(), 'queries': [q for q, _ in QUERIES]})
         script = f"""const S = require({json.dumps(str(JS))}), fs = require('fs');
-const {{docs, queries}} = JSON.parse(fs.readFileSync({json.dumps(str(docs))}, 'utf8'));
+const {{docs, queries}} = JSON.parse(fs.readFileSync(0, 'utf8'));
 const prepped = docs.map(d => [d[0], d[1], d[2], S.prep(d[3]), d[3][0] || '']);
 const out = {{}};
 for (const q of queries) {{
@@ -125,7 +124,7 @@ for (const q of queries) {{
   out[q] = [...fam.values()].sort((a, b) => (b.full - a.full) || b.sc - a.sc || a.name.localeCompare(b.name)).slice(0, 8);
 }}
 console.log(JSON.stringify(out));"""
-        r = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=120)
+        r = nodescript.run(['node', '-e', script], input=data, capture_output=True, text=True, timeout=120)
         if r.returncode:
             raise AssertionError(r.stderr)
         cls.got = json.loads(r.stdout)

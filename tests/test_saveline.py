@@ -825,13 +825,60 @@ REWORDED = {'Save Garage holds your turn for {0} more minutes.',
             'GarlicSaves isn’t answering right now. Save Garage starts you as soon as it’s back, in your place.',
             'Keep this page open. Your place is kept, even if you restart Save Garage within {0} minutes.',
             'When GarlicSaves is overloaded or coming back from an outage, Save Garage players take turns instead of all asking at once, so it doesn’t get swamped and everyone gets through sooner. Only a ticket goes to savegarage.dev: no save, no key request, no account and no sign-in. If the line can’t be reached, Save Garage goes to GarlicSaves directly, as before.'}
-SMART = json.loads((Path('/home/helm/projects/gta-6-save/dev_scratch/i18n/smartline_157/keys.json')).read_text('utf-8')) \
-    if Path('/home/helm/projects/gta-6-save/dev_scratch/i18n/smartline_157/keys.json').exists() else []
+# Translation keys added by public commit 4e70ded1.
+SMART = [
+    'GarlicSaves lets each sign-in send only so many jobs a minute, and yours reached that limit. It affects only your sign-in and lifts by itself, usually within a minute. Your saves are safe on this computer.',
+    'Your saves are safe on this computer.',
+    'Your sign-in reached GarlicSaves’ limit for now, so Save Garage waits a moment before asking again.',
+    'Save Garage can’t reach GarlicSaves. Either this computer is offline, or GarlicSaves is down. Your saves are safe on this computer.',
+    'GarlicSaves is too busy to give the transfer keys in time: none of its consoles was free before the PS5 stopped waiting. Nothing changed on your PS5, and your saves are safe on this computer. Wait a minute, then try again.',
+    'GarlicSaves is too busy to give transfer keys right now, so Save Garage didn’t start the send-back and nothing was sent. Keep the save on your PS5 for now: your edits are safe in Save Garage.',
+    'Save Garage waited in GarlicSaves’ queue for as long as your setting allows, and GarlicSaves still didn’t get to it. GarlicSaves is very busy right now. That is on its side, and your saves are safe on this computer.',
+    'GarlicSaves is down or restarting right now: it answered with a server error. That is on its side: your PS5, your network and Save Garage are fine, and your saves are safe on this computer. Wait a few minutes, then try again.',
+    'Save Garage needs the internet to reach GarlicSaves, the service that unlocks your saves. It got no answer: this computer may be offline, or GarlicSaves may be down. Your saves are safe on this computer.',
+    'If other websites work, GarlicSaves is probably down: wait a few minutes.',
+    'GarlicSaves answered with a server error, so it is down or restarting. That is on its side: your PS5, your network and Save Garage are fine. Your saves are safe on this computer.',
+    'None of GarlicSaves’ consoles was free in time, so the PS5 stopped waiting for its transfer keys. Nothing changed on your PS5, and your saves are safe on this computer.',
+    'Your sign-in reached GarlicSaves’ limit',
+    'GarlicSaves is limiting your sign-in for about {0} minutes. It affects only your sign-in and lifts by itself. Try again after that. Your saves are safe on this computer.',
+    'Save Garage is giving GarlicSaves a moment',
+    'This limit affects only your sign-in and lifts by itself.',
+    'GarlicSaves was too slow for the last few key requests, so Save Garage holds off for a moment instead of adding to its queue.',
+    'GarlicSaves is very busy right now. That is on its side: your PS5 and your network are fine, and your saves are safe on this computer.',
+    'You can leave this open and do something else. Save Garage keeps your place and carries on by itself.',
+    'Your sign-in reached GarlicSaves’ limit for now, so Save Garage waits, then carries on',
+    'GarlicSaves isn’t answering right now. You keep your place, and Save Garage starts you as soon as it’s back.',
+    'GarlicSaves is very busy: none of its consoles is free right now. Save Garage players take turns instead of all asking at once, so it doesn’t get swamped and everyone gets through sooner.',
+    'GarlicSaves’ queue is long right now. Save Garage players take turns, so it doesn’t get any longer and everyone gets through sooner.',
+    'GarlicSaves is busy, and Save Garage keeps only so many jobs in its queue at once, so its other users get through too. You go as soon as a place frees up.',
+    'GarlicSaves asked everyone to wait a moment. Save Garage starts you as soon as it says go.',
+    'Save Garage holds your turn for {0} more minutes. If you miss it, you go back one place, not to the end.',
+    'Waiting for GarlicSaves to come back',
+    'Working out how long',
+    'Save Garage is keeping a turn for your send-back, so the transfer keys come in time.',
+    'Save Garage is keeping a turn for your download, so the transfer keys come in time.',
+    'Turn it on and open Data Transfer, but don’t start it until Save Garage says so.',
+    'This updates as the line moves.',
+    'You can leave this open and do something else.',
+    'Your place is kept, even if you restart Save Garage within {0} minutes.',
+    'While GarlicSaves is fine there is no wait at all. When it is overloaded or coming back from an outage, Save Garage players take turns instead of all asking at once, so it doesn’t get swamped and everyone gets through sooner. Only a ticket goes to savegarage.dev: no save, no key request, no account and no sign-in. If the line can’t be reached, Save Garage goes to GarlicSaves directly, as before.',
+    'Players on older versions of Save Garage don’t wait in the line, so it works better the more players update.',
+]
 
 
 # 02-research.md: the ETA range, the limit warning, slow keys and the line-not-answering note
-RESEARCH = json.loads(Path('/home/helm/projects/gta-6-save/dev_scratch/i18n/research_157/keys.json').read_text('utf-8')) \
-    if Path('/home/helm/projects/gta-6-save/dev_scratch/i18n/research_157/keys.json').exists() else []
+# Translation keys added by public commit 5ee52ae8.
+RESEARCH = [
+    'GarlicSaves’ transfer keys are slow right now. Save Garage starts your turn once they answer quickly again, so the PS5 doesn’t give up.',
+    'Save Garage’s line isn’t answering, so you’ll go straight to GarlicSaves in a moment.',
+    'Under a minute',
+    'Over an hour',
+    'About {0} minutes',
+    'About {0} to {1} minutes',
+    'That is longer than Save Garage is set to wait ({0} minutes). You can let it wait longer on the Sign in step, under Advanced options, or come back later.',
+    'The wait went up because GarlicSaves slowed down.',
+    'GarlicSaves’ transfer keys are slow right now, so Save Garage asks its other key sources first.',
+]
 
 
 class Page(unittest.TestCase):
