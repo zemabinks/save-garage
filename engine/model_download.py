@@ -58,8 +58,12 @@ def atomic_json(path, value):
         replace_file(tmp, path, 'publish_metadata')
 
 
+def _source_id(url):
+    return hashlib.sha256(url.encode('utf-8')).hexdigest()
+
+
 def identity(pack):
-    return {k: pack[k] for k in ('url', 'bytes', 'sha256')}
+    return {'urlHash': _source_id(pack['url']), 'bytes': pack['bytes'], 'sha256': pack['sha256']}
 
 
 def paths(cache, pack):
@@ -72,11 +76,18 @@ def partial_info(cache, pack):
         with METADATA_LOCK:
             state = json.loads(meta.read_text(encoding='utf-8'))
         count = state['done']
+        # Existing checkpoints stored the primary URL, potentially including its query string.
+        if state['pack'] == {k: pack[k] for k in ('url', 'bytes', 'sha256')}:
+            state['pack'] = identity(pack)
         if (state['pack'] == identity(pack) and isinstance(count, int) and 0 <= count <= pack['bytes']
                 and part.is_file() and part.stat().st_size >= count
                 and re.fullmatch('[0-9a-f]{64}', state['digest'])):
             validator = state.get('validator', '')
             if isinstance(validator, str) and (not validator or _validator(validator)):
+                source = state.get('validatorSource', state['pack']['urlHash'])
+                if not isinstance(source, str) or not re.fullmatch('[0-9a-f]{64}', source):
+                    # An unknown source cannot vouch for a validator. Keep the pinned prefix.
+                    state.update(validatorSource='', validator='')
                 return state
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -308,6 +319,13 @@ class CurlTransport:
             headers_file.unlink(missing_ok=True)
 
 
+def _source_unavailable(exc):
+    if exc.code == 'download_http':
+        return exc.http in (403, 404, 408, 410, 429, 500, 502, 503, 504)
+    return (exc.code in ('model_source_unavailable', 'download_dns', 'download_timeout')
+            or exc.code == 'download_failed' and exc.retry)
+
+
 def download(pack, cache, stop, tick, proxy='', transport=None):
     cache = Path(cache)
     cache.mkdir(parents=True, exist_ok=True)
@@ -353,17 +371,27 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
         discard(cache, pack)
         done, validator, digest = 0, '', hashlib.sha256()
         part.touch()
-    selected_proxy, proxy_mode = system_proxy(pack['url'], proxy)
-    transport = transport or CurlTransport(selected_proxy)
-    attempts, restarts = 0, 0
+    # The package supplies these origins. Neither the UI nor a server response may add one.
+    sources = iter(dict.fromkeys((pack['url'], *pack.get('mirrors', ()))))
+
+    def connection(url):
+        selected_proxy, mode = system_proxy(url, proxy)
+        return _source_id(url), mode, transport or CurlTransport(selected_proxy)
+
+    url = next(sources)
+    source_id, proxy_mode, client = connection(url)
+    validator_source = state.get('validatorSource', source_id) if state else source_id
+
     def checkpoint():
-        atomic_json(meta, {'pack': identity(pack), 'done': done, 'digest': digest.hexdigest(), 'validator': validator})
+        atomic_json(meta, {'pack': identity(pack), 'done': done, 'digest': digest.hexdigest(),
+                           'validator': validator, 'validatorSource': validator_source})
     checkpoint()
-    ipv4_probe = False
+    attempts, restarts, ipv4_probe = 0, 0, False
     while done < pack['bytes']:
         if stop.is_set():
             raise DownloadError('cancelled')
-        tick('preflight', done, pack['bytes'])
+        source_role = 'primary' if url == pack['url'] else 'mirror'
+        tick('preflight', done, pack['bytes'], modelSource=source_role)
         start = done
         # Keep a healthy CDN connection open. A capped 206 or interruption resumes at its exact last byte.
         end = pack['bytes'] - 1
@@ -377,23 +405,26 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
                     checkpoint()
                     persisted = done
 
+                request_validator = validator if source_id == validator_source else ''
+
                 def write(chunk, remote):
-                    nonlocal done, validator
+                    nonlocal done, validator, validator_source
                     target.write(chunk)
                     digest.update(chunk)
                     done += len(chunk)
-                    validator = remote or validator
+                    validator = remote or request_validator
+                    validator_source = source_id
                     if done - persisted >= CHECKPOINT:
                         sync()
 
                 def progress(count, http):
                     tick('download', start + count, pack['bytes'], http=http,
-                         resumed=bool(state and state['done'] or attempts and start),
-                         resumeOffset=start if state and start == state['done'] and http == 206 else None,
-                         transport=transport.name, proxy=proxy_mode)
+                         resumed=bool(start), resumeOffset=start if start and http == 206 else None,
+                         transport=client.name, proxy=proxy_mode, modelSource=source_role)
+
                 try:
-                    transport.request(pack['url'], start, end, pack['bytes'], validator,
-                                      cache, stop, write, progress, ipv4=ipv4_probe)
+                    client.request(url, start, end, pack['bytes'], request_validator,
+                                   cache, stop, write, progress, ipv4=ipv4_probe)
                 finally:
                     if done > persisted:
                         sync()
@@ -401,17 +432,26 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
             # A nonzero Range receiving 200 must start again. Ask for the entire object
             # from zero on that retry, including when a CDN stops honoring subranges.
             restarts += 1
-            if restarts > 2:
+            if restarts > 2 or (start and source_id != validator_source):
+                # A different origin refusing the range cannot invalidate another origin's checkpoint.
                 raise DownloadError(exc.code, http=exc.http) from None
             discard(cache, pack)
             done, validator, digest = 0, '', hashlib.sha256()
+            validator_source = source_id
             part.touch()
             checkpoint()
             continue
         except DownloadError as exc:
             attempts += 1
             if not exc.retry or attempts > 3:
-                raise
+                alternate = next(sources, None) if _source_unavailable(exc) else None
+                if alternate is None:
+                    raise
+                tick('retry', done, pack['bytes'], http=exc.http, network=exc.transport)
+                url = alternate
+                source_id, proxy_mode, client = connection(url)
+                attempts, restarts, ipv4_probe = 0, 0, False
+                continue
             ipv4_probe = not ipv4_probe and exc.transport in ('curl_6', 'curl_7', 'curl_28')
             tick('retry', done, pack['bytes'], http=exc.http, network=exc.transport)
             if stop.wait(max(2 ** attempts, exc.retry_after)):
