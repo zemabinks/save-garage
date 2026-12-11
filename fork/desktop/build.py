@@ -70,6 +70,8 @@ def stage(version):
     start = s.index('UPDATER = updater.Updater(')
     end = s.index("\nRESTART =", start)
     s = s[:start] + 'from fork_release import ManualUpdater\nUPDATER = ManualUpdater(' + repr(version) + ')' + s[end:]
+    # Native app menus own Quit, including child drafts and exports; browser-only mode keeps its page button.
+    s = change(s, "s['canQuit'] = DESKTOP", "s['canQuit'] = DESKTOP and not SHELL")
     s = s.replace('<title>Save Garage</title>', '<title>Garage Development Build</title>')
     p.write_text(s, encoding='utf-8', newline='\n')
     p = target / 'engine/winfirewall.py'

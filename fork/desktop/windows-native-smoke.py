@@ -19,6 +19,8 @@ def check(executable, evidence, *, engine=None, script=None):
         profile = Path(temporary) / 'profile'
         env = {k: v for k, v in os.environ.items() if not k.startswith(('SAVEGARAGE_', 'GARAGEDEV_'))}
         env['GARAGEDEV_DATA_DIR'] = str(profile)
+        conflicting = Path(temporary) / 'must-not-be-used'
+        env['SAVEGARAGE_DATA'] = str(conflicting)
         if engine:
             env['GARAGEDEV_NATIVE_TEST_ENGINE'] = str(engine)
             env['GARAGEDEV_NATIVE_TEST_SCRIPT'] = str(script)
@@ -52,7 +54,7 @@ def check(executable, evidence, *, engine=None, script=None):
         rows = [json.loads(row[len('NATIVE_CHECK '):]) for row in text.splitlines() if row.startswith('NATIVE_CHECK ')]
         assert len(rows) == 1, text[-2000:]
         report = rows[0]
-        assert all(report[k] is True for k in ['editorRendered', 'tokenProtection', 'editGuard', 'externalNavigationBlocked'])
+        assert all(report[k] is True for k in ['editorRendered', 'tokenProtection', 'editGuard', 'externalNavigationBlocked', 'footerQuitSuppressed', 'exportConsentProtected'])
         deadline = time.monotonic() + 15
         while True:
             try:
@@ -62,6 +64,7 @@ def check(executable, evidence, *, engine=None, script=None):
             if time.monotonic() >= deadline:
                 raise AssertionError('The owned engine remained after native guarded Quit')
             time.sleep(.2)
+        assert not conflicting.exists(), 'An inherited data override escaped the selected development profile'
         report.update(nativeWindow=True, guardedQuit=True, ownedEngineClosed=True,
                       profileIsolated=True, executable=str(executable), engineKind='source' if engine else 'packaged')
         (evidence / 'native-window-check.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

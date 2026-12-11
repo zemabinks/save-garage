@@ -139,7 +139,7 @@ internal sealed class NativeHost
             foreach (var value in new Dictionary<string, string> {
                 {"SAVEGARAGE_HOST", "127.0.0.1"}, {"SAVEGARAGE_ALLOW", "127.0.0.0/8"}, {"SAVEGARAGE_PORT", port.ToString()},
                 {"SAVEGARAGE_TOKEN", token}, {"SAVEGARAGE_SHELL", "windows/1.0"}, {"SAVEGARAGE_DESKTOP", "1"},
-                {"SAVEGARAGE_NO_BROWSER", "1"}, {"SAVEGARAGE_LIFELINE", "stdin"}, {"GARAGEDEV_DATA_DIR", Profile}})
+                {"SAVEGARAGE_NO_BROWSER", "1"}, {"SAVEGARAGE_LIFELINE", "stdin"}, {"GARAGEDEV_DATA_DIR", Profile}, {"SAVEGARAGE_DATA", Profile}})
                 start.EnvironmentVariables[value.Key] = value.Value;
             Engine = new Process { StartInfo = start, EnableRaisingEvents = true };
             Engine.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e) {
@@ -159,6 +159,7 @@ internal sealed class NativeHost
                 response.EnsureSuccessStatusCode();
                 var state = json.Deserialize<Dictionary<string, object>>(await response.Content.ReadAsStringAsync());
                 if (!state.ContainsKey("shell") || (string)state["shell"] != "windows/1.0") throw new IOException("The local editor identity did not match.");
+                if (!state.ContainsKey("canQuit") || (bool)state["canQuit"]) throw new IOException("Native Quit must be owned by the application window.");
             }
             var options = new CoreWebView2EnvironmentOptions();
             int debug;
@@ -192,6 +193,8 @@ internal sealed class NativeHost
                     using (var denied = await Request("api/state", false, false))
                         if (denied.StatusCode != HttpStatusCode.Forbidden) throw new IOException("Unauthenticated access was accepted.");
                     for (int n = 0; n < 40 && !await CleanAsync(window); n++) await Task.Delay(250);
+                    if (await window.View.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('#quit')?.hidden)") != "true") throw new IOException("The unguarded page Quit button is visible.");
+                    ExportFile.CheckPublication();
                     await window.View.CoreWebView2.ExecuteScriptAsync("window.__sgNativeGuard=e=>e.preventDefault();window.addEventListener('beforeunload',window.__sgNativeGuard);true");
                     if (await CleanAsync(window)) throw new IOException("The pending-edit guard did not run.");
                     await window.View.CoreWebView2.ExecuteScriptAsync("window.removeEventListener('beforeunload',window.__sgNativeGuard);delete window.__sgNativeGuard;true");
@@ -204,7 +207,7 @@ internal sealed class NativeHost
                     if (await Task.WhenAny(blocked.Task, Task.Delay(5000)) != blocked.Task || !await blocked.Task)
                         throw new IOException("External navigation was not blocked.");
                     window.View.CoreWebView2.NavigationStarting -= probe;
-                    Console.WriteLine("NATIVE_CHECK " + json.Serialize(new { editorRendered = true, tokenProtection = true, editGuard = true, externalNavigationBlocked = true, enginePID = Engine.Id, port = Base.Port }));
+                    Console.WriteLine("NATIVE_CHECK " + json.Serialize(new { editorRendered = true, tokenProtection = true, editGuard = true, externalNavigationBlocked = true, footerQuitSuppressed = true, exportConsentProtected = true, enginePID = Engine.Id, port = Base.Port }));
                     await QuitAsync();
                 }
                 return;
@@ -295,8 +298,12 @@ internal sealed class EditorWindow : Form
             e.Handled = true;
             if (!owner.Local(e.Uri) && !(e.Uri == "about:blank" && View.Source != null && owner.Local(View.Source.AbsoluteUri))) { if (e.IsUserInitiated) owner.External(e.Uri); return; }
             var done = e.GetDeferral();
-            try { var child = new EditorWindow(owner, false); owner.Windows.Add(child); child.Show(this); await child.InitializeAsync(); e.NewWindow = child.View.CoreWebView2; }
-            catch (Exception ex) { owner.Fail(ex.Message); }
+            EditorWindow child = null;
+            try { child = new EditorWindow(owner, false); owner.Windows.Add(child); child.Show(this); await child.InitializeAsync(); e.NewWindow = child.View.CoreWebView2; }
+            catch (Exception ex) {
+                if (child != null) { child.AllowClose = true; child.Close(); }
+                if (!owner.Closing) MessageBox.Show(this, "The extra editor window could not open. Please try again.\n\n" + ex.Message, NativeHost.Title);
+            }
             finally { done.Complete(); }
         };
         core.WindowCloseRequested += delegate { Close(); };
@@ -310,11 +317,14 @@ internal sealed class EditorWindow : Form
             {
                 string address = e.DownloadOperation.Uri;
                 if (!owner.Local(address) && !(address.StartsWith("blob:") && owner.Local(address.Substring(5)))) { e.Cancel = true; return; }
-                using (var choose = new SaveFileDialog { FileName = Path.GetFileName(e.ResultFilePath), OverwritePrompt = true, CheckPathExists = true })
+                using (var choose = new SaveFileDialog { FileName = Path.GetFileName(e.ResultFilePath), OverwritePrompt = false, CheckPathExists = true })
                 {
                     if (choose.ShowDialog(this) != DialogResult.OK) { e.Cancel = true; return; }
                     var export = new ExportFile { Window = this, Operation = e.DownloadOperation, Final = choose.FileName,
                         Temporary = Path.Combine(Path.GetDirectoryName(choose.FileName), ".garage-export-" + Guid.NewGuid().ToString("N") + ".download") };
+                    if (export.RecordConsent() && MessageBox.Show(this, "Replace the existing file?", NativeHost.Title,
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    { e.Cancel = true; return; }
                     e.ResultFilePath = export.Temporary; owner.Exports.Add(export);
                     export.Operation.StateChanged += delegate {
                         CoreWebView2DownloadState state;
@@ -325,8 +335,7 @@ internal sealed class EditorWindow : Form
                         {
                             if (state == CoreWebView2DownloadState.Completed)
                             {
-                                if (File.Exists(export.Final)) File.Replace(export.Temporary, export.Final, null);
-                                else File.Move(export.Temporary, export.Final);
+                                export.Publish();
                             }
                             else if (!owner.Closing && !IsDisposed) MessageBox.Show(this, "The export did not finish. Please try again.", NativeHost.Title);
                         }
@@ -344,4 +353,41 @@ internal sealed class ExportFile
     internal EditorWindow Window;
     internal CoreWebView2DownloadOperation Operation;
     internal string Temporary, Final;
+    private bool existed;
+    private long size;
+    private DateTime written;
+    internal bool RecordConsent()
+    {
+        var target = new FileInfo(Final); existed = target.Exists;
+        if (existed) { size = target.Length; written = target.LastWriteTimeUtc; }
+        return existed;
+    }
+    internal void Publish()
+    {
+        var target = new FileInfo(Final);
+        if (existed && target.Exists)
+        {
+            if (target.Length != size || target.LastWriteTimeUtc != written) throw new IOException("The destination changed after you chose it. Select another name.");
+            File.Replace(Temporary, Final, null);
+        }
+        else File.Move(Temporary, Final); // Never overwrite a file that arrived after a new filename was approved.
+    }
+    internal static void CheckPublication()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "Garage-export-check-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        try
+        {
+            var fresh = new ExportFile { Final = Path.Combine(root,"fresh"), Temporary = Path.Combine(root,"fresh-incoming") };
+            fresh.RecordConsent(); File.WriteAllText(fresh.Temporary,"new"); fresh.Publish();
+            if (File.ReadAllText(fresh.Final) != "new" || File.Exists(fresh.Temporary)) throw new IOException("New export publication failed.");
+            var replace = new ExportFile { Final = Path.Combine(root,"replace"), Temporary = Path.Combine(root,"replace-incoming") };
+            File.WriteAllText(replace.Final,"original"); replace.RecordConsent(); File.WriteAllText(replace.Temporary,"replacement"); replace.Publish();
+            if (File.ReadAllText(replace.Final) != "replacement") throw new IOException("Consented replacement failed.");
+            var collision = new ExportFile { Final = Path.Combine(root,"collision"), Temporary = Path.Combine(root,"collision-incoming") };
+            collision.RecordConsent(); File.WriteAllText(collision.Final,"another file"); File.WriteAllText(collision.Temporary,"export");
+            bool refused = false; try { collision.Publish(); } catch (IOException) { refused = true; }
+            if (!refused || File.ReadAllText(collision.Final) != "another file" || !File.Exists(collision.Temporary)) throw new IOException("Late export collision was not protected.");
+        }
+        finally { Directory.Delete(root,true); }
+    }
 }
