@@ -12,9 +12,9 @@ async function checkErrorFeedback(browser) {
   const context = await browser.newContext({permissions:['clipboard-read', 'clipboard-write']});
   try {
     const page = await context.newPage();
-    const report = {installerProtocol:3, stage:'download', network:'curl_60', error:'download_tls'};
+    const report = {installerProtocol:4, stage:'download', network:'curl_60', error:'download_tls'};
     await page.route(base + '/api/mymods/hq', route => route.fulfill({json:{
-      state:'error', error:'download_tls', installerProtocol:3, have:{cars:0,files:0}, ready:false
+      state:'error', error:'download_tls', installerProtocol:4, have:{cars:0,files:0}, ready:false
     }}));
     await page.route(base + '/api/mymods/hq/diagnostics', route => route.fulfill({json:report}));
     await page.goto(base);
@@ -48,6 +48,26 @@ async function checkInterruptedEditorLoad(browser) {
     assert(await frame.locator('body').evaluate(() => window.SG_EDITOR_EXAMPLE === true &&
       !new URL(location.href).searchParams.has('editor-retry')));
     result.recoveredInterruptedPreviewScripts = true;
+  } finally { await context.close(); }
+}
+
+async function checkLargeDownloadProgress(browser, pack) {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    const done = 2 ** 31 + 32 * 1024 ** 2;
+    assert(pack.bytes > done);
+    await page.route(base + '/api/mymods/hq', route => route.fulfill({json:{
+      installerProtocol:4, state:'running', stage:'download', total:pack.bytes, done,
+      have:{cars:0,files:0}, ready:false, packState:'missing', pack
+    }}));
+    await page.goto(base);
+    const progress = page.locator('.cm-dialog[open] progress');
+    await progress.waitFor();
+    assert.deepEqual(await progress.evaluate(el => [el.value, el.max]), [done, pack.bytes]);
+    const shown = await page.locator('.cm-dialog[open] .cm-progress').innerText();
+    assert(shown.includes(`${(done / 2 ** 30).toFixed(2)} GiB / ${(pack.bytes / 2 ** 30).toFixed(2)} GiB`));
+    result.largeResumedProgress = {done, total:pack.bytes};
   } finally { await context.close(); }
 }
 
@@ -182,11 +202,17 @@ async function run() {
     assert.equal(final.state, 'done');
     assert.equal(final.ready, true);
     assert.equal(sawProgress && reopened, true);
-    assert.deepEqual(final.have, {cars:184, files:3954});
+    assert.equal(final.packState, 'current');
+    assert.deepEqual(final.have, {cars:184, files:13521});
     await dialog.getByText(/Installation complete.*184 cars ready/).waitFor();
     await dialog.locator('[data-cm-close]').click();
     frame ||= await openStudio();
     const idx = await read('/mm-hq/index.json');
+    assert.equal(idx.files.filter(name => name.endsWith('.png')).length, 469);
+    for (const name of ['game.json', 'tyredecals.json', 'aircraft_prints.json', 'tyrezones.json']) {
+      assert(idx.files.includes(name), name);
+      assert(Object.keys(await read('/mm-hq/' + name)).length > 0, name);
+    }
     assert.equal(idx.colours.length, 213);
     assert.equal(Object.keys(idx.paint).length, 181);
     const donor = idx.fitment.rim_offset;
@@ -267,6 +293,7 @@ async function run() {
     const diagnostics = await read('/api/mymods/hq/diagnostics');
     if (result.pausedAt) assert.equal(diagnostics.resumeOffset, result.pausedAt);
     await checkInterruptedEditorLoad(browser);
+    await checkLargeDownloadProgress(browser, final.pack);
     if (process.platform === 'linux') await checkErrorFeedback(browser);
     Object.assign(result, {status:'passed', cars:final.have.cars, files:final.have.files, renderedAsset:asset,
       changedPixelsAfterRotation:true, rimOffsetRows, visibleProgress:sawProgress,

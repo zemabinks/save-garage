@@ -330,25 +330,33 @@ def _source_unavailable(exc):
             or exc.code == 'download_failed' and exc.retry)
 
 
+def matches_archive(stream, pack, stop, tick):
+    """Verify an open ZIP against the pinned byte count and SHA-256."""
+    total = pack['bytes']
+    if os.fstat(stream.fileno()).st_size != total:
+        return False
+    stream.seek(0)
+    digest, count = hashlib.sha256(), 0
+    tick('verify', 0, total)
+    while chunk := stream.read(1 << 20):
+        if stop.is_set():
+            raise DownloadError('cancelled')
+        count += len(chunk)
+        digest.update(chunk)
+        tick('verify', count, total)
+    return count == total and digest.hexdigest() == pack['sha256']
+
+
 def download(pack, cache, stop, tick, proxy='', transport=None):
     cache = Path(cache)
     cache.mkdir(parents=True, exist_ok=True)
     archive = cache / pack['name']
     part, meta = paths(cache, pack)
     digest, done, validator = hashlib.sha256(), 0, ''
-    def verify(path, total, stage):
-        value, count = hashlib.sha256(), 0
-        with path.open('rb') as f:
-            while chunk := f.read(1 << 20):
-                if stop.is_set():
-                    raise DownloadError('cancelled')
-                count += len(chunk)
-                value.update(chunk)
-                tick(stage, count, total)
-        return value.hexdigest()
     if archive.is_file() and archive.stat().st_size == pack['bytes']:
-        if verify(archive, pack['bytes'], 'verify') == pack['sha256']:
-            return archive
+        with archive.open('rb') as existing:
+            if matches_archive(existing, pack, stop, tick):
+                return archive
     state = partial_info(cache, pack)
     if state:
         done, validator = state['done'], state.get('validator', '')
@@ -485,7 +493,9 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
             attempts = 0
             ipv4_probe = False
             replay = False
-    if verify(part, pack['bytes'], 'verify') != pack['sha256']:
+    with part.open('rb') as completed:
+        matches = matches_archive(completed, pack, stop, tick)
+    if not matches:
         discard(cache, pack)
         raise DownloadError('checksum')
     replace_file(part, archive, 'publish_archive')

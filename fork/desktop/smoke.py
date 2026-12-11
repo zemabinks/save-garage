@@ -92,18 +92,18 @@ def smoke(command, version, models=False, gui=None, evidence=None):
                     time.sleep(.5)
                 if model_status['state'] != 'done':
                     raise AssertionError('Native model installation failed: ' + get('/api/mymods/hq/diagnostics').decode())
-                assert model_status['have']=={'cars':184,'files':3954}, model_status['have']
+                assert model_status['packState']=='current' and model_status['have']=={'cars':184,'files':13521}, model_status['have']
                 index=json.loads(get('/mm-hq/index.json'))
                 assert index['fitment']['rim_offset']['n']==6
                 assert all(x in index['fitment'] for x in ('rim_offset_f','rim_offset_r','camber','rim_size'))
                 asset=index['cars'][index['fitment']['rim_offset']['m']]
                 assert get('/mm-hq/'+asset+'.glb')[:4]==b'glTF'
                 cached=(selected/'Garage Studio Models' if gui else data/'car-editor')/'cache/mm-hq.zip'
-                assert cached.stat().st_size==2070175919
+                assert cached.stat().st_size==3555211367
                 digest=hashlib.sha256()
                 with cached.open('rb') as archive:
                     while chunk:=archive.read(1<<20): digest.update(chunk)
-                assert digest.hexdigest()=='2754ea9ad9a89999b2c5b0ca96c5056a0071ee8f74b10e9aa05b315852383bf9'
+                assert digest.hexdigest()=='f892a1634a506e3b2e257eae5819a790651b080f59f1f53773795ae45f2a1ee3'
             final=json.loads(get('/api/state')); assert not final.get('hasSession') and not final.get('slots')
             assert data.is_dir(), 'Runtime data override was not used'
             result=dict(status='passed',version=version,platform=sys.platform,nativeExecutable=str(command[0]),
@@ -111,8 +111,8 @@ def smoke(command, version, models=False, gui=None, evidence=None):
                                 'model installer','bulk plates','actual in-memory Edit and garage','example writes blocked','empty real session'])
             if models or gui:
                 result['checks']+=['live HTTPS model download through ' + ('pink GUI button from ' + gui if gui else 'packaged API'),'complete pinned archive size and SHA-256',
-                                   '184 cars and 3954 files imported','front/rear fitment and six rim offsets indexed','installed GLB served']
-                result['models']={'cars':184,'files':3954,'archiveBytes':cached.stat().st_size,'sha256':digest.hexdigest()}
+                                   '184 cars and 13521 files imported','front/rear fitment and six rim offsets indexed','installed GLB served']
+                result['models']={**model_status['have'],'archiveBytes':cached.stat().st_size,'sha256':digest.hexdigest()}
             (work/('smoke-result-' + evidence + '.json' if evidence else 'smoke-result.json')).write_text(json.dumps(result,indent=2)+'\n', encoding='utf-8')
             print(json.dumps(result,indent=2))
         finally:
@@ -130,7 +130,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(); target=parser.add_mutually_exclusive_group(required=True)
     target.add_argument('--exe',type=Path); target.add_argument('--source',type=Path)
     parser.add_argument('--version',required=True)
-    parser.add_argument('--models',action='store_true',help='Download and fully install the pinned 1.93 GiB model pack in disposable test data')
+    parser.add_argument('--models',action='store_true',help='Download and fully install the pinned model pack in disposable test data')
     parser.add_argument('--gui', choices=['main', 'preview'], help='Run the full pink-button installation using the installed Chrome browser')
     parser.add_argument('--evidence', choices=['mac', 'linux', 'portable', 'installed'], help='Keep native results for each packaging form')
     a=parser.parse_args()

@@ -109,7 +109,7 @@ Open GarageDevBuild.exe on Windows, Garage Development Build.app on macOS, or ./
 On Mac the editor opens in its own window. Choose View > Open in Browser to use a browser tab.
 On Windows and Linux it opens in your browser. Python is bundled; no Python setup or terminal commands are needed.
 Use Preview the editor to explore without connecting, signing in or opening a save.
-The optional full 3D pack downloads from the 3D models button (about 1.93 GiB, plus extracted space).
+The 3D models button shows the optional pack's download size and required space on the selected drive.
 
 Keep this build's own data folder between upgrades: GarageDevBuild in your user application-data directory.
 It is separate from the official SaveGarage data folder. Nothing imports or overwrites the official app's data.

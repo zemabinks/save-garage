@@ -36,6 +36,7 @@ import time
 import zipfile
 import tempfile
 import hashlib
+from contextlib import nullcontext
 from pathlib import Path
 
 import model_download
@@ -148,11 +149,11 @@ def is_zip(path):
     return path.lower().endswith('.zip') and os.path.isfile(path)
 
 
-def _find_zip(path):
+def _find_zip(path, opened=None):
     """A zip of car files: the folder inside it (or its top) with the most of them. 'files' maps a name to its member."""
     best = {'layout': 'zip', 'files': {}, 'cars': [], 'table': '', 'index': '', 'folder': path, 'zip': path}
     try:
-        with zipfile.ZipFile(path) as z:
+        with (nullcontext(opened) if opened is not None else zipfile.ZipFile(path)) as z:
             by_dir, table, index = {}, '', {}
             members = z.infolist()
             if len(members) > MAX_FILES or sum(i.file_size for i in members) > MAX_TOTAL:
@@ -678,8 +679,9 @@ def recover(ui):
     return True
 
 
-def _run(folder, ui, expected=None):
+def _run(folder, ui, expected=None, known_pack=None):
     z = None
+    verified_source = None
     ui = Path(ui)
     dst = ui / '.models-next'
     journal = ui / '.model-install.json'
@@ -688,24 +690,33 @@ def _run(folder, ui, expected=None):
         recover(ui)
         with LOCK:
             JOB.update(state='running', stage='scan', done=0, total=0, error='', result=None, source='')
-        got = find(folder)
+        folder = os.path.abspath(folder)
+        z = zipfile.ZipFile(folder) if is_zip(folder) else None
+        got = _find_zip(folder, z) if z else find(folder)
+        if z and known_pack:
+            def verify_progress(stage, done, total):
+                with LOCK:
+                    JOB.update(stage=stage, done=done, total=total)
+            before = os.fstat(z.fp.fileno())
+            if model_download.matches_archive(z.fp, known_pack, CANCEL, verify_progress):
+                expected = known_pack
+                verified_source = (before.st_size, before.st_mtime_ns, before.st_ctime_ns)
         if not got['files'] or (not got['cars'] and not installed(ui)):
             raise ImportError_('no_cars')
         if expected and (len(got['cars']) != expected['cars'] or len(got['files']) != expected['files']):
             raise ImportError_('incomplete')
-        z = zipfile.ZipFile(got['zip']) if got['zip'] else None
         todo = sorted(got['files'].items())
         sizes = [z.getinfo(src).file_size if z else os.path.getsize(src) for _, src in todo]
         if len(todo) > MAX_FILES or sum(sizes) > MAX_TOTAL:
             raise ImportError_('too_large')
         active = ui / 'mm-hq'
-        retained = {name: path for name, path in _named(str(active)).items() if name not in got['files']}
+        # A pinned download replaces the complete pack. A local import may contain only extra parts.
+        retained = {} if expected else {name: path for name, path in _named(str(active)).items() if name not in got['files']}
         if shutil.disk_usage(ui).free < sum(sizes) + sum(os.path.getsize(p) for p in retained.values()) + (256 << 20):
             raise ImportError_('disk_space')
         model_download.atomic_json(journal, {'version': 1, 'phase': 'staging'})
         dst.mkdir()
-        # Preserve the previous import's union and colour table, without ever writing through a hard link.
-        if active.is_dir():
+        if not expected and active.is_dir():
             for name, path in retained.items():
                 _put(path, str(dst / name))
             if (active / 'index.json').is_file():
@@ -738,6 +749,10 @@ def _run(folder, ui, expected=None):
             if not isinstance(_load(str(dst / (asset + '.opts.json'))), dict) or not isinstance(_load(str(dst / (asset + '_parts.opts.json'))), dict):
                 raise ImportError_('incomplete')
         if expected:
+            if verified_source:
+                now = os.fstat(z.fp.fileno())
+                if (now.st_size, now.st_mtime_ns, now.st_ctime_ns) != verified_source:
+                    raise ImportError_('download_changed')
             if any(len(index.get(key, ())) < count for key, count in expected.get('indexCounts', {}).items()):
                 raise ImportError_('incomplete')
             for key, count in expected.get('fitment', {}).items():
@@ -757,13 +772,14 @@ def _run(folder, ui, expected=None):
         recover(ui)
         # imported: what this folder or zip brought (cars, files, and each kind of part); cars and files: all of mm-hq now
         out.update(layout=got['layout'], linked=how['link'], copied=how['copy'], kept=how['same'], table=bool(out['colours']),
+                   packSha256=(expected or {}).get('sha256'),
                    imported=dict(_kinds(got['files']), cars=len(got['cars']), files=len(got['files'])))
         with LOCK:
             JOB.update(state='done', stage='', result=out, error='')
     except (zipfile.BadZipFile, RuntimeError):      # a damaged or password-protected zip
         with LOCK:
             JOB.update(state='error', error='bad_zip' if JOB.get('stage') in ('scan', 'extract') else 'index_failed')
-    except ImportError_ as e:
+    except (ImportError_, model_download.DownloadError) as e:
         with LOCK:
             JOB.update(state='error', error=str(e))
     except OSError as e:

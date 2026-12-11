@@ -3,7 +3,7 @@
   'use strict';
   const example = !!globalThis.SG_EDITOR_EXAMPLE;
   const errors = {
-    checksum: 'The download did not match the release checksum. No models were installed. Please retry.',
+    checksum: 'The downloaded ZIP did not match the expected SHA-256 checksum. Please retry.',
     download_failed: 'The model download could not finish. Check your connection and try again.',
     download_tls: 'The secure connection to the model server could not be verified. Check your computer’s date, time and system updates, or download the zip in your browser and import it below.',
     download_proxy: 'The configured network proxy could not be reached. Check the proxy connection, or download the zip in your browser and import it below.',
@@ -48,7 +48,7 @@
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'failed');
-    if (!action && result.installerProtocol !== 3) throw new Error('outdated');
+    if (!action && result.installerProtocol !== 4) throw new Error('outdated');
     return result;
   };
   function makeDialog() {
@@ -57,12 +57,12 @@
     dialog.className = 'cm-dialog';
     dialog.setAttribute('aria-labelledby', 'cm-title');
     dialog.innerHTML = `<div class="cm-head"><h2 id="cm-title">Car Editor Studio models</h2><button type="button" class="btn small quiet" data-cm-close aria-label="Close model setup">Close</button></div>
-      <p>Optional pack for 184 vehicles, including parts, rims, tyres and textures. It unlocks the studio’s full parts lists, fitment, rim offset and handling options.</p>
-      <p class="note">1.93 GiB download + 3.63 GiB extracted models. Allow about 6 GiB free for a fresh installation and staging. Existing model storage is checked before any download. Your saves and settings are not changed.</p>
+      <p data-cm-pack></p>
+      <p class="note" data-cm-space></p>
       <div class="cm-progress" role="status" aria-live="polite"></div>
       <div class="cm-actions"><button type="button" class="btn primary" data-cm-download>Download and install models</button><button type="button" class="btn quiet" data-cm-cache hidden>Remove cached zip</button><button type="button" class="btn quiet" data-cm-import>Import an existing zip or folder</button><button type="button" class="btn quiet" data-cm-cancel hidden>Pause setup</button><button type="button" class="btn quiet" data-cm-discard hidden>Discard partial download</button><button type="button" class="btn quiet" data-cm-diagnostics hidden>Copy diagnostic information</button></div><p class="note cm-copy" role="status"></p>
-      <p class="note">Dropbox is tried first; the app automatically tries Rainbox when Dropbox is unavailable. You can also <a href="https://www.dropbox.com/scl/fi/dttqyuv75h3tspj9wbfa1/mm-hq.zip?rlkey=3fp8c2h8be2xjxwa4yzfqw9tz&amp;dl=1" target="_blank" rel="noopener">download mm-hq.zip from Dropbox</a> or <a href="https://nanopineo2.tail7976e9.ts.net:8443/mm-hq.zip" target="_blank" rel="noopener">Rainbox</a>, then choose Import an existing zip or folder above.</p>
-      <p class="note">Car Editor Studio by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. <a href="https://github.com/expcodes/save-garage/releases/tag/v1.56.0-mymods.3" target="_blank" rel="noopener">Model pack release</a>. Game models and artwork remain the property of their respective owners.</p>`;
+      <p class="note" data-cm-source hidden>You can also <a data-cm-rainbox target="_blank" rel="noopener">download the model ZIP from Rainbox</a><span data-cm-alternative hidden> or <a target="_blank" rel="noopener">MEGA</a></span> and choose Import an existing zip or folder.</p>
+      <p class="note">Car Editor Studio by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. Game models and artwork remain the property of their respective owners.</p>`;
     document.body.append(dialog);
     dialog.querySelector('[data-cm-close]').addEventListener('click', () => dialog.close());
     dialog.querySelector('[data-cm-download]').addEventListener('click', chooseDestination);
@@ -86,7 +86,8 @@
     const picker = document.createElement('dialog');
     picker.className = 'cm-dialog cm-destination';
     picker.setAttribute('aria-label', 'Choose model storage');
-    picker.innerHTML = `<h2>Choose model storage</h2><p>The downloaded zip and installed models will stay in this folder on the computer running the app. A fresh installation needs about 6 GiB.</p>
+    picker.innerHTML = `<h2>Choose model storage</h2><p>The downloaded ZIP and installed models will stay in this folder on the computer running the app.</p>
+      <p data-existing-library hidden>Installing in your current library replaces its model files after verification. Choose another folder to keep both libraries. Your Studio presets are available in either location.</p>
       <form class="cm-path"><label>Folder <input type="text" autocomplete="off" spellcheck="false"></label><button class="btn small quiet">Go</button><button type="button" class="btn small quiet" data-native hidden>Browse…</button></form>
       <div class="cm-actions"><button type="button" class="btn small quiet" data-places>Drives and places</button><button type="button" class="btn small quiet" data-up>Parent folder</button><button type="button" class="btn small quiet" data-default>Use default</button></div>
       <div class="cm-folder-list" aria-label="Folders"></div><p class="note" role="status"></p><div class="cm-actions"><button class="btn primary" data-cm-confirm disabled>Install here</button><button class="btn quiet" data-back>Cancel</button></div>`;
@@ -95,6 +96,7 @@
     picker.showModal();
     const input = picker.querySelector('input'), note = picker.querySelector('[role=status]');
     const confirmButton = picker.querySelector('[data-cm-confirm]'), up = picker.querySelector('[data-up]');
+    picker.querySelector('[data-existing-library]').hidden = !current?.have?.cars;
     const nativeButton = picker.querySelector('[data-native]');
     let folder, defaultPath, serial = 0, picking = false;
     async function browse(path) {
@@ -188,8 +190,20 @@
   }
   function paint() {
     const j = current || {}, running = j.state === 'running';
-    document.querySelectorAll('[data-cm-open]').forEach(button => button.textContent = j.ready ? '3D models · installed' : '3D models');
+    const update = j.packState === 'update';
+    const label = update ? '3D models · update available' : j.ready || j.packState === 'local' ? '3D models · installed' : '3D models';
+    document.querySelectorAll('[data-cm-open]').forEach(button => button.textContent = label);
     if (!dialog) return;
+    if (j.pack) {
+      dialog.querySelector('[data-cm-pack]').textContent = `Optional models, parts, rims, tyres and textures for ${j.pack.cars} vehicles.`;
+      dialog.querySelector('[data-cm-space]').textContent = `${bytes(j.pack.bytes)} download and ${bytes(j.pack.expanded)} extracted. A fresh installation requires ${bytes(j.pack.requiredBytes)} free. Choose a folder to see the estimate for your drive.`;
+      const source = dialog.querySelector('[data-cm-source]');
+      source.querySelector('[data-cm-rainbox]').href = j.pack.url;
+      const alternative = source.querySelector('[data-cm-alternative]');
+      if (j.pack.manualUrl) alternative.querySelector('a').href = j.pack.manualUrl;
+      alternative.hidden = !j.pack.manualUrl;
+      source.hidden = false;
+    }
     const message = dialog.querySelector('.cm-progress');
     message.replaceChildren();
     const line = document.createElement('p');
@@ -210,6 +224,8 @@
       const progress = document.createElement('progress'); progress.max = Math.max(1, j.total || 1); progress.value = j.done || 0;
       progress.setAttribute('aria-label', stages[j.stage] || 'Model setup'); message.append(progress);
     } else if (j.state === 'error' || j.state === 'cancelled') line.textContent = errors[j.error] || errors.failed;
+    else if (update) line.textContent = `An updated model pack is available. You can use the ${j.have.cars} cars in your current library while it downloads.`;
+    else if (j.packState === 'local') line.textContent = `Your local library contains ${j.have.cars} cars and ${j.have.files} model and metadata files. You can also install the verified pack.`;
     else if (j.ready) line.textContent = `Installation complete. ${j.have.cars} cars ready · ${j.have.files} model and metadata files installed. Car Editor Studio is ready to use.`;
     else line.textContent = 'Models are optional. You can keep using Save Garage and install them later.';
     message.prepend(line);
@@ -217,8 +233,8 @@
     if (errors[code]) { const detail = document.createElement('p'); detail.className = 'note'; detail.textContent = `Error code: ${code}`; message.append(detail); }
     const download = dialog.querySelector('[data-cm-download]');
     dialog.querySelector('[data-cm-cache]').hidden = running || !j.cachedArchive;
-    download.disabled = running || failure === 'outdated';
-    download.textContent = j.resumeBytes ? 'Resume download and install models' : j.ready ? 'Check and repair model pack' : 'Download and install models';
+    download.disabled = running || !current || failure === 'outdated';
+    download.textContent = j.resumeBytes ? 'Resume download and install models' : update ? 'Update model pack' : j.packState === 'current' ? 'Check and repair model pack' : 'Download and install models';
     dialog.querySelector('[data-cm-import]').disabled = running;
     dialog.querySelector('[data-cm-cancel]').hidden = !running;
     dialog.querySelector('[data-cm-discard]').hidden = running || !j.resumeBytes;

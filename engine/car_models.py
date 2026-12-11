@@ -19,18 +19,19 @@ import folder_picker
 import model_download
 import updater
 
+PACK_SHA256 = 'f892a1634a506e3b2e257eae5819a790651b080f59f1f53773795ae45f2a1ee3'
 PACK = {
     'name': 'mm-hq.zip',
-    'url': 'https://www.dropbox.com/scl/fi/dttqyuv75h3tspj9wbfa1/mm-hq.zip?rlkey=3fp8c2h8be2xjxwa4yzfqw9tz&dl=1',
-    'mirrors': ['https://nanopineo2.tail7976e9.ts.net:8443/mm-hq.zip'],
-    'release': 'https://github.com/expcodes/save-garage/releases/tag/v1.56.0-mymods.3',
-    'bytes': 2070175919,
-    'expanded': 3902073068,
-    'sha256': '2754ea9ad9a89999b2c5b0ca96c5056a0071ee8f74b10e9aa05b315852383bf9',
+    'url': f'https://nanopineo2.tail7976e9.ts.net:8443/mm-hq.zip?sha256={PACK_SHA256}',
+    'mirrors': [],
+    'manualUrl': 'https://mega.nz/file/3GAHkQjK#r8hcLIPjzvFmoMXfaBeHL6ZHDk2XXna4ZUD8D6Ztb4E',
+    'bytes': 3555211367,
+    'expanded': 6331240852,
+    'sha256': PACK_SHA256,
     'cars': 184,
-    'files': 3954,
+    'files': 13521,
     'fitment': {'rim_offset': 6, 'rim_offset_f': 6, 'rim_offset_r': 6},
-    'indexCounts': {'paint': 181, 'colours': 213, 'fitment': 18, 'handling': 12},
+    'indexCounts': {'paint': 181, 'colours': 213, 'fitment': 18, 'handling': 12, 'rimZones': 537, 'kitRide': 52},
 }
 LOCK = threading.RLock()
 CANCEL = threading.Event()
@@ -39,9 +40,10 @@ DIAGNOSTIC = {}
 RATE = {'at': 0.0, 'done': 0, 'speed': 0.0}
 
 
-def store(data):
+def store(data, *, active=False):
+    """Setup uses the chosen destination. The viewer keeps its previous library until setup succeeds."""
     record = updater.read_json(Path(data) / 'model-location.json') or {}
-    path = Path(record.get('folder') or '')
+    path = Path((record.get('activeFolder') if active else None) or record.get('folder') or '')
     return path if path.is_absolute() and path.name == LIBRARY else Path(data) / 'car-editor'
 
 
@@ -75,8 +77,9 @@ def _destination(data, chosen):
 
 def locations(data, chosen=None):
     """Browse the service computer. Reading a destination never creates files."""
-    active = store(data)
-    folder = active if chosen is None else Path(chosen) if chosen else None
+    selected = store(data)
+    active = store(data, active=True)
+    folder = selected if chosen is None else Path(chosen) if chosen else None
     if folder is None:
         roots = mmhq.ls('')['folders']
         if sys.platform == 'darwin' and Path('/Volumes').is_dir():
@@ -84,7 +87,7 @@ def locations(data, chosen=None):
         return {'folders': roots, 'path': '', 'parent': None}
     if not folder.is_absolute():
         raise mmhq.ImportError_('no_folder')
-    if not folder.is_dir() and folder != active and folder != Path(data) / 'car-editor':
+    if not folder.is_dir() and folder not in (selected, active, Path(data) / 'car-editor'):
         raise mmhq.ImportError_('no_folder')
     target = None
     try:
@@ -129,7 +132,7 @@ def app_info():
     frozen = bool(getattr(sys, 'frozen', False))
     kind = ('installed' if (Path(sys.executable).parent / 'unins000.exe').is_file() else 'portable') if frozen and os.name == 'nt' else 'app bundle' if frozen and sys.platform == 'darwin' else 'packaged' if frozen else 'source'
     return {'appBuild': version, 'os': platform.system(), 'osRelease': platform.release(),
-            'architecture': platform.machine(), 'buildKind': kind, 'installerProtocol': 3}
+            'architecture': platform.machine(), 'buildKind': kind, 'installerProtocol': 4}
 
 
 def diagnostics(data):
@@ -140,26 +143,39 @@ def diagnostics(data):
 
 
 def status(data):
-    out = mmhq.status(store(data))
-    out.pop('source', None)
-    out.pop('detail', None)
     with LOCK:
         downloading = dict(DOWNLOAD)
-        if downloading['state'] in ('running', 'error', 'cancelled'):
-            out.update(downloading)
-        if downloading['state'] == 'installing':
-            out['state'] = 'running' if out['state'] == 'idle' else out['state']
-        out['speed'] = RATE['speed'] if out.get('stage') == 'download' else 0
+        active = store(data, active=True)
+        speed = RATE['speed']
+        storage = dict(DIAGNOSTIC.get('storage') or {})
+    out = mmhq.status(active)
+    out.pop('source', None)
+    out.pop('detail', None)
+    if downloading['state'] in ('running', 'error', 'cancelled'):
+        out.update(downloading)
+    if downloading['state'] == 'installing':
+        # The importer may already be done while its destination is still becoming the active library.
+        out['state'] = 'running'
+    out['speed'] = speed if out.get('stage') == 'download' else 0
     partial = model_download.partial_info(store(data) / 'cache', PACK)
     out['resumeBytes'] = (partial or {}).get('done', 0)
     if out['state'] == 'idle' and out['resumeBytes']:
         out.update(state='cancelled', stage='download', done=out['resumeBytes'], total=PACK['bytes'], error='paused')
-    committed = mmhq.installed(store(data)) if out['state'] != 'running' else None
+    committed = mmhq.installed(active) if out['state'] != 'running' else None
     out['ready'] = bool(committed)
+    have = out['have']
+    installed_sha = (committed or {}).get('packSha256')
+    if installed_sha:
+        out['packState'] = 'current' if installed_sha == PACK['sha256'] else 'update'
+    elif have['cars'] and (committed or not (active / 'mm-hq' / '.installation.json').is_file()):
+        # Older unmarked libraries and manual imports can still render their local models.
+        out['packState'] = 'update' if have['cars'] < PACK['cars'] or have['files'] < PACK['files'] else 'local'
+    else:
+        out['packState'] = 'missing'
     out['cachedArchive'] = (store(data) / 'cache' / PACK['name']).is_file()
-    out['pack'] = dict(PACK)
-    out['installerProtocol'] = 3
-    out['storage'] = dict(DIAGNOSTIC.get('storage') or {})
+    out['pack'] = {**PACK, 'requiredBytes': _required_space(0, True)}
+    out['installerProtocol'] = 4
+    out['storage'] = storage
     return out
 
 
@@ -232,7 +248,11 @@ def _acquire(data, chosen=None):
                 raise mmhq.ImportError_('location_missing')
         take(target / '.setup.lock')
         if chosen is not None and store(data) != target:
-            updater.write_json(Path(data) / 'model-location.json', {'folder': str(target)})
+            active = store(data, active=True)
+            record = {'folder': str(target)}
+            if active != target and (active / 'mm-hq' / 'index.json').is_file():
+                record['activeFolder'] = str(active)
+            updater.write_json(Path(data) / 'model-location.json', record)
         return locks.pop_all()
     except OSError as exc:
         code = _storage_error(exc)
@@ -266,17 +286,27 @@ def _settle_error(code, **details):
         DOWNLOAD.update(state='cancelled' if code in ('cancelled', 'paused') else 'error', error=code)
 
 
+def _activate(data):
+    target = store(data)
+    if store(data, active=True) != target:
+        updater.write_json(Path(data) / 'model-location.json', {'folder': str(target)})
+
+
 def _install(path, data, expected=None):
     with mmhq.LOCK:
         mmhq.JOB.update(state='running', stage='scan', done=0, total=0, error='', result=None)
     _update(state='installing', stage='scan')
-    mmhq._run(str(path), store(data), expected)
+    mmhq._run(str(path), store(data), expected, known_pack=PACK if expected is None else None)
     result = mmhq.status(store(data))
     with LOCK:
         DIAGNOSTIC.update(stage=result.get('stage'), installationVerified=result['state'] == 'done')
     if result['state'] != 'done':
         _settle_error(result.get('error') or 'failed', installationStage=result.get('stage'))
     else:
+        if (result.get('result') or {}).get('packSha256') == PACK['sha256']:
+            with LOCK:
+                DIAGNOSTIC['checksumPassed'] = True
+        _activate(data)
         _update(state='done', stage='', error='')
 
 
@@ -289,6 +319,7 @@ def _download(data, proxy='', setup_lock=None):
         if existing and existing.get('packSha256') == PACK['sha256']:
             existing = mmhq.installed(store(data), deep=True, progress=lambda n, t: _tick(data, 'check', n, t))
         if existing and existing.get('packSha256') == PACK['sha256']:
+            _activate(data)
             with mmhq.LOCK:
                 mmhq.JOB.update(state='done', stage='', error='', result=existing)
             DIAGNOSTIC.update(installationVerified=True, checksumPassed=True, reusedModels=True)

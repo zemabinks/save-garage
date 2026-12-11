@@ -96,6 +96,24 @@ class ResumableDownload(unittest.TestCase):
         self.pack = {'name': 'models.zip', 'url': 'http://127.0.0.1:%s/pack' % self.server.server_port,
                      'bytes': len(self.content), 'sha256': hashlib.sha256(self.content).hexdigest()}
         self.progress = []
+    def test_system_curl_resumes_above_signed_32_bit_offset(self):
+        size = 3555211367
+        tail = b'last four bytes'
+        start = size - len(tail)
+        self.content = mock.MagicMock()
+        self.content.__len__.return_value = size
+        self.content.__getitem__.return_value = tail
+        received, progress = [], []
+        md.CurlTransport().request(self.pack['url'], start, size - 1, size, self.etag, self.cache, self.stop,
+                                   lambda chunk, etag: received.append((chunk, etag)),
+                                   lambda count, status: progress.append((count, status)))
+        self.content.__getitem__.assert_called_once_with(slice(start, size))
+        self.assertEqual(self.requests[0][:2], (start, size - 1))
+        self.assertEqual(self.requests[0][3], self.etag)
+        self.assertEqual(received, [(tail, self.etag)])
+        self.assertEqual(progress[-1], (len(tail), 206))
+        self.assertEqual(md._validate((200, {'content-length': str(size)}), 0, size - 1, size, ''), (size, ''))
+
     def serve(self, fixture, handler):
         server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
         server.fixture = fixture

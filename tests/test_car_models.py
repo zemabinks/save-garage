@@ -223,6 +223,134 @@ car_models._install(sys.argv[3],sys.argv[4])
 
 
 class Download(ModelSetup):
+    def test_rainbox_is_the_automatic_source_for_the_updated_archive(self):
+        pack = car_models.PACK
+        self.assertEqual([pack['url'], *pack['mirrors']],
+                         [f"https://nanopineo2.tail7976e9.ts.net:8443/mm-hq.zip?sha256={pack['sha256']}"])
+        self.assertTrue(pack['manualUrl'].startswith('https://mega.nz/file/'))
+
+    def test_manual_zip_is_a_full_replacement_only_when_its_bytes_match_the_pin(self):
+        store = car_models.store(self.root)
+        old_zip = self.root / 'old.zip'
+        pack(old_zip)
+        with zipfile.ZipFile(old_zip, 'a') as archive:
+            archive.writestr('models/retired.webp', b'previous model asset')
+        mmhq._run(str(old_zip), store)
+        content = self.zip.read_bytes()
+        metadata = {**car_models.PACK, 'cars': 1, 'files': len(self.files), 'bytes': len(content),
+                    'sha256': hashlib.sha256(content).hexdigest(), 'fitment': {'rim_offset': 1}, 'indexCounts': {}}
+        impostor = self.root / metadata['name']
+        with zipfile.ZipFile(self.zip) as source, zipfile.ZipFile(impostor, 'w') as dest:
+            for entry in source.infolist():
+                data = source.read(entry)
+                dest.writestr(entry, data.upper() if entry.filename.endswith('paint.webp') else data)
+        self.assertEqual(impostor.stat().st_size, len(content))
+        self.assertNotEqual(hashlib.sha256(impostor.read_bytes()).hexdigest(), metadata['sha256'])
+        stages = []
+        verify = car_models.model_download.matches_archive
+        def observe(stream, pack, stop, tick):
+            def progress(stage, done, total):
+                tick(stage, done, total)
+                stages.append((mmhq.JOB['stage'], done, total))
+            return verify(stream, pack, stop, progress)
+        with mock.patch.object(car_models, 'PACK', metadata), \
+                mock.patch.object(car_models.model_download, 'matches_archive', side_effect=observe):
+            car_models._install(impostor, self.root)
+            self.assertTrue((store / 'mm-hq/retired.webp').is_file())
+            self.assertIsNone(mmhq.installed(store, deep=True)['packSha256'])
+            self.assertEqual(car_models.status(self.root)['packState'], 'local')
+            self.assertEqual((store / 'mm-hq/paint.webp').read_bytes(), self.files['paint.webp'].upper())
+            stages.clear()
+            car_models._install(self.zip, self.root)  # genuine bytes, unrelated filename
+            self.assertIn(('verify', len(content), len(content)), stages)
+            self.assertFalse((store / 'mm-hq/retired.webp').exists())
+            self.assertEqual((store / 'mm-hq/paint.webp').read_bytes(), self.files['paint.webp'])
+            self.assertEqual(mmhq.installed(store, deep=True)['packSha256'], metadata['sha256'])
+            self.assertEqual(car_models.status(self.root)['packState'], 'current')
+            self.assertTrue(car_models.diagnostics(self.root)['checksumPassed'])
+
+    def test_pinned_replacement_removes_retired_assets_only_after_a_complete_import(self):
+        store = car_models.store(self.root)
+        old_zip = self.root / 'old.zip'
+        pack(old_zip)
+        with zipfile.ZipFile(old_zip, 'a') as archive:
+            archive.writestr('models/retired.webp', b'old asset')
+            archive.writestr('models/index.json', json.dumps({'paint': {'retired': {}}, 'colours': ['old']}))
+        mmhq._run(str(old_zip), store)
+        folder = store / 'mm-hq'
+        manifest = (folder / '.installation.json').read_bytes()
+        with zipfile.ZipFile(self.zip, 'a') as archive:
+            archive.writestr('models/current.png', b'new asset')
+            archive.writestr('models/index.json', json.dumps({'paint': {'blista': {'p': 'aabbcc'}}, 'colours': ['current']}))
+        metadata = {'cars': 1, 'files': len(self.files) + 1, 'sha256': hashlib.sha256(self.zip.read_bytes()).hexdigest()}
+        mmhq._run(str(self.zip), store, {**metadata, 'fitment': {'missing_category': 1}})
+        self.assertEqual(mmhq.status(store)['error'], 'incomplete')
+        self.assertEqual((folder / '.installation.json').read_bytes(), manifest)
+        self.assertEqual((folder / 'retired.webp').read_bytes(), b'old asset')
+        mmhq._run(str(self.zip), store, metadata)
+        index = json.loads((folder / 'index.json').read_bytes())
+        self.assertEqual(set(index['files']), set(self.files) | {'current.png'})
+        self.assertFalse((folder / 'retired.webp').exists())
+        self.assertEqual(index['paint'], {'blista': {'p': 'aabbcc'}})
+        self.assertEqual(index['colours'], ['current'])
+        self.assertEqual(mmhq.installed(store, deep=True)['packSha256'], metadata['sha256'])
+
+    def test_upgrading_a_legacy_library_preserves_the_active_folder_until_verification(self):
+        old = car_models.store(self.root)
+        old_sha = hashlib.sha256(self.zip.read_bytes()).hexdigest()
+        mmhq._run(str(self.zip), old, {'sha256': old_sha, 'cars': 1, 'files': len(self.files)})
+        manifest = old / 'mm-hq' / '.installation.json'
+        original = manifest.read_bytes()
+        presets = self.root / 'studio-presets.json'
+        presets.write_bytes(b'presets sentinel')
+        with zipfile.ZipFile(self.zip, 'a') as archive:
+            archive.writestr('models/print_example.png', b'new print')
+        content = self.zip.read_bytes()
+        metadata = {**car_models.PACK, 'cars': 1, 'files': len(self.files) + 1,
+                    'bytes': len(content), 'expanded': 4096, 'sha256': hashlib.sha256(content).hexdigest(),
+                    'fitment': {'rim_offset': 1}, 'indexCounts': {}}
+        volume = self.root / 'selected drive'
+        volume.mkdir()
+        with mock.patch.object(car_models, 'PACK', metadata):
+            self.assertEqual(car_models.status(self.root)['packState'], 'update')
+            manifest.unlink()  # early installations had only an index and model files
+            self.assertEqual(car_models.status(self.root)['packState'], 'update')
+            manifest.write_bytes(original)
+            choice = car_models.locations(self.root, str(volume))
+            self.assertEqual(choice['requiredBytes'], 4096 + len(content) + (256 << 20))
+            chosen = Path(choice['target'])
+            with car_models._acquire(self.root, str(volume)) as lock:
+                self.assertEqual(car_models.store(self.root, active=True), old)
+                with mock.patch.object(car_models.model_download, 'download',
+                                       side_effect=car_models.model_download.DownloadError('download_timeout')):
+                    car_models._download(self.root, setup_lock=lock.pop_all())
+            failed = car_models.status(self.root)
+            self.assertEqual(failed['error'], 'download_timeout')
+            self.assertEqual(failed['packState'], 'update')
+            self.assertEqual(car_models.store(self.root, active=True), old)
+            self.assertEqual(car_models.locations(self.root)['path'], str(chosen))
+            cache = chosen / 'cache'
+            cache.mkdir(exist_ok=True)
+            (cache / metadata['name']).write_bytes(content)
+            self.assertEqual(car_models.locations(self.root)['requiredBytes'], 4096 + (256 << 20))
+            activate = car_models._activate
+            def finish(data):
+                self.assertEqual(car_models.status(data)['state'], 'running')
+                self.assertEqual(car_models.store(data, active=True), old)
+                activate(data)
+            with mock.patch.object(car_models, '_activate', side_effect=finish), \
+                    mock.patch.object(car_models.model_download.CurlTransport, 'request', side_effect=AssertionError('unexpected network')):
+                car_models._download(self.root)
+            status = car_models.status(self.root)
+            self.assertEqual(status['packState'], 'current')
+            self.assertEqual(status['have'], {'cars': 1, 'files': len(self.files) + 1})
+            self.assertEqual(car_models.store(self.root, active=True), chosen)
+            self.assertEqual(mmhq.installed(chosen, deep=True)['packSha256'], metadata['sha256'])
+            self.assertEqual((chosen / 'mm-hq' / 'print_example.png').read_bytes(), b'new print')
+            self.assertEqual(manifest.read_bytes(), original)
+            self.assertEqual(mmhq.installed(old, deep=True)['packSha256'], old_sha)
+            self.assertEqual(presets.read_bytes(), b'presets sentinel')
+
     def test_transport_failure_settles_and_diagnostics_do_not_include_raw_errors(self):
         import model_download
         with mock.patch.object(model_download, 'download', side_effect=model_download.DownloadError('download_tls', transport='curl_60')):

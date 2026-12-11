@@ -8239,7 +8239,7 @@ class H(BaseHTTPRequestHandler):
             name = unquote(path[len('/mm-hq/'):])
             if not mmhq.NAME.fullmatch(name):
                 return self._send(404, {'error': 'not_found'})
-            folder = (car_models.store(DATA) / 'mm-hq').resolve()
+            folder = (car_models.store(DATA, active=True) / 'mm-hq').resolve()
             model = (folder / name).resolve()
             if model.parent != folder:
                 return self._send(404, {'error': 'not_found'})
