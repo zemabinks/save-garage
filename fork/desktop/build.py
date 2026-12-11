@@ -202,8 +202,12 @@ def build(version, model_gui=False):
                     CFBundleVersion=version.split('-dev.')[1], CFBundleExecutable="GarageDesktop", LSUIElement=False,
                     NSLocalNetworkUsageDescription='Find your PS5 and transfer your own test save over your home network.')
         arch_target = 'arm64' if arch == 'arm64' else 'x86_64'
-        run('xcrun', 'swiftc', '-O', '-target', arch_target + '-apple-macos12.0',
-            ROOT/'fork/desktop/MacWindow.swift', '-o', app/'Contents/MacOS/GarageDesktop')
+        swift = ('xcrun', 'swiftc', '-O', '-target', arch_target + '-apple-macos12.0')
+        export = ROOT/'fork/desktop/MacExport.swift'
+        check = BUILD/'mac-export-check'
+        run(*swift, export, ROOT/'fork/desktop/mac-export-check.swift', '-o', check)
+        run(check)
+        run(*swift, export, ROOT/'fork/desktop/MacWindow.swift', '-o', app/'Contents/MacOS/GarageDesktop')
         meta['LSMinimumSystemVersion'] = '12.0'
         meta['NSAppTransportSecurity'] = {'NSExceptionDomains': {
             '127.0.0.1': {'NSExceptionAllowsInsecureHTTPLoads': True}}}

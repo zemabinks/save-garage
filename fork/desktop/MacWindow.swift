@@ -13,7 +13,7 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     private var quitting = false
     private var checkingQuit = false
     private var browserOpened = false
-    private var downloads: [ObjectIdentifier: (temporary: URL, final: URL)] = [:]
+    private var downloads: [ObjectIdentifier: (temporary: URL, destination: MacExportDestination)] = [:]
     private let port = Int(ProcessInfo.processInfo.environment["SAVEGARAGE_PORT"] ?? "7387") ?? 7387
     private let token = UUID().uuidString + UUID().uuidString
     private var base: URL { URL(string: "http://127.0.0.1:\(port)")! }
@@ -210,18 +210,20 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         panel.beginSheetModal(for: window) { answer in
             guard answer == .OK, let final = panel.url else { return completionHandler(nil) }
             let temporary = final.deletingLastPathComponent().appendingPathComponent(".garage-export-" + UUID().uuidString)
-            self.downloads[ObjectIdentifier(download)] = (temporary, final)
-            completionHandler(temporary)
+            do {
+                let destination = try MacExportDestination(final)
+                self.downloads[ObjectIdentifier(download)] = (temporary, destination)
+                completionHandler(temporary)
+            } catch {
+                completionHandler(nil)
+                NSAlert(error: error).beginSheetModal(for: self.window)
+            }
         }
     }
     func downloadDidFinish(_ download: WKDownload) {
         guard let file = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
         do {
-            if FileManager.default.fileExists(atPath: file.final.path) {
-                _ = try FileManager.default.replaceItemAt(file.final, withItemAt: file.temporary)
-            } else {
-                try FileManager.default.moveItem(at: file.temporary, to: file.final)
-            }
+            try file.destination.publish(from: file.temporary)
         } catch {
             try? FileManager.default.removeItem(at: file.temporary)
             NSAlert(error: error).beginSheetModal(for: window)
@@ -281,8 +283,13 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     }
 }
 
-let application = NSApplication.shared
-let delegate = GarageWindow()
-application.delegate = delegate
-application.setActivationPolicy(.regular)
-application.run()
+@main
+private enum GarageApplication {
+    static func main() {
+        let application = NSApplication.shared
+        let delegate = GarageWindow()
+        application.delegate = delegate
+        application.setActivationPolicy(.regular)
+        withExtendedLifetime(delegate) { application.run() }
+    }
+}
