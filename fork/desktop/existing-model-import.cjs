@@ -19,8 +19,9 @@ async function run() {
   await new Promise(resolve => server.close(resolve));
   const base = 'http://127.0.0.1:' + port;
   const profile = path.join(temp,'disposable-profile');
-  const folder = path.join(temp,'Chosen storage Å');
+  let folder = path.join(temp,'Chosen storage Å');
   await fs.mkdir(folder);
+  folder = await fs.realpath(folder);
   const service = spawn(exe, ['--port',String(port),'--no-browser'], {env:{
     ...process.env, GARAGEDEV_DATA_DIR:profile, SAVEGARAGE_DESKTOP:'1', SAVEGARAGE_NO_BROWSER:'1'
   },stdio:'ignore'});
