@@ -45,6 +45,8 @@ WIN_DATA = 'C:\\Users\\wilmer789\\AppData\\Local\\SaveGarage'      # %LOCALAPPDA
 HEX = 'e2caeb142e831e5b36d69468efc22e56f145122bcbf005e7c07e418300ad3ae0'
 SLOT = 'sdimg_SAVEDATASARC0008'
 NOT_FOUND = 'The system cannot find the path specified'
+REAL_EXTENDED = winpath.extended
+EXTENDED_PREFIX = winpath.PREFIX if os.name == 'nt' else '//'
 
 
 def win_not_found(name=None, winerror=3):
@@ -56,8 +58,8 @@ def win_not_found(name=None, winerror=3):
 
 class MaxPath:
     """A file system that acts as Windows does without long paths: any path longer than `limit` is refused with
-    FileNotFoundError(2, NOT_FOUND), unless it is in the extended form, which here is a path that starts with '//' (a
-    path Linux opens as it would with one '/'). winpath is set up to give that form (fake_extended). Paths given relative
+    FileNotFoundError(2, NOT_FOUND), unless it is in the extended form: Windows' real prefix on Windows, or '//' on
+    POSIX (opened as one '/'). winpath is set up to give that form (fake_extended). Paths given relative
     to a dir_fd are short, as Windows' own are, and pass."""
     FUNCS = ('stat', 'lstat', 'mkdir', 'scandir', 'listdir', 'rename', 'replace', 'unlink', 'remove', 'rmdir', 'open', 'chmod',
              'utime')
@@ -69,7 +71,7 @@ class MaxPath:
         if isinstance(p, int) or p is None:
             return
         s = os.fsdecode(os.fspath(p))
-        if len(s) > self.limit and not s.startswith('//'):
+        if len(s) > self.limit and not s.startswith(EXTENDED_PREFIX):
             self.refused.append(s)
             raise FileNotFoundError(errno.ENOENT, NOT_FOUND, s)
 
@@ -98,7 +100,9 @@ class MaxPath:
 
 
 def fake_extended(s):
-    """winpath.extended on this file system (MaxPath): '//' and the absolute path."""
+    """Use native extended paths on Windows and the POSIX equivalent elsewhere."""
+    if os.name == 'nt':
+        return REAL_EXTENDED(s)
     return s if s.startswith('//') else '/' + os.path.abspath(s)
 
 
@@ -150,7 +154,7 @@ class Helper(unittest.TestCase):
     def test_strip_gives_the_usual_form_back(self):
         for usual in ('C:\\Users\\wilmer\\a', '\\\\nas\\share\\a'):
             self.assertEqual(winpath.strip(winpath.extended(usual)), usual)
-        self.assertEqual(winpath.strip(Path('/tmp/x')), '/tmp/x')
+        self.assertEqual(winpath.strip(Path('/tmp/x')), os.fspath(Path('/tmp/x')))
 
     def test_long_path_changes_nothing_off_windows(self):
         with patch.object(winpath, 'WINDOWS', False):
@@ -235,7 +239,7 @@ class SlotCache(Tmp):
     def test_with_long_path_the_cache_works_past_max_path(self):
         self.start(windows_like(True))
         cache, image, dec, sess = self.pair()
-        self.assertTrue(str(cache).startswith('//'))
+        self.assertTrue(str(cache).startswith(EXTENDED_PREFIX))
         with MaxPath(self.limit) as fs:
             slotreuse.remember_pair(cache, image, dec, 'a' * 16)
             again = sess / 'again' / SLOT
@@ -415,7 +419,7 @@ class Extract(Tmp):
             top, out = self.decrypt()
         self.assertEqual(fs.refused, [])
         self.assertEqual(top, os.path.join(str(out), SLOT))     # the usual form: the callers compare it with theirs
-        self.assertTrue((Path('/' + str(out)) / SLOT / 'sce_sys' / 'param.sfo').is_file())
+        self.assertTrue((Path(fake_extended(str(out))) / SLOT / 'sce_sys' / 'param.sfo').is_file())
 
 
 class Mapping(Tmp):
@@ -436,7 +440,7 @@ class Mapping(Tmp):
     def test_path_not_found_in_the_data_folder_is_data_path_missing(self):
         f = app.path_fail(win_not_found(str(self.dec / (SLOT + '.zip'))))
         self.assertEqual(f.code, 'data_path_missing')
-        self.assertEqual(f.info['folder'], '<data>/consoles/<console>/sessions/20261202-142816/dec')
+        self.assertEqual(f.info['folder'].replace('\\', '/'), '<data>/consoles/<console>/sessions/20261202-142816/dec')
         self.assertFalse(f.info['long'])
         self.assertNotIn(str(self.root), f.detail)
 
@@ -471,7 +475,7 @@ class Mapping(Tmp):
         job = self.run_job(fail)
         err = job['error']
         self.assertEqual(err['code'], 'data_path_missing')
-        self.assertEqual(err['folder'], '<data>/consoles/<console>/sessions/20261202-142816/dec')
+        self.assertEqual(err['folder'].replace('\\', '/'), '<data>/consoles/<console>/sessions/20261202-142816/dec')
         self.assertIs(err['long'], False)
         self.assertFalse(err['code'].startswith('garlic'))
         self.assertNotIn(str(self.root), json.dumps(err))
@@ -502,7 +506,7 @@ class Mapping(Tmp):
     def test_a_background_decrypt_says_the_same(self):
         out = app.decrypt_error(win_not_found(str(self.dec / (SLOT + '.zip'))))
         self.assertEqual(out['code'], 'data_path_missing')
-        self.assertEqual(out['folder'], '<data>/consoles/<console>/sessions/20261202-142816/dec')
+        self.assertEqual(out['folder'].replace('\\', '/'), '<data>/consoles/<console>/sessions/20261202-142816/dec')
         self.assertEqual(app.decrypt_error(garlic.NetworkError('network: x'))['code'], 'garlic_unreachable')
 
     def test_a_clock_refusal_never_takes_its_place(self):

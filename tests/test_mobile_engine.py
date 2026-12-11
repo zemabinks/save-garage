@@ -216,6 +216,7 @@ class Host(unittest.TestCase):
             self.assertEqual(app.local_ipv4s(), [('127.0.1.1', '127.0.1.255')])
         asked.assert_not_called()
 
+    @unittest.skipIf(os.name == 'nt', 'getifaddrs is a POSIX/mobile backend; Windows uses psutil')
     def test_netifs_matches_psutil(self):
         import netifs
         try:
@@ -235,6 +236,10 @@ class Host(unittest.TestCase):
                 'eth0': [netifs.Address(socket.AF_INET, '192.168.5.9', '255.255.255.0', '192.168.5.255')]}
         with patch.object(netifs, 'addresses', return_value=rows):
             self.assertEqual(sorted(netifs.ipv4_with_broadcast()), [('10.1.2.3', '10.1.255.255'), ('192.168.5.9', '192.168.5.255')])
+
+    @unittest.skipIf(os.name == 'nt', 'getifaddrs is a POSIX/mobile backend')
+    def test_native_netifs_includes_loopback(self):
+        import netifs
         own = netifs.addresses()
         self.assertTrue(any(a.address == '127.0.0.1' for rows in own.values() for a in rows))
 
@@ -243,10 +248,11 @@ class Host(unittest.TestCase):
                 "    if name == 'psutil': raise ImportError('no psutil')\n"
                 "    return real(name, *a, **k)\n"
                 "builtins.__import__ = no_psutil\n"
-                "from poc import dt_source\nimport netifs\n"
+                "from poc import dt_source\nimport netifs, os\n"
                 "try:\n    got = dt_source.adapter_addresses()\nexcept ValueError as e:\n    got = str(e)\n"
-                "print(json.dumps([got, {n: [a.address for a in rows] for n, rows in netifs.addresses().items()}]))\n")
+                "print(json.dumps([got, {n: [a.address for a in rows] for n, rows in (netifs.addresses() if os.environ.get('SAVEGARAGE_NETIFS') == '1' else {}).items()}]))\n")
 
+    @unittest.skipIf(os.name == 'nt', 'getifaddrs is a POSIX/mobile backend')
     def test_adapter_addresses_without_psutil(self):
         got, own = run_python({'SAVEGARAGE_NETIFS': '1'}, self.ADAPTERS)
         self.assertEqual(got, own)
@@ -553,8 +559,10 @@ class Pairing(unittest.TestCase):
         free = free_ports(2)
         opts = {'ps5Ip': '127.0.0.1', 'hostId': HOST_ID.hex(), 'systemVersion': '0A4F0000', 'oracleHost': '127.0.0.1',
                 'oraclePort': 1, 'prefixPath': os.devnull, 'duration': 2.5, 'discoveryPort': free[0], 'commandPort': free[1]}
-        with patch.object(dt_pair, 'emit'), self.assertRaises(TimeoutError):
-            dt_pair.pair(opts)
+        with tempfile.TemporaryDirectory() as d:
+            opts['prefixPath'] = str(Path(d) / 'pairing.bin')
+            with patch.object(dt_pair, 'emit'), self.assertRaises(TimeoutError):
+                dt_pair.pair(opts)
         with self.assertRaises(socket.timeout):
             ps5.recvfrom(4096)
 
