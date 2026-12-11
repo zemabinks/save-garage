@@ -235,7 +235,7 @@ async function run() {
     const choice = frame.locator('[data-act="st-pickcar"][data-m="' + donor.m + '"]');
     assert.equal(await choice.getAttribute('data-m'), donor.m);
     await activate(choice);
-    await frame.locator('[data-st-hq]:checked').first().waitFor();
+    await frame.locator('.st-title .st-pill').filter({hasText:'High quality'}).waitFor();
     await frame.locator('.st-cams [data-do="left"]:enabled').waitFor({timeout:180000});
     const canvas = frame.locator('[data-ge3d-host] canvas').first();
     await canvas.waitFor();
@@ -288,7 +288,8 @@ async function run() {
       return p.length === 1 && p[0].id === 'browser-preset';
     });
     await frame.locator('[data-st-hq]:not(:checked)').first().press('Space');
-    await frame.locator('[data-st-hq]:checked').first().waitFor();
+    await frame.locator('[data-act="st-pre-del"][data-id="browser-preset"]').waitFor();
+    assert.equal(await frame.locator('[data-id="standard-browser-preset"]').count(), 0);
     await activate(frame.locator('[data-act="st-cat"][data-cat="presets"]'));
     await activate(frame.locator('[data-act="st-pre-del"][data-id="browser-preset"]'));
     await page.waitForFunction(async () => !(await (await fetch('/api/studio-presets')).json()).presets.length);
