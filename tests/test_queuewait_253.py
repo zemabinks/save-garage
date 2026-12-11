@@ -56,7 +56,7 @@ class FakeGarlicSaves:
         self.made, self.sent, self.checked, self.results = 0, 0, [], 0
         self.lock = threading.Lock()
 
-    def __call__(self, args, timeout=320, key=True, data=None, stall=None):
+    def __call__(self, args, timeout=320, key=True, data=None, stall=None, cwd=None):
         url = next(a for a in reversed(args) if a.startswith('http'))
         with self.lock:
             if args[:2] == ['-X', 'POST']:
@@ -69,7 +69,8 @@ class FakeGarlicSaves:
             if url.endswith('/result'):
                 self.results += 1
                 if '-o' in args:            # a save job's result, downloaded to a file
-                    with zipfile.ZipFile(args[args.index('-o') + 1], 'w') as z:
+                    target = Path(cwd or '.') / args[args.index('-o') + 1]
+                    with zipfile.ZipFile(target, 'w') as z:
                         z.writestr('image', IMAGE)
                     return 200, {}, b''
                 return answer(KEYS)
@@ -261,12 +262,25 @@ class Keys(unittest.TestCase):
 
     def test_it_stops_asking_when_nobody_waits_any_more(self):
         fake = FakeGarlicSaves(then='queued')
-        gone = time.monotonic() + 0.3
-        out, g, seen = self.derive(fake, wait=None, wanted=lambda: time.monotonic() < gone)
-        self.assertIsInstance(out, garlic.GarlicError)
-        n = len(fake.checked)
+        checking, release = threading.Event(), threading.Event()
+
+        def transport(args, **kw):
+            reply = fake(args, **kw)
+            if fake.checked and not checking.is_set():
+                # Withdraw the request while its first status check is still in flight.
+                checking.set()
+                release.wait(timeout=2)
+            return reply
+
+        try:
+            out, g, seen = self.derive(transport, wait=None, timeout=5, wanted=lambda: not checking.is_set())
+            self.assertIsInstance(out, garlic.GarlicError)
+            self.assertTrue(checking.is_set())
+            self.assertEqual(len(fake.checked), 1)
+        finally:
+            release.set()
         time.sleep(0.15)
-        self.assertEqual(len(fake.checked), n)
+        self.assertEqual(len(fake.checked), 1)  # the completed in-flight check cannot start another
 
     def test_a_429_to_a_check_is_waited_out_on_the_same_job(self):
         fake = FakeGarlicSaves(checks=['queued', 429, 'queued'], then='done', retry=1)

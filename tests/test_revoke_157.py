@@ -271,14 +271,18 @@ class Classified(Base):
                 self.assertFalse(g.tls_revocation)
 
     def test_a_download_ends_with_tls_revocation_check(self):
+        self.windows()
+        probe = Curl(OLD)
         f = updater.Fetcher(proxy='', curl='curl', user_agent='test')
         for rc, said, want in ((35, SAID, 'tls_revocation_check'), (35, SAID_OFFLINE, 'tls_revocation_check'),
                                (35, 'curl: (35) handshake failed', 'network'), (7, 'curl: (7) refused', 'network')):
-            with patch.object(updater.subprocess, 'Popen', lambda cmd, **kw: FakeProc(rc, said.encode('utf-8'))):
+            with patch.object(garlic.subprocess, 'run', probe), \
+                    patch.object(updater.subprocess, 'Popen', lambda cmd, **kw: FakeProc(rc, said.encode('utf-8'))):
                 with self.assertRaises(updater.UpdateError) as cm:
                     f.get('https://raw.githubusercontent.com/x/y', limit=1 << 20, timeout=10)
             self.assertEqual(cm.exception.code, want, said)
             self.assertTrue(cm.exception.detail.startswith('curl exit %d: ' % rc))
+        self.assertEqual(probe.probes, 1)  # the separate curl --version probe was cached
 
 
 class AppCodes(Base):

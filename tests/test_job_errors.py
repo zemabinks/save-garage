@@ -62,13 +62,14 @@ class Answers:
     def __call__(self, args, **kw):
         self.asked += 1
         answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        output = Path(kw.get('cwd') or '.') / args[args.index('-o') + 1] if '-o' in args else None
         if answer is SILENT:                # curl got no answer: on a result download, after writing part of the file
-            if '-o' in args:
-                Path(args[args.index('-o') + 1]).write_bytes(b'PK\x03\x04 part')
+            if output is not None:
+                output.write_bytes(b'PK\x03\x04 part')
             raise garlic.NetworkError('network: curl: (28) Operation timed out after 50000 milliseconds with 0 bytes received')
         status, body = answer
-        if '-o' in args:                    # a result download: the body goes to the file
-            Path(args[args.index('-o') + 1]).write_bytes(body)
+        if output is not None:               # a result download: the body goes to the file
+            output.write_bytes(body)
         return status, {'content-type': 'text/html' if body[:1] == b'<' else 'application/json'}, body
 
 
@@ -271,6 +272,7 @@ if __name__ == '__main__':
     unittest.main()
 
 
+@patch.dict(garlic._CLOCK, {'at': None, 'error': None})
 class ClockFirst(unittest.TestCase):
     """1.55.0: once one of Save Garage's relays refused a request of the job for this computer's clock (HTTP 401, either
     the backup key service or the backup service for the save crypto), the job ends with backup_clock whatever failed
@@ -316,12 +318,11 @@ class ClockFirst(unittest.TestCase):
         def refused():
             self.clock()
             raise app.Fail('save_bad_value', 'x')
-        self.clock()                                    # before the job: not this job's
-        time.sleep(0.01)
-        for fn, code in ((cancelled, 'cancelled'), (no_save, 'no_gta_save'), (refused, 'save_bad_value'),
-                         (lambda: (_ for _ in ()).throw(garlic.Unavailable(503)), 'garlic_unavailable')):
-            if code == 'garlic_unavailable':
-                time.sleep(0.01)
+        # Place the earlier refusal strictly before the first job, independent of OS clock resolution.
+        with patch.object(garlic, 'time', SimpleNamespace(monotonic=lambda: time.monotonic() - 1)):
+            self.clock()
+        for fn, code in ((lambda: (_ for _ in ()).throw(garlic.Unavailable(503)), 'garlic_unavailable'),
+                         (cancelled, 'cancelled'), (no_save, 'no_gta_save'), (refused, 'save_bad_value')):
             with patch.dict(app.JOB), patch.object(app, 'kill_proc'):
                 job = run_job(fn, 'download')
                 self.assertEqual(job['error']['code'], code)
