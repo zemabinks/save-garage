@@ -218,7 +218,7 @@ class Download(ModelSetup):
         thread.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        metadata = {**car_models.PACK, 'url': 'http://127.0.0.1:%s/models.zip' % server.server_port,
+        metadata = {**car_models.PACK, 'url': 'http://127.0.0.1:%s/models.zip' % server.server_port, 'mirrors': [],
                     'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest(),
                     'expanded': 1024, 'cars': 1, 'files': len(self.files), 'indexCounts': {},
                     'fitment': {'rim_offset': 1}}
