@@ -83,6 +83,7 @@ class StartDump(unittest.TestCase):
         port = free_port()
         code = ('import sys, threading, time, os; sys.path.insert(0, %r)\n'
                 'import main, app, car_models\n'  # preload modules: this checks cancellation at bind, not disk import speed
+                'app.already_running = lambda: False\n'  # unused local port: avoid Windows connect-refusal delay
                 'main.stack_dump_later(1.5)\n'
                 'threading.Thread(target=app.main, daemon=True).start()\n'
                 'time.sleep(4)\n'
