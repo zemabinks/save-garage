@@ -9,6 +9,7 @@ AppSupportURL=https://github.com/zemabinks/save-garage
 DefaultDirName={localappdata}\Programs\GarageDevBuild
 DefaultGroupName=Garage Development Build
 PrivilegesRequired=lowest
+MinVersion=10.0.17763
 OutputDir={#Output}
 OutputBaseFilename={#OutputName}
 Compression=lzma2
@@ -26,5 +27,14 @@ Name: "{group}\Garage Development Build"; Filename: "{app}\GarageDevBuild.exe"
 Name: "{autodesktop}\Garage Development Build"; Filename: "{app}\GarageDevBuild.exe"; Tasks: desktopicon
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
+[Code]
+function NeedsWebView2: Boolean;
+var Version: String;
+begin
+  Result := not ((RegQueryStringValue(HKLM32, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')) or
+                 (RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')));
+end;
+
 [Run]
+Filename: "{app}\WebView2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installing the shared Microsoft WebView2 component..."; Check: NeedsWebView2; Flags: waituntilterminated
 Filename: "{app}\GarageDevBuild.exe"; Description: "Open Garage Development Build"; Flags: nowait postinstall skipifsilent

@@ -29,3 +29,11 @@ Build locally using Python 3.12, requirements.txt and requirements-build.txt, th
 Releases include SHA256SUMS.txt, build/source metadata, license notices and a matching full source archive/tag including all packaging overlays. SHA-256 files establish download integrity; they are not NotHGM signatures or OS vendor notarization. Release publishing uses the authenticated owner after all native artifacts and compatibility reports are verified; the build workflow itself has no release-publishing permission.
 
 All fork distribution code, tests and documentation were generated with OpenAI Codex (system identification GPT-6). Original upstream/expcodes code retains its credits. Human review remains pending; no claim of owner line-by-line understanding or console testing is made.
+
+
+The Windows installer and portable package open the editor in a native WebView2 window.
+`GarageDevBuild.exe` is the window; `GarageEngine.exe` supplies its local editor service.
+View → Open in Browser uses the same service, saves, presets and model location. `Start in browser.cmd` starts browser mode when the native app is closed.
+The window binds only to this computer, authenticates to its own child service, checks pending edits before quitting, and preserves existing destination files when an export fails.
+Setup installs Microsoft's shared Evergreen WebView2 Runtime only when needed. The SDK version and checksum are pinned in `build_windows_native.py`; SDK notices and the signed Microsoft runtime bootstrapper ship with the Windows package.
+The fork's own executables have no trusted Windows publisher certificate. They are unofficial development builds, not checked or supported by NotHGM.

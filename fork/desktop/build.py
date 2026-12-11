@@ -107,7 +107,9 @@ Car Editor Studio is adapted from expcodes/save-garage. See CREDITS.md and docs/
 
 Open GarageDevBuild.exe on Windows, Garage Development Build.app on macOS, or ./GarageDevBuild on Linux.
 On Mac the editor opens in its own window. Choose View > Open in Browser to use a browser tab.
-On Windows and Linux it opens in your browser. Python is bundled; no Python setup or terminal commands are needed.
+On Windows it opens in its own window; use View > Open in Browser or Start in browser.cmd for browser mode.
+On Linux it opens in your browser. Python is bundled; no Python setup or terminal commands are needed.
+Windows setup installs Microsoft's shared WebView2 Runtime only if it is missing.
 Use Preview the editor to explore without connecting, signing in or opening a save.
 The 3D models button shows the optional pack's download size and required space on the selected drive.
 
@@ -184,7 +186,8 @@ def build(version, model_gui=False):
     if sys.platform == 'darwin':
         cmd += ['--windowed','--icon',str(ico/'development.icns'),'--osx-bundle-identifier','io.github.zemabinks.garagedevbuild']
     elif os.name == 'nt':
-        cmd += ['--noconsole','--icon',str(ico/'development.ico')]
+        # The native GUI hides the console engine and gives it real startup/lifeline pipes.
+        cmd += ['--console','--icon',str(ico/'development.ico')]
     run(*cmd)
     arch = 'arm64' if platform.machine().lower() in ('arm64','aarch64') else 'x64'
     flavour = 'macos' if sys.platform == 'darwin' else 'windows' if os.name == 'nt' else 'linux'
@@ -227,12 +230,22 @@ def build(version, model_gui=False):
         shutil.copyfile(target/'START-HERE.txt',folder/'START-HERE.txt')
         smoke(exe, 'portable' if os.name == 'nt' else 'linux', 'main' if os.name == 'nt' else 'preview')
         if os.name == 'nt':
+            # Keep the existing executable name as the GUI entry point; the engine remains available for browser mode.
+            engine = folder/'GarageEngine.exe'
+            exe.rename(engine)
+            import importlib.util
+            spec = importlib.util.spec_from_file_location('windows_native_build', ROOT/'fork/desktop/build_windows_native.py')
+            native = importlib.util.module_from_spec(spec); spec.loader.exec_module(native)
+            native.build(folder, ROOT/'fork/desktop/WindowsWindow.cs', ico/'development.ico', version, BUILD/'dependencies')
+            native.ensure_runtime(folder)
+            run(sys.executable, ROOT/'fork/desktop/windows-native-smoke.py', '--exe', folder/(NAME+'.exe'), '--evidence', BUILD/'native-portable-check')
             shutil.make_archive(str(OUT/stem),'zip',dist,NAME)
             compiler=shutil.which('ISCC') or r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
             run(compiler,f'/DStage={folder}',f'/DOutput={OUT}',f'/DBuildVersion={version}',f'/DOutputName={stem}-setup',ROOT/'fork/desktop/windows.iss')
             setup=OUT/(stem+'-setup.exe'); installed=BUILD/'installed-test'
             run(setup,'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',f'/DIR={installed}')
-            smoke(installed/(NAME+'.exe'), 'installed', 'preview')
+            smoke(installed/'GarageEngine.exe', 'installed', 'preview')
+            run(sys.executable, ROOT/'fork/desktop/windows-native-smoke.py', '--exe', installed/(NAME+'.exe'), '--evidence', BUILD/'native-installed-check')
             run(installed/'unins000.exe','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
         else:
             with tarfile.open(OUT/(stem+'.tar.gz'),'w:gz') as archive: archive.add(folder,arcname=NAME)
