@@ -17,6 +17,7 @@ import items
 import money
 import money as M
 import compendium
+import charlooks
 import outfitdata as D
 import outfits as O
 import savedit
@@ -273,11 +274,15 @@ def outfit_record(slot, kits=(), label=0, flag=0):
             '$0x890aca98': [], '$0xce95106e': {'$data': '0x%08x' % label}, '$0xd690d968': flag}
 
 def appearance(lucia=None, jason=None, entries=None):
-    """PlayerAppearance: both characters' 31 records, empty but for {slot: (kits, label, flag)}; a game slot holds a kit."""
+    """PlayerAppearance: both characters' 31 records, their own base looks and optional outfit overrides."""
     def entry(h, over):
         recs = []
+        who = 'jason' if h == 0x072b3ff4 else 'lucia'
+        own = tuple((int(k, 16), 0x44e21c90) for group in ('face', 'hair', 'body')
+                    for k in charlooks.OWN_LOOK[who][group])
         for slot in O.SLOTS:
-            kits, label, flag = (over or {}).get(slot, (((0x239be3cc, 0x44e21c90),) if slot == 0x1116fccb else (), 0, 0))
+            defaults = own if slot == 0x3db5f65a else (((0x239be3cc, 0x44e21c90),) if slot == 0x1116fccb else ())
+            kits, label, flag = (over or {}).get(slot, (defaults, 0, 0))
             recs.append(outfit_record(slot, kits, label, flag))
         return {'$key': '0x%08x' % h, '$0x05d6ce7c': recs, **EMPTY_REST}
     ents = entries if entries is not None else [entry(0x072b3ff4, jason), entry(0xd058819f, lucia)]

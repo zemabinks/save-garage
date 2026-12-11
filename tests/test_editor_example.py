@@ -28,6 +28,16 @@ class ExampleModels(unittest.TestCase):
         self.assertEqual({c['key'] for c in items['characters']}, {'lucia', 'jason'})
         self.assertTrue(all(c['problem'] is None for c in items['characters']))
 
+    def test_character_look_options_use_the_real_reader_without_a_missing_look_error(self):
+        looks = E.response(app, 'items', {})['charLooks']
+        self.assertEqual(set(looks['characters']), {'lucia', 'jason'})
+        for who, character in looks['characters'].items():
+            with self.subTest(who=who):
+                self.assertIsNone(character['problem'])
+                self.assertEqual(character['now'], 'own')
+                self.assertTrue(character['own']['records'])
+        self.assertTrue({'mandy', 'vicki'} <= {p['id'] for p in looks['presets']['lucia']})
+
     def test_every_editor_read_model_is_available_without_layout_errors(self):
         for path in ('slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'outfit-editor'):
             with self.subTest(path=path):
