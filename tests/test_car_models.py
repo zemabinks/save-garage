@@ -202,6 +202,11 @@ class Download(ModelSetup):
         content = self.zip.read_bytes()
         class Handler(BaseHTTPRequestHandler):
             def do_GET(handler):
+                if handler.path.startswith('/unavailable?'):
+                    handler.send_response(410)
+                    handler.send_header('Content-Length', '0')
+                    handler.end_headers()
+                    return
                 handler.send_response(200)
                 handler.send_header('Content-Length', str(len(content)))
                 handler.end_headers()
@@ -226,6 +231,18 @@ class Download(ModelSetup):
                 car_models._download(self.root)
                 self.assertTrue(car_models.status(self.root)['ready'])
                 self.assertEqual((car_models.store(self.root) / 'mm-hq/blista.glb').read_bytes(), self.files['blista.glb'])
+
+        alternate_root = self.root / 'alternate'
+        mirror = {**metadata, 'url': 'http://127.0.0.1:%s/unavailable?key=private-fixture' % server.server_port,
+                  'mirrors': [metadata['url']]}
+        with mock.patch.object(car_models, 'PACK', mirror):
+            car_models._download(alternate_root)
+            self.assertTrue(car_models.status(alternate_root)['ready'])
+            self.assertEqual((car_models.store(alternate_root) / 'mm-hq/blista.glb').read_bytes(), self.files['blista.glb'])
+            report = car_models.diagnostics(alternate_root)
+            self.assertTrue(report['checksumPassed'])
+            self.assertEqual(report['modelSource'], 'mirror')
+            self.assertNotIn('private-fixture', json.dumps(report))
 
     def test_permission_failure_before_worker_is_sanitized(self):
         with mock.patch.object(car_models.updater.FileLock, 'acquire', side_effect=PermissionError(errno.EACCES, 'private path')):

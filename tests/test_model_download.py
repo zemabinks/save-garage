@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -31,10 +32,10 @@ class ResumableDownload(unittest.TestCase):
         self.wait = mock.patch.object(self.stop, 'wait', side_effect=lambda n: self.stop.is_set())
         self.wait.start(); self.addCleanup(self.wait.stop)
         self.retry_after = None
-        owner = self
         class Handler(BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'
             def do_GET(handler):
+                owner = handler.server.fixture
                 start, end = map(int, re.fullmatch(r'bytes=(\d+)-(\d+)', handler.headers['Range']).groups())
                 owner.requests.append((start, end, handler.path, handler.headers.get('If-Range')))
                 attempt = len(owner.requests)
@@ -65,14 +66,14 @@ class ResumableDownload(unittest.TestCase):
                 if whole or changed:
                     handler.send_response(200)
                     body = owner.content
-                    etag = '"changed"' if changed else '"fixture"'
+                    etag = '"changed"' if changed else owner.etag
                 else:
                     handler.send_response(206)
                     if owner.mode == 'capped': end = min(end, start + 65535)
                     body = owner.content[start:end + 1]
                     offset = start + 1 if owner.mode == 'range' else start
                     handler.send_header('Content-Range', 'bytes %s-%s/%s' % (offset, end, len(owner.content)))
-                    etag = '"fixture"'
+                    etag = owner.etag
                 handler.send_header('ETag', etag)
                 handler.send_header('Content-Length', str(len(body)))
                 handler.end_headers()
@@ -88,15 +89,30 @@ class ResumableDownload(unittest.TestCase):
                     pass
             def log_message(handler, *args):
                 pass
-        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-        self.server.daemon_threads = True
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True); self.thread.start()
-        self.addCleanup(self.close_server)
+        self.etag = '"fixture"'
+        self.server = self.serve(self, Handler)
         self.pack = {'name': 'models.zip', 'url': 'http://127.0.0.1:%s/pack' % self.server.server_port,
                      'bytes': len(self.content), 'sha256': hashlib.sha256(self.content).hexdigest()}
         self.progress = []
-    def close_server(self):
-        self.server.shutdown(); self.server.server_close(); self.thread.join(timeout=3)
+    def serve(self, fixture, handler):
+        server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        server.fixture = fixture
+        server.daemon_threads = True
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .05}, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 3)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server
+
+    def add_mirror(self, mode='normal'):
+        mirror = SimpleNamespace(mode=mode, content=self.content, etag='"mirror-fixture"', requests=[],
+                                 html_type='text/html', failures=100, retry_after=None)
+        server = self.serve(mirror, self.server.RequestHandlerClass)
+        url = 'http://127.0.0.1:%s/mirror?token=mirror-test-token' % server.server_port
+        self.pack['mirrors'] = [url]
+        return mirror
+
     def tick(self, stage, done, total, **extra):
         self.progress.append((stage, done, total, extra))
     def download(self, tick=None):
@@ -115,6 +131,123 @@ class ResumableDownload(unittest.TestCase):
     def test_healthy_download_uses_a_single_release_redirect(self):
         self.assert_complete()
         self.assertEqual([(r[0], r[1]) for r in self.requests], [(0, len(self.content) - 1)])
+    def test_recovering_primary_does_not_contact_mirror(self):
+        mirror = self.add_mirror()
+        self.mode, self.failures = 'http503', 2
+        self.assert_complete()
+        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(mirror.requests, [])
+        self.assertEqual({p[3]['modelSource'] for p in self.progress if p[0] == 'download'}, {'primary'})
+
+    def test_only_host_availability_statuses_select_a_mirror(self):
+        mirror = self.add_mirror()
+        for status, expected_primary_requests in [(403, 4), (404, 1), (408, 4), (429, 1), (502, 4), (504, 4)]:
+            with self.subTest(status=status):
+                self.mode, self.failures = 'http%s' % status, 100
+                self.retry_after = '300' if status == 429 else None
+                self.requests.clear()
+                mirror.requests.clear()
+                self.assert_complete()
+                self.assertEqual(len(self.requests), expected_primary_requests)
+                self.assertEqual(len(mirror.requests), 1)
+                (self.cache / self.pack['name']).unlink()
+        for status in (400, 401, 511):
+            with self.subTest(status=status):
+                self.mode = 'http%s' % status
+                self.requests.clear()
+                mirror.requests.clear()
+                with self.assertRaisesRegex(md.DownloadError, 'download_http') as raised:
+                    self.download()
+                self.assertEqual(raised.exception.http, status)
+                self.assertEqual(len(self.requests), 1)
+                self.assertEqual(mirror.requests, [])
+
+    def test_mid_transfer_suspension_resumes_on_mirror_without_primary_validator(self):
+        mirror = self.add_mirror('capped')
+        self.mode = 'capped'
+        def suspend_after_first_range(stage, done, total, **extra):
+            self.tick(stage, done, total, **extra)
+            if stage == 'download' and done == 65536:
+                self.mode, self.html_type = 'html', 'text/html'
+        archive = self.download(suspend_after_first_range)
+        self.assertEqual(archive.read_bytes(), self.content)
+        self.assertEqual([(r[0], r[3]) for r in self.requests], [(0, None), (65536, self.etag)])
+        self.assertEqual([(r[0], r[3]) for r in mirror.requests],
+                         [(65536, None), (131072, mirror.etag), (196608, mirror.etag)])
+        self.assertTrue(any(p[3].get('modelSource') == 'mirror' and p[3].get('resumed')
+                            and p[3].get('resumeOffset') == 65536 for p in self.progress))
+        self.assertNotIn('mirror-test-token', str(self.progress))
+
+    def test_mirror_checkpoint_restart_scopes_validator_and_migrates_legacy_url(self):
+        mirror = self.add_mirror('slow')
+        self.mode, self.html_type = 'html', 'text/html'
+        self.pack['url'] += '?key=primary-test-token'
+        self.seed(50000)
+        _, meta = md.paths(self.cache, self.pack)
+        legacy = json.loads(meta.read_text())
+        legacy['pack'] = {k: self.pack[k] for k in ('url', 'bytes', 'sha256')}
+        md.atomic_json(meta, legacy)
+        def pause_mirror(stage, done, total, **extra):
+            if stage == 'download' and extra.get('modelSource') == 'mirror' and done >= 65536:
+                self.stop.set()
+        with self.assertRaisesRegex(md.DownloadError, 'cancelled'):
+            self.download(pause_mirror)
+        self.assertEqual((self.requests[0][0], self.requests[0][3]), (50000, self.etag))
+        self.assertEqual((mirror.requests[0][0], mirror.requests[0][3]), (50000, None))
+        checkpoint = md.partial_info(self.cache, self.pack)
+        count = checkpoint['done']
+        self.assertGreater(count, 50000)
+        self.assertLess(count, self.pack['bytes'])
+        self.assertEqual(checkpoint['validator'], mirror.etag)
+        self.assertNotIn('test-token', meta.read_text())
+        self.stop.clear()
+        self.requests.clear()
+        mirror.requests.clear()
+        self.assert_complete()
+        self.assertEqual([(r[0], r[3]) for r in self.requests], [(count, None)])
+        self.assertEqual([(r[0], r[3]) for r in mirror.requests], [(count, mirror.etag)])
+
+    def test_all_hosts_unavailable_preserve_checkpoint_and_last_http_status(self):
+        mirror = self.add_mirror('http404')
+        self.pack['mirrors'] *= 2
+        self.seed(50000)
+        self.mode, self.failures = 'http503', 100
+        with self.assertRaisesRegex(md.DownloadError, 'download_http') as raised:
+            self.download()
+        self.assertEqual(raised.exception.http, 404)
+        self.assertEqual([(r[0], r[3]) for r in self.requests], [(50000, self.etag)] * 4)
+        self.assertEqual([(r[0], r[3]) for r in mirror.requests], [(50000, None)])
+        part, meta = md.paths(self.cache, self.pack)
+        self.assertEqual(part.read_bytes(), self.content[:50000])
+        self.assertEqual(md.partial_info(self.cache, self.pack)['validator'], self.etag)
+        self.assertNotIn('test-token', meta.read_text() + str(self.progress) + str(raised.exception))
+
+    def test_mirror_refusing_or_misreporting_range_preserves_foreign_prefix(self):
+        mirror = self.add_mirror()
+        self.mode, self.html_type = 'html', 'text/html'
+        for behavior, error in [('ignore', 'resume_refused'), ('range', 'download_range')]:
+            with self.subTest(behavior=behavior):
+                mirror.mode = behavior
+                mirror.requests.clear()
+                part = self.seed(50000)
+                with self.assertRaisesRegex(md.DownloadError, error):
+                    self.download()
+                self.assertEqual([(r[0], r[3]) for r in mirror.requests], [(50000, None)])
+                self.assertEqual(part.read_bytes(), self.content[:50000])
+                self.assertEqual(md.partial_info(self.cache, self.pack)['done'], 50000)
+                self.assertFalse((self.cache / self.pack['name']).exists())
+
+    def test_mirror_payload_must_match_primary_size_and_digest(self):
+        mirror = self.add_mirror()
+        mirror.content = self.content[:-1] + b'x'
+        self.mode, self.failures = 'http410', 100
+        self.seed(50000)
+        with self.assertRaisesRegex(md.DownloadError, 'checksum'):
+            self.download()
+        self.assertEqual([(r[0], r[3]) for r in mirror.requests], [(50000, None)])
+        self.assertFalse((self.cache / self.pack['name']).exists())
+        self.assertIsNone(md.partial_info(self.cache, self.pack))
+
     def test_multiple_redirects_do_not_contribute_their_bodies(self):
         self.mode = 'redirects'
         self.assert_complete()
@@ -276,8 +409,10 @@ class ResumableDownload(unittest.TestCase):
         with mock.patch.object(md.updater, 'curl_path', return_value=str(self.cache / 'does not exist')):
             with self.assertRaisesRegex(md.DownloadError, 'download_client'): self.download()
     def test_checksum_failure_never_publishes_an_archive(self):
+        mirror = self.add_mirror()
         self.pack['sha256'] = '0' * 64
         with self.assertRaisesRegex(md.DownloadError, 'checksum'): self.download()
+        self.assertEqual(mirror.requests, [])
         self.assertFalse((self.cache / self.pack['name']).exists())
         self.assertIsNone(md.partial_info(self.cache, self.pack))
     def test_verified_cache_avoids_all_network_requests(self):
@@ -310,16 +445,20 @@ class ResumableDownload(unittest.TestCase):
         worker.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
+        mirror = self.add_mirror()
         self.pack['url'] = 'https://127.0.0.1:%d/pack' % server.server_port
         with self.assertRaisesRegex(md.DownloadError, 'download_tls'):
             self.download()
+        self.assertEqual(mirror.requests, [])
         self.assertFalse((self.cache / self.pack['name']).exists())
 
     def test_proxy_authentication_and_network_error_classification(self):
+        mirror = self.add_mirror()
         self.mode = 'http407'; self.failures = 5
         with self.assertRaisesRegex(md.DownloadError, 'download_proxy') as raised:
             self.download()
         self.assertEqual(raised.exception.http, 407)
+        self.assertEqual(mirror.requests, [])
         for code, expected in [(5, 'download_proxy'), (6, 'download_dns'), (28, 'download_timeout'), (60, 'download_tls')]:
             self.assertEqual(md._curl_error(code).code, expected)
 
