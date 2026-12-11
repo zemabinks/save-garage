@@ -39,6 +39,8 @@ class ResumableDownload(unittest.TestCase):
                 start, end = map(int, re.fullmatch(r'bytes=(\d+)-(\d+)', handler.headers['Range']).groups())
                 owner.requests.append((start, end, handler.path, handler.headers.get('If-Range')))
                 attempt = len(owner.requests)
+                if owner.mode == 'full' and attempt == 2:
+                    owner.mode = getattr(owner, 'after_full', 'full')
                 if owner.mode == 'redirects' and handler.path.split('?')[0] in ('/pack', '/hop'):
                     handler.send_response(302)
                     handler.send_header('Location', '/hop' if handler.path.startswith('/pack') else '/file')
@@ -61,7 +63,7 @@ class ResumableDownload(unittest.TestCase):
                     handler.send_header('Content-Length', '0'); handler.end_headers(); return
                 if owner.mode == 'expired' and attempt == 1:
                     handler.send_response(403); handler.send_header('Content-Length', '0'); handler.end_headers(); return
-                whole = owner.mode == 'ignore' and start > 0
+                whole = owner.mode in ('full', 'full_drop') or (owner.mode == 'ignore' and start > 0)
                 changed = owner.mode == 'changed' and start > 0
                 if whole or changed:
                     handler.send_response(200)
@@ -78,7 +80,7 @@ class ResumableDownload(unittest.TestCase):
                 handler.send_header('Content-Length', str(len(body)))
                 handler.end_headers()
                 try:
-                    if owner.mode == 'drop' and attempt == 1:
+                    if owner.mode == 'full_drop' or (owner.mode == 'drop' and attempt == 1):
                         handler.wfile.write(body[:34000]); handler.wfile.flush(); handler.close_connection = True
                     elif owner.mode == 'slow':
                         for n in range(0, len(body), 8192):
@@ -225,7 +227,7 @@ class ResumableDownload(unittest.TestCase):
     def test_mirror_refusing_or_misreporting_range_preserves_foreign_prefix(self):
         mirror = self.add_mirror()
         self.mode, self.html_type = 'html', 'text/html'
-        for behavior, error in [('ignore', 'resume_refused'), ('range', 'download_range')]:
+        for behavior, error in [('http416', 'resume_refused'), ('range', 'download_range')]:
             with self.subTest(behavior=behavior):
                 mirror.mode = behavior
                 mirror.requests.clear()
@@ -233,6 +235,73 @@ class ResumableDownload(unittest.TestCase):
                 with self.assertRaisesRegex(md.DownloadError, error):
                     self.download()
                 self.assertEqual([(r[0], r[3]) for r in mirror.requests], [(50000, None)])
+                self.assertEqual(part.read_bytes(), self.content[:50000])
+                self.assertEqual(md.partial_info(self.cache, self.pack)['done'], 50000)
+                self.assertFalse((self.cache / self.pack['name']).exists())
+
+    def test_full_only_mirror_restarts_from_zero_without_duplicating_the_prefix(self):
+        mirror = self.add_mirror('full')
+        self.seed(50000)
+        self.mode, self.html_type = 'html', 'text/html'
+        self.assert_complete()
+        self.assertEqual([(r[0], r[3]) for r in self.requests], [(50000, self.etag)])
+        self.assertEqual([(r[0], r[3]) for r in mirror.requests], [(50000, None), (0, None)])
+        self.assertTrue(any(p[3].get('modelSource') == 'mirror' and p[3].get('http') == 200
+                            and not p[3]['resumed'] for p in self.progress))
+
+    def test_failed_full_restart_keeps_original_checkpoint(self):
+        mirror = self.add_mirror('full')
+        self.mode, self.html_type = 'html', 'text/html'
+        for behavior, error, attempts in [('html', 'model_source_unavailable', 2),
+                                           ('http404', 'download_http', 2),
+                                           ('full_drop', 'download_failed', 5)]:
+            with self.subTest(behavior=behavior):
+                part = self.seed(50000)
+                mirror.mode, mirror.after_full = 'full', behavior
+                mirror.requests.clear()
+                with self.assertRaisesRegex(md.DownloadError, error):
+                    self.download()
+                self.assertEqual([r[0] for r in mirror.requests], [50000] + [0] * (attempts - 1))
+                self.assertTrue(all(r[3] is None for r in mirror.requests))
+                self.assertEqual(part.read_bytes(), self.content[:50000])
+                self.assertEqual(md.partial_info(self.cache, self.pack)['validator'], self.etag)
+                self.assertFalse((self.cache / self.pack['name']).exists())
+
+    def test_interrupted_full_mirror_retains_its_verified_suffix_across_restarts(self):
+        mirror = self.add_mirror('full')
+        mirror.after_full = 'full_drop'
+        part = self.seed(8000)
+        self.mode, self.html_type = 'html', 'text/html'
+        with self.assertRaisesRegex(md.DownloadError, 'download_failed'):
+            self.download()
+        self.assertEqual(part.read_bytes(), self.content[:34000])
+        self.assertEqual(md.partial_info(self.cache, self.pack)['validator'], mirror.etag)
+
+        mirror.mode, mirror.after_full = 'full', 'http404'
+        mirror.requests.clear()
+        with self.assertRaisesRegex(md.DownloadError, 'download_http'):
+            self.download()
+        self.assertEqual([(r[0], r[3]) for r in mirror.requests], [(34000, mirror.etag), (0, None)])
+        self.assertEqual(part.read_bytes(), self.content[:34000])
+        self.assertEqual(md.partial_info(self.cache, self.pack)['done'], 34000)
+
+        mirror.mode, mirror.after_full = 'full', 'full'
+        mirror.requests.clear()
+        self.assert_complete()
+        self.assertEqual([(r[0], r[3]) for r in mirror.requests], [(34000, mirror.etag), (0, None)])
+
+    def test_full_mirror_invalid_declared_length_or_different_prefix_cannot_replace_checkpoint(self):
+        mirror = self.add_mirror('full')
+        self.mode, self.html_type = 'html', 'text/html'
+        for payload, error, offsets in [(self.content[:1024], 'download_range', [50000]),
+                                         (b'x' + self.content[1:], 'download_changed', [50000, 0])]:
+            with self.subTest(error=error):
+                mirror.content = payload
+                mirror.requests.clear()
+                part = self.seed(50000)
+                with self.assertRaisesRegex(md.DownloadError, error):
+                    self.download()
+                self.assertEqual([r[0] for r in mirror.requests], offsets)
                 self.assertEqual(part.read_bytes(), self.content[:50000])
                 self.assertEqual(md.partial_info(self.cache, self.pack)['done'], 50000)
                 self.assertFalse((self.cache / self.pack['name']).exists())
