@@ -16,6 +16,7 @@ class FolderPickerTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
+    @unittest.skipIf(sys.platform == "win32", "Double quotes are invalid Windows directory names")
     def test_mac_paths_are_arguments_and_missing_default_uses_existing_parent(self):
         destination = self.root / "Studio Å ' \" $ folders"
         destination.mkdir()
@@ -47,10 +48,12 @@ class FolderPickerTests(unittest.TestCase):
                 folder_picker.choose(self.root)
 
     def test_windows_path_is_data_and_cancel_is_empty(self):
+        initial = self.root / "Studio Å ' $ folders"
+        initial.mkdir()
         with mock.patch.object(folder_picker.sys, 'platform', 'win32'), mock.patch(
                 'xbox_cloud.native_bridge.powershell', return_value='system-powershell'), mock.patch.object(
                 folder_picker.subprocess, 'run', return_value=mock.Mock(returncode=0, stdout='')) as run:
-            self.assertIsNone(folder_picker.choose(self.root))
-        self.assertEqual(run.call_args.kwargs['env']['SAVEGARAGE_PICKER_FOLDER'], str(self.root))
+            self.assertIsNone(folder_picker.choose(initial))
+        self.assertEqual(run.call_args.kwargs['env']['SAVEGARAGE_PICKER_FOLDER'], str(initial))
         self.assertNotIn(str(self.root), run.call_args.args[0][-1])
         self.assertIn('-STA', run.call_args.args[0])
