@@ -39,6 +39,7 @@ jobs:
             tests/test_xbox_api.py tests/test_pairing_udp_errors.py tests/test_model_download.py \
             tests/test_desktop_assets_156.py tests/test_car_models.py tests/test_folder_picker.py \
             tests/test_car_editor_studio.py tests/test_local_file_send_flow.py tests/test_garage_studio_329.py \
+            tests/test_failover.py tests/test_recovery.py \
             -q | tee platform-regressions.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
