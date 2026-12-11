@@ -311,13 +311,13 @@ class Download(ModelSetup):
                 mock.patch.object(car_models.shutil, 'disk_usage', return_value=mock.Mock(free=1024)), \
                 mock.patch.object(car_models.model_download.CurlTransport, 'request') as fetch:
             choice = car_models.locations(self.root, str(volume))
-            self.assertEqual(choice['target'], str(target))
+            self.assertTrue(Path(choice['target']).samefile(target))
             self.assertEqual(choice['freeBytes'], 1024)
             self.assertEqual(choice['requiredBytes'], 0)
             with car_models._acquire(self.root, str(volume)) as held:
-                self.assertEqual(car_models.store(self.root, active=True), old)
+                self.assertTrue(car_models.store(self.root, active=True).samefile(old))
                 car_models._download(self.root, setup_lock=held.pop_all())
-            self.assertEqual(car_models.store(self.root, active=True), target)
+            self.assertTrue(car_models.store(self.root, active=True).samefile(target))
             self.assertTrue(car_models.diagnostics(self.root)['reusedModels'])
             self.assertTrue(mmhq.installed(target, deep=True))
             self.assertFalse((target / 'cache' / metadata['name']).exists())
