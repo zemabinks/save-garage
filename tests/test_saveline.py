@@ -41,12 +41,13 @@ class FakeLine:
     def __init__(self, script=(), then=None):
         self.script, self.then = list(script), then
         self.calls = []
-        self.lock = threading.Lock()
+        self.calls_changed = threading.Condition()
 
     def __call__(self, url, body, headers):
         what = url.rsplit('/', 1)[1]
-        with self.lock:
+        with self.calls_changed:
             self.calls.append((what, json.loads(body), dict(headers)))
+            self.calls_changed.notify_all()
             if what in ('done', 'leave'):
                 return 200, b'{"ok":true,"mode":"on"}'
             plan = self.script.pop(0) if self.script else self.then
@@ -58,6 +59,10 @@ class FakeLine:
 
     def said(self, what):
         return [b for w, b, _ in self.calls if w == what]
+
+    def wait_for_beat(self, predicate):
+        with self.calls_changed:
+            return self.calls_changed.wait_for(lambda: any(predicate(b) for b in self.said('beat')), timeout=5)
 
 
 def ans(state='waiting', position=3, eta=40, poll=0.01, mode='on', ticket='q1.t.' + '0' * 64, **kw):
@@ -330,13 +335,12 @@ class Green(unittest.TestCase):
         saveline.BEAT_ADMITTED, old = 0.05, saveline.BEAT_ADMITTED
         try:
             p = ln.wait_turn('normal', 'decrypt')
+            self.addCleanup(p.done, 'ok')
             p.progress({'status': 'queued', 'eta': 240, 'waited': 3})
-            time.sleep(0.12)
-            self.assertTrue(any(b.get('garlicEta') == 240 for b in fake.said('beat')))
+            self.assertTrue(fake.wait_for_beat(lambda b: b.get('garlicEta') == 240), fake.said('beat'))
             p.progress({'status': 'running', 'waited': 12.5})
-            time.sleep(0.05)
-            self.assertTrue(any(b.get('running') is True and b.get('queued') == 12.5 for b in fake.said('beat')))
-            p.done('ok')
+            self.assertTrue(fake.wait_for_beat(lambda b: b.get('running') is True and b.get('queued') == 12.5),
+                            fake.said('beat'))
         finally:
             saveline.BEAT_ADMITTED = old
 
@@ -409,12 +413,11 @@ class OwnerSwitch(unittest.TestCase):
         saveline.BEAT_ADMITTED, old = 0.05, saveline.BEAT_ADMITTED
         try:
             p = ln.wait_turn('normal', 'decrypt')
+            self.addCleanup(p.done, 'ok')
             p.progress({'status': 'queued', 'position': 37, 'waited': 2})
-            time.sleep(0.12)
-            p.done('ok')
+            self.assertTrue(fake.wait_for_beat(lambda b: b.get('garlicPos') == 37), fake.said('beat'))
         finally:
             saveline.BEAT_ADMITTED = old
-        self.assertTrue(any(b.get('garlicPos') == 37 for b in fake.said('beat')))
 
 
 class FakeClock:

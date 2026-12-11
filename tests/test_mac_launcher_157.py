@@ -218,7 +218,8 @@ class MacLauncherTests(unittest.TestCase):
         r, out, calls = self.run_launcher(cwd=self.here, argv0='./Start Save Garage.command')
         self.assertEqual(r.returncode, 0, out)
         self.assertTrue(all(c.split(' ', 1)[1].startswith('%s ' % self.support) for c in calls), calls)
-        self.assertIn('app %s %s/./app/engine/main.py --open' % (self.support, self.here), calls)
+        # The child starts with chdir and no PWD, so Bash obtains the physical path (macOS /var is a symlink).
+        self.assertIn('app %s %s/./app/engine/main.py --open' % (self.support, self.here.resolve()), calls)
 
     def test_pip_permission_error_says_macos_is_blocking_not_the_internet(self):
         r, out, calls = self.run_launcher(pip='eperm')
