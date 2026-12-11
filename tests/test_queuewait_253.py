@@ -396,6 +396,28 @@ class TransferCode(unittest.TestCase):
         for s in (oracle, oracle_far, ps5_near):
             s.close()
 
+    def test_empty_key_relay_reply_uses_the_key_retry_classification(self):
+        oracle, other = socket.socketpair()
+        other.close()
+        try:
+            with self.assertRaises(EOFError) as got:
+                dt_ppr_client.recv_keys(oracle, time.monotonic() + 5)
+        finally:
+            oracle.close()
+        err = '%s: %s' % (type(got.exception).__name__, got.exception)
+        self.assertEqual(err, 'EOFError: connection closed after 0/40 bytes')
+        derivation = garlic.Derivation()
+        derivation.sent()
+        derivation.saw(1, 'network')
+        derivation.end(False)
+        self.assertTrue(derivation.late(30))
+        self.assertEqual(app.download_error(err, 'connecting', [derivation]), 'key_timeout')
+        self.assertEqual(app.download_error(err, 'connecting', []), 'download_failed')
+        self.assertEqual(app.download_error(err, 'need_power', [derivation]), 'power_closed')
+        self.assertEqual(app.download_error(err, 'downloading', [derivation]), 'download_failed')
+        self.assertEqual(app.download_error(err, 'connecting', [derivation], 'key_disabled'), 'key_disabled')
+        self.assertEqual(app.download_error(err.replace('0/40', '8/40'), 'connecting', [derivation]), 'download_failed')
+
     def test_keys_that_come_while_the_ps5_waits_are_used(self):
         oracle, oracle_far = socket.socketpair()
         ps5_near, ps5 = socket.socketpair()
@@ -535,6 +557,12 @@ class Download(unittest.TestCase):
         self.assertIn("GarlicSaves' queue", fail.detail)
         self.assertGreater(n, 3)
         self.assertIn('key_queue_wait', stages)
+
+    def test_empty_reply_retries_in_the_queue_and_still_cancels(self):
+        fail, n, stages = self.run_job(wait=None, err='EOFError: connection closed after 0/40 bytes',
+                                      why='network', cancel_after=2)
+        self.assertEqual((fail.code, n), ('cancelled', 2))
+        self.assertEqual(stages.count('key_queue_wait'), 2)
 
     def test_off_is_one_more_try_as_before(self):
         fail, n, stages = self.run_job(wait=0)
