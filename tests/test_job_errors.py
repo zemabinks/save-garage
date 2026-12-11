@@ -319,8 +319,9 @@ class ClockFirst(unittest.TestCase):
             self.clock()
             raise app.Fail('save_bad_value', 'x')
         # Place the earlier refusal strictly before the first job, independent of OS clock resolution.
-        with patch.object(garlic, 'time', SimpleNamespace(monotonic=lambda: time.monotonic() - 1)):
-            self.clock()
+        self.clock()
+        with garlic._CLOCK_LOCK:
+            garlic._CLOCK['at'] -= 1
         for fn, code in ((lambda: (_ for _ in ()).throw(garlic.Unavailable(503)), 'garlic_unavailable'),
                          (cancelled, 'cancelled'), (no_save, 'no_gta_save'), (refused, 'save_bad_value')):
             with patch.dict(app.JOB), patch.object(app, 'kill_proc'):
