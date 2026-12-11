@@ -3,6 +3,11 @@ on:
   push:
     branches: [dev/upstream-1.57]
   workflow_dispatch:
+    inputs:
+      linux_windows_only:
+        description: Run only the Linux and Windows jobs
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -11,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15-intel, windows-2022]
+        os: ${{ fromJSON(inputs.linux_windows_only && '["ubuntu-24.04","windows-2022"]' || '["ubuntu-24.04","macos-15-intel","windows-2022"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -26,7 +31,15 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python -m pytest tests/test_job_errors.py tests/test_mac_launcher_157.py tests/test_sendback_sim.py tests/test_mobile_engine.py tests/test_queuewait_253.py tests/test_resave_276.py tests/test_revoke_157.py tests/test_saveline.py tests/test_signin43_156.py tests/test_winpath_157.py tests/test_winstart_157.py tests/test_xbox_admin_157.py tests/test_xbox_api.py tests/test_pairing_udp_errors.py tests/test_model_download.py tests/test_desktop_assets_156.py -q | tee platform-regressions.txt
+          python -m pytest \
+            tests/test_job_errors.py tests/test_mac_launcher_157.py tests/test_sendback_sim.py \
+            tests/test_mobile_engine.py tests/test_queuewait_253.py tests/test_resave_276.py \
+            tests/test_revoke_157.py tests/test_saveline.py tests/test_signin43_156.py \
+            tests/test_winpath_157.py tests/test_winstart_157.py tests/test_xbox_admin_157.py \
+            tests/test_xbox_api.py tests/test_pairing_udp_errors.py tests/test_model_download.py \
+            tests/test_desktop_assets_156.py tests/test_car_models.py tests/test_folder_picker.py \
+            tests/test_car_editor_studio.py tests/test_local_file_send_flow.py tests/test_garage_studio_329.py \
+            -q | tee platform-regressions.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
