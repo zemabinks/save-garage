@@ -65,9 +65,9 @@ class FakeGarlicSaves:
             if url.endswith('/result'):
                 self.downloads += 1
                 how = self.results.pop(0) if self.results else 'ok'
-                out = args[args.index('-o') + 1]
+                out = Path(cwd or '.') / args[args.index('-o') + 1]
                 if how == 'silent':
-                    Path(out).write_bytes(b'PK\3\4 part')
+                    out.write_bytes(b'PK\3\4 part')
                     raise CURL18
                 if how != 'ok':
                     return how, {'content-type': 'text/html'}, b''
