@@ -3,7 +3,7 @@
 Save Garage is made by [NotHGM](https://github.com/NotHGM) and builds on the work of the projects and people below. The
 app's Credits view lists the same projects and contributors.
 
-This contribution branch also adapts Car Editor Studio, its high-quality model importer and fitment viewer from [expcodes/save-garage, release v1.56.0-mymods.3](https://github.com/expcodes/save-garage/releases/tag/v1.56.0-mymods.3), by expcodes (source commit `2740dc02304e77296f329c8640db0dd16d676741`, GPL-3.0 with NOTICE). The optional game-model archive is downloaded separately and is not included in this repository. See [Car Editor Studio](docs/CAR-EDITOR-STUDIO.md).
+This contribution branch also adapts Car Editor Studio, its high-quality model importer and fitment viewer from [expcodes’ Car Editor update (PR 329)](https://github.com/NotHGM/save-garage/pull/329) and [expcodes/save-garage, release v1.56.0-mymods.3](https://github.com/expcodes/save-garage/releases/tag/v1.56.0-mymods.3), by expcodes (source commit `2740dc02304e77296f329c8640db0dd16d676741`, GPL-3.0 with NOTICE). The optional game-model archive is downloaded separately and is not included in this repository. See [Car Editor Studio](docs/CAR-EDITOR-STUDIO.md).
 
 **Contents:** [Built on](#built-on) · [Contributors](#contributors) · [Research and saves](#research-and-saves) ·
 [Reporters and testers](#reporters-and-testers) · [Art, fonts and icons](#art-fonts-and-icons) · [Licence](#licence)

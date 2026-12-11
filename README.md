@@ -516,6 +516,7 @@ with a phone layout, for every car parked in your garages, every car you are add
 - **From the fork too** (experimental): wheel and window glitch presets, glitch roulette, a Stickers tab, stacked
   liveries, aircraft and boat liveries, snorkels, smoke stacks, police spotlight looks and calling more kinds of
   vehicle.
+- The optional HQ Studio from [expcodes’ Car Editor update](https://github.com/NotHGM/save-garage/pull/329) adds part search across installed vehicles, Discover, fitment and handling tools, and adding a car with its chosen parts. The 3D viewer tab changes the studio look and background. The **3D models** dialog downloads or imports a local library. Older libraries get a local search index. Some print, door and paint previews need optional files from the model provider. Standard and HQ presets are kept in the app data folder.
 - **Undo** and Redo for every change. Picks go through the Mod shop's own writes: each part goes into the car's record
   the way the game writes a mod-shop purchase, and is read back. You can look at everything with Experimental off;
   writing needs the Experimental switch at the top of the Garage tab. Not tested on a PS5 yet: keep a backup.

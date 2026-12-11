@@ -104,7 +104,7 @@ async function run() {
       await dialog.locator('[data-cm-close]').click();
       await page.locator('[data-view="credits"]').first().click();
       frame = await openStudio();
-      const ask = frame.locator('.st-top [data-act="hq-download"]');
+      const ask = await frame.locator('[data-st-ask]').isVisible() ? frame.locator('[data-st-ask] [data-act="st-hq-open"]') : frame.locator('.st-top [data-act="hq-download"]');
       await ask.click({timeout:120000});
       await dialog.waitFor();
       assert(await page.locator('.ep-frame[open]').isVisible());
@@ -199,8 +199,8 @@ async function run() {
       assert(await control.isEnabled());
       await control.press('Enter');
     };
-    await activate(frame.locator('.st-strip [data-act="hq-all"]'));
-    const choice = frame.locator('[data-act="hq-pickcar"][data-m="' + donor.m + '"]');
+    await activate(frame.locator('.st-strip [data-act="st-all"]'));
+    const choice = frame.locator('[data-act="st-pickcar"][data-m="' + donor.m + '"]');
     assert.match(await choice.innerText(), /HQ/);
     await activate(choice);
     await frame.locator('.st-title .st-pill').filter({hasText:'High quality'}).waitFor();
@@ -218,10 +218,9 @@ async function run() {
     await activate(frame.locator('.st-cams [data-do="left"]'));
     const after = await capture();
     assert(before.length > 2000 && !before.equals(after), 'Rotating the HQ vehicle did not change its rendered pixels');
-    await activate(frame.locator('[data-act="hq-cat"][data-cat="wheels"]'));
-    const offsets = frame.locator('[data-act="hq-chopen"][data-cat="' + donor.cat + '"]');
-    await activate(offsets);
-    const rows = frame.locator('[data-act="hq-chpick"][data-w]:not([data-w=""])');
+    await activate(frame.locator('[data-act="st-cat"][data-cat="wheels"]'));
+    const rows = frame.locator('.st-fit [data-act="st-chpick"][data-cat="' + donor.cat + '"][data-w]:not([data-w=""])');
+    await rows.first().waitFor();
     assert((await rows.count()) >= 6, 'Expected six usable rim offsets in Studio');
     for (const path of ['patch', 'local/export', 'upload', 'mymods/hq/download']) {
       const code = await frame.evaluate(async p => (await fetch('/api/'+p, {method:'POST'})).status, path);
@@ -236,8 +235,8 @@ async function run() {
       localStorage.setItem('sg-st-presets', JSON.stringify([hq]));
       localStorage.setItem('sg-studio-presets', JSON.stringify([standard]));
     }, [legacy, standardLegacy]);
-    await activate(frame.locator('[data-act="hq-cat"][data-cat="presets"]'));
-    await frame.locator('[data-act="hq-pre-del"][data-id="browser-preset"]').waitFor();
+    await activate(frame.locator('[data-act="st-cat"][data-cat="presets"]'));
+    await frame.locator('[data-act="st-pre-del"][data-id="browser-preset"]').waitFor();
     assert.deepEqual((await read('/api/studio-presets')).presets, [legacy, standardRecord]);
     const fresh = await browser.newContext();
     try {
@@ -255,8 +254,8 @@ async function run() {
       return p.length === 1 && p[0].id === 'browser-preset';
     });
     await activate(frame.locator('[data-act="hq-high-quality"]'));
-    await activate(frame.locator('[data-act="hq-cat"][data-cat="presets"]'));
-    await activate(frame.locator('[data-act="hq-pre-del"][data-id="browser-preset"]'));
+    await activate(frame.locator('[data-act="st-cat"][data-cat="presets"]'));
+    await activate(frame.locator('[data-act="st-pre-del"][data-id="browser-preset"]'));
     await page.waitForFunction(async () => !(await (await fetch('/api/studio-presets')).json()).presets.length);
     result.standardAndHqPresetIsolation = true;
     result.standardAndHqRoundTrip = true;

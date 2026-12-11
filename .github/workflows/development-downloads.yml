@@ -10,6 +10,10 @@ on:
         description: Verify the full model download when the publisher archive is available
         type: boolean
         default: true
+      compatibility_only:
+        description: Run the source checks on all platforms and skip native builds
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -48,7 +52,7 @@ jobs:
             fork-tests.txt
   native:
     needs: compatibility
-    if: github.repository == 'zemabinks/save-garage'
+    if: github.repository == 'zemabinks/save-garage' && !inputs.compatibility_only
     strategy:
       fail-fast: false
       matrix:

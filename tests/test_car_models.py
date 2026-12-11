@@ -65,6 +65,55 @@ class ModelImport(ModelSetup):
         self.assertFalse((self.root / 'outside.txt').exists())
         self.assertEqual((store / 'mm-hq/blista.glb').read_bytes(), self.files['blista.glb'])
 
+    def test_legacy_library_gains_matching_indexes_without_replacing_installed_files(self):
+        store = car_models.store(self.root)
+        mmhq._run(str(self.zip), store)
+        folder = store / 'mm-hq'
+        legacy = json.loads((folder / 'index.json').read_bytes())
+        legacy.pop('studioIndex')
+        legacy.pop('kitRide')
+        legacy['paint'] = {'custom': {'p': '112233'}}
+        legacy_bytes = json.dumps(legacy).encode()
+        (folder / 'index.json').write_bytes(legacy_bytes)
+        (folder / 'search.json').unlink()
+        manifest = (folder / '.installation.json').read_bytes()
+        new = mmhq.studio_index(self.root, folder, 'index.json')
+        with mock.patch.object(mmhq, 'build_index', side_effect=AssertionError('rebuilt unchanged library')):
+            search = mmhq.studio_index(self.root, folder, 'search.json')
+        self.assertNotEqual(new.parent, folder)
+        self.assertEqual(new.parent, search.parent)
+        index, catalog = json.loads(new.read_bytes()), json.loads(search.read_bytes())
+        self.assertEqual(index['cars'], legacy['cars'])
+        self.assertEqual(index['files'], legacy['files'])
+        self.assertEqual(index['paint'], legacy['paint'])
+        self.assertEqual(catalog['cars'], list(legacy['cars']))
+        self.assertEqual(catalog['words'], [[123, 0, 'Offset +0.01', 1]])
+        self.assertEqual(catalog['has'], [[0]])
+        self.assertEqual((folder / 'index.json').read_bytes(), legacy_bytes)
+        self.assertEqual((folder / '.installation.json').read_bytes(), manifest)
+        self.assertFalse((folder / 'search.json').exists())
+
+    def test_optional_print_pack_extends_committed_library_and_regenerates_search(self):
+        store = car_models.store(self.root)
+        mmhq._run(str(self.zip), store)
+        delta = self.root / 'print-files.zip'
+        with zipfile.ZipFile(delta, 'w') as archive:
+            archive.writestr('tyremask_example.png', b'print image fixture')
+            archive.writestr('tyredecals.json', '{"options":{}}')
+            archive.writestr('search.json', '{"stale":true}')
+        mmhq._run(str(delta), store)
+        self.assertEqual(mmhq.status(store)['state'], 'done')
+        self.assertTrue(mmhq.installed(store, deep=True))
+        folder = store / 'mm-hq'
+        index = json.loads((folder / 'index.json').read_bytes())
+        self.assertEqual(set(index['files']), set(self.files) | {'tyremask_example.png', 'tyredecals.json'})
+        self.assertEqual((folder / 'blista.glb').read_bytes(), self.files['blista.glb'])
+        search = json.loads((folder / 'search.json').read_bytes())
+        self.assertEqual(search['words'], [[123, 0, 'Offset +0.01', 1]])
+        # A truncated index is detected at the same deep verification gate as modified payload files.
+        (folder / 'search.json').write_bytes(b'{}')
+        self.assertIsNone(mmhq.installed(store, deep=True))
+
     def test_archive_paths_are_flattened_without_traversal(self):
         pack(self.zip, '../../../escape/')
         mmhq._run(str(self.zip), self.root / 'store')

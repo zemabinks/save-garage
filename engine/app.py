@@ -8241,7 +8241,11 @@ class H(BaseHTTPRequestHandler):
                 return self._send(404, {'error': 'not_found'})
             folder = (car_models.store(DATA) / 'mm-hq').resolve()
             model = (folder / name).resolve()
-            if model.parent != folder or not model.is_file():
+            if model.parent != folder:
+                return self._send(404, {'error': 'not_found'})
+            if name in mmhq.MADE and not (name == 'index.json' and parse_qs(url.query).get('installed') == ['1']):
+                model = mmhq.studio_index(DATA, folder, name)
+            if model is None or not model.is_file():
                 return self._send(404, {'error': 'not_found'})
             ctype = mimetypes.guess_type(name)[0] or 'application/octet-stream'
             return self._send(200, raw=model.read_bytes(), ctype=ctype,

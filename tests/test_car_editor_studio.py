@@ -25,9 +25,9 @@ const pmStore = () => store, gaDraft = () => g;
 const calls = [];
 const geSelect = x => calls.push(x), pmDropEmpty = () => {}, gaTidy = () => {}, gaRender = () => {}, geRefresh = () => {};
 let M;
-const hqStChModel = () => M;
+const stChModel = () => M;
 const car = {kind: 'car', id: 'car', v: {key: 'car', mods: {words: ['00000001']}}};
-""" + cut('  function hqStChPick(', '  function hqStEditor(') + cut('  function hqStSnap(', '  function hqStAct(')
+""" + cut('  function stChPick(', '  // ---- MY MODS: SEARCH EVERY VEHICLE.') + cut('  function stSnapHq(', '  function stActHq(')
         result = subprocess.run([NODE, '-e', code + '\n' + body], text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -35,7 +35,7 @@ const car = {kind: 'car', id: 'car', v: {key: 'car', mods: {words: ['00000001']}
     def test_fitment_word_replaces_saved_category_without_touching_other_edits(self):
         out = self.run_js("""
 M = {cats: [{id: 42}], d: {optCat: new Map([[1, 42]])}};
-hqStChPut({file:'save'}, car, M, 42, 2);
+stChPutHq({file:'save'}, car, M, 42, 2);
 console.log(JSON.stringify({entry:store['ch:42'], plates:g.plates, upgrades:g.upgrades, calls}));
 """)
         self.assertEqual(out['entry'], {'clean': True, 'from': '', 'ch': 42, 'put': ['00000002'], 'drop': ['00000001']})
@@ -47,7 +47,7 @@ console.log(JSON.stringify({entry:store['ch:42'], plates:g.plates, upgrades:g.up
         out = self.run_js("""
 M = {cats: [{id: 42, slot: {slot:'rim', options:['00000002']}}]};
 store['ch:42'] = {put:['00000003']};
-hqStChPut({file:'save'}, car, M, 42, 2);
+stChPutHq({file:'save'}, car, M, 42, 2);
 console.log(JSON.stringify({store,calls}));
 """)
         self.assertEqual(out['store'], {})
@@ -55,10 +55,10 @@ console.log(JSON.stringify({store,calls}));
 
     def test_undo_car_tune_preserves_later_plate_and_upgrade_edits(self):
         out = self.run_js("""
-const before = hqStSnap('save');
+const before = stSnapHq('save');
 g.mods.car.old_slot = '00000002'; g.mm.car.fit = {put:['00000002']};
 g.plates.car = 'ZE MAN'; g.upgrades.car.push('nitrous');
-hqStRestore(before);
+stRestoreHq(before);
 console.log(JSON.stringify({mods:g.mods, mm:g.mm, plates:g.plates, upgrades:g.upgrades}));
 """)
         self.assertEqual(out['mods'], {'car': {'old_slot': '00000009'}})
@@ -70,7 +70,7 @@ console.log(JSON.stringify({mods:g.mods, mm:g.mm, plates:g.plates, upgrades:g.up
         out = self.run_js("""
 M = {cats:[{id:42}], d:{optCat:new Map([[1,42]])}};
 store['ch:42'] = {put:['00000002']}; store.other = {put:['00000009']};
-hqStChPut({file:'save'}, car, M, 42, 1);
+stChPutHq({file:'save'}, car, M, 42, 1);
 console.log(JSON.stringify(store));
 """)
         self.assertEqual(out, {'other': {'put': ['00000009']}})
@@ -91,7 +91,7 @@ const main = {querySelector:s => s === '[data-ge3d-host]' ? host
   : (s === '.st' && ST.on || s === '[data-st-ask]' && setupPrompt) ? {} : null};
 const document = {body:{classList:{toggle(){}}}};
 const requestAnimationFrame = f => f();
-const pmPin = () => {}, pmApply = () => {}, pmThumbs = () => {}, mmCarsKeep = () => {};
+const rzMount = () => {}, pmPin = () => {}, pmApply = () => {}, pmThumbs = () => {}, mmCarsKeep = () => {};
 const G3D_MOD_SYNC = {}, gpAuto = () => false, slotOf = () => ({file:'save'});
 const gaPlan = () => ({}), geCars = () => [car], mmHqSpec = () => null, pmStore = () => ({});
 const geSource = () => ({gv:true,cfg:'base'}), geSlots = () => [], geView = () => ({}), geForeign = () => ({});
@@ -115,3 +115,71 @@ const geLoad = (car,src,view,key) => { loads.push({studio:ST.on,key}); GE.key=ke
         self.assertEqual([x['studio'] for x in loads], [True, False, True])
         self.assertNotEqual(loads[0]['key'], loads[1]['key'])
         self.assertEqual(loads[0]['key'], loads[2]['key'])
+
+
+@unittest.skipUnless(NODE, 'Node.js is not installed')
+class StudioModelEffects(unittest.TestCase):
+    def exercise(self, source, check):
+        run = subprocess.run([NODE, '-e', "const assert = require('node:assert/strict');\n" + source + check],
+                             text=True, capture_output=True, timeout=15)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_fitment_combines_record_units_and_per_car_ride_height(self):
+        self.exercise(cut('  function mmHqWheelFx(', '  // MY MODS: FITMENT OPTIONS BY'), """
+const MMHQ = {game: {fit: {3: [['front','spacing',0.12,0], ['rear','rimRatio',0.1,1], ['rear','spacing2',5,0]]}}};
+const d = {parts:{partGeometry:{7:{3:{effects:{wheels:[
+  {axle:'front',property:'spacing',value:99}, {axle:'both',property:'rideHeight',value:-0.03}
+]}}}}}};
+assert.deepEqual(mmHqWheelFx(d,7,3), [
+  {axle:'front',property:'spacing',value:0.12,abs:true},
+  {axle:'rear',property:'rimRatioDelta',value:0.1},
+  {axle:'both',property:'rideHeight',value:-0.03}
+]);
+MMHQ.game = null;
+assert.deepEqual(mmHqWheelFx(d,7,3), d.parts.partGeometry[7][3].effects.wheels);
+""")
+
+    def test_prints_keep_uv_zones_and_report_missing_files(self):
+        self.exercise(cut('  const mmPrTint =', '  // what to draw for a car:'), """
+const MMHQ = {files:new Set(['tyremask_a.png','airprint_b.png','tyrezones.json'])};
+const MMPR = {t:{state:'ok'},a:{state:'ok'}};
+const tire = {img:'a.png',uv:2,sx:1,sy:2,ox:0.1,oy:0.2,rot:0,zones:[227],
+  tint:{r:'#123456'},opacity:{r:0.5}};
+const air = {img:'b.png',imgState:'decoded',ch:3,sx:2,sy:1,ox:0,oy:0,rot:0,zones:[2],
+  tint:[0,0xff332211,0],imageKind:'color'};
+const records = {t:{options:{7:{prints:[tire,{...tire,img:'missing.png'}]}}},a:{liveries:{8:{prints:[air]}}}};
+const mmPrData = k => records[k];
+let look={tyreDecal:[7],airLiv:[8]};
+let result=mmHqPrints(look);
+assert.deepEqual(result.get(7),{drawn:true,lack:true});
+assert.deepEqual(result.get(8),{drawn:true,lack:false});
+assert.deepEqual(look.prints.map(x=>[x.on,x.uv,x.z,x.img,x.t[0]]), [
+  ['t',1,[227],'tyremask_a.png',['123456',0.5]],['b',2,[2],'airprint_b.png',['112233',1]]
+]);
+assert.equal(look.tyreZones,true);
+MMHQ.files.clear();records.a=null;records.t=null;MMPR.a.state=MMPR.t.state='none';
+result=mmHqPrints(look);
+assert.deepEqual([...result.values()],[{drawn:false,lack:true},{drawn:false,lack:true}]);
+assert.deepEqual(look.prints,[]);
+""")
+
+    def test_optional_paint_and_door_words_recover_after_a_library_change(self):
+        source = cut('  function stPtMap(', '  function stPaintUi(') + cut('  function stDoorMap(', '  function stDoorUi(')
+        self.exercise(source, """
+let stPtMemo,stDoorMemo;
+const ST_DOOR_LIST={da:'all',df:'front',dr:'rear'}, ST_DOOR_ROW=[];
+const MMHQ={game:null};
+assert.equal(stPaintKind(4),null);
+assert.deepEqual(stDoorOpts('df'),[]);
+MMHQ.game={paint:{w:{P:[[1],[4],[5]]},col:[['ff8844','Copper']]},
+  door:{front:[[7,'Original',{stock:true}],[8,'Carbon',{}]],w:{A:[[9],[10]]},col:[['112233','Blue']]}};
+assert.equal(stPaintKind(4),'pPc');
+assert.deepEqual(stPaintOpts('pPc'),[[4,'Copper','ff8844']]);
+assert.equal(stDoorKind(8),'df');
+assert.deepEqual(stDoorOpts('df'),[[8,'Carbon',null]]);
+assert.deepEqual(stDoorOpts('rAc'),[[10,'Blue','112233']]);
+MMHQ.game={paint:{w:{P:[[],[20],[]]},col:[['334455','Grey']]}};
+assert.equal(stPaintKind(4),null);
+assert.equal(stPaintKind(20),'pPc');
+assert.equal(stDoorKind(8),null);
+""")

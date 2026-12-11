@@ -159,6 +159,8 @@ class Wiring(unittest.TestCase):
         self.assertEqual(sorted(rendered - handled), [])
 
     def test_no_pack_data(self):
+        self.assertIn('/ui/mm-hq/', (ROOT / '.gitignore').read_text('utf-8'))
+        self.assertIn('rm -rf "$1/ui/mm-hq"', (ROOT / 'scripts/package_release.sh').read_text('utf-8'))
         # The optional HQ editor uses an external pack; HGM's Glitch lab stays independent of it.
         block = self.app[self.app.index('  // ---- MY MODS 1.57.0: STICKERS, STACKED LIVERIES'):self.app.index('  // MY MODS: what this car has from My Mods')]
         self.assertNotIn('mm-hq', block)

@@ -1,5 +1,5 @@
 # Adapted from expcodes/save-garage, release 2740dc0 (GPL-3.0 + NOTICE).
-# MY MODS: not part of Save Garage by NotHGM. Import 3D models (the optional high-quality car files in ui/mm-hq).
+# MY MODS: not part of Save Garage by NotHGM. Import 3D models (the optional high-quality car files in the selected model library).
 """Import the optional Car Editor model pack into a runtime-data container and build its index.
 
 Adapted from expcodes/save-garage release v1.56.0-mymods.3 (2740dc0), GPL-3.0 + NOTICE.
@@ -12,13 +12,13 @@ THE FOLDER OR ZIP
     cache   a download cache of <id>.meta + <id>.body pairs, where the meta is JSON whose "key" ends in the file's
             name (in the folder itself or one folder down)
     zip     a zip of the named files, at its top or in any one folder inside it (the one with the most cars)
-  Only names of the form [a-z0-9_]+.glb|.webp|.json|.opts.json are taken; nothing else is read or unpacked, and a
+  Only names of the form [a-z0-9_]+.glb|.webp|.png|.json|.opts.json are taken; nothing else is read or unpacked, and a
   name never carries a folder, so a zip can't write outside mm-hq.
 
 WHAT IT DOES
-  From a folder each file is hard-linked into <ui>/mm-hq (no second copy when both are on one drive), else copied;
+  From a folder each file is hard-linked into the selected library’s staging directory (no second copy when both are on one drive), else copied;
   from a zip it is unpacked there. Files already there stay, so a second import adds to the first. Then
-  mm-hq/index.json is written: the cars that have a body and both of their lists, every file name, the rims' paint
+  mm-hq/index.json and the shared search catalogue are written: the cars that have a body and both of their lists, every file name, the rims' paint
   zones, which paint zone a respray category colours, and for each fitment and handling kind the car with the longest
   list of it (so another car can borrow it). The factory paint and the named colours come from the vehicle table
   (gta6-table.json) when the folder, its parent or the zip has one; else from an index.json that came with the files
@@ -40,7 +40,9 @@ from pathlib import Path
 
 import model_download
 
-NAME = re.compile(r'[a-z0-9_]+(\.opts)?\.(glb|json|webp)')
+NAME = re.compile(r'[a-z0-9_]+(\.opts)?\.(glb|json|webp|png)')   # png: the game's print pictures (tyre decals, aircraft liveries)
+MADE = ('index.json', 'search.json')      # written here from the car files: never taken as car files themselves
+RIM_CAT = 1606258253                # the rims' category: an option's model is rim_<word>.glb
 TABLE = 'gta6-table.json'
 MAX_MEMBER = 1 << 30                # one file of a zip: far above the largest car body, a stop for a zip made to fill the disk
 SUBDIRS = ('', 'cars', os.path.join('data', 'cars'), 'mm-hq')
@@ -93,7 +95,7 @@ def _kinds(names):
     """How many of each kind a set of file names holds: part, rim, tyre and plate models, and textures."""
     k = {'parts': 0, 'rims': 0, 'tyres': 0, 'plates': 0, 'textures': 0}
     for f in names:
-        if f.endswith('.webp'):
+        if f.endswith(('.webp', '.png')):
             k['textures'] += 1
         elif f.endswith('.glb'):
             for pre, key in (('part_', 'parts'), ('rim_', 'rims'), ('tyre_', 'tyres'), ('plate_', 'plates')):
@@ -109,7 +111,7 @@ def _named(folder):
     try:
         with os.scandir(folder) as it:
             for e in it:
-                if e.name != 'index.json' and NAME.fullmatch(e.name) and e.is_file():
+                if e.name not in MADE and NAME.fullmatch(e.name) and e.is_file(follow_symlinks=False):
                     out[e.name] = e.path
     except OSError:
         pass
@@ -134,7 +136,7 @@ def _cached(folder, deep=True):
             except (OSError, ValueError, AttributeError):
                 continue
             name = str(key).replace('\\', '/').rsplit('/', 1)[-1]
-            if name != 'index.json' and NAME.fullmatch(name):
+            if name not in MADE and NAME.fullmatch(name):
                 out[name] = body
         elif deep and e.is_dir():
             for k, v in _cached(e.path, deep=False).items():
@@ -163,7 +165,7 @@ def _find_zip(path):
                     table = table or info.filename
                 elif name == 'index.json':
                     index[d] = info.filename
-                elif NAME.fullmatch(name):
+                elif name not in MADE and NAME.fullmatch(name):
                     by_dir.setdefault(d, {})[name] = info.filename
     except (OSError, zipfile.BadZipFile, RuntimeError, ValueError):
         raise ImportError_('bad_zip')
@@ -267,9 +269,10 @@ def _load(path):
         return json.load(fh)
 
 
-def build_index(dst, table=None, seed=None, tick=None):
+def build_index(dst, table=None, seed=None, tick=None, output=None):
     """Write <dst>/index.json from the files in dst. table: the vehicle table (parsed), when the source had one. seed:
     an index.json that came with the files (parsed), for its paint and colours when there is no table. Returns a summary."""
+    output = output or dst
     files = sorted(_named(dst))
     names = set(files)
     cars = {'%08x' % joaat(a): a for a in _cars_of(names)}
@@ -313,7 +316,8 @@ def build_index(dst, table=None, seed=None, tick=None):
     # say, on others the same category does). fitment / handling: for each kind, the car with the most options of it,
     # so a car without that list can borrow it through Merge. fitWords: every such option word -> [a car that has it
     # (the kind's donor when it does), its category, its kind, its name]
-    labelRegions, fitment, handling, fitOwners = {}, {}, {}, {}
+    labelRegions, fitment, handling, fitOwners, kitRide = {}, {}, {}, {}, {}
+    sx = _search_new()
     hashOf = {a: h for h, a in cars.items()}
     order = sorted(cars.values())
     for i, a in enumerate(order):
@@ -339,6 +343,18 @@ def build_index(dst, table=None, seed=None, tick=None):
         except Exception:
             continue
         labels = P.get('labels') or {}
+        _search_car(sx, hashOf[a], O, P, names)
+        # kitRide: the ride height a suspension setup stands for. A kit's entry names the ride height option it sets on
+        # the cars that list ride heights; a car without those lists ('85 Sentinel) has the same kit with none named.
+        # Gathered over every car, so a kit merged from any car brings its ride height (and air suspension) along
+        kind_of = {str(c['id']): HANDLING.get(str(c.get('label') or '')) for c in O.get('categories') or []}
+        for cid, hk in kind_of.items():
+            if hk != 'h_suspkit':
+                continue
+            for w, e in (G.get(cid) or {}).items():
+                for lc, lw in ((e or {}).get('parts') or {}).items():
+                    if kind_of.get(str(lc)) in ('h_susp', 'h_susp_f', 'h_susp_r'):
+                        kitRide.setdefault(str(w), {})[kind_of[str(lc)]] = int(lw)
         for c in O.get('categories') or []:
             g = str(c.get('group') or '')
             hk = HANDLING.get(str(c.get('label') or ''))
@@ -361,13 +377,187 @@ def build_index(dst, table=None, seed=None, tick=None):
     labelRegions = {k: v for k, v in labelRegions.items() if v}
     fitWords = {w: list(next((o for o in os_ if o[0] == (fitment.get(o[2]) or handling.get(o[2]) or {}).get('m')), os_[0]))
                 for w, os_ in fitOwners.items()}
-    index = {'cars': cars, 'files': files, 'paint': paint, 'colours': colours, 'rimZones': rimZones, 'labelRegions': labelRegions,
-             'fitment': fitment, 'handling': handling, 'fitWords': fitWords}
-    tmp = os.path.join(dst, 'index.json.part')
+    index = {'studioIndex': 2, 'cars': cars, 'files': files, 'paint': paint, 'colours': colours, 'rimZones': rimZones, 'labelRegions': labelRegions,
+             'fitment': fitment, 'handling': handling, 'fitWords': fitWords,
+             'kitRide': {w: [by[k] for k in ('h_susp', 'h_susp_f', 'h_susp_r') if k in by] for w, by in kitRide.items()}}
+    tmp = os.path.join(output, 'index.json.part')
     with open(tmp, 'w', encoding='utf-8') as fh:
         json.dump(index, fh, separators=(',', ':'))
-    model_download.replace_file(tmp, os.path.join(dst, 'index.json'), 'publish_index')
+    model_download.replace_file(tmp, os.path.join(output, 'index.json'), 'publish_index')
+    _search_write(output, sx)
     return {'cars': len(cars), 'files': len(files), 'colours': len(colours)}
+
+
+# MY MODS: SEARCH EVERY VEHICLE. mm-hq/search.json: every option of every list of every car, for the studio's search
+# box that looks through all vehicles at once ("skull" -> the one car that has it). Kept small by sharing: a word (an
+# option) is stored once however many cars list it, and a list (a category's options on one car) once however many
+# cars have the very same one.
+#   {"v": 1, "cars": [model hash], "cats": [[category id, its name, its group]],
+#    "words": [[option word, index into cats, its name, look]], "lists": [[index into words]],
+#    "has": [for each car, its lists as indexes into lists]}
+# look: 1 when the option has a 3D model, hides a part or changes the wheels on any car that lists it, else 0.
+# Hidden and internal lists are left out, as in the studio.
+# LIVERY PICTURES ("liv", "livz"): a livery is a picture laid over the paint zones it lists, and many cars share one
+# picture. Each picture that is on this PC is listed once, so the studio can measure how much of it shows on the car
+# on screen (the lists themselves are 200 MB of car files, too much for a page to read):
+#   "liv": [[picture file, [sx, sy, ox, oy], index into livz, [index into cars, category id, option word, its name] of
+#           the first car that has it, [index into cars] of every car that has it]], "livz": [[zone]]
+def _fix(text):
+    """A name as the studio shows it: the lists' stray 'Â' (a '·' read in the wrong encoding) put right."""
+    return str(text or '').replace('Â·', '·').replace('Â', '')
+
+
+def _search_new():
+    return {'cars': [], 'cats': {}, 'words': {}, 'lists': {}, 'has': [], 'liv': {}, 'livz': {}}
+
+
+def _num(x, d):
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return d
+    return x if x == x and abs(x) < 1e6 else d
+
+
+def _search_livery(sx, group, cid, w, t, e, names):
+    """A livery option's picture into the search data: the first of its pictures that is on this PC, as the 3D view
+    draws it. Repeating patterns are not liveries of their own."""
+    if group == 'livery.liveries.patterns':
+        return
+    for d in (e.get('effects') or {}).get('decals') or []:
+        L = d.get('layout') if isinstance(d, dict) else None
+        if not isinstance(L, list) or len(L) < 7 or not isinstance(d.get('asset'), str) or d['asset'] not in names:
+            continue
+        zs = tuple(sorted({int(z) for z in L[6] or [] if isinstance(z, int) and 0 <= z < 256}))
+        key = (d['asset'], _num(L[1], 1) or 1, _num(L[2], 1) or 1, _num(L[3], 0), _num(L[4], 0), sx['livz'].setdefault(zs, len(sx['livz'])))
+        ci = len(sx['cars'])
+        at = sx['liv'].setdefault(key, {'first': [ci, cid, int(w), t], 'cars': []})
+        if not at['cars'] or at['cars'][-1] != ci:
+            at['cars'].append(ci)
+        return
+
+
+def _search_car(sx, model, O, P, names):
+    """One car's lists into the search data. O: its <car>.opts.json, P: its <car>_parts.opts.json, names: every file."""
+    labels = P.get('labels') or {}
+    G = P.get('partGeometry') or {}
+    mine = []
+    for c in O.get('categories') or []:
+        opts = c.get('options') or []
+        group = str(c.get('group') or '')
+        if group == 'hidden' or c.get('facet') == 'internal' or not opts:
+            continue
+        try:
+            cid = int(c['id'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        clab = _fix(c.get('label'))
+        ci = sx['cats'].setdefault((cid, clab, group), len(sx['cats']))
+        geo = G.get(str(cid)) or {}
+        fit = group.startswith('wheels.fitment.')
+        ws = []
+        for w in opts:
+            t = _fix(labels.get(str(w)))
+            if t.startswith(clab + ' · '):
+                t = t[len(clab) + 3:]
+            e = geo.get(str(w)) or {}
+            # a kit (Suspension Kits: Dropped Stance) draws nothing itself but sets other lists: tyres, rim size, camber
+            look = bool(e.get('pieces') or e.get('hide') or e.get('parts') or any((e.get('effects') or {}).values())
+                        or (cid == RIM_CAT and 'rim_%s.glb' % w in names)
+                        or (fit and any(float(n) for n in re.findall(r'[-+]?\d+(?:\.\d+)?', t)[:1])))
+            key = (int(w), ci, t)
+            at = sx['words'].get(key)
+            if at is None:
+                at = sx['words'][key] = [len(sx['words']), 0]
+            if look:
+                at[1] = 1
+            ws.append(at[0])
+            _search_livery(sx, group, cid, w, t, e, names)
+        mine.append(sx['lists'].setdefault(tuple(ws), len(sx['lists'])))
+    sx['cars'].append(model)
+    sx['has'].append(mine)
+
+
+def _search_write(dst, sx):
+    cats, words, lists = [None] * len(sx['cats']), [None] * len(sx['words']), [None] * len(sx['lists'])
+    for (cid, lab, group), i in sx['cats'].items():
+        cats[i] = [cid, lab, group]
+    for (w, ci, t), (i, look) in sx['words'].items():
+        words[i] = [w, ci, t, look]
+    for ws, i in sx['lists'].items():
+        lists[i] = list(ws)
+    tmp = os.path.join(dst, 'search.json.part')
+    with open(tmp, 'w', encoding='utf-8') as fh:
+        livz = [None] * len(sx.get('livz') or {})
+        for zs, i in (sx.get('livz') or {}).items():
+            livz[i] = list(zs)
+        liv = [[k[0], [k[1], k[2], k[3], k[4]], k[5], v['first'], v['cars']] for k, v in (sx.get('liv') or {}).items()]
+        json.dump({'v': 1, 'cars': sx['cars'], 'cats': cats, 'words': words, 'lists': lists, 'has': sx['has'],
+                   'liv': liv, 'livz': livz}, fh, separators=(',', ':'), ensure_ascii=False)
+    model_download.replace_file(tmp, os.path.join(dst, 'search.json'), 'publish_model_search')
+    return {'cars': len(sx['cars']), 'words': len(words), 'lists': len(lists)}
+
+
+def build_search(dst):
+    """Write <dst>/search.json alone, from the files in dst (build_index writes it too). Returns a summary."""
+    names = set(_named(dst))
+    sx = _search_new()
+    for a in _cars_of(names):
+        try:
+            O, P = _load(os.path.join(dst, a + '.opts.json')), _load(os.path.join(dst, a + '_parts.opts.json'))
+        except Exception:
+            continue
+        _search_car(sx, '%08x' % joaat(a), O, P, names)
+    return _search_write(dst, sx)
+
+
+# A v1 installation keeps its original index and signed-off inventory intact. The two
+# derived indexes are generated together in app data, once per replaced library index.
+_INDEX_LOCK = threading.Lock()
+
+
+def studio_index(data, folder, name):
+    """Serve current metadata, or derive it locally from the selected legacy library."""
+    if name not in MADE:
+        raise ValueError('unknown studio index')
+    source = folder / 'index.json'
+    if source.is_symlink() or not source.is_file():
+        return None
+    try:
+        original = _load(str(source))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(original, dict):
+        return None
+    if original.get('studioIndex') == 2 and (folder / 'search.json').is_file():
+        path = folder / name
+        return path if not path.is_symlink() else None
+    if not original.get('cars'):
+        return source if name == 'index.json' else None
+    stat = source.stat()
+    key = hashlib.sha256(str((str(folder), stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size)).encode()).hexdigest()
+    parent = Path(data) / 'studio-index-v2'
+    cached = parent / key
+    try:
+        with _INDEX_LOCK:
+            if not cached.is_dir():
+                parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(dir=parent) as temp:
+                    target = Path(temp) / 'index'
+                    target.mkdir()
+                    build_index(str(folder), seed=original, output=str(target))
+                    if _load(str(target / 'index.json'))['cars'] != original['cars']:
+                        raise ImportError_('incomplete')
+                    try:
+                        target.rename(cached)
+                    except OSError:
+                        if not cached.is_dir():
+                            raise
+    except (ImportError_, OSError, ValueError, TypeError, KeyError):
+        # The existing viewer can still use the original index if its library
+        # is incomplete or there is no space to write derived metadata.
+        return source if name == 'index.json' else None
+    return cached / name
 
 
 def _copy_stream(source, out):
@@ -418,7 +608,7 @@ def _inventory(folder, deep=False, progress=None):
     if not isinstance(files, list) or not isinstance(cars, dict) or not cars or len(files) > MAX_FILES:
         raise ImportError_('incomplete')
     names = set(files)
-    if len(names) != len(files) or any(not isinstance(n, str) or not NAME.fullmatch(n) or n == 'index.json' for n in files):
+    if len(names) != len(files) or any(not isinstance(n, str) or not NAME.fullmatch(n) or n in MADE for n in files):
         raise ImportError_('incomplete')
     for asset in cars.values():
         if not isinstance(asset, str) or not {asset + '.glb', asset + '.opts.json', asset + '_parts.opts.json'} <= names:
@@ -460,6 +650,10 @@ def installed(ui, deep=False, progress=None):
         digest = hashlib.sha256((dst / 'index.json').read_bytes()).hexdigest()
         if digest != manifest['indexSha256']:
             return None
+        if manifest.get('version') == 2:
+            search = dst / 'search.json'
+            if not search.is_file() or search.is_symlink() or (deep and hashlib.sha256(search.read_bytes()).hexdigest() != manifest['searchSha256']):
+                return None
         return {'cars': len(index['cars']), 'files': len(index['files']), 'packSha256': manifest.get('packSha256')}
     except (OSError, ValueError, KeyError, TypeError, ImportError_):
         return None
@@ -495,7 +689,7 @@ def _run(folder, ui, expected=None):
         with LOCK:
             JOB.update(state='running', stage='scan', done=0, total=0, error='', result=None, source='')
         got = find(folder)
-        if not got['cars']:
+        if not got['files'] or (not got['cars'] and not installed(ui)):
             raise ImportError_('no_cars')
         if expected and (len(got['cars']) != expected['cars'] or len(got['files']) != expected['files']):
             raise ImportError_('incomplete')
@@ -549,7 +743,8 @@ def _run(folder, ui, expected=None):
             for key, count in expected.get('fitment', {}).items():
                 if index.get('fitment', {}).get(key, {}).get('n', 0) < count:
                     raise ImportError_('incomplete')
-        model_download.atomic_json(dst / '.installation.json', {'version': 1, 'packSha256': (expected or {}).get('sha256'),
+        model_download.atomic_json(dst / '.installation.json', {'version': 2,
+            'searchSha256': hashlib.sha256((dst / 'search.json').read_bytes()).hexdigest(), 'packSha256': (expected or {}).get('sha256'),
             'indexSha256': hashlib.sha256((dst / 'index.json').read_bytes()).hexdigest(), 'files': inventory})
         if CANCEL.is_set():
             raise ImportError_('cancelled')
@@ -590,7 +785,7 @@ def _run(folder, ui, expected=None):
 
 
 def start(folder, ui):
-    """Start importing a folder or a zip into <ui>/mm-hq on a thread; status() follows it."""
+    """Start importing a folder or a zip into the selected library’s staging directory on a thread; status() follows it."""
     folder = os.path.abspath(os.path.expanduser(str(folder or '').strip().strip('"')))
     if not os.path.isdir(folder) and not is_zip(folder):
         raise ImportError_('no_folder')

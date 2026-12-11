@@ -20,3 +20,4 @@ gta6-hash-database*/
 
 # Optional Car Editor Studio model assets are local runtime data, never source.
 /ui/mm-hq/
+mm-hq*.zip
