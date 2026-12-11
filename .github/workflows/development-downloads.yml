@@ -84,11 +84,9 @@ jobs:
           BUILD_VERSION: ${{ inputs.version }}
         run: python fork/desktop/build.py ${{ inputs.live_models && '--model-gui' || '' }} --version "$BUILD_VERSION"
         if: runner.os != 'Windows'
-      - name: Download and install the real model pack through the Windows executable
-        if: runner.os == 'Windows' && inputs.live_models
-        env:
-          BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/smoke.py --exe build_out/fork/dist/GarageDevBuild/GarageDevBuild.exe --version "$env:BUILD_VERSION" --models
+      # --model-gui already performs separate full installs through the actual
+      # Windows portable and installed GUI buttons. Do not fetch a third copy
+      # through a backend-only smoke test; the mirror has a bandwidth allowance.
       - name: Verify the packaged destination chooser and local import during publisher outage
         if: ${{ !inputs.live_models }}
         shell: bash
