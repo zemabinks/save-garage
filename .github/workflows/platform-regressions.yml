@@ -1,68 +1,142 @@
-name: Platform regression checks
+name: Verified 1.59.1 release recovery
 on:
-  push:
-    branches: [dev/upstream-1.57]
   workflow_dispatch:
     inputs:
-      native_smoke_only:
-        description: Compile and test only the native Windows window
-        type: boolean
-        default: false
-      build_version:
-        description: Explicit development version for native checks
-        type: string
-        default: 1.59.0-dev.1
-      linux_windows_only:
-        description: Run only the Linux and Windows jobs
-        type: boolean
-        default: false
+      confirm_source:
+        description: Exact shipping source; only the Windows test fixture differs from the original full run
+        required: true
+        default: 'f47b8cefea7a361b15e3a8aa300022b1dfc29c32'
 permissions:
   contents: read
+  actions: read
+concurrency:
+  group: release-1591-recovery
+  cancel-in-progress: false
 jobs:
-  regressions:
-    if: github.repository == 'zemabinks/save-garage'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.native_smoke_only && '["windows-2022"]' || inputs.linux_windows_only && '["ubuntu-24.04","windows-2022"]' || '["ubuntu-24.04","macos-15-intel","windows-2022"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+  windows_full:
+    if: github.repository == 'zemabinks/save-garage' && inputs.confirm_source == 'f47b8cefea7a361b15e3a8aa300022b1dfc29c32'
+    runs-on: windows-2022
+    timeout-minutes: 90
     env:
       PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: f47b8cefea7a361b15e3a8aa300022b1dfc29c32
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
-      - name: Check platform regressions before full release validation
-        if: ${{ !inputs.native_smoke_only }}
+      - name: Verify unchanged production source and real Windows curl output
         shell: bash
         run: |
           set -o pipefail
-          python -m pytest \
-            tests/test_job_errors.py tests/test_mac_launcher_157.py tests/test_sendback_sim.py \
-            tests/test_mobile_engine.py tests/test_queuewait_253.py tests/test_resave_276.py \
-            tests/test_revoke_157.py tests/test_saveline.py tests/test_signin43_156.py \
-            tests/test_winpath_157.py tests/test_winstart_157.py tests/test_xbox_admin_157.py \
-            tests/test_xbox_api.py tests/test_pairing_udp_errors.py tests/test_model_download.py \
-            tests/test_desktop_assets_156.py tests/test_car_models.py tests/test_folder_picker.py \
-            tests/test_car_editor_studio.py tests/test_local_file_send_flow.py tests/test_garage_studio_329.py \
-            tests/test_failover.py tests/test_recovery.py \
-            -q | tee platform-regressions.txt
-      - name: Compile and exercise the native Windows editor window
-        if: inputs.native_smoke_only && runner.os == 'Windows'
+          test "$(git rev-parse HEAD)" = 'f47b8cefea7a361b15e3a8aa300022b1dfc29c32'
+          python -c "import subprocess; assert subprocess.check_output(['git','diff','--name-only','8f0387b075040edee5495a3df226c415c0c0515a','HEAD'],text=True).splitlines() == ['tests/test_garlicdone_1591.py']"
+          git show "$GITHUB_SHA:tools/windows-result-check.py" > "$RUNNER_TEMP/windows-result-check.py"
+          python "$RUNNER_TEMP/windows-result-check.py" . | tee real-curl-result.json
+      - name: Complete Windows source and fork checks
         shell: bash
-        env:
-          NATIVE_BUILD_VERSION: ${{ inputs.build_version }}
         run: |
           set -o pipefail
-          python fork/desktop/windows-source-check.py "$NATIVE_BUILD_VERSION" 2>&1 | tee native-window-source-check.txt
+          python -m pytest tests -q | tee compatibility-tests.txt
+          python -m pytest fork/tests -q | tee fork-tests.txt
+          git ls-files 'ui/*.js' 'ui/*.mjs' | while read -r file; do node --check "$file"; done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
-          name: platform-regressions-${{ matrix.os }}
+          name: development-compatibility-windows-2022
           path: |
-            platform-regressions.txt
-            native-window-source-check.txt
-            build_out/fork-native-check/evidence/
+            compatibility-tests.txt
+            fork-tests.txt
+            real-curl-result.json
+  source_ready:
+    needs: windows_full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: f47b8cefea7a361b15e3a8aa300022b1dfc29c32
+          fetch-depth: 0
+      - name: Verify completed Linux and Mac suites and production equivalence
+        shell: bash
+        run: |
+          git show "$GITHUB_SHA:tools/release1591-ready.py" > "$RUNNER_TEMP/release1591-ready.py"
+          python "$RUNNER_TEMP/release1591-ready.py"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: aggregate-source-provenance
+          path: aggregate-source-provenance.json
+  native:
+    needs: source_ready
+    if: github.repository == 'zemabinks/save-garage'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            name: windows-x64
+          - os: macos-15-intel
+            name: macos-x64
+          - os: macos-26
+            name: macos-arm64
+          - os: ubuntu-22.04
+            name: linux-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: f47b8cefea7a361b15e3a8aa300022b1dfc29c32
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt pytest
+      - name: Install browser test driver for the image's existing Chrome
+        run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
+      - name: Verify the corrected result fixture on this package platform
+        run: python -m pytest tests/test_garlicdone_1591.py -q
+      - name: Native model download and import regressions
+        run: python -m pytest tests/test_folder_picker.py tests/test_model_download.py tests/test_car_models.py -q
+      - name: Build and test native downloads
+        env:
+          BUILD_VERSION: 1.59.1-dev.1
+        run: python fork/desktop/build.py  --version "$env:BUILD_VERSION"
+        if: runner.os == 'Windows'
+      - name: Build and test native downloads
+        env:
+          BUILD_VERSION: 1.59.1-dev.1
+        run: python fork/desktop/build.py  --version "$BUILD_VERSION"
+        if: runner.os != 'Windows'
+      # --model-gui already performs separate full installs through the actual
+      # Windows portable and installed GUI buttons. Do not fetch a third copy
+      # through a backend-only smoke test; the mirror has a bandwidth allowance.
+      - name: Verify the packaged destination chooser and local import during publisher outage
+        shell: bash
+        run: |
+          python fork/desktop/check-existing-package.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: development-${{ matrix.name }}
+          path: build_out/fork/release/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: native-check-${{ matrix.name }}
+          path: |
+            build_out/fork/existing-model-*.json
+            build_out/fork/model-gui-*.json
+            build_out/fork/smoke-result*.json
+            build_out/fork/native-portable-check/*.json
+            build_out/fork/native-portable-check/*.log
+            build_out/fork/native-installed-check/*.json
+            build_out/fork/native-installed-check/*.log
+            build_out/fork/stage/fork-build.json
