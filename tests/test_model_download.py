@@ -38,6 +38,13 @@ class ResumableDownload(unittest.TestCase):
                 start, end = map(int, re.fullmatch(r'bytes=(\d+)-(\d+)', handler.headers['Range']).groups())
                 owner.requests.append((start, end, handler.path, handler.headers.get('If-Range')))
                 attempt = len(owner.requests)
+                if owner.mode == 'redirects' and handler.path.split('?')[0] in ('/pack', '/hop'):
+                    handler.send_response(302)
+                    handler.send_header('Location', '/hop' if handler.path.startswith('/pack') else '/file')
+                    handler.send_header('Content-Length', '8')
+                    handler.end_headers()
+                    handler.wfile.write(b'redirect')
+                    return
                 if owner.mode.startswith('http') and attempt <= owner.failures:
                     status = int(owner.mode[4:])
                     handler.send_response(status)
@@ -100,6 +107,38 @@ class ResumableDownload(unittest.TestCase):
     def test_healthy_download_uses_a_single_release_redirect(self):
         self.assert_complete()
         self.assertEqual([(r[0], r[1]) for r in self.requests], [(0, len(self.content) - 1)])
+    def test_multiple_redirects_do_not_contribute_their_bodies(self):
+        self.mode = 'redirects'
+        self.assert_complete()
+        self.assertEqual([r[2].split('?')[0] for r in self.requests], ['/pack', '/hop', '/file'])
+
+    def test_first_body_waits_for_the_final_header_snapshot(self):
+        parse = md._headers
+        calls = []
+        def delayed(raw):
+            calls.append(raw)
+            return (302, {}) if len(calls) == 1 else parse(raw)
+        with mock.patch.object(md, '_headers', side_effect=delayed):
+            self.assert_complete()
+        self.assertGreaterEqual(len(calls), 2)
+        self.assertEqual(len(self.requests), 1)
+
+    def test_partial_headers_and_proxy_connect_are_not_final_responses(self):
+        redirect = b'HTTP/2 302\r\nContent-Length: 8\r\n\r\n'
+        final = b'HTTP/2 206\r\nContent-Range: bytes 0-9/10\r\nContent-Length: 10\r\n\r\n'
+        self.assertIsNone(md._headers(redirect + final[:-2]))
+        self.assertEqual(md._headers(redirect + final)[0], 206)
+        self.assertIsNone(md._headers(b'HTTP/1.1 200 Connection established\r\n\r\n'))
+
+    def test_redirect_trailers_do_not_hide_the_final_response(self):
+        raw = (b'HTTP/2 302 \r\nContent-Length: 258\r\n\r\n'
+               b'x-dropbox-response-origin: far_remote\r\nx-request-id: fixture\r\n'
+               b'HTTP/2 206 \r\nContent-Range: bytes 0-4095/2070175919\r\n'
+               b'Content-Length: 4096\r\n\r\n'
+               b'Content-Length: 999\r\n')
+        response = md._headers(raw)
+        self.assertEqual(response, (206, {'content-range': 'bytes 0-4095/2070175919', 'content-length': '4096'}))
+        self.assertEqual(md._validate(response, 0, 4095, 2070175919, ''), (4096, ''))
     def test_cdn_can_cap_the_length_of_a_validated_range(self):
         self.mode = 'capped'
         self.assert_complete()
