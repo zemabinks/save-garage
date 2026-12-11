@@ -5,7 +5,7 @@ and garlic.FailoverGarlic talking to them through curl, as they do for real. Not
 
 Time is scaled: every wait of the engine and of the fakes is divided by SCALE, so a scenario that takes four minutes for
 a player takes seconds here; the times reported are the player's (real seconds times SCALE). curl's --speed-time is
-whole seconds, so a stalled request is given up after 1 real second here (SCALE "seconds" rather than 30).
+whole seconds, so its scaled stall timeout is rounded up to the next whole second (at least one).
 
 Run it as a script to print each scenario's outcome and time, for this engine or another (--engine path/to/engine, e.g.
 the previous release's, which has no race, status endpoint or result check: what it lacks is left out):
@@ -21,6 +21,7 @@ import importlib
 import inspect
 import io
 import json
+import math
 import os
 import struct
 import sys
@@ -222,7 +223,7 @@ class Sim:
             if name in vars(garlic.Garlic):
                 setattr(g, name, getattr(garlic.Garlic, name) / K)
         if 'STALL_TIME' in vars(garlic.Garlic):
-            g.STALL_TIME = 1                     # curl's --speed-time is whole seconds
+            g.STALL_TIME = max(1, math.ceil(garlic.Garlic.STALL_TIME / K))  # curl requires whole seconds
             g.SEND_TIMEOUT = 20
             g.DOWN_WAITS = tuple(w / K for w in garlic.Garlic.DOWN_WAITS)
         self.stop = g.stop = threading.Event()
@@ -325,8 +326,7 @@ SCENARIOS = {
                {'garlic': {'queue': None}, 'relay': {'job': 60}, 'cancel': 30}, ('Cancelled',), 40),
     # 1.53.0: GarlicSaves down (it was, for about an hour, on 6 Dec 2026): the backup starts at the first sign of it, and
     # the next save of the session goes to the backup first (Garlic.OUTAGE_BACKOFF) instead of waiting for it again
-    # (curl gives up on a request moving nothing after whole seconds only, so here the hang lasts 1 real second, SCALE
-    # player seconds, rather than STALL_TIME)
+    # (curl gives up on a request moving nothing after whole seconds only; the scaled stall timeout is rounded up)
     'submit_hang': ('GarlicSaves takes the connection and never answers', {'garlic': {'submit': 'hang'}}, ('backup',), 60),
     'garlic_down': ('Nothing answers at GarlicSaves (connection refused)', {'garlic': {'down': True}}, ('backup',), 20),
     'outage_next_save': ('GarlicSaves never answers, then the next save 3 min 20 s later',
