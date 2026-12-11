@@ -253,7 +253,19 @@ class Sim:
         after), the fakes' counts}."""
         garlic, K = self.garlic, self.scale
         legacy = 'on_progress' not in inspect.getsource(garlic.FailoverGarlic)
-        with tempfile.TemporaryDirectory() as tmp:
+        # A winning response can return before the cancelled curl exits. Windows keeps its
+        # working directory open until then; join this simulation's workers before removing it.
+        from unittest.mock import patch
+        workers = []
+        thread_api = SimpleNamespace(**vars(garlic.threading))
+
+        def worker(*args, **kw):
+            thread = threading.Thread(*args, **kw)
+            workers.append(thread)
+            return thread
+
+        thread_api.Thread = worker
+        with tempfile.TemporaryDirectory() as tmp, patch.object(garlic, 'threading', thread_api):
             self.build(tmp)
             patches = []
             if legacy:                           # the previous engine's waits are time.sleep and Health.JOB_BUSY
@@ -283,15 +295,22 @@ class Sim:
                 time.sleep(self.sc['again'] / K)
                 self.out.unlink(missing_ok=True)
                 again = one()
-            time.sleep(0.3)                      # a try that was called off has its moment to clean up after itself
-            files = sorted(os.listdir(self.out_dir))
             self.closing.set()
-            for obj, name, value in patches:
-                setattr(obj, name, value)
-            for s in (self.gs, self.rs):
-                if s is not None:
-                    s.shutdown()
-                    s.server_close()
+            self.stop.set()
+            try:
+                deadline = time.monotonic() + 30
+                for thread in workers:           # also visits workers created by earlier workers while joining
+                    thread.join(max(0, deadline - time.monotonic()))
+                    if thread.is_alive():
+                        raise AssertionError('simulation worker did not stop after cancellation: ' + thread.name)
+                files = sorted(os.listdir(self.out_dir))
+            finally:
+                for obj, name, value in patches:
+                    setattr(obj, name, value)
+                for s in (self.gs, self.rs):
+                    if s is not None:
+                        s.shutdown()
+                        s.server_close()
         return {'outcome': outcome, 'seconds': round(seconds, 1), 'files': files, 'garlic_jobs': self.g_posts,
                 'again': None if again is None else {'outcome': again[0], 'seconds': round(again[1], 1)},
                 'garlic_results': self.g_results, 'relay_posts': self.r_posts, 'relay_max_at_once': self.r_max,
