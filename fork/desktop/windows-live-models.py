@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import socket
 import subprocess
@@ -13,7 +12,7 @@ import urllib.request
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-RELEASE_SHA = 'e52afd61efc733bbd499aee6aa993f4f5a44200a'
+RELEASE_SHA = '167795cdb0562930057c0299dd123e9263b1db83'
 PACK_SHA = 'f892a1634a506e3b2e257eae5819a790651b080f59f1f53773795ae45f2a1ee3'
 PACK_URL = f'https://nanopineo2.tail7976e9.ts.net:8443/mm-hq.zip?sha256={PACK_SHA}'
 PACK_BYTES = 3_555_211_367
@@ -29,8 +28,8 @@ def digest(path):
 
 
 def artifact(source, workspace, version):
-    if not re.fullmatch(r'1\.59\.0-dev\.[0-9]+', version):
-        raise ValueError('Expected an explicit 1.59 development package version')
+    if version != '1.59.1-dev.1':
+        raise ValueError('Expected the frozen 1.59.1-dev.1 release version')
     portable = source / f'GarageDevBuild-{version}-windows-x64.zip'
     with zipfile.ZipFile(portable) as package:
         names = package.namelist()

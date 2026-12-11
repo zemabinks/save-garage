@@ -11,6 +11,7 @@ on:
       artifact_run_id:
         description: Development downloads run containing the frozen Windows x64 artifact
         type: string
+        default: '48894836524'
       native_smoke_only:
         description: Compile and test only the native Windows window
         type: boolean
@@ -18,7 +19,7 @@ on:
       build_version:
         description: Explicit development version for native checks
         type: string
-        default: 1.59.0-dev.1
+        default: 1.59.1-dev.1
       linux_windows_only:
         description: Run only the Linux and Windows jobs
         type: boolean
@@ -96,10 +97,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:RELEASE_RUN_ID -notmatch '^[1-9][0-9]+$') { throw 'A release artifact run ID is required' }
-          if ($env:LIVE_BUILD_VERSION -ne '1.59.0-dev.1') { throw 'Expected frozen release version 1.59.0-dev.1' }
+          if ($env:RELEASE_RUN_ID -ne '48894836524') { throw 'Expected frozen release run 48894836524' }
+          if ($env:LIVE_BUILD_VERSION -ne '1.59.1-dev.1') { throw 'Expected frozen release version 1.59.1-dev.1' }
           $info = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RELEASE_RUN_ID" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $info.head_sha -ne 'e52afd61efc733bbd499aee6aa993f4f5a44200a' -or
+          if ($LASTEXITCODE -ne 0 -or $info.head_sha -ne '167795cdb0562930057c0299dd123e9263b1db83' -or
               $info.path -ne '.github/workflows/development-downloads.yml' -or $info.event -ne 'workflow_dispatch' -or
               $info.head_repository.full_name -ne $env:GITHUB_REPOSITORY) { throw 'Unexpected release run provenance' }
           New-Item -ItemType Directory -Path native-model-evidence -Force | Out-Null
