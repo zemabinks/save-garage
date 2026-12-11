@@ -25,9 +25,9 @@ const pmStore = () => store, gaDraft = () => g;
 const calls = [];
 const geSelect = x => calls.push(x), pmDropEmpty = () => {}, gaTidy = () => {}, gaRender = () => {}, geRefresh = () => {};
 let M;
-const stChModel = () => M;
+const hqStChModel = () => M;
 const car = {kind: 'car', id: 'car', v: {key: 'car', mods: {words: ['00000001']}}};
-""" + cut('  function stChPick(', '  function stEditor(') + cut('  function stSnap(', '  function stAct(')
+""" + cut('  function hqStChPick(', '  function hqStEditor(') + cut('  function hqStSnap(', '  function hqStAct(')
         result = subprocess.run([NODE, '-e', code + '\n' + body], text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -35,7 +35,7 @@ const car = {kind: 'car', id: 'car', v: {key: 'car', mods: {words: ['00000001']}
     def test_fitment_word_replaces_saved_category_without_touching_other_edits(self):
         out = self.run_js("""
 M = {cats: [{id: 42}], d: {optCat: new Map([[1, 42]])}};
-stChPut({file:'save'}, car, M, 42, 2);
+hqStChPut({file:'save'}, car, M, 42, 2);
 console.log(JSON.stringify({entry:store['ch:42'], plates:g.plates, upgrades:g.upgrades, calls}));
 """)
         self.assertEqual(out['entry'], {'clean': True, 'from': '', 'ch': 42, 'put': ['00000002'], 'drop': ['00000001']})
@@ -47,7 +47,7 @@ console.log(JSON.stringify({entry:store['ch:42'], plates:g.plates, upgrades:g.up
         out = self.run_js("""
 M = {cats: [{id: 42, slot: {slot:'rim', options:['00000002']}}]};
 store['ch:42'] = {put:['00000003']};
-stChPut({file:'save'}, car, M, 42, 2);
+hqStChPut({file:'save'}, car, M, 42, 2);
 console.log(JSON.stringify({store,calls}));
 """)
         self.assertEqual(out['store'], {})
@@ -55,10 +55,10 @@ console.log(JSON.stringify({store,calls}));
 
     def test_undo_car_tune_preserves_later_plate_and_upgrade_edits(self):
         out = self.run_js("""
-const before = stSnap('save');
+const before = hqStSnap('save');
 g.mods.car.old_slot = '00000002'; g.mm.car.fit = {put:['00000002']};
 g.plates.car = 'ZE MAN'; g.upgrades.car.push('nitrous');
-stRestore(before);
+hqStRestore(before);
 console.log(JSON.stringify({mods:g.mods, mm:g.mm, plates:g.plates, upgrades:g.upgrades}));
 """)
         self.assertEqual(out['mods'], {'car': {'old_slot': '00000009'}})
@@ -70,7 +70,7 @@ console.log(JSON.stringify({mods:g.mods, mm:g.mm, plates:g.plates, upgrades:g.up
         out = self.run_js("""
 M = {cats:[{id:42}], d:{optCat:new Map([[1,42]])}};
 store['ch:42'] = {put:['00000002']}; store.other = {put:['00000009']};
-stChPut({file:'save'}, car, M, 42, 1);
+hqStChPut({file:'save'}, car, M, 42, 1);
 console.log(JSON.stringify(store));
 """)
         self.assertEqual(out, {'other': {'put': ['00000009']}})
@@ -84,7 +84,7 @@ const ST = {on:true};
 const MMHQ = {state:'wait'};
 let setupPrompt = false;
 const E = {want:true,sel:'car'};
-const S = {slot:0,ga:{sub:'car-editor',ge:E},garage:{save:{}}};
+const S = {slot:0,ga:{sub:'merge',ge:E},garage:{save:{}}};
 const GE = {viewer:null,el:null,key:'',fail:'',busy:false};
 const host = {}, car = {id:'car',kind:'model',model:'test'};
 const main = {querySelector:s => s === '[data-ge3d-host]' ? host
@@ -105,7 +105,7 @@ const geLoad = (car,src,view,key) => { loads.push({studio:ST.on,key}); GE.key=ke
  setupPrompt=false;
  await geMount(); await geMount();
  ST.on=false; S.ga.sub='merge'; await geMount(); await geMount();
- ST.on=true; S.ga.sub='car-editor'; await geMount();
+ ST.on=true; S.ga.sub='merge'; await geMount();
  console.log(JSON.stringify(loads));
 })();
 """

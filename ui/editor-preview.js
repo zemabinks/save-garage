@@ -26,7 +26,7 @@
         if (event.data?.type === 'sg-model-installer-open') window.SG_CAR_MODELS?.open();
         if (event.data?.type !== 'sg-studio-presets' || !event.ports[0]) return;
         const {change} = event.data, port = event.ports[0];
-        if (change !== undefined && !(Array.isArray(change?.add) || typeof change?.remove === 'string')) {
+        if (change !== undefined && !(Array.isArray(change?.add) || Array.isArray(change?.replaceStandard) || typeof change?.remove === 'string')) {
           port.postMessage({error: 'invalid_preset'}); port.close(); return;
         }
         presetLibrary(change).then(data => port.postMessage(data), () => port.postMessage({error: 'preset_storage'}))

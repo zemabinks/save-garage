@@ -110,6 +110,6 @@ assert.equal(window.localStorage.getItem('sentinel'),'example');
         a = js.index('  const GA3_LEAD = {')
         source = js[a:js.index('  // the changes waiting', a)]
         script = "const assert=require('node:assert/strict');const GA3_SAVE='Save edits';\n" + source + "\n"
-        script += "for(const id of ['mine','studio','merge','add','police','special','props','share']) {assert(Array.isArray(GA3_LEAD[id]),id);assert(Array.isArray(GA3_LEAD[id][1]),id)}"
+        script += "for(const id of ['mine','merge','trunks','add','police','special','props','share']) {assert(Array.isArray(GA3_LEAD[id]),id);assert(Array.isArray(GA3_LEAD[id][1]),id)}"
         p = subprocess.run([shutil.which('node')], input=script, text=True, capture_output=True, timeout=30)
         self.assertEqual(p.returncode, 0, p.stderr)

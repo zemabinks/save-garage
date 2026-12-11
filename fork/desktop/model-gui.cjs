@@ -83,7 +83,7 @@ async function run() {
       const studio = iframe.contentFrame();
       try {
         await studio.locator('[data-act="tab"][data-tab="garage"]').first().click();
-        await studio.locator('#ga-tab-car-editor').click();
+        await studio.locator('#ga-tab-merge').click();
         await studio.locator('[data-st]').waitFor();
       } catch (error) {
         console.error('Editor preview failed to open', {errors, frames: page.frames().map(f => f.url()),
@@ -104,7 +104,7 @@ async function run() {
       await dialog.locator('[data-cm-close]').click();
       await page.locator('[data-view="credits"]').first().click();
       frame = await openStudio();
-      const ask = frame.locator('[data-st-ask] [data-act="st-hq-download"]');
+      const ask = frame.locator('.st-top [data-act="hq-download"]');
       await ask.click({timeout:120000});
       await dialog.waitFor();
       assert(await page.locator('.ep-frame[open]').isVisible());
@@ -158,7 +158,7 @@ async function run() {
         sawProgress = true;
         if (!reopened) {
           await dialog.locator('[data-cm-close]').click();
-          if (frame) await frame.locator('[data-st-ask] [data-act="st-hq-download"]').click();
+          if (frame) await frame.locator('.st-top [data-act="hq-download"]').click();
           else await page.locator('[data-cm-open]').click();
           await dialog.waitFor();
           reopened = true;
@@ -199,8 +199,8 @@ async function run() {
       assert(await control.isEnabled());
       await control.press('Enter');
     };
-    await activate(frame.locator('.st-strip [data-act="st-all"]'));
-    const choice = frame.locator('[data-act="st-pickcar"][data-m="' + donor.m + '"]');
+    await activate(frame.locator('.st-strip [data-act="hq-all"]'));
+    const choice = frame.locator('[data-act="hq-pickcar"][data-m="' + donor.m + '"]');
     assert.match(await choice.innerText(), /HQ/);
     await activate(choice);
     await frame.locator('.st-title .st-pill').filter({hasText:'High quality'}).waitFor();
@@ -218,10 +218,10 @@ async function run() {
     await activate(frame.locator('.st-cams [data-do="left"]'));
     const after = await capture();
     assert(before.length > 2000 && !before.equals(after), 'Rotating the HQ vehicle did not change its rendered pixels');
-    await activate(frame.locator('[data-act="st-cat"][data-cat="wheels"]'));
-    const offsets = frame.locator('[data-act="st-chopen"][data-cat="' + donor.cat + '"]');
+    await activate(frame.locator('[data-act="hq-cat"][data-cat="wheels"]'));
+    const offsets = frame.locator('[data-act="hq-chopen"][data-cat="' + donor.cat + '"]');
     await activate(offsets);
-    const rows = frame.locator('[data-act="st-chpick"][data-w]:not([data-w=""])');
+    const rows = frame.locator('[data-act="hq-chpick"][data-w]:not([data-w=""])');
     assert((await rows.count()) >= 6, 'Expected six usable rim offsets in Studio');
     for (const path of ['patch', 'local/export', 'upload', 'mymods/hq/download']) {
       const code = await frame.evaluate(async p => (await fetch('/api/'+p, {method:'POST'})).status, path);
@@ -229,18 +229,37 @@ async function run() {
     }
     const rimOffsetRows = await rows.count();
     const legacy = {id:'browser-preset', name:'Migrated fitment', model:donor.m, items:[[null, 42, donor.m]]};
-    await page.evaluate(p => localStorage.setItem('sg-st-presets', JSON.stringify([p])), legacy);
-    await activate(frame.locator('[data-act="st-cat"][data-cat="presets"]'));
-    await frame.getByText('Migrated fitment', {exact:false}).first().waitFor();
-    assert.deepEqual((await read('/api/studio-presets')).presets, [legacy]);
+    const standardLegacy = {id:'standard-browser-preset', name:'Migrated standard preset', model:donor.m,
+      items:[['12345678', '87654321']]};
+    const standardRecord = {...standardLegacy, format:'standard'};
+    await page.evaluate(([hq, standard]) => {
+      localStorage.setItem('sg-st-presets', JSON.stringify([hq]));
+      localStorage.setItem('sg-studio-presets', JSON.stringify([standard]));
+    }, [legacy, standardLegacy]);
+    await activate(frame.locator('[data-act="hq-cat"][data-cat="presets"]'));
+    await frame.locator('[data-act="hq-pre-del"][data-id="browser-preset"]').waitFor();
+    assert.deepEqual((await read('/api/studio-presets')).presets, [legacy, standardRecord]);
     const fresh = await browser.newContext();
     try {
       const library = await fresh.request.get(base + '/api/studio-presets');
-      assert.deepEqual((await library.json()).presets, [legacy]);
+      assert.deepEqual((await library.json()).presets, [legacy, standardRecord]);
     } finally { await fresh.close(); }
-    assert.equal(await page.evaluate(() => localStorage.getItem('sg-st-presets')), null);
-    await activate(frame.locator('[data-act="st-pre-del"][data-id="browser-preset"]'));
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem('sg-st-presets'),
+      localStorage.getItem('sg-studio-presets')]), [null, null]);
+    await activate(frame.locator('[data-act="hq-standard"]'));
+    await activate(frame.locator('[data-act="st-cat"][data-cat="presets"]'));
+    await frame.locator('[data-act="st-pre-del"][data-id="standard-browser-preset"]').waitFor();
+    await activate(frame.locator('[data-act="st-pre-del"][data-id="standard-browser-preset"]'));
+    await page.waitForFunction(async () => {
+      const p = (await (await fetch('/api/studio-presets')).json()).presets;
+      return p.length === 1 && p[0].id === 'browser-preset';
+    });
+    await activate(frame.locator('[data-act="hq-high-quality"]'));
+    await activate(frame.locator('[data-act="hq-cat"][data-cat="presets"]'));
+    await activate(frame.locator('[data-act="hq-pre-del"][data-id="browser-preset"]'));
     await page.waitForFunction(async () => !(await (await fetch('/api/studio-presets')).json()).presets.length);
+    result.standardAndHqPresetIsolation = true;
+    result.standardAndHqRoundTrip = true;
     result.presetMigrationAndDeletion = true;
     assert.deepEqual(writes, []);
     const real = await read('/api/state');

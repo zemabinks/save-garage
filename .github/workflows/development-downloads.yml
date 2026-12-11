@@ -5,7 +5,7 @@ on:
       version:
         description: Unofficial build version (upstream version followed by -dev.N)
         required: true
-        default: 1.56.0-dev.5
+        default: 1.57.0-dev.1
       live_models:
         description: Verify the full model download when the publisher archive is available
         type: boolean
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.txt pytest
+      - run: python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
       - name: Complete source and fork checks
         shell: bash
         run: |

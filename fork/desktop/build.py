@@ -66,7 +66,7 @@ def stage(version):
     p = target / 'engine/app.py'
     s = change(p.read_text(encoding='utf-8'), "DATA = APP_SUPPORT / 'SaveGarage' if DESKTOP else ROOT / 'data'",
                "DATA = Path(os.environ.get('GARAGEDEV_DATA_DIR') or (APP_SUPPORT / 'GarageDevBuild'))")
-    s = change(s, "PORT = int(os.environ.get('SAVEGARAGE_PORT', '7283'))", "PORT = int(os.environ.get('SAVEGARAGE_PORT', '7387'))")
+    s = change(s, "PORT =int(os.environ.get('SAVEGARAGE_PORT', '7283'))", "PORT = int(os.environ.get('SAVEGARAGE_PORT', '7387'))")
     start = s.index('UPDATER = updater.Updater(')
     end = s.index("\nRESTART =", start)
     s = s[:start] + 'from fork_release import ManualUpdater\nUPDATER = ManualUpdater(' + repr(version) + ')' + s[end:]

@@ -70,7 +70,7 @@ class NavigationParity(unittest.TestCase):
                   "const real=gaSubTabs({file:'test'},null,'special');assert(reads>0);reads=0;S.editorPreview=true;"
                   "const preview=gaSubTabs({catalogueReference:data},null,'special');"
                   "assert.deepEqual(labels(preview),labels(real));"
-                  "assert.deepEqual(labels(preview),['Your garages','Mod shop','Merge Cars','Car Editor Studio',"
+                  "assert.deepEqual(labels(preview),['Your garages','Car Editor Studio','Trunks',"
                   "'Add a car','Police & emergency','Edition & Special','Garages and properties','Share & import']);"
                   "assert(labels(preview).includes('Edition & Special'));assert(preview.includes('ga-tab-special'));"
                   "assert(preview.includes('data-act=\"ga-sub\"'));assert(preview.includes('—')); assert.equal(reads,0);")
@@ -81,7 +81,7 @@ class NavigationParity(unittest.TestCase):
                   "const nf=new Intl.NumberFormat('en'),esc=String,T=String,ic=()=>'',WD_STYLE_SET=new Set();"
                   "const draftOf=()=>{reads++;return{}},wdOffered=()=>[],wdPicks=()=>[],ttPicked=()=>0,"
                   "ofOpen=()=>[],ofPicks=()=>[],ofClears=()=>[],ofChar=()=>null,ggCountWho=()=>0,"
-                  "wdToolsCount=()=>({avail:0,staged:0}),bbStaged=()=>0,nlStaged=()=>0;\n" +
+                  "wdToolsCount=()=>({avail:0,staged:0}),bbStaged=()=>0,nlStaged=()=>0,clStaged=()=>0;\n" +
                   cut('  function wdSubTabs(s, gunsHere, sub) {', '\n  // ---- 1.53.0 redesign of Wardrobe and gear') +
                   "\nconst labels=html=>[...html.matchAll(/class=\"ga-tab-lbl\">([^<]+)/g)].map(m=>m[1]);"
                   "const real=wdSubTabs({file:'test'},[],'clothing');assert(reads>0);reads=0;S.editorPreview=true;"
