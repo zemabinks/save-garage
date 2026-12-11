@@ -2052,7 +2052,7 @@
         ${returnFile ? '' : `<div class="file-pick send-have">
           <span class="porthole" aria-hidden="true">${ic('send')}</span>
           <div class="fp-text"><strong>Already have a save for your PS5?</strong>
-            <p class="note">Put a save you already have (one you edited, or got from somewhere) straight onto your PS5, in place of one of your saves. You don’t have to edit it first.</p>
+            <p class="note">Use a save you already have (one you edited, or got from somewhere) in place of one of your PS5 saves. You don’t have to edit it first. Sending it uses a complete download from your PS5.</p>
             ${journey('open', 'ps5', true)}</div>
           <div class="row fp-acts"><label class="btn small file-btn">${ic('upload')}<span>Choose your save file</span><input type="file" data-send-open ${busy}></label></div></div>`}
         <div class="local-recent" data-local-recent><p class="loading" role="status">Reading the saves on this computer…</p></div>
@@ -2075,8 +2075,12 @@
   // find where to open a VIctory, Xbox or Whiplash save any more. It opens the fold and brings it into view.
   const localButton = () => onThisComputer() ? `<button type="button" class="btn" data-act="open-local-pick" aria-describedby="olp-d">${ic('pc')}Open a save on this computer</button><span class="note olp-d" id="olp-d">A VIctory, Xbox or Whiplash save, a decrypted file, or an earlier download.</span>` : '';
   // an edited file waiting for a download of its PS5 to go back in (Send to PS5, with no download open)
-  const returnNote = () => `<div class="callout info return-note"><span><span>${slotLabel(returnFile.name)}</span>: <span>${S.state?.console ? 'Your save is ready to send to your PS5. Download from it below, or open an earlier download, then choose the save your file replaces.' : 'Your save is ready to send to your PS5. Find your PS5 below: a recent download from it that wasn’t sent back opens by itself.'}</span></span>
-      <button class="link" type="button" data-act="return-cancel">Cancel</button></div>${journey('pick', otherPlatform(returnFrom) ? returnFrom : 'ps5', true)}`;
+  const returnNote = () => `<div class="callout info return-note"><div><strong>File ready: <span data-no-i18n>${esc(returnFile.name)}</span></strong>
+      <p>Your file is kept ready here. Sending it needs a complete download from your PS5, including its account and transfer files. A SARC or memory.dat file alone does not contain those files.</p>
+      <p>${S.state?.console ? 'Download from your PS5 below, or choose an earlier download. Your file will replace the matching save after you confirm.' : 'Find and pair your PS5 below, then download from it or choose an earlier download.'}</p>
+      <p class="note">An earlier download sends its other saves back too. Use a fresh download to keep your latest progress in every slot.</p>
+      <div class="row">${S.state?.console ? '<button class="btn small" type="button" data-act="open-local-pick">Choose an earlier PS5 download</button>' : ''}
+      <button class="link" type="button" data-act="return-cancel">Cancel</button></div></div></div>${journey('pick', otherPlatform(returnFrom) ? returnFrom : 'ps5', true)}`;
 
   // the picker's list: the latest download, then earlier ones, the copies recovered into them and the saves edited on this
   // computer, each a card with its date in the page's language
@@ -2560,7 +2564,7 @@
       // decrypted file of Export the file is not what the game reads there, so the page says so.
       const image = slot === 'SARC0015' ? 'sdimg_sce_sdmemory' : 'sdimg_SAVEDATA' + slot, inner = slot === 'SARC0015' ? 'memory.dat' : slot;
       return `${otherPlatform(src) ? `<p class="plat-risk">${riskTag('caution')}<span>An Xbox Autosave has been loaded on a jailbroken PS5 through Garlic Manager. Sending one with Data Transfer hasn’t been tested yet.</span></p>${journey('pick', src)}`
-          : '<p class="detail">Send your edited save straight to your PS5 (any unsaved edits are saved first), or export the file.</p>'}
+          : '<p class="detail">Send this file using a complete PS5 download (any unsaved edits are saved first), or export the file.</p>'}
         <div class="row"><button class="btn primary" type="button" data-act="local-return">${ic('send', 1)}Send to PS5</button>
           <button class="btn" type="button" data-act="local-export">${ic('download')}Export the file</button></div>
         <details class="other-save" data-keep="ps5Garlic" ${S.keep.ps5Garlic ? 'open' : ''}><summary>${ic('chevron-down')}Jailbroken PS5 with Garlic Manager</summary>
@@ -24172,7 +24176,8 @@
     // Saving… on this save's button only: the request just sent for it (or for several saves), or a save job that is for it
     const busy = running() || !!S.saving, saving = !!S.saving && (!S.saving.file || S.saving.file === s.file) || (running() && st.job.kind === 'patch' && jobFor(st.job, s));
     main.querySelector('[data-act="attach-local"]')?.classList.toggle('primary', !n && !s.modified);
-    if (!n && !s.modified) { hideBar(true); return; }
+    // A file opened from disk is already sendable; it does not need a dummy edit.
+    if (!n && !s.modified && !st.localEdit) { hideBar(true); return; }
     const w = d.world || {}, now = S.world[s.file], P = now?.player, F = now?.fog;
     const who = k => P?.characters?.find(x => x.key === k);
     const worldList = [w.time && {label: 'Time of day', value: now ? `${two(now.clock.hour)}:${two(now.clock.minute)}` : '', newValue: `${two(w.time.hour)}:${two(w.time.minute)}`},
@@ -24285,11 +24290,11 @@
     // PS5's, encrypted again on the Edit step) and one from another platform (its destinations there) keep the Edit step
     const direct = !xboxUI() && st.localEdit && !st.encrypted && !otherPlatform(st.platform?.source);
     const html = st.localEdit && !isDirty && direct
-      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>Export the file or send it straight to your PS5.</small></div>
+      ? `<div class="sum"><span id="pending-title">${s.modified ? 'Edits saved on this computer' : 'File ready on this computer'}</span>${slotLine(s)}<small>Export the file or send it using a complete PS5 download.</small></div>
          <div class="row"><button class="btn" data-act="local-export">${ic('download')}Export the file</button>
            <button class="btn primary" data-act="local-return">${ic('send', 1)}Send to PS5</button></div>`
       : st.localEdit && !isDirty
-      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Export the file, or prepare to send it to the PS5.'}</small></div>`
+      ? `<div class="sum"><span id="pending-title">${s.modified ? 'Edits saved on this computer' : 'File ready on this computer'}</span>${slotLine(s)}<small>${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Export the file, or prepare to send it to the PS5.'}</small></div>`
       : !n && s.modified && !isDirty
       ? `<div class="sum"><span id="pending-title">Edits waiting to be sent</span>${slotLine(s)}<small>They were saved earlier. Send them to the PS5, or undo them on the Send back step.</small></div>
          <div class="row">${canUndoSaved(s) ? '<button class="btn quiet" data-act="undo-saved">' + ic('restore') + 'Undo these edits</button>' : ''}<button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`
