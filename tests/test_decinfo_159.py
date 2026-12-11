@@ -9,7 +9,7 @@ for many minutes with nothing else; now:
   * the page says it in the save rows ("Decrypting · in GarlicSaves’ queue · 4 min") and, in full, in the open save's
     panel, with GarlicSaves right now (only while the open save decrypts), what the player can do, and why it is slow
     when it is (down only with no worker online or no stats);
-  * nothing names GarlicSaves' paid queue, nothing promises a time, and every new text is in all 13 languages.
+  * nothing names GarlicSaves' paid queue, nothing promises a time, and every new text is in all 14 languages.
 
 GarlicSaves is faked: its job and its result (Garlic._job, Garlic._result) around the real Garlic.decrypt, so the
 progress goes the way it goes in the app; nothing goes to the network."""
@@ -282,6 +282,8 @@ STAGES = {
     'worker': ('Your PS5 is working on it', 'your PS5 has it'),
     'bothWorker': ('Your PS5 is trying too, alongside GarlicSaves', 'your PS5 trying too'),
     'opening': ('Downloaded, opening it', 'opening it'),
+    'back': ('The backup service is busy, so Save Garage went back to GarlicSaves, which is taking jobs again',
+             'back at GarlicSaves'),
 }
 
 
@@ -427,7 +429,7 @@ TEXTS = [t for t in dict.fromkeys(TEXTS) if 'decrypts 2 saves' not in t]
 
 class Languages(unittest.TestCase):
     def test_every_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 14)
         self.assertGreaterEqual(len(TEXTS), 50)
         for code, d in LANGS.items():
             for t in TEXTS:

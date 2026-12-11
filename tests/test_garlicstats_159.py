@@ -9,7 +9,7 @@ problem cards.
   * GET /api/garlic/stats answers the normalized subset;
   * the page says "GarlicSaves is up, but its free queue is closed" instead of "down" while workers are online, and down
     only with no worker online or no stats; it asks only from a waiting line or a GarlicSaves card, never on a timer;
-  * every new text is in all 13 languages.
+  * every new text is in all 14 languages.
 
 Nothing goes to the network: curl is faked."""
 import json
@@ -342,7 +342,13 @@ class Load(unittest.TestCase):
 
     def test_engine_never_asks_from_a_job(self):
         src = (ROOT / 'engine' / 'app.py').read_text('utf-8')
-        self.assertEqual(src.count('GARLIC_STATS.get()'), 1)
+        # 1.59.1: the page's route, and garlic_usable, asked only in the background while a save job waits on a busy
+        # backup service (FailoverGarlic.garlic_up) or before a busy relay console is asked for keys: no job waits for it
+        self.assertEqual(src.count('GARLIC_STATS.get()'), 2)
+        self.assertEqual(src.count('garlic_usable'), 4)          # its definition, the relay's and two FailoverGarlics'
+        import garlic as g
+        self.assertIn('threading.Thread(target=ask, daemon=True).start()',
+                      Path(g.__file__).read_text('utf-8').split('def _garlic_looks_up(self):')[1].split('def _kept(')[0])
         self.assertEqual(garlicstats.CACHE_FOR, 30)
         self.assertEqual(garlicstats.TIMEOUT, 5)
 
@@ -366,7 +372,7 @@ TEXTS += re.findall(r"(?:title|why): '([^']+)'", GS_BLOCK) + re.findall(r"steps:
 
 class Languages(unittest.TestCase):
     def test_every_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 14)
         self.assertGreaterEqual(len(TEXTS), 17)
         for code, d in LANGS.items():
             for t in TEXTS:
