@@ -34,9 +34,9 @@ class SendBack(unittest.TestCase):
         import relayworker
         cls.engine = garlic, relayworker
 
-    def scenario(self, name):
+    def scenario(self, name, *, scale=SCALE):
         what, sc, allowed, bound = sim.SCENARIOS[name]
-        r = sim.Sim(self.engine, sc, SCALE).run()
+        r = sim.Sim(self.engine, sc, scale).run()
         with self.subTest(name):
             self.assertIn(r['outcome'], allowed, '%s: %s' % (what, r))
             self.assertLessEqual(r['seconds'], bound * ALLOWANCE, '%s: %s' % (what, r))
@@ -46,7 +46,8 @@ class SendBack(unittest.TestCase):
         return r
 
     def test_fast(self):
-        r = self.scenario('fast')
+        # Real curl/filesystem startup must not be multiplied against this 15-second budget.
+        r = self.scenario('fast', scale=1)
         self.assertEqual((r['relay_posts'], r['relay_status']), (0, 0))       # the backup isn't even asked
 
     def test_slow_queue(self):
@@ -81,7 +82,8 @@ class SendBack(unittest.TestCase):
         self.scenario('relay_down')
 
     def test_relay_without_status(self):
-        self.scenario('relay_old')
+        # The 60-second admission leaves little startup margin in the unchanged 80-second budget.
+        self.scenario('relay_old', scale=1)
 
     def test_opted_out(self):
         r = self.scenario('opted_out')

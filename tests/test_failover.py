@@ -438,9 +438,24 @@ class SaveQueueFailover(unittest.TestCase):
             b = FakeBackup(state='idle')
             b.encrypt = backup_encrypt
             router = self.make(b)
-            data = self.encrypt('slot%d' % i, router=router)
+            threads = []
+            thread_type = threading.Thread
+
+            def tracked_thread(*a, **kw):
+                thread = thread_type(*a, **kw)
+                threads.append(thread)
+                return thread
+
+            # The winner returns before the losing worker's final cleanup.
+            # Observe completion instead of assuming it runs within 20 ms.
+            with patch.object(garlic.threading, 'Thread', tracked_thread):
+                try:
+                    data = self.encrypt('slot%d' % i, router=router)
+                finally:
+                    for thread in threads:
+                        thread.join(timeout=5)
+            self.assertTrue(all(not thread.is_alive() for thread in threads))
             self.assertIn(data, (G_IMAGE, B_IMAGE))
-            time.sleep(0.02)
             self.assertEqual(sorted(p for p in os.listdir(self.out) if p.startswith('slot%d' % i) or p.startswith('.slot%d' % i)),
                              ['slot%d' % i])
         self.assertEqual(self.leftovers(), [])

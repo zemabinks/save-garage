@@ -648,21 +648,22 @@ class LocalDeleteTests(unittest.TestCase):
             if can_symlink():
                 with tempfile.TemporaryDirectory() as outside:
                     elsewhere = Path(outside) / 'sessions'
-                    make_session(elsewhere / stamp(120))
+                    session_id = stamp(120)  # Keep the created path stable across clock ticks.
+                    make_session(elsewhere / session_id)
                     console = Path(folder) / 'consoles' / CONSOLE['hostId']
                     console.mkdir(parents=True, exist_ok=True)
                     (console / 'sessions').symlink_to(elsewhere, target_is_directory=True)
-                    for kind, item in (('download', stamp(120)), ('download', CONSOLE['hostId'] + '/' + stamp(120))):
+                    for kind, item in (('download', session_id), ('download', CONSOLE['hostId'] + '/' + session_id)):
                         app.STATE['console'] = CONSOLE if '/' not in item else None
                         status, body = post('/api/local-delete', {'kind': kind, 'id': item})
                         self.assertEqual((status, body['error']), (409, 'bad_slot'), item)
-                        self.assertTrue((elsewhere / stamp(120)).is_dir())
+                        self.assertTrue((elsewhere / session_id).is_dir())
                     (console / 'sessions').unlink()
                     linked = Path(folder) / 'consoles' / 'aabbccddeeff'
                     linked.symlink_to(Path(outside), target_is_directory=True)
-                    status, body = post('/api/local-delete', {'kind': 'download', 'id': 'aabbccddeeff/' + stamp(120)})
+                    status, body = post('/api/local-delete', {'kind': 'download', 'id': 'aabbccddeeff/' + session_id})
                     self.assertEqual((status, body['error']), (409, 'bad_slot'))
-                    self.assertTrue((elsewhere / stamp(120)).is_dir())
+                    self.assertTrue((elsewhere / session_id).is_dir())
                     linked.unlink()
                     app.STATE['console'] = CONSOLE
 
