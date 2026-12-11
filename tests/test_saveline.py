@@ -130,20 +130,27 @@ class Waiting(unittest.TestCase):
         ln = make_line(fake)
         seen = []
         saveline.BEAT_ADMITTED, old = 0.02, saveline.BEAT_ADMITTED
+        self.addCleanup(setattr, saveline, 'BEAT_ADMITTED', old)
+        p = ln.wait_turn('normal', 'decrypt', on_wait=seen.append)
         try:
-            p = ln.wait_turn('normal', 'decrypt', on_wait=seen.append)
-            self.assertTrue(p.real)
-            self.assertEqual([v['position'] for v in seen], [3, 2, 1])
-            self.assertEqual(seen[-1]['state'], 'next')
-            time.sleep(0.15)
-            beats = len(fake.said('beat'))
-            self.assertGreater(beats, 3)                        # keeps its slot while the job runs
-            p.progress({'status': 'running', 'waited': 12.5})
-            p.done('ok')
-            time.sleep(0.06)
-            self.assertLessEqual(len(fake.said('beat')), beats + 2)     # and stops once it reported (+ the running beat)
+            # Keep the beat count and completion ordered even if the test thread pauses between them.
+            with fake.calls_changed:
+                try:
+                    self.assertTrue(p.real)
+                    self.assertEqual([v['position'] for v in seen], [3, 2, 1])
+                    self.assertEqual(seen[-1]['state'], 'next')
+                    fake.calls_changed.wait_for(lambda: len(fake.said('beat')) > 3, timeout=5)
+                    beats = len(fake.said('beat'))
+                    self.assertGreater(beats, 3)                # three queue polls, then a background renewal
+                    p.progress({'status': 'running', 'waited': 12.5})
+                finally:
+                    p.done('ok')
         finally:
-            saveline.BEAT_ADMITTED = old
+            if p._thread is not None:
+                p._thread.join(timeout=5)
+        self.assertFalse(p._thread.is_alive())
+        self.assertTrue(fake.wait_for_beat(lambda b: b.get('running') is True))
+        self.assertLessEqual(len(fake.said('beat')), beats + 2)     # at most one in flight plus the running beat
         self.assertEqual(fake.said('done')[-1], {'ticket': ans()['ticket'], 'outcome': 'ok', 'queued': 12.5})
         self.assertEqual(fake.said('join')[0], {'install': IID, 'lane': 'normal', 'op': 'decrypt'})
         self.assertIsNone(ln.public())
