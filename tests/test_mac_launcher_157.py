@@ -5,6 +5,7 @@ Operation not permitted" (macOS privacy, TCC, keeps Terminal out of Desktop, Dow
 "Setup failed. Check your internet connection". The launcher now runs Python and pip from the data folder with absolute
 paths to the app, checks that it can read its own folder first, and only blames the internet for a network error.
 """
+import errno
 import os
 from pathlib import Path
 try:
@@ -12,10 +13,12 @@ try:
 except ImportError:  # Windows has no POSIX terminal; the Mac launcher is tested on Linux and macOS.
     pty = None
 import re
+import select
+import signal
 import shutil
 import subprocess
 import tempfile
-import threading
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,6 +96,61 @@ def launcher_source():
     return m.group(1) + '\n'
 
 
+def run_in_terminal(command, cwd, env, timeout=60):
+    # Bash must own the foreground terminal, as it would when the player opens the launcher.
+    pid, master = pty.fork()
+    if pid == 0:
+        try:
+            os.chdir(cwd)
+            os.execve(command[0], command, env)
+        finally:
+            os._exit(127)
+    deadline = time.monotonic() + timeout
+    output = bytearray()
+    sent_key = False
+    status = None
+
+    def remaining():
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise subprocess.TimeoutExpired(command, timeout, output=bytes(output))
+        return left
+
+    try:
+        while select.select([master], [], [], remaining())[0]:
+            try:
+                chunk = os.read(master, 16384)
+            except OSError as error:
+                if error.errno != errno.EIO:  # Linux reports the closed slave as EIO.
+                    raise
+                break
+            if not chunk:  # macOS reports EOF.
+                break
+            output.extend(chunk)
+            if not sent_key and PRESS.encode() in output:
+                os.write(master, b'x\n')
+                sent_key = True
+        else:
+            raise subprocess.TimeoutExpired(command, timeout, output=bytes(output))
+        # EOF can precede exit if a program closes its descriptors and keeps running.
+        while True:
+            finished, child_status = os.waitpid(pid, os.WNOHANG)
+            if finished:
+                status = child_status
+                break
+            time.sleep(min(0.01, remaining()))
+    finally:
+        os.close(master)
+        if status is None:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            os.waitpid(pid, 0)
+    text = output.decode('utf-8').replace('\r\n', '\n')
+    return subprocess.CompletedProcess(command, os.waitstatus_to_exitcode(status), stdout=text)
+
+
 @unittest.skipUnless(pty is not None and Path('/bin/bash').is_file(), 'requires a POSIX terminal and Bash')
 class MacLauncherTests(unittest.TestCase):
     def setUp(self):
@@ -131,28 +189,10 @@ class MacLauncherTests(unittest.TestCase):
     def run_launcher(self, pip='ok', read='', venv='', cwd=None, argv0=None):
         env = {'HOME': str(self.home), 'PATH': str(self.bin), 'STUB_LOG': str(self.log), 'STUB_DIR': str(self.stubs),
                'STUB_PIP': pip, 'STUB_READ': read, 'STUB_VENV': venv, 'STUB_APP': str(self.app)}
-        # macOS can flush input when Bash changes terminal mode for read -n. Send a key after
-        # the prompt is ready as well, instead of relying on input queued before the process starts.
-        master, slave = pty.openpty()
-        stop = threading.Event()
-        def keypresses():
-            while not stop.wait(0.05):
-                try:
-                    os.write(master, b'x')
-                except OSError:
-                    return
-        writer = threading.Thread(target=keypresses, daemon=True)
-        writer.start()
-        try:
-            r = subprocess.run(['/bin/bash', argv0 or str(self.launcher)], cwd=str(cwd or self.td), env=env,
-                               stdin=slave, capture_output=True, text=True, timeout=60)
-        finally:
-            stop.set()
-            writer.join(timeout=1)
-            os.close(slave)
-            os.close(master)
+        command = ['/bin/bash', argv0 or str(self.launcher)]
+        result = run_in_terminal(command, cwd or self.td, env)
         calls = self.log.read_text('utf-8').splitlines() if self.log.exists() else []
-        return r, r.stdout + r.stderr, calls
+        return result, result.stdout, calls
 
     def installed_venv(self, psutil=False):
         (self.venv / 'bin').mkdir(parents=True)
