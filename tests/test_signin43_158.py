@@ -60,9 +60,25 @@ class ProxyVariables(unittest.TestCase):
             e = garlic.curl_env()
             self.assertNotIn('HTTPS_PROXY', e)
             self.assertEqual(e['ALL_PROXY'], 'http://user:p%23ss@proxy:1')
-            self.assertEqual(e['http_proxy'], 'http://proxy:3128')
+            self.assertEqual({n.lower(): v for n, v in e.items()}['http_proxy'], 'http://proxy:3128')
         with patch.dict(os.environ, proxy_env(http_proxy='http://proxy:3128')):
             self.assertIsNone(garlic.curl_env())                         # nothing to change: curl gets this process's own
+
+    def test_windows_cleans_actual_uppercase_keys(self):
+        # os.environ is case-insensitive on Windows, but its copied dict is not.
+        values = {'HTTP_PROXY': 'http://:3128', 'HTTPS_PROXY': 'https://',
+                  'ALL_PROXY': 'http://user:p#ss@proxy:1', 'UNRELATED': 'kept'}
+        with patch.object(garlic.os, 'environ', values), patch.object(garlic.os, 'name', 'nt'):
+            self.assertEqual(garlic.proxy_env_problems(),
+                             {'HTTP_PROXY': '', 'HTTPS_PROXY': '', 'ALL_PROXY': 'http://user:p%23ss@proxy:1'})
+            cleaned = garlic.curl_env()
+        self.assertEqual(cleaned, {'ALL_PROXY': 'http://user:p%23ss@proxy:1', 'UNRELATED': 'kept'})
+        self.assertEqual(values['HTTP_PROXY'], 'http://:3128')  # process environment stays unchanged
+
+    def test_posix_ignores_uppercase_http_and_keeps_distinct_https_variables(self):
+        values = {'HTTP_PROXY': 'http://:3128', 'https_proxy': 'https://', 'HTTPS_PROXY': 'http://proxy:3128'}
+        with patch.object(garlic.os, 'name', 'posix'):
+            self.assertEqual(garlic.proxy_env_problems(values), {'https_proxy': ''})
 
     @unittest.skipUnless(shutil.which('curl'), 'needs curl')
     def test_sign_in_with_a_broken_variable(self):
