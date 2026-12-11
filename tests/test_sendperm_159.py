@@ -51,6 +51,10 @@ from poc import dt_source
 if what == 'bind' and sys.platform == 'darwin':
     # On a Mac the data port opens only after a command client connects. A local
     # fixture client reaches that bind without starting a console transfer.
+    # The fixture already knows the command port and supplies no console input.
+    # Their background output could otherwise interrupt the traceback under test.
+    dt_source.discovery_server = lambda *args: None
+    dt_source.interactive_console = lambda: None
     real_listen = dt_source.listen_socket
     def listen(family, kind, address, port, role, **options):
         server = real_listen(family, kind, address, port, role, **options)
