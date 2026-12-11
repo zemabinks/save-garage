@@ -39,12 +39,23 @@ class ExampleModels(unittest.TestCase):
         self.assertTrue({'mandy', 'vicki'} <= {p['id'] for p in looks['presets']['lucia']})
 
     def test_every_editor_read_model_is_available_without_layout_errors(self):
-        for path in ('slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'outfit-editor'):
+        for path in ('slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'outfit-editor', 'mymods/char'):
             with self.subTest(path=path):
                 result = E.response(app, path, {})
                 self.assertFalse(result.get('errors'), result.get('errors'))
                 self.assertIsNone(result.get('problem'))
                 json.dumps(result)
+
+    def test_advanced_npc_swap_reads_the_example_and_optional_static_catalogue(self):
+        import mmchar
+        current = E.response(app, 'mymods/char', {'file': ['private-slot']})
+        self.assertEqual(current, mmchar.read(E.example_bytes()))
+        self.assertEqual(set(current['characters']), {'lucia', 'jason'})
+        self.assertTrue(current['models'])
+        self.assertNotIn('catalogue', current)
+        full = E.response(app, 'mymods/char', {'cat': ['1']})
+        self.assertEqual(full.pop('catalogue'), mmchar.catalogue())
+        self.assertEqual(full, current)
 
     def test_preview_readers_never_resolve_a_live_slot_session_or_user_file(self):
         class PrivateState(dict):
@@ -54,7 +65,7 @@ class ExampleModels(unittest.TestCase):
              patch.object(app, 'CACHE_BUILDING', {}), \
              patch.object(app, 'slot_by_file', side_effect=AssertionError('live slot lookup')), \
              patch.object(app, 'ready_slots', side_effect=AssertionError('live save enumeration')):
-            for path in ('state', 'slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'outfit-editor'):
+            for path in ('state', 'slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'outfit-editor', 'mymods/char'):
                 with self.subTest(path=path):
                     result = E.response(app, path, {'file': ['../../private-save']})
                     self.assertIsInstance(result, dict)
@@ -109,6 +120,8 @@ assert.equal((await window.fetch('/api/local-file?selectionId=private')).status,
 assert.equal(calls.length,2);
 await window.fetch('/api/items/catalog');assert.equal(calls.length,3);
 await window.fetch('/api/charlooks/presets');assert.equal(calls[3],'/api/charlooks/presets');
+await window.fetch('/api/mymods/char?file=private&cat=1');assert.equal(calls[4],'http://localhost/api/editor-example/mymods/char?file=private&cat=1');
+assert.equal((await window.fetch('/api/mymods/char',{method:'POST'})).status,403);
 assert.equal((await window.fetch('/api/garlic/stats')).status,403);
 window.localStorage.setItem('sentinel','example');assert.equal(originalStorage.sentinel,'personal');
 assert.equal(window.localStorage.getItem('sentinel'),'example');

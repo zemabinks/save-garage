@@ -20,7 +20,7 @@
   };
   for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, {value: memoryStorage(name === 'localStorage' ? viewPreferences : [])});
   const reads = new Set(['state', 'slot', 'stats', 'items', 'garage', 'world', 'completion', 'completion/reapply',
-    'trophies', 'savedata', 'outfit-editor', 'story-hair', 'tattoos', 'outfit-art', 'drafts']);
+    'trophies', 'savedata', 'outfit-editor', 'mymods/char', 'story-hair', 'tattoos', 'outfit-art', 'drafts']);
   const shared = new Set(['items/catalog', 'garage/catalog', 'garage/mods', 'garage/partswap', 'garments', 'garment-names',
     'models3d', 'modded-looks', 'charlooks/presets', 'barber/catalog', 'mymods/hq']);
   const originalFetch = window.fetch.bind(window);

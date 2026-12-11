@@ -435,6 +435,12 @@ def response(app, path, query):
     if path == 'outfit-editor':
         import outfiteditor
         return outfiteditor.read(b)
+    if path == 'mymods/char':
+        import mmchar
+        out = mmchar.read(b)
+        if (query.get('cat') or [''])[0]:
+            out['catalogue'] = mmchar.catalogue()
+        return out
     if path == 'story-hair':
         import storyhair
         return storyhair.read(b)
