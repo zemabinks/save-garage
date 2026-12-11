@@ -282,7 +282,14 @@ def pair(options, discovery_port=1006, command_port=1004, bind_ip=None):
                 )
                 for ready in readable:
                     if ready is discovery:
-                        packet, address = discovery.recvfrom(4096)
+                        try:
+                            packet, address = discovery.recvfrom(4096)
+                        except ConnectionResetError as exc:
+                            # Windows reports an ICMP port-unreachable from a previous UDP announce here.
+                            # Closed ephemeral ports are expected while announcing; keep accepting the PS5.
+                            if getattr(exc, "winerror", None) == 10054:
+                                continue
+                            raise
                         if address[0] != ps5_ip:
                             continue
                         reply = discovery_reply(packet.split(b" ", 1)[0], bind_ip, system_version, command_port)
