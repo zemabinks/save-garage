@@ -1,6 +1,6 @@
 # Car Editor Studio contribution
 
-Save Garage 1.59.0 includes the Car Editor Studio by expcodes. This fork adds the managed model download, bulk plates for parked vehicles and preset storage in app data. [Official release](https://github.com/NotHGM/save-garage/releases/tag/v1.59.0) · [Studio contribution](https://github.com/NotHGM/save-garage/pull/329) · [Credits](../CREDITS.md).
+Save Garage 1.59.1 includes the Car Editor Studio by expcodes. This fork adds the managed model download, bulk plates for parked vehicles and preset storage in app data. [Official release](https://github.com/NotHGM/save-garage/releases/tag/v1.59.1) · [Studio contribution](https://github.com/NotHGM/save-garage/pull/329) · [Credits](../CREDITS.md).
 
 Open **Edit → Garage → Car Editor Studio** to use the official Studio. Its **Use high-quality models** control selects the model set. The built-in example opens the same editor with synthetic save data.
 

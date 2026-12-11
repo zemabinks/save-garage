@@ -5,7 +5,7 @@ on:
       version:
         description: Unofficial build version (upstream version followed by -dev.N)
         required: true
-        default: 1.59.0-dev.1
+        default: 1.59.1-dev.1
       live_models:
         description: Verify the full model download when the publisher archive is available
         type: boolean
