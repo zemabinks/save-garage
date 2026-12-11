@@ -20,7 +20,8 @@ def check(app):
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
-        env = dict(os.environ, SAVEGARAGE_PORT=str(port), GARAGEDEV_DATA_DIR=str(folder / 'profile'))
+        conflicting = folder / 'must-not-be-used'
+        env = dict(os.environ, SAVEGARAGE_PORT=str(port), GARAGEDEV_DATA_DIR=str(folder / 'profile'), SAVEGARAGE_DATA=str(conflicting))
         log = folder / 'window.log'
         with log.open('wb') as output:
             shell = subprocess.Popen([app / 'Contents/MacOS' / info['CFBundleExecutable']], env=env,
@@ -51,7 +52,8 @@ def check(app):
             if time.monotonic() >= deadline:
                 raise AssertionError('The owned engine remained after its window process exited')
             time.sleep(.2)
-        print('Packaged native WebKit editor, token protection and engine shutdown passed.')
+        assert not conflicting.exists(), 'An inherited data override escaped the selected development profile'
+        print('Packaged native WebKit editor, profile isolation, token protection and engine shutdown passed.')
 
 
 if __name__ == '__main__':

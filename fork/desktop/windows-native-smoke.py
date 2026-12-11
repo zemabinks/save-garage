@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import shutil
 import subprocess
 import tempfile
 import time
@@ -21,6 +22,8 @@ def check(executable, evidence, *, engine=None, script=None):
         env['GARAGEDEV_DATA_DIR'] = str(profile)
         conflicting = Path(temporary) / 'must-not-be-used'
         env['SAVEGARAGE_DATA'] = str(conflicting)
+        conflicting_web = Path(temporary) / 'must-not-be-webview-data'
+        env['WEBVIEW2_USER_DATA_FOLDER'] = str(conflicting_web)
         if engine:
             env['GARAGEDEV_NATIVE_TEST_ENGINE'] = str(engine)
             env['GARAGEDEV_NATIVE_TEST_SCRIPT'] = str(script)
@@ -65,8 +68,22 @@ def check(executable, evidence, *, engine=None, script=None):
                 raise AssertionError('The owned engine remained after native guarded Quit')
             time.sleep(.2)
         assert not conflicting.exists(), 'An inherited data override escaped the selected development profile'
+        assert not conflicting_web.exists(), 'An inherited WebView override escaped the selected profile'
         report.update(nativeWindow=True, guardedQuit=True, ownedEngineClosed=True,
                       profileIsolated=True, executable=str(executable), engineKind='source' if engine else 'packaged')
+        (evidence / 'native-window-check.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+        cleanup_started = time.monotonic()
+        while True:
+            try:
+                shutil.rmtree(temporary)
+                break
+            except FileNotFoundError:
+                break
+            except OSError:
+                if time.monotonic() - cleanup_started >= 30:
+                    raise
+                time.sleep(.2)
+        report.update(temporaryProfileRemoved=True, webviewShutdownWaitSeconds=round(time.monotonic()-cleanup_started, 2))
         (evidence / 'native-window-check.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
         print(json.dumps(report))
 

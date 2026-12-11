@@ -24,6 +24,7 @@ internal sealed class NativeHost
     internal CoreWebView2Environment Environment;
     internal Uri Base, Entry;
     internal bool Ready, Closing, CheckingQuit;
+    private bool browserOpened;
     internal bool Check;
     internal string Profile;
     private string token;
@@ -90,6 +91,10 @@ internal sealed class NativeHost
         Uri u; if (!Uri.TryCreate(address, UriKind.Absolute, out u) ||
             !(u.Scheme == "https" || u.Scheme == "http" || u.Scheme == "mailto")) return;
         Process.Start(new ProcessStartInfo(address) { UseShellExecute = true });
+    }
+    internal void OpenBrowser()
+    {
+        if (!Ready) return; browserOpened = true; External(Entry.AbsoluteUri);
     }
     internal async Task<HttpResponseMessage> Request(string path, bool post, bool authenticated)
     {
@@ -165,7 +170,9 @@ internal sealed class NativeHost
             int debug;
             if (Int32.TryParse(System.Environment.GetEnvironmentVariable("GARAGEDEV_WEBVIEW2_DEBUG_PORT"), out debug) && debug >= 1024 && debug <= 65535)
                 options.AdditionalBrowserArguments = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=" + debug;
-            Environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Profile, "webview2"), options);
+            string webProfile = Path.Combine(Profile, "webview2");
+            System.Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", webProfile);
+            Environment = await CoreWebView2Environment.CreateAsync(null, webProfile, options);
             Ready = true; await main.InitializeAsync(); main.View.CoreWebView2.Navigate(Entry.AbsoluteUri);
         }
         catch (Exception ex) { Fail(ex.Message); }
@@ -230,7 +237,7 @@ internal sealed class NativeHost
         if (CheckingQuit || Closing) return; CheckingQuit = true;
         try
         {
-            bool clean = Exports.Count == 0;
+            bool clean = Exports.Count == 0 && !browserOpened;
             foreach (var window in Windows.ToArray()) clean = await CleanAsync(window) && clean;
             if (Check && !clean) throw new IOException("The isolated window has unexpected pending edits.");
             if (!clean && MessageBox.Show(main, "An edit or export may still be in progress. Quit the editor?", Title,
@@ -273,7 +280,7 @@ internal sealed class EditorWindow : Form
         try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         var menu = new MenuStrip(); var file = new ToolStripMenuItem("File"); var view = new ToolStripMenuItem("View");
         file.DropDownItems.Add("Quit", null, async delegate { await owner.QuitAsync(); });
-        view.DropDownItems.Add("Open in Browser", null, delegate { if (owner.Ready) owner.External(owner.Entry.AbsoluteUri); });
+        view.DropDownItems.Add("Open in Browser", null, delegate { owner.OpenBrowser(); });
         view.DropDownItems.Add("Reload", null, delegate { if (View.CoreWebView2 != null) View.Reload(); });
         menu.Items.Add(file); menu.Items.Add(view); MainMenuStrip = menu; Controls.Add(opening); Controls.Add(View); Controls.Add(menu);
         FormClosing += async delegate(object sender, FormClosingEventArgs e) {

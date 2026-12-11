@@ -12,6 +12,7 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     private var ready = false
     private var quitting = false
     private var checkingQuit = false
+    private var browserOpened = false
     private var downloads: [ObjectIdentifier: (temporary: URL, final: URL)] = [:]
     private let port = Int(ProcessInfo.processInfo.environment["SAVEGARAGE_PORT"] ?? "7387") ?? 7387
     private let token = UUID().uuidString + UUID().uuidString
@@ -59,6 +60,10 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         guard let executable = Bundle.main.executableURL else { return fail("The application bundle is incomplete.") }
         engine.executableURL = executable.deletingLastPathComponent().appendingPathComponent("GarageDevBuild")
         var env = ProcessInfo.processInfo.environment
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let data = URL(fileURLWithPath: env["GARAGEDEV_DATA_DIR"] ?? support.appendingPathComponent("GarageDevBuild").path).standardizedFileURL.path
+        env["GARAGEDEV_DATA_DIR"] = data
+        env["SAVEGARAGE_DATA"] = data
         env["SAVEGARAGE_HOST"] = "127.0.0.1"
         env["SAVEGARAGE_ALLOW"] = "127.0.0.0/8"
         env["SAVEGARAGE_PORT"] = String(port)
@@ -126,7 +131,7 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         NSApp.terminate(nil)
     }
     @objc func showEditor() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
-    @objc func openBrowser() { if ready { NSWorkspace.shared.open(entry) } }
+    @objc func openBrowser() { if ready { browserOpened = true; NSWorkspace.shared.open(entry) } }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showEditor(); return true }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard ready, engine.isRunning, !quitting else { return .terminateNow }
@@ -134,7 +139,7 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         checkingQuit = true
         // Ask the editor about pending edits and use its ordinary guarded Quit endpoint.
         page.evaluateJavaScript("window.dispatchEvent(new Event('beforeunload', {cancelable: true}))") { clean, _ in
-            if (clean as? Bool) != true || !self.downloads.isEmpty {
+            if (clean as? Bool) != true || !self.downloads.isEmpty || self.browserOpened {
                 let alert = NSAlert()
                 alert.messageText = "Quit the editor?"
                 alert.informativeText = "An edit or export may still be in progress."

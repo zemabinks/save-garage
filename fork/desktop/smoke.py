@@ -20,7 +20,7 @@ def smoke(command, version, models=False, gui=None, evidence=None):
         data=Path(td)/'runtime'
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
-        env=dict(os.environ, GARAGEDEV_DATA_DIR=str(data), SAVEGARAGE_DESKTOP='1', SAVEGARAGE_NO_BROWSER='1')
+        env=dict(os.environ, GARAGEDEV_DATA_DIR=str(data), SAVEGARAGE_DATA=str(data), SAVEGARAGE_DESKTOP='1', SAVEGARAGE_NO_BROWSER='1')
         for key in ['SAVEGARAGE_HOST','SAVEGARAGE_ALLOW','SAVEGARAGE_TOKEN','SAVEGARAGE_SHELL','SAVEGARAGE_UPDATE_TRIAL','SAVEGARAGE_UPDATE_CHOSEN','SAVEGARAGE_DEV_WORKER_KEY']:
             env.pop(key,None)
         log=Path(td)/'process.log'
