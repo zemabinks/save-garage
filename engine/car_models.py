@@ -22,6 +22,7 @@ import updater
 PACK = {
     'name': 'mm-hq.zip',
     'url': 'https://www.dropbox.com/scl/fi/dttqyuv75h3tspj9wbfa1/mm-hq.zip?rlkey=3fp8c2h8be2xjxwa4yzfqw9tz&dl=1',
+    'mirrors': ['https://nanopineo2.tail7976e9.ts.net:8443/mm-hq.zip'],
     'release': 'https://github.com/expcodes/save-garage/releases/tag/v1.56.0-mymods.3',
     'bytes': 2070175919,
     'expanded': 3902073068,
