@@ -35,7 +35,7 @@ import unittest
 from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'vendor'), str(ROOT / 'engine' / 'workers'), str(ROOT / 'engine')]
@@ -674,6 +674,7 @@ class DataAddress(unittest.TestCase):
     def setUp(self):
         from poc import dt_source
         self.dt = dt_source
+        self.arm_fallback = Mock()
         dt_source.POWER_REQUESTS.clear()
         dt_source.DATA_SEEN.clear()
         dt_source.DATA_REACHED.update(ipv6=None, answered=None, connections=0)
@@ -702,7 +703,9 @@ class DataAddress(unittest.TestCase):
                                     derive_session=Mock(return_value=(b'k', b'k', b'n', b'n')),
                                     recv_record=Mock(side_effect=lambda *a: records.pop(0)),
                                     send_command_record=Mock(side_effect=lambda s, k, n, q, data: sent.append(data)),
+                                    # This fixture ends with the reply. A real watchdog would keep its fake socket.
                                     watch_data_connection=Mock(),
+                                    arm_v4_fallback=self.arm_fallback,
                                     select_link_local=Mock(return_value=self.LINK_LOCAL), **state).items():
                 stack.enter_context(patch.object(dt, name, value))
             stack.enter_context(redirect_stdout(out))
@@ -762,6 +765,7 @@ class DataAddress(unittest.TestCase):
         info, lines, prepare = self.serve(extended=True)
         self.assertEqual(info[56:72], self.LINK_LOCAL)
         prepare.assert_called_once()
+        self.arm_fallback.assert_called_once_with(ANY, self.LINK_LOCAL)
 
     def test_announcing_takes_the_route_toward_the_console_at_once(self):
         """discovery_server with DT_CONSOLE_IP (a Mac, or a phone that can't hear UDP 1006): the data address is set
