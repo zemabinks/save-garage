@@ -10,6 +10,7 @@
     download_dns: 'The model server’s address could not be found. Check your internet connection, or download the zip in your browser and import it below.',
     download_timeout: 'The model server did not respond in time after retrying. Try again, or download the zip in your browser and import it below.',
     download_http: 'The model server refused the download or is temporarily unavailable. Try again later, or download the zip in your browser and import it below.',
+    model_source_unavailable: 'The model host returned a web page instead of the model ZIP. The download link may be temporarily disabled. Try again after the host restores access, or import a ZIP you already have. Existing models and download checkpoints are kept.',
     download_client: 'The system download client could not be started. Download the zip in your browser and import it below.',
     storage_permission: 'The app could not write to its model storage folder. Check the folder’s write permissions and any security-software notification, then retry.',
     storage_failed: 'The app could not write the model files. Check that the storage drive is connected and writable, then retry.',

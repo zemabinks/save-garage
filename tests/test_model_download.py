@@ -45,6 +45,14 @@ class ResumableDownload(unittest.TestCase):
                     handler.end_headers()
                     handler.wfile.write(b'redirect')
                     return
+                if owner.mode == 'html':
+                    handler.send_response(200)
+                    handler.send_header('Content-Type', owner.html_type)
+                    handler.send_header('Connection', 'close')
+                    handler.end_headers()
+                    handler.wfile.write(b'<!doctype html><title>Link temporarily disabled</title>')
+                    handler.close_connection = True
+                    return
                 if owner.mode.startswith('http') and attempt <= owner.failures:
                     status = int(owner.mode[4:])
                     handler.send_response(status)
@@ -171,6 +179,45 @@ class ResumableDownload(unittest.TestCase):
     def test_ignored_range_does_not_append_an_http_200(self):
         self.seed(50000); self.mode = 'ignore'; self.assert_complete()
         self.assertEqual([x[0] for x in self.requests[:2]], [50000, 0])
+    def test_host_webpage_never_becomes_a_checkpoint_or_discards_a_valid_partial(self):
+        for count in (0, 50000):
+            for media_type in ('text/html; charset=utf-8', 'Application/XHTML+XML; charset=UTF-8'):
+                with self.subTest(count=count, media_type=media_type):
+                    md.discard(self.cache, self.pack)
+                    part = self.seed(count)
+                    self.requests.clear()
+                    self.mode, self.html_type = 'html', media_type
+                    with self.assertRaisesRegex(md.DownloadError, 'model_source_unavailable') as raised:
+                        self.download()
+                    self.assertEqual(raised.exception.http, 200)
+                    self.assertFalse(raised.exception.retry)
+                    self.assertEqual(len(self.requests), 1)
+                    self.assertEqual(self.requests[0][0], count)
+                    self.assertEqual(part.read_bytes(), self.content[:count])
+                    self.assertEqual(md.partial_info(self.cache, self.pack)['done'], count)
+                    self.assertFalse((self.cache / self.pack['name']).exists())
+                    # Once the host recovers, the same checkpoint can finish.
+                    self.mode = 'normal'
+                    self.assert_complete()
+                    (self.cache / self.pack['name']).unlink()
+
+    def test_old_html_checkpoint_restarts_from_zero_when_host_recovers(self):
+        for prefix in (b'<!DOCTYPE html>', b'\xef\xbb\xbf \n<HTML lang="en">'):
+            with self.subTest(prefix=prefix):
+                body = prefix + b'<title>Link temporarily disabled</title>'
+                part, meta = md.paths(self.cache, self.pack)
+                part.write_bytes(body)
+                md.atomic_json(meta, {'pack': md.identity(self.pack), 'done': len(body),
+                                     'digest': hashlib.sha256(body).hexdigest(), 'validator': ''})
+                unrelated = self.cache / 'my-save'
+                unrelated.write_bytes(b'untouched')
+                self.requests.clear()
+                self.assert_complete()
+                self.assertEqual(self.requests[0][0], 0)
+                self.assertEqual(len(self.requests), 1)
+                self.assertEqual(unrelated.read_bytes(), b'untouched')
+                (self.cache / self.pack['name']).unlink()
+
     def test_wrong_content_range_never_contributes_bytes(self):
         self.seed(50000); self.mode = 'range'
         with self.assertRaises(md.DownloadError): self.download()
