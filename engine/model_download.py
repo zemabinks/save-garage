@@ -91,27 +91,32 @@ def discard(cache, pack):
 def _headers(raw):
     if len(raw) > HEADER_LIMIT:
         raise DownloadError('download_protocol')
-    blocks = re.split(br'\r?\n\r?\n', raw)
-    final = None
-    for block in blocks:
-        lines = block.splitlines()
-        if not lines:
-            continue
-        match = re.fullmatch(br'HTTP/[0-9.]+ ([0-9]{3})(?: .*)?', lines[0])
+    final, pending = None, None
+    # HTTP/2 redirect trailers can precede the next status line without an empty
+    # line. Only fields between a status line and its header terminator belong
+    # to that response; trailers must not hide or alter the following response.
+    for line in raw.splitlines():
+        match = re.fullmatch(br'HTTP/[0-9.]+ ([0-9]{3})(?: .*)?', line)
         if match:
             status = int(match[1])
-            values = {}
-            for line in lines[1:]:
-                if b':' in line:
-                    key, value = line.split(b':', 1)
-                    key, value = key.decode('ascii', 'ignore').lower(), value.strip().decode('latin-1')
-                    if key not in {'content-encoding', 'content-range', 'content-length', 'etag', 'last-modified', 'retry-after'}:
-                        continue
-                    if key in values and values[key] != value:
-                        raise DownloadError('download_protocol')
-                    values[key] = value
-            final = status, values
-    return final
+            ignored = status < 200 or (status == 200 and b'connection established' in line.lower())
+            pending = status, {}, ignored
+            final = None
+        elif not line and pending:
+            status, values, ignored = pending
+            final = None if ignored else (status, values)
+            pending = None
+        elif pending and b':' in line:
+            key, value = line.split(b':', 1)
+            key, value = key.decode('ascii', 'ignore').lower(), value.strip().decode('latin-1')
+            if key not in {'content-encoding', 'content-range', 'content-length', 'etag', 'last-modified', 'retry-after'}:
+                continue
+            values = pending[1]
+            if key in values and values[key] != value:
+                raise DownloadError('download_protocol')
+            values[key] = value
+    # A concurrent snapshot can stop part-way through the final headers.
+    return None if pending else final
 
 
 def _validator(value):
@@ -238,6 +243,12 @@ class CurlTransport:
         received, expected, remote = 0, None, ''
         last_data = time.monotonic()
         response = None
+        def read_headers():
+            try:
+                with headers_file.open('rb') as header_stream:
+                    return _headers(header_stream.read(HEADER_LIMIT + 1))
+            except FileNotFoundError:
+                return None
         try:
             while True:
                 if stop.is_set():
@@ -250,11 +261,19 @@ class CurlTransport:
                         raise DownloadError('download_timeout', retry=True)
                     continue
                 if expected is None:
-                    try:
-                        with headers_file.open('rb') as header_stream:
-                            response = _headers(header_stream.read(HEADER_LIMIT + 1))
-                    except FileNotFoundError:
-                        response = None
+                    response = read_headers()
+                    # Keep the first body bytes while the header file catches up.
+                    # A redirect is not the final response while curl is following it.
+                    while chunk and (response is None or 300 <= response[0] < 400):
+                        if stop.is_set():
+                            raise DownloadError('cancelled')
+                        if process.poll() is not None:
+                            response = read_headers()
+                            break
+                        if time.monotonic() - last_data > 95:
+                            raise DownloadError('download_timeout', retry=True)
+                        finished.wait(.02)
+                        response = read_headers()
                     if response and (chunk or response[0] >= 400):
                         expected, remote = _validate(response, start, end, size, validator)
                 if not chunk:
