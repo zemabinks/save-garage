@@ -6222,6 +6222,9 @@ def upload_lines(stream, deadline):
         try:
             line = events.get(timeout=timeout)
         except queue.Empty:
+            # A timed wait can wake before the monotonic deadline used by job_upload.
+            if until is None or time.monotonic() < until:
+                continue
             return
         if line is None:
             return
