@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix='Existing pack Å ',dir=build) as temp:
     if sys.platform=='darwin':
         exe=build/'dist/Garage Development Build.app/Contents/MacOS/GarageDevBuild'
     else:
-        exe=build/'dist/GarageDevBuild'/('GarageDevBuild.exe' if os.name=='nt' else 'GarageDevBuild')
+        exe=build/'dist/GarageDevBuild'/('GarageEngine.exe' if os.name=='nt' else 'GarageDevBuild')
     def check(binary,form):
         subprocess.run(['node',ROOT/'fork/desktop/existing-model-import.cjs',ROOT,binary,
                         archive,'1','6',build/('existing-model-'+form+'.json')],check=True)
@@ -27,6 +27,6 @@ with tempfile.TemporaryDirectory(prefix='Existing pack Å ',dir=build) as temp:
         installed=Path(temp)/'Installed Studio Å'
         subprocess.run([installers[0],'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-', '/DIR='+str(installed)],check=True)
         try:
-            check(installed/'GarageDevBuild.exe','installed')
+            check(installed/'GarageEngine.exe','installed')
         finally:
             subprocess.run([installed/'unins000.exe','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'],check=True)

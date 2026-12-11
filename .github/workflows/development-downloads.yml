@@ -109,4 +109,8 @@ jobs:
             build_out/fork/existing-model-*.json
             build_out/fork/model-gui-*.json
             build_out/fork/smoke-result*.json
+            build_out/fork/native-portable-check/*.json
+            build_out/fork/native-portable-check/*.log
+            build_out/fork/native-installed-check/*.json
+            build_out/fork/native-installed-check/*.log
             build_out/fork/stage/fork-build.json
