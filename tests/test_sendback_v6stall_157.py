@@ -247,14 +247,25 @@ class Fallback(unittest.TestCase):
     def test_the_wait_counts_from_the_first_unanswered_answer(self):
         # a PS5 that asks again every few seconds (issue #56) doesn't put the switch off for ever
         sock = self.sock(('192.168.1.20', 5000), ('192.168.1.5', 1004))
-        with patch('builtins.print'):
+        def capture_timer(interval, callback, args):
+            return SimpleNamespace(interval=interval, start=Mock(), fire=lambda: callback(*args))
+
+        now = 100.0
+        with patch.object(dt_source, 'time', SimpleNamespace(monotonic=lambda: now)), \
+                patch.object(dt_source, 'threading', SimpleNamespace(Timer=capture_timer)), patch('builtins.print'):
             first = dt_source.arm_v4_fallback(sock, bytes(16), seconds=0.2)
-            time.sleep(0.1)
+            self.assertAlmostEqual(first.interval, 0.2)
+            deadline = now + first.interval
+            now = 100.1
             again = dt_source.arm_v4_fallback(sock, bytes(16), seconds=0.2)
-            t0 = time.monotonic()
-            again.join(2)
-            first.join(2)
-        self.assertLess(time.monotonic() - t0, 0.18)
+            self.assertEqual(dt_source.V4_FALLBACK['since'], 100.0)
+            self.assertAlmostEqual(again.interval, 0.1)
+            self.assertAlmostEqual(now + again.interval, deadline)
+            first.start.assert_called_once_with()
+            again.start.assert_called_once_with()
+            now = 100.2
+            first.fire()
+            again.fire()
         self.assertTrue(dt_source.V4_FALLBACK['on'])
         sock.shutdown.assert_called_once()
 
