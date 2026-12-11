@@ -103,7 +103,11 @@ def locations(data, chosen=None):
     except OSError:
         raise mmhq.ImportError_('cant_read') from None
     required = None
-    if target is not None:
+    current = mmhq.installed(target) if target is not None else None
+    if current and current.get('packSha256') == PACK['sha256']:
+        # The installer can check and activate these files in place. A failed deep check runs its repair preflight.
+        required = 0
+    elif target is not None:
         cache = target / 'cache'
         checkpoint = model_download.partial_info(cache, PACK) or {}
         try:

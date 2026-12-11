@@ -205,6 +205,10 @@ async function run() {
     assert.equal(final.packState, 'current');
     assert.deepEqual(final.have, {cars:184, files:13521});
     await dialog.getByText(/Installation complete.*184 cars ready/).waitFor();
+    await openChooser(dialog.getByRole('button', {name:'Check and repair model pack'}));
+    await choose.getByRole('status').filter({hasText:'Checking the installed pack needs no extra model storage'}).waitFor();
+    assert(await choose.getByRole('button', {name:'Check and use this library'}).isEnabled());
+    await choose.getByRole('button', {name:'Cancel'}).click();
     await dialog.locator('[data-cm-close]').click();
     frame ||= await openStudio();
     const idx = await read('/mm-hq/index.json');

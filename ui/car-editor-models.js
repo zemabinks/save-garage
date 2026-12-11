@@ -96,7 +96,6 @@
     picker.showModal();
     const input = picker.querySelector('input'), note = picker.querySelector('[role=status]');
     const confirmButton = picker.querySelector('[data-cm-confirm]'), up = picker.querySelector('[data-up]');
-    picker.querySelector('[data-existing-library]').hidden = !current?.have?.cars;
     const nativeButton = picker.querySelector('[data-native]');
     let folder, defaultPath, serial = 0, picking = false;
     async function browse(path) {
@@ -110,7 +109,11 @@
         folder = view; defaultPath = view.default || defaultPath; input.value = view.path;
         if (typeof view.nativePicker === 'boolean') nativeButton.hidden = !view.nativePicker;
         up.disabled = view.parent == null;
-        note.textContent = view.target ? `Install location: ${view.target} · Up to ${bytes(view.requiredBytes)} needed${view.freeBytes == null ? '' : ' · ' + bytes(view.freeBytes) + ' available'}` : view.path ? 'This location is unavailable. Reconnect the drive or choose another folder.' : 'Choose a drive or folder.';
+        const reuse = view.requiredBytes === 0;
+        picker.querySelector('[data-existing-library]').hidden = !current?.have?.cars || reuse;
+        confirmButton.textContent = reuse ? 'Check and use this library' : 'Install here';
+        const estimate = reuse ? 'Checking the installed pack needs no extra model storage' : `Up to ${bytes(view.requiredBytes)} needed`;
+        note.textContent = view.target ? `Install location: ${view.target} · ${estimate}${view.freeBytes == null ? '' : ' · ' + bytes(view.freeBytes) + ' available'}` : view.path ? 'This location is unavailable. Reconnect the drive or choose another folder.' : 'Choose a drive or folder.';
         for (const item of view.folders) {
           const button = document.createElement('button'); button.type = 'button'; button.className = 'btn small quiet';
           button.textContent = item.name; button.onclick = () => browse(item.path); list.append(button);

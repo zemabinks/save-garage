@@ -295,6 +295,44 @@ class Download(ModelSetup):
         self.assertEqual(index['colours'], ['current'])
         self.assertEqual(mmhq.installed(store, deep=True)['packSha256'], metadata['sha256'])
 
+    def test_existing_current_library_can_be_checked_and_activated_on_a_nearly_full_drive(self):
+        volume = self.root / 'drive'
+        target = volume / car_models.LIBRARY
+        target.mkdir(parents=True)
+        (target / car_models.MARKER).touch()
+        content = self.zip.read_bytes()
+        metadata = {**car_models.PACK, 'cars': 1, 'files': len(self.files), 'bytes': len(content),
+                    'expanded': 4096, 'sha256': hashlib.sha256(content).hexdigest(),
+                    'fitment': {'rim_offset': 1}, 'indexCounts': {}}
+        old = car_models.store(self.root)
+        mmhq._run(str(self.zip), old)
+        mmhq._run(str(self.zip), target, known_pack=metadata)
+        with mock.patch.object(car_models, 'PACK', metadata), \
+                mock.patch.object(car_models.shutil, 'disk_usage', return_value=mock.Mock(free=1024)), \
+                mock.patch.object(car_models.model_download.CurlTransport, 'request') as fetch:
+            choice = car_models.locations(self.root, str(volume))
+            self.assertEqual(choice['target'], str(target))
+            self.assertEqual(choice['freeBytes'], 1024)
+            self.assertEqual(choice['requiredBytes'], 0)
+            with car_models._acquire(self.root, str(volume)) as held:
+                self.assertEqual(car_models.store(self.root, active=True), old)
+                car_models._download(self.root, setup_lock=held.pop_all())
+            self.assertEqual(car_models.store(self.root, active=True), target)
+            self.assertTrue(car_models.diagnostics(self.root)['reusedModels'])
+            self.assertTrue(mmhq.installed(target, deep=True))
+            self.assertFalse((target / 'cache' / metadata['name']).exists())
+
+            # A matching size passes the initial estimate. The full check catches damaged contents.
+            model = target / 'mm-hq' / 'blista.glb'
+            model.write_bytes(b'!' * model.stat().st_size)
+            car_models._download(self.root)
+            report = car_models.diagnostics(self.root)
+            self.assertEqual(report['error'], 'disk_space')
+            self.assertGreater(report['storage']['requiredBytes'], metadata['expanded'])
+            self.assertFalse(report['storage']['enough'])
+            self.assertEqual(model.read_bytes(), b'!' * len(self.files['blista.glb']))
+            fetch.assert_not_called()
+
     def test_upgrading_a_legacy_library_preserves_the_active_folder_until_verification(self):
         old = car_models.store(self.root)
         old_sha = hashlib.sha256(self.zip.read_bytes()).hexdigest()
