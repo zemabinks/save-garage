@@ -11,7 +11,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sendback_sim as sim
 
-SCALE = 40
+# Real curl startup and filesystem work cannot be time-compressed. At 40x those costs
+# alone consumed the simulated deadlines on native Mac runners. Keep the same deadlines
+# with a slower clock; this also gives each actual poll enough wall time to complete.
+SCALE = 5
 # Windows starts a process (each curl) several times slower than Linux or macOS, and every real millisecond counts SCALE
 # times here, so its time bounds get half as much again (GitHub #280); the outcomes checked are the same everywhere
 ALLOWANCE = 1.5 if os.name == 'nt' else 1
