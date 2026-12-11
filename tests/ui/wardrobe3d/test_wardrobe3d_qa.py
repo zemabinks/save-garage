@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -155,8 +156,12 @@ class Reports(unittest.TestCase):
         self.assertLess(md.index('FAIL'), md.index('PASS'))      # failures first
         (d / 'main').mkdir()
         (d / 'main/results.json').write_text(json.dumps(s))
-        st = R.status_md(d, d / 'status.md').read_text()
+        # This is a report-formatting fixture, independent of the author's private lane repositories.
+        with patch.object(R, 'resolve', return_value=None), \
+             patch.object(R, 'git', return_value=subprocess.CompletedProcess(['git'], 1, stdout='')):
+            st = R.status_md(d, d / 'status.md').read_text()
         self.assertIn('| main | abc12345 |', st)
+        self.assertIn('no branch yet', st)
         self.assertIn('csp:PASS', st)
         self.assertIn('perf:FAIL', st)
         self.assertNotIn('\u2014', st)

@@ -59,7 +59,7 @@ class StartDump(unittest.TestCase):
         self.assertLess(normal.index('stack_dump_later()'), normal.index('import bootstrap'))
         self.assertNotIn('stack_dump_later', start[:start.index('else:')], 'not for --mod helpers')
         main = APP[APP.index('\ndef main():'):]
-        bind = main.index('srv = ThreadingHTTPServer((BIND, PORT), H)')
+        bind = main.index('srv = LocalThreadingHTTPServer((BIND, PORT), H)')
         off = main.index('faulthandler.cancel_dump_traceback_later()')
         self.assertLess(bind, off)
         self.assertLess(off, main.index("print('Save Garage running: ' + url"))
@@ -82,9 +82,8 @@ class StartDump(unittest.TestCase):
         # the real start: main's dump armed (1 s here), then app.main() opens its address and runs on past it
         port = free_port()
         code = ('import sys, threading, time, os; sys.path.insert(0, %r)\n'
-                'import main\n'
+                'import main, app, car_models\n'  # preload modules: this checks cancellation at bind, not disk import speed
                 'main.stack_dump_later(1.5)\n'
-                'import app\n'
                 'threading.Thread(target=app.main, daemon=True).start()\n'
                 'time.sleep(4)\n'
                 'print("still running", flush=True)\n'
