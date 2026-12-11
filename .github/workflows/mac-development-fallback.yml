@@ -267,7 +267,7 @@ jobs:
                 else
                   proof=arm-proof/existing-model-import.json
                   if [[ -f arm-proof/existing-model-portable.json ]]; then proof=arm-proof/existing-model-portable.json; fi
-                  jq -e '.status == "passed" and .publisherHttp == 404 and .graphicalImport and .customLocationRemembered and .importedCars == 1' "$proof" 
+                  jq -e '.status == "passed" and .publisherHttp == 404 and .graphicalImport and .customLocationRemembered and .importedCars == 1' "$proof"
                 fi
                 ;;
               *) exit 1 ;;
