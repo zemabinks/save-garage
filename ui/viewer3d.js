@@ -1820,7 +1820,10 @@ export class Showroom extends Viewer {
   get bdL() { return this.bdSrc === HALL_SRC ? HALL_LOOK : super.bdL; }
   async bdLoad(job) {
     if (this.bdSrc !== HALL_SRC) return super.bdLoad(job);
+    let done = () => {}, drawn = false;
     try {
+      if (job !== this.bd.job || !this.renderer) return;
+      try { done = (await guardOf('backdrop', this.quality)) || done; } catch { /* preserve viewing if recovery is unavailable */ }
       if (job !== this.bd.job || !this.renderer) return;
       const hd = this.quality === 'hd', room = garageRoom(hd ? this.anisotropy : Math.min(this.anisotropy, 4), hd && !this.phone ? 2048 : 1024);
       const sc = new THREE.Scene(), pm = new THREE.PMREMGenerator(this.renderer);
@@ -1832,7 +1835,11 @@ export class Showroom extends Viewer {
       this.bd.state = 'ready';
       if (simpleBackground()) { this.bdButton(); return; }
       this.bdPlace(); this.bdShow(true); this.render(); this.bdButton(); this.bdCheckSpeed();
+      drawn = true;
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      else done();
     } catch { if (job === this.bd.job) { this.bd.state = 'failed'; this.bdButton(); } }
+    finally { if (!drawn) done(); }
   }
   bdLook(on, base) {
     super.bdLook(on, base);

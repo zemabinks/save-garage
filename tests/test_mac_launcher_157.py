@@ -5,13 +5,20 @@ Operation not permitted" (macOS privacy, TCC, keeps Terminal out of Desktop, Dow
 "Setup failed. Check your internet connection". The launcher now runs Python and pip from the data folder with absolute
 paths to the app, checks that it can read its own folder first, and only blames the internet for a network error.
 """
+import errno
 import os
 from pathlib import Path
-import pty
+try:
+    import pty
+except ImportError:  # Windows has no POSIX terminal; the Mac launcher is tested on Linux and macOS.
+    pty = None
 import re
+import select
+import signal
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +96,62 @@ def launcher_source():
     return m.group(1) + '\n'
 
 
+def run_in_terminal(command, cwd, env, timeout=60):
+    # Bash must own the foreground terminal, as it would when the player opens the launcher.
+    pid, master = pty.fork()
+    if pid == 0:
+        try:
+            os.chdir(cwd)
+            os.execve(command[0], command, env)
+        finally:
+            os._exit(127)
+    deadline = time.monotonic() + timeout
+    output = bytearray()
+    sent_key = False
+    status = None
+
+    def remaining():
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise subprocess.TimeoutExpired(command, timeout, output=bytes(output))
+        return left
+
+    try:
+        while select.select([master], [], [], remaining())[0]:
+            try:
+                chunk = os.read(master, 16384)
+            except OSError as error:
+                if error.errno != errno.EIO:  # Linux reports the closed slave as EIO.
+                    raise
+                break
+            if not chunk:  # macOS reports EOF.
+                break
+            output.extend(chunk)
+            if not sent_key and PRESS.encode() in output:
+                os.write(master, b'x\n')
+                sent_key = True
+        else:
+            raise subprocess.TimeoutExpired(command, timeout, output=bytes(output))
+        # EOF can precede exit if a program closes its descriptors and keeps running.
+        while True:
+            finished, child_status = os.waitpid(pid, os.WNOHANG)
+            if finished:
+                status = child_status
+                break
+            time.sleep(min(0.01, remaining()))
+    finally:
+        os.close(master)
+        if status is None:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            os.waitpid(pid, 0)
+    text = output.decode('utf-8').replace('\r\n', '\n')
+    return subprocess.CompletedProcess(command, os.waitstatus_to_exitcode(status), stdout=text)
+
+
+@unittest.skipUnless(pty is not None and Path('/bin/bash').is_file(), 'requires a POSIX terminal and Bash')
 class MacLauncherTests(unittest.TestCase):
     def setUp(self):
         self.td = Path(tempfile.mkdtemp(prefix='sg-maclaunch-'))
@@ -126,17 +189,10 @@ class MacLauncherTests(unittest.TestCase):
     def run_launcher(self, pip='ok', read='', venv='', cwd=None, argv0=None):
         env = {'HOME': str(self.home), 'PATH': str(self.bin), 'STUB_LOG': str(self.log), 'STUB_DIR': str(self.stubs),
                'STUB_PIP': pip, 'STUB_READ': read, 'STUB_VENV': venv, 'STUB_APP': str(self.app)}
-        # stdin is a terminal, as in Terminal: bash shows read's "Press any key" prompt only then. A key is waiting.
-        master, slave = pty.openpty()
-        try:
-            os.write(master, b'x')
-            r = subprocess.run(['/bin/bash', argv0 or str(self.launcher)], cwd=str(cwd or self.td), env=env,
-                               stdin=slave, capture_output=True, text=True, timeout=60)
-        finally:
-            os.close(slave)
-            os.close(master)
+        command = ['/bin/bash', argv0 or str(self.launcher)]
+        result = run_in_terminal(command, cwd or self.td, env)
         calls = self.log.read_text('utf-8').splitlines() if self.log.exists() else []
-        return r, r.stdout + r.stderr, calls
+        return result, result.stdout, calls
 
     def installed_venv(self, psutil=False):
         (self.venv / 'bin').mkdir(parents=True)
@@ -162,7 +218,8 @@ class MacLauncherTests(unittest.TestCase):
         r, out, calls = self.run_launcher(cwd=self.here, argv0='./Start Save Garage.command')
         self.assertEqual(r.returncode, 0, out)
         self.assertTrue(all(c.split(' ', 1)[1].startswith('%s ' % self.support) for c in calls), calls)
-        self.assertIn('app %s %s/./app/engine/main.py --open' % (self.support, self.here), calls)
+        # The child starts with chdir and no PWD, so Bash obtains the physical path (macOS /var is a symlink).
+        self.assertIn('app %s %s/./app/engine/main.py --open' % (self.support, self.here.resolve()), calls)
 
     def test_pip_permission_error_says_macos_is_blocking_not_the_internet(self):
         r, out, calls = self.run_launcher(pip='eperm')

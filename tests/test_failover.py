@@ -172,7 +172,7 @@ class FailoverRouting(unittest.TestCase):
         self.assertEqual(w.calls, [('decrypt', ('image', 'outdir'), {'on_status': 'cb'})])
 
 
-K = 100.0          # the race's waits are scaled: one second of the real job is 10 ms here
+K = 25.0           # scale the waits while leaving time for filesystem and thread scheduling
 
 
 class FakeBackup:
@@ -285,7 +285,6 @@ class SaveQueueFailover(unittest.TestCase):
     the first good result used and only it. GarlicSaves' requests are stubbed; every wait is scaled down by K."""
 
     def setUp(self):
-        self.t0 = time.monotonic()
         self.status = lambda: 'queued'
         self.result = G_IMAGE
         g = self.primary = garlic.Garlic('https://garlic.invalid', 'k' * 32, '')
@@ -307,6 +306,7 @@ class SaveQueueFailover(unittest.TestCase):
         out = tempfile.TemporaryDirectory()
         self.addCleanup(out.cleanup)
         self.out = Path(out.name)
+        self.t0 = time.monotonic()
 
     def make(self, backup, **kw):
         r = garlic.FailoverGarlic(self.primary, backup, notify=lambda *note: self.notes.append(note[:2]), **kw)
@@ -438,9 +438,24 @@ class SaveQueueFailover(unittest.TestCase):
             b = FakeBackup(state='idle')
             b.encrypt = backup_encrypt
             router = self.make(b)
-            data = self.encrypt('slot%d' % i, router=router)
+            threads = []
+            thread_type = threading.Thread
+
+            def tracked_thread(*a, **kw):
+                thread = thread_type(*a, **kw)
+                threads.append(thread)
+                return thread
+
+            # The winner returns before the losing worker's final cleanup.
+            # Observe completion instead of assuming it runs within 20 ms.
+            with patch.object(garlic.threading, 'Thread', tracked_thread):
+                try:
+                    data = self.encrypt('slot%d' % i, router=router)
+                finally:
+                    for thread in threads:
+                        thread.join(timeout=5)
+            self.assertTrue(all(not thread.is_alive() for thread in threads))
             self.assertIn(data, (G_IMAGE, B_IMAGE))
-            time.sleep(0.02)
             self.assertEqual(sorted(p for p in os.listdir(self.out) if p.startswith('slot%d' % i) or p.startswith('.slot%d' % i)),
                              ['slot%d' % i])
         self.assertEqual(self.leftovers(), [])

@@ -40,7 +40,7 @@ class Overlap(unittest.TestCase):
         self.lock = threading.Lock()
         self.active = self.most = 0
         self.started, self.imported = [], []
-        self.fail = None
+        self.failing_slot = None
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -52,7 +52,7 @@ class Overlap(unittest.TestCase):
             self.started.append(slot['file'])
         try:
             time.sleep(0.15)
-            if slot['file'] == self.fail:
+            if slot['file'] == self.failing_slot:
                 raise garlic.Unavailable(503)
             return {'path': Path(mod), 'reused': False}
         finally:
@@ -94,24 +94,22 @@ class Overlap(unittest.TestCase):
         self.assertEqual(self.most, app.ENCRYPT_AT_ONCE)
         self.assertEqual(self.imported, SLOTS)
 
-    def test_less_than_one_after_the_other(self):
-        ctx = self.patched()
-        for c in ctx:
-            c.__enter__()
-        try:
-            self.assertEqual(self.run_job('patch', lambda: app.job_patch_many([(s, {'items': {}}) for s in SLOTS]))['status'], 'done')
-            t = time.monotonic()
-            job = self.run_job('upload', lambda: app.encrypt_pending(Path(self.state['session'])))
-            took = time.monotonic() - t
-        finally:
-            for c in reversed(ctx):
-                c.__exit__(None, None, None)
+    def test_each_pair_can_encrypt_concurrently(self):
+        pair = threading.Barrier(app.ENCRYPT_AT_ONCE, timeout=4)
+        encrypt = self.encrypt_slot
+
+        def wait_for_peer(*args, **kwargs):
+            pair.wait()
+            return encrypt(*args, **kwargs)
+
+        with patch.object(self, 'encrypt_slot', side_effect=wait_for_peer):
+            saved, job = self.save_then_send([(s, {'items': {}}) for s in SLOTS])
+        self.assertEqual(saved['status'], 'done', saved.get('error'))
         self.assertEqual(job['status'], 'done', job.get('error'))
-        self.assertLess(took, 0.15 * len(SLOTS) - 0.1)                       # less than one after the other
         self.assertEqual(self.imported, SLOTS)
 
     def test_a_failed_encrypt_stops_the_job_at_that_save(self):
-        self.fail = SLOTS[1]
+        self.failing_slot = SLOTS[1]
         saved, job = self.save_then_send([(s, {'items': {}}) for s in SLOTS])
         self.assertEqual(saved['status'], 'done')
         self.assertEqual((job['status'], job['error']['code']), ('error', 'garlic_unavailable'))

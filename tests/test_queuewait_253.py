@@ -22,7 +22,7 @@ import threading
 import time
 import unittest
 import zipfile
-from contextlib import redirect_stdout
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -56,7 +56,7 @@ class FakeGarlicSaves:
         self.made, self.sent, self.checked, self.results = 0, 0, [], 0
         self.lock = threading.Lock()
 
-    def __call__(self, args, timeout=320, key=True, data=None, stall=None):
+    def __call__(self, args, timeout=320, key=True, data=None, stall=None, cwd=None):
         url = next(a for a in reversed(args) if a.startswith('http'))
         with self.lock:
             if args[:2] == ['-X', 'POST']:
@@ -69,7 +69,8 @@ class FakeGarlicSaves:
             if url.endswith('/result'):
                 self.results += 1
                 if '-o' in args:            # a save job's result, downloaded to a file
-                    with zipfile.ZipFile(args[args.index('-o') + 1], 'w') as z:
+                    target = Path(cwd or '.') / args[args.index('-o') + 1]
+                    with zipfile.ZipFile(target, 'w') as z:
                         z.writestr('image', IMAGE)
                     return 200, {}, b''
                 return answer(KEYS)
@@ -261,12 +262,25 @@ class Keys(unittest.TestCase):
 
     def test_it_stops_asking_when_nobody_waits_any_more(self):
         fake = FakeGarlicSaves(then='queued')
-        gone = time.monotonic() + 0.3
-        out, g, seen = self.derive(fake, wait=None, wanted=lambda: time.monotonic() < gone)
-        self.assertIsInstance(out, garlic.GarlicError)
-        n = len(fake.checked)
+        checking, release = threading.Event(), threading.Event()
+
+        def transport(args, **kw):
+            reply = fake(args, **kw)
+            if fake.checked and not checking.is_set():
+                # Withdraw the request while its first status check is still in flight.
+                checking.set()
+                release.wait(timeout=2)
+            return reply
+
+        try:
+            out, g, seen = self.derive(transport, wait=None, timeout=5, wanted=lambda: not checking.is_set())
+            self.assertIsInstance(out, garlic.GarlicError)
+            self.assertTrue(checking.is_set())
+            self.assertEqual(len(fake.checked), 1)
+        finally:
+            release.set()
         time.sleep(0.15)
-        self.assertEqual(len(fake.checked), n)
+        self.assertEqual(len(fake.checked), 1)  # the completed in-flight check cannot start another
 
     def test_a_429_to_a_check_is_waited_out_on_the_same_job(self):
         fake = FakeGarlicSaves(checks=['queued', 429, 'queued'], then='done', retry=1)
@@ -396,6 +410,28 @@ class TransferCode(unittest.TestCase):
         for s in (oracle, oracle_far, ps5_near):
             s.close()
 
+    def test_empty_key_relay_reply_uses_the_key_retry_classification(self):
+        oracle, other = socket.socketpair()
+        other.close()
+        try:
+            with self.assertRaises(EOFError) as got:
+                dt_ppr_client.recv_keys(oracle, time.monotonic() + 5)
+        finally:
+            oracle.close()
+        err = '%s: %s' % (type(got.exception).__name__, got.exception)
+        self.assertEqual(err, 'EOFError: connection closed after 0/40 bytes')
+        derivation = garlic.Derivation()
+        derivation.sent()
+        derivation.saw(1, 'network')
+        derivation.end(False)
+        self.assertTrue(derivation.late(30))
+        self.assertEqual(app.download_error(err, 'connecting', [derivation]), 'key_timeout')
+        self.assertEqual(app.download_error(err, 'connecting', []), 'download_failed')
+        self.assertEqual(app.download_error(err, 'need_power', [derivation]), 'power_closed')
+        self.assertEqual(app.download_error(err, 'downloading', [derivation]), 'download_failed')
+        self.assertEqual(app.download_error(err, 'connecting', [derivation], 'key_disabled'), 'key_disabled')
+        self.assertEqual(app.download_error(err.replace('0/40', '8/40'), 'connecting', [derivation]), 'download_failed')
+
     def test_keys_that_come_while_the_ps5_waits_are_used(self):
         oracle, oracle_far = socket.socketpair()
         ps5_near, ps5 = socket.socketpair()
@@ -449,7 +485,9 @@ class Pairing(unittest.TestCase):
                 opts['keyRetry'] = key_retry
             out = io.StringIO()
             t0 = time.monotonic()
-            with redirect_stdout(out), patch.object(dt_pair, 'KEY_SLOW', 0.2), patch.object(dt_pair, 'KEY_RETRY_WINDOW', 1.0):
+            # Capture only the pairing module's JSON stream. Other services log to process stdout.
+            with patch.object(dt_pair, 'print', partial(print, file=out), create=True), \
+                    patch.object(dt_pair, 'KEY_SLOW', 0.2), patch.object(dt_pair, 'KEY_RETRY_WINDOW', 1.0):
                 try:
                     dt_pair.pair(opts, discovery_port=free_port(socket.SOCK_DGRAM), command_port=tcp, bind_ip='127.0.0.1')
                     error = None
@@ -501,8 +539,6 @@ class Download(unittest.TestCase):
 
         def tried(opts):
             tries.append(opts)
-            if cancel_after and len(tries) == cancel_after:
-                threading.Timer(0.05, app.CANCEL.set).start()
             return {'entries': [], 'users': [], 'nosave': False, 'err': err, 'files': 0, 'chosen': None, 'stage': 'connecting'}
 
         class Keys:
@@ -513,6 +549,13 @@ class Download(unittest.TestCase):
                 def since(t0):
                     return [Derivation(why)]
         real_stage = app.stage
+
+        def record_stage(name, **kw):
+            stages.append(name)
+            result = real_stage(name, **kw)
+            if name == 'key_queue_wait' and len(tries) == cancel_after:
+                app.CANCEL.set()  # cancel as the requested attempt enters its actual retry wait
+            return result
         with tempfile.TemporaryDirectory() as folder, patch.object(app, 'DATA', Path(folder)), \
                 patch.dict(app.STATE, {'console': {'host': '192.168.1.5', 'hostId': 'AABBCCDDEEFF', 'firmware': '14400005'},
                                        'paired': True}), \
@@ -520,7 +563,7 @@ class Download(unittest.TestCase):
                 patch.object(app.G, 'reachable', return_value=True), patch.object(app, 'relay', return_value=Keys), \
                 patch.object(app, 'download_try', side_effect=tried), patch.object(app, 'QUEUE_RETRY_WAITS', (0.05, 0.1)), \
                 patch.object(app, 'KEY_RETRY_WAIT', 0.05), \
-                patch.object(app, 'stage', side_effect=lambda s, **kw: (stages.append(s), real_stage(s, **kw))):
+                patch.object(app, 'stage', side_effect=record_stage):
             app.CANCEL.clear()
             try:
                 with self.assertRaises(app.Fail) as got:
@@ -535,6 +578,12 @@ class Download(unittest.TestCase):
         self.assertIn("GarlicSaves' queue", fail.detail)
         self.assertGreater(n, 3)
         self.assertIn('key_queue_wait', stages)
+
+    def test_empty_reply_retries_in_the_queue_and_still_cancels(self):
+        fail, n, stages = self.run_job(wait=None, err='EOFError: connection closed after 0/40 bytes',
+                                      why='network', cancel_after=2)
+        self.assertEqual((fail.code, n), ('cancelled', 2))
+        self.assertEqual(stages.count('key_queue_wait'), 2)
 
     def test_off_is_one_more_try_as_before(self):
         fail, n, stages = self.run_job(wait=0)

@@ -1828,7 +1828,7 @@ def start_job(kind, fn, slots=None):
         CANCEL.clear()
         job_id = JOB['id']
     LINE.warm()                                 # the Save Garage line's light, read now so no GarlicSaves job waits for it
-    t0 = time.monotonic()
+    t0 = time.perf_counter()
 
     def clock_first(code, detail):
         """1.55.0: when one of Save Garage's relays refused a request of this job for this computer's clock (HTTP 401,
@@ -3187,6 +3187,7 @@ def mm_base_words(slot):
 
 
 def slot_bytes(slot):
+    if isinstance(slot.get('_example_bytes'), bytes): return slot['_example_bytes']
     return (Path(slot['dir']) / slot['inner']).read_bytes()
 
 
@@ -3198,7 +3199,7 @@ def cached(key, fn):
     """fn() for this session, built once: the page asks for the same data from several places at once (four GET
     /api/items when Wardrobe and gear opened, each building it, 1.53.0), so a second request for a key being built
     waits for that build instead of starting its own."""
-    k = (STATE['session'],) + key
+    k = ('editor-example' if len(key) > 1 and key[1] == '__editor_example__SARC0001' else STATE['session'],) + key
     got = CACHE.get(k, _MISSING)
     if got is not _MISSING:
         return got
@@ -3227,7 +3228,7 @@ def is_ps5_session():
     return str(plat.get('source') or 'ps5').lower() == 'ps5'
 
 
-def completion_readers(b, parts=None):
+def completion_readers(b, parts=None, ps5=None):
     """(key, reader) for every part of the Completion tab. The checklist comes last: run in order with parts = the dict
     the results go into, it checks each line against the other parts' items (itemsAgree) without reading them again."""
     import compendium, discovery, challenges, gyms, activities, checklist, tasks, gangs, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, sidemissions, hideoutwatches, heistprep, shopintros, rangerewards, storyblock, encounters
@@ -3243,7 +3244,7 @@ def completion_readers(b, parts=None):
                ('rangeRewards', lambda: rangerewards.read(b)), ('storyBlock', lambda: storyblock.read(b)),
                ('encounters', lambda: encounters.read(b)),
                ('cheats', lambda: challenges.read_cheats(b))]
-    if is_ps5_session():
+    if (is_ps5_session() if ps5 is None else ps5):
         readers.append(('sidemissions', lambda: sidemissions.read(b)))
     readers.append(('checklist', lambda: checklist.read(b, parts=parts)))
     return readers
@@ -3544,10 +3545,11 @@ def outfit_art_remove(key):
     return outfit_art_manifest()
 
 
-def outfit_art_manifest():
+def outfit_art_manifest(bundled_only=False):
     """Local user-supplied outfit screenshots in ui/art/outfits/ or <DATA>/outfit-art/ (read only: stem -> URL)."""
     items = {}
-    sources = ((UI / 'art' / 'outfits', 'art/outfits/'), (DATA / 'outfit-art', '/api/outfit-art/'))
+    sources = ((UI / 'art' / 'outfits', 'art/outfits/'),)
+    if not bundled_only: sources += ((DATA / 'outfit-art', '/api/outfit-art/'),)
     for folder, prefix in sources:
         if not folder.is_dir():
             continue
@@ -3626,7 +3628,7 @@ def slot_detail(slot):
 def slot_stats(slot):
     def build():
         t = savedit.stats_table(savedit.section(slot_bytes(slot), money.SEC_STAT))
-        vk = varying_keys()
+        vk = set() if slot.get('_example_bytes') else varying_keys()
         for G in t['groups']:
             G['varies'] = [r for r in range(len(G['value'])) if (G['key'], G['base'][r], G['qual'][r], G['owner'][r]) in vk]
         return json.dumps(t, ensure_ascii=False).encode('utf-8')
@@ -4264,7 +4266,7 @@ def _decrypt_item(item):
     sess, name = Path(item['session']), item['file']
     f = sess / 'lib' / 'Saves' / str(item['owner']) / str(item['title']) / name
     log('Decrypting %s (%s)' % (name, 'likely to be opened next' if item['prefetch'] else 'opened on the page'))
-    t0 = time.monotonic()
+    t0 = time.perf_counter()
     got = why = error = None
 
     def report(news):                           # what the decrypt is at, for the page (decrypt_note, 1.59.0)
@@ -4588,6 +4590,11 @@ def download_error(err, reached, late, refused=None):
     if reached == 'need_power' and (m.startswith(('eoferror', 'connectionreseterror', 'connectionabortederror', 'brokenpipeerror'))
                                     or 'connection closed' in m):
         return 'power_closed'
+    # recv_keys' 40-byte reply comes from our key relay, not the PS5 save stream.
+    # Its zero-byte EOF after an unanswered derivation must follow the bounded
+    # key retry path too. Other EOFs and closed power prompts keep their errors.
+    if reached == 'connecting' and late and m == 'eoferror: connection closed after 0/40 bytes':
+        return 'key_timeout'
     if 'timed out' not in m and 'timeout' not in m:
         return 'download_failed'
     if reached == 'need_power':
@@ -6620,6 +6627,9 @@ def upload_lines(stream, deadline):
         try:
             line = events.get(timeout=timeout)
         except queue.Empty:
+            # A timed wait can wake before the monotonic deadline used by job_upload.
+            if until is None or time.monotonic() < until:
+                continue
             return
         if line is None:
             return
@@ -8241,6 +8251,11 @@ def content_disposition(name):
     return 'attachment; filename="%s"; filename*=UTF-8\'\'%s' % (plain, quote(name))
 
 
+class LocalThreadingHTTPServer(ThreadingHTTPServer):
+    # The main page and the embedded editor can request their scripts at the same time.
+    request_queue_size = 128
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "SaveGarage"
 
@@ -8454,6 +8469,14 @@ class H(BaseHTTPRequestHandler):
             if TOKEN and not path.startswith('/api/') and self._local_only(token=False):
                 return self._send(403, raw=CLOSED_PAGE, ctype='text/html; charset=utf-8')
             return self._send(403, {'error': 'forbidden'})
+        if path.startswith('/api/editor-example/'):
+            try:
+                import editor_example
+                return self._send(200, editor_example.response(sys.modules[__name__], path[len('/api/editor-example/'):], parse_qs(url.query)))
+            except KeyError:
+                return self._send(404, {'error': 'not_found'})
+            except Exception as e:
+                return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
         if path.startswith(('/api/xbox/', '/api/platform/')):
             return self._xbox('GET', url)
         if path.startswith('/api/local-enc/'):
@@ -8609,6 +8632,22 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=item_catalog())
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
+        if path == '/api/garage/catalog':             # static vehicle reference; no session, save or ownership
+            try:
+                if 'garage' not in ITEM_CATALOG:
+                    import garage
+                    ITEM_CATALOG['garage'] = json.dumps(garage.catalog(), ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+                return self._send(200, raw=ITEM_CATALOG['garage'])
+            except Exception as e:
+                return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
+        if path == '/api/barber/catalog':             # the same static offers used by the Barber & salon editor
+            try:
+                if 'barber' not in ITEM_CATALOG:
+                    import barber
+                    ITEM_CATALOG['barber'] = json.dumps(barber._offer(), ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+                return self._send(200, raw=ITEM_CATALOG['barber'])
+            except Exception as e:
+                return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
         if path == '/api/garments':                    # the clothing catalogue (static, no save needed, nothing written)
             try:
                 return self._send(200, raw=garment_catalog())
@@ -8620,6 +8659,38 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=garment_names(lang if re.fullmatch(r'[a-zA-Z]{2}(?:-[A-Za-z]{2})?', lang) else 'en'))
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
+        if path == '/api/studio-presets':
+            import studio_presets
+            if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                return self._send(403, {'error': 'forbidden'})
+            try:
+                return self._send(200, {'presets': studio_presets.read(DATA)})
+            except (OSError, ValueError):
+                return self._send(500, {'error': 'preset_storage'})
+        if path == '/api/mymods/hq':
+            import car_models
+            return self._send(200, car_models.status(DATA))
+        if path == '/api/mymods/hq/diagnostics':
+            import car_models
+            if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                return self._send(403, {'error': 'forbidden'})
+            return self._send(200, car_models.diagnostics(DATA))
+        if path.startswith('/mm-hq/'):
+            import mmhq, car_models
+            name = unquote(path[len('/mm-hq/'):])
+            if not mmhq.NAME.fullmatch(name):
+                return self._send(404, {'error': 'not_found'})
+            folder = (car_models.store(DATA, active=True) / 'mm-hq').resolve()
+            model = (folder / name).resolve()
+            if model.parent != folder:
+                return self._send(404, {'error': 'not_found'})
+            if name in mmhq.MADE and not (name == 'index.json' and parse_qs(url.query).get('installed') == ['1']):
+                model = mmhq.studio_index(DATA, folder, name)
+            if model is None or not model.is_file():
+                return self._send(404, {'error': 'not_found'})
+            ctype = mimetypes.guess_type(name)[0] or 'application/octet-stream'
+            return self._send(200, raw=model.read_bytes(), ctype=ctype,
+                              headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache'})
         if path == '/api/models3d':                    # 3D: where the Save Garage 3D models are, under the grant (1.57.0)
             grant = ASSET_GRANTS.get(force=parse_qs(url.query).get('renew') == ['1']) if models3d.needs_grant(CFG) else None
             out = models3d.index(CFG, grant)
@@ -8669,9 +8740,6 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 code = str(e) if type(e).__name__ == 'FeatureError' else 'internal'
                 return self._send(400 if code != 'internal' else 500, {'error': code, 'detail': repr(e)[:300]})
-        if path == '/api/mymods/hq':                   # EXPCODES' FORK: Import 3D models (mmhq.py): the import now, and what ui/mm-hq holds
-            import mmhq
-            return self._send(200, mmhq.status(UI))
         if path == '/api/mymods/char':                # EXPCODES' FORK: Character glitches, the kits and model now, with ?cat=1 what can be put on (mmchar.py)
             q = parse_qs(url.query)
             slot = slot_by_file((q.get('file') or [''])[0]) if STATE['session'] else None
@@ -8810,13 +8878,18 @@ class H(BaseHTTPRequestHandler):
                           rb'\1="\2?v=' + VERSION.encode() + rb'"', data)
         headers = {'X-Content-Type-Options': 'nosniff'}
         if f.suffix == '.html':                          # engine/models3d.py: the page's one policy (Teleport map, View in 3D)
-            headers.update({'Content-Security-Policy': models3d.page_csp(data, CFG), 'Referrer-Policy': 'no-referrer'})
+            policy = models3d.page_csp(data, CFG)
+            if f.name == 'index.html' and parse_qs(url.query).get('editor-example') == ['1']:
+                policy = policy.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+            headers.update({'Content-Security-Policy': policy, 'Referrer-Policy': 'no-referrer'})
         ctype = STATIC_TYPES.get(f.suffix.lower()) or mimetypes.guess_type(str(f))[0] or 'application/octet-stream'
         self._send(200, raw=data, ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.mjs', '.css') else ''), headers=headers)
 
     def do_POST(self):
         if not self._local_only():
             return self._send(403, {'error': 'forbidden'})
+        if urlsplit(self.path).path.startswith('/api/editor-example/'):
+            return self._send(403, {'error': 'preview_read_only'})
         try:
             n = int(self.headers.get('Content-Length') or 0)
             if urlsplit(self.path).path.startswith('/api/xbox-cloud/'):
@@ -8882,17 +8955,53 @@ class H(BaseHTTPRequestHandler):
                         break
                     left -= len(got)
                 raise Fail('draft_too_big')
+            if urlsplit(self.path).path == '/api/studio-presets' and n > 16 * 1024 * 1024:
+                raise Fail('bad_request')
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
-            if path in ('/api/mymods/hq/ls', '/api/mymods/hq/import'):   # EXPCODES' FORK: Import 3D models (mmhq.py): one step of its folder picker; bring a folder into ui/mm-hq
-                import mmhq
-                if not ipaddress.ip_address(self.client_address[0]).is_loopback:      # this computer's folders: only from this computer
+            if path == '/api/studio-presets':
+                import studio_presets
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback or not isinstance(body, dict):
                     raise Fail('forbidden')
-                folder = body.get('path') if isinstance(body, dict) else ''
                 try:
-                    return self._send(200, mmhq.ls(str(folder or '')) if path.endswith('/ls') else mmhq.start(folder, UI))
-                except mmhq.ImportError_ as e:
-                    raise Fail(str(e))
+                    return self._send(200, {'presets': studio_presets.update(DATA, body)})
+                except studio_presets.PresetError as exc:
+                    raise Fail(str(exc))
+                except (OSError, ValueError):
+                    raise Fail('preset_storage')
+            if path in ('/api/mymods/hq/pick-folder', '/api/mymods/hq/locations', '/api/mymods/hq/clear-archive', '/api/mymods/hq/ls', '/api/mymods/hq/import', '/api/mymods/hq/download', '/api/mymods/hq/cancel', '/api/mymods/hq/discard'):
+                import mmhq, car_models
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                    raise Fail('forbidden')
+                if not isinstance(body, dict):
+                    raise Fail('bad_request')
+                try:
+                    if path.endswith('/download'):
+                        result = car_models.start_download(DATA, proxy=G.proxy, destination=body.get('destination'))
+                    elif path.endswith('/pick-folder'):
+                        import folder_picker
+                        initial = body.get('path') or str(car_models.store(DATA))
+                        if not isinstance(initial, str):
+                            raise Fail('bad_request')
+                        try:
+                            result = {'path': folder_picker.choose(initial)}
+                        except folder_picker.PickerError as exc:
+                            raise Fail(str(exc))
+                    elif path.endswith('/locations'):
+                        result = car_models.locations(DATA, body.get('path'))
+                    elif path.endswith('/clear-archive'):
+                        result = car_models.clear_archive(DATA)
+                    elif path.endswith('/cancel'):
+                        result = car_models.cancel(DATA)
+                    elif path.endswith('/discard'):
+                        result = car_models.discard_partial(DATA)
+                    elif path.endswith('/import'):
+                        result = car_models.start_import(str(body.get('path') or ''), DATA)
+                    else:
+                        result = mmhq.ls(str(body.get('path') or ''))
+                    return self._send(200, result)
+                except mmhq.ImportError_ as exc:
+                    raise Fail(str(exc))
             if path == '/api/drafts':                  # one save's unsaved edits kept ({key, draft}), or dropped (draft null)
                 if not isinstance(body, dict) or body.get('key') not in draft_keys():
                     raise Fail('bad_slot')       # only a save open now: a draft never lands on another save
@@ -9431,7 +9540,8 @@ def idle_watch():
     """Exit when the page has been closed for 10 minutes and no job is running, so nothing lingers in the background."""
     while True:
         time.sleep(30)
-        if JOB['status'] != 'running' and time.time() - LAST_SEEN['t'] > 600:
+        import car_models
+        if JOB['status'] != 'running' and car_models.DOWNLOAD['state'] not in ('running', 'installing') and time.time() - LAST_SEEN['t'] > 600:
             kill_proc(); cleanup_session_pairings(); os._exit(0)
 
 
@@ -9471,10 +9581,12 @@ def main():
             open_browser(url)
         return
     DATA.mkdir(parents=True, exist_ok=True)
+    import car_models
+    car_models.recover_on_start(DATA)
     load_signin()                               # and a config.json holding a sign-in that others could read is made private
     settle_all_swaps()                          # saves whose edits were being saved when Save Garage was closed (1.57.0)
     keep_limits()                               # GarlicSaves' rate limit and pauses from before a restart (1.56.0)
-    srv = ThreadingHTTPServer((BIND, PORT), H)
+    srv = LocalThreadingHTTPServer((BIND, PORT), H)
     SRV['s'] = srv
     try:
         import faulthandler                     # main.py's start-up stack dump: the address is open, it isn't needed

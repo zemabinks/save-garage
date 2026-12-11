@@ -170,7 +170,7 @@
     document.documentElement.dir = RTL.has(code) ? 'rtl' : 'ltr';
     const sel = document.getElementById('lang');
     if (sel && sel.value !== code) sel.value = code;
-    busy = true; try { walk(document.body); document.title = 'Save Garage'; } finally { obs.takeRecords(); busy = false; }
+    busy = true; try { walk(document.body); document.title = document.documentElement.dataset.developmentTitle || 'Save Garage'; } finally { obs.takeRecords(); busy = false; }
   }
 
   function start() {

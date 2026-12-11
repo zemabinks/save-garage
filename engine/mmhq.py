@@ -1,5 +1,5 @@
-# EXPCODES' FORK: not part of Save Garage by NotHGM. Import 3D models (the optional high-quality car files in ui/mm-hq).
-"""Import 3D models (expcodes' fork): bring a folder or a zip of high-quality car files into <ui>/mm-hq and build its index.
+# Managed library import adapted from expcodes/save-garage, GPL-3.0 with the additional terms in NOTICE.
+"""Import high-quality Car Editor models into the selected runtime library and build its indexes.
 
 THE FOLDER OR ZIP
   The player picks a folder or a .zip on this computer that holds the car files. Three layouts are read:
@@ -12,9 +12,9 @@ THE FOLDER OR ZIP
   name never carries a folder, so a zip can't write outside mm-hq.
 
 WHAT IT DOES
-  From a folder each file is hard-linked into <ui>/mm-hq (no second copy when both are on one drive), else copied;
+  From a folder each file is hard-linked into the selected library’s staging directory (no second copy when both are on one drive), else copied;
   from a zip it is unpacked there. Files already there stay, so a second import adds to the first. Then
-  mm-hq/index.json is written: the cars that have a body and both of their lists, every file name, the rims' paint
+  mm-hq/index.json and the shared search catalogue are written: the cars that have a body and both of their lists, every file name, the rims' paint
   zones, which paint zone a respray category colours, and for each fitment and handling kind the car with the longest
   list of it (so another car can borrow it). The factory paint and the named colours come from the vehicle table
   (gta6-table.json) when the folder, its parent or the zip has one; else from an index.json that came with the files
@@ -30,6 +30,12 @@ import string
 import threading
 import time
 import zipfile
+import tempfile
+import hashlib
+from contextlib import nullcontext
+from pathlib import Path
+
+import model_download
 
 NAME = re.compile(r'[a-z0-9_]+(\.opts)?\.(glb|json|webp|png)')   # png: the game's print pictures (tyre decals, aircraft liveries)
 MADE = ('index.json', 'search.json')      # written here from the car files: never taken as car files themselves
@@ -43,6 +49,10 @@ HANDLING = {'Swap the handling ID': 'h_profile', 'Increases or Decreases max ste
             'Change the stats of the tyre handling': 'h_traction', 'Suspension': 'h_susp', 'Suspension Front': 'h_susp_f',
             'Suspension Rear': 'h_susp_r', 'Suspension Kits': 'h_suspkit', 'Brakes': 'h_brakes'}
 
+MAX_FILES = 30000
+MAX_TOTAL = 12 * 1024 * 1024 * 1024
+MAX_JSON = 64 * 1024 * 1024
+CANCEL = threading.Event()
 LOCK = threading.Lock()
 JOB = {'state': 'idle', 'stage': '', 'done': 0, 'total': 0, 'error': '', 'source': '', 'result': None}
 
@@ -98,7 +108,7 @@ def _named(folder):
     try:
         with os.scandir(folder) as it:
             for e in it:
-                if e.name not in MADE and NAME.fullmatch(e.name) and e.is_file():
+                if e.name not in MADE and NAME.fullmatch(e.name) and e.is_file(follow_symlinks=False):
                     out[e.name] = e.path
     except OSError:
         pass
@@ -135,13 +145,16 @@ def is_zip(path):
     return path.lower().endswith('.zip') and os.path.isfile(path)
 
 
-def _find_zip(path):
+def _find_zip(path, opened=None):
     """A zip of car files: the folder inside it (or its top) with the most of them. 'files' maps a name to its member."""
     best = {'layout': 'zip', 'files': {}, 'cars': [], 'table': '', 'index': '', 'folder': path, 'zip': path}
     try:
-        with zipfile.ZipFile(path) as z:
+        with (nullcontext(opened) if opened is not None else zipfile.ZipFile(path)) as z:
             by_dir, table, index = {}, '', {}
-            for info in z.infolist():
+            members = z.infolist()
+            if len(members) > MAX_FILES or sum(i.file_size for i in members) > MAX_TOTAL:
+                raise ImportError_('too_large')
+            for info in members:
                 if info.is_dir() or info.file_size > MAX_MEMBER:
                     continue
                 d, _, name = info.filename.replace('\\', '/').rpartition('/')
@@ -241,20 +254,22 @@ def _put(src, out):
         os.link(src, out)
         return 'link'
     except OSError:
-        tmp = out + '.part'
-        shutil.copyfile(src, tmp)
-        os.replace(tmp, out)
+        with open(src, 'rb') as source:
+            _copy_stream(source, out)
         return 'copy'
 
 
 def _load(path):
+    if os.path.getsize(path) > MAX_JSON:
+        raise ValueError('JSON model metadata is too large')
     with open(path, encoding='utf-8') as fh:
         return json.load(fh)
 
 
-def build_index(dst, table=None, seed=None, tick=None):
+def build_index(dst, table=None, seed=None, tick=None, output=None):
     """Write <dst>/index.json from the files in dst. table: the vehicle table (parsed), when the source had one. seed:
     an index.json that came with the files (parsed), for its paint and colours when there is no table. Returns a summary."""
+    output = output or dst
     files = sorted(_named(dst))
     names = set(files)
     cars = {'%08x' % joaat(a): a for a in _cars_of(names)}
@@ -283,14 +298,17 @@ def build_index(dst, table=None, seed=None, tick=None):
         paint, colours = old.get('paint') or {}, old.get('colours') or []
     # the rims' paint zones: each wheel_<id>_parts file names its rim meshes (zone per vertex), by mesh name
     rimZones = {}
-    for f in files:
-        if f.startswith('wheel_') and f.endswith('_parts.opts.json'):
-            try:
-                m = _load(os.path.join(dst, f)).get('meshes') or {}
-            except Exception:
-                continue
-            for k in m:
-                rimZones[k] = f
+    rim_files = [f for f in files if f.startswith('wheel_') and f.endswith('_parts.opts.json')]
+    steps = len(rim_files) + len(cars)
+    for i, f in enumerate(rim_files):
+        if tick:
+            tick(i, steps)
+        try:
+            m = _load(os.path.join(dst, f)).get('meshes') or {}
+        except Exception:
+            continue
+        for k in m:
+            rimZones[k] = f
     # labelRegions: which paint zone a respray category colours, by its name (on some cars a category's options don't
     # say, on others the same category does). fitment / handling: for each kind, the car with the most options of it,
     # so a car without that list can borrow it through Merge. fitWords: every such option word -> [a car that has it
@@ -301,7 +319,7 @@ def build_index(dst, table=None, seed=None, tick=None):
     order = sorted(cars.values())
     for i, a in enumerate(order):
         if tick:
-            tick(i, len(order))
+            tick(len(rim_files) + i, steps)
         try:
             P = _load(os.path.join(dst, a + '_parts.opts.json'))
         except Exception:
@@ -356,14 +374,14 @@ def build_index(dst, table=None, seed=None, tick=None):
     labelRegions = {k: v for k, v in labelRegions.items() if v}
     fitWords = {w: list(next((o for o in os_ if o[0] == (fitment.get(o[2]) or handling.get(o[2]) or {}).get('m')), os_[0]))
                 for w, os_ in fitOwners.items()}
-    index = {'cars': cars, 'files': files, 'paint': paint, 'colours': colours, 'rimZones': rimZones, 'labelRegions': labelRegions,
+    index = {'studioIndex': 2, 'cars': cars, 'files': files, 'paint': paint, 'colours': colours, 'rimZones': rimZones, 'labelRegions': labelRegions,
              'fitment': fitment, 'handling': handling, 'fitWords': fitWords,
              'kitRide': {w: [by[k] for k in ('h_susp', 'h_susp_f', 'h_susp_r') if k in by] for w, by in kitRide.items()}}
-    tmp = os.path.join(dst, 'index.json.part')
+    tmp = os.path.join(output, 'index.json.part')
     with open(tmp, 'w', encoding='utf-8') as fh:
         json.dump(index, fh, separators=(',', ':'))
-    os.replace(tmp, os.path.join(dst, 'index.json'))
-    _search_write(dst, sx)
+    model_download.replace_file(tmp, os.path.join(output, 'index.json'), 'publish_index')
+    _search_write(output, sx)
     return {'cars': len(cars), 'files': len(files), 'colours': len(colours)}
 
 
@@ -473,7 +491,7 @@ def _search_write(dst, sx):
         liv = [[k[0], [k[1], k[2], k[3], k[4]], k[5], v['first'], v['cars']] for k, v in (sx.get('liv') or {}).items()]
         json.dump({'v': 1, 'cars': sx['cars'], 'cats': cats, 'words': words, 'lists': lists, 'has': sx['has'],
                    'liv': liv, 'livz': livz}, fh, separators=(',', ':'), ensure_ascii=False)
-    os.replace(tmp, os.path.join(dst, 'search.json'))
+    model_download.replace_file(tmp, os.path.join(dst, 'search.json'), 'publish_model_search')
     return {'cars': len(sx['cars']), 'words': len(words), 'lists': len(lists)}
 
 
@@ -490,12 +508,76 @@ def build_search(dst):
     return _search_write(dst, sx)
 
 
+# A v1 installation keeps its original index and signed-off inventory intact. The two
+# derived indexes are generated together in app data, once per replaced library index.
+_INDEX_LOCK = threading.Lock()
+
+
+def studio_index(data, folder, name):
+    """Serve current metadata, or derive it locally from the selected legacy library."""
+    if name not in MADE:
+        raise ValueError('unknown studio index')
+    source = folder / 'index.json'
+    if source.is_symlink() or not source.is_file():
+        return None
+    try:
+        original = _load(str(source))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(original, dict):
+        return None
+    if original.get('studioIndex') == 2 and (folder / 'search.json').is_file():
+        path = folder / name
+        return path if not path.is_symlink() else None
+    if not original.get('cars'):
+        return source if name == 'index.json' else None
+    stat = source.stat()
+    key = hashlib.sha256(str((str(folder), stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size)).encode()).hexdigest()
+    parent = Path(data) / 'studio-index-v2'
+    cached = parent / key
+    try:
+        with _INDEX_LOCK:
+            if not cached.is_dir():
+                parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(dir=parent) as temp:
+                    target = Path(temp) / 'index'
+                    target.mkdir()
+                    build_index(str(folder), seed=original, output=str(target))
+                    if _load(str(target / 'index.json'))['cars'] != original['cars']:
+                        raise ImportError_('incomplete')
+                    try:
+                        target.rename(cached)
+                    except OSError:
+                        if not cached.is_dir():
+                            raise
+    except (ImportError_, OSError, ValueError, TypeError, KeyError):
+        # The existing viewer can still use the original index if its library
+        # is incomplete or there is no space to write derived metadata.
+        return source if name == 'index.json' else None
+    return cached / name
+
+
+def _copy_stream(source, out):
+    """Publish a complete file atomically; cancelled/corrupt imports leave the old file intact."""
+    fd, tmp = tempfile.mkstemp(prefix='.model-', suffix='.part', dir=os.path.dirname(out))
+    try:
+        with os.fdopen(fd, 'wb') as target:
+            while chunk := source.read(1024 * 1024):
+                if CANCEL.is_set():
+                    raise ImportError_('cancelled')
+                target.write(chunk)
+        model_download.replace_file(tmp, out, 'publish_member')
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+
+
 def _unzip(z, member, out):
-    """One member of the zip at out (through a .part file, so a stopped import leaves no half file)."""
-    tmp = out + '.part'
-    with z.open(member) as src, open(tmp, 'wb') as fh:
-        shutil.copyfileobj(src, fh, 1 << 20)
-    os.replace(tmp, out)
+    """A flat, validated model member; never use its archive path as an output path."""
+    with z.open(member) as source:
+        _copy_stream(source, out)
     return 'copy'
 
 
@@ -506,27 +588,142 @@ def _json_of(z, where):
     try:
         if z:
             with z.open(where) as fh:
-                return json.loads(fh.read().decode('utf-8'))
+                raw = fh.read(MAX_JSON + 1)
+                if len(raw) > MAX_JSON:
+                    return None
+                return json.loads(raw.decode('utf-8'))
         return _load(where)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, RuntimeError):
         return None
 
 
-def _run(folder, ui):
-    z = None
+def _inventory(folder, deep=False, progress=None):
+    folder = Path(folder)
+    index = _load(str(folder / 'index.json'))
+    files = index.get('files')
+    cars = index.get('cars')
+    if not isinstance(files, list) or not isinstance(cars, dict) or not cars or len(files) > MAX_FILES:
+        raise ImportError_('incomplete')
+    names = set(files)
+    if len(names) != len(files) or any(not isinstance(n, str) or not NAME.fullmatch(n) or n in MADE for n in files):
+        raise ImportError_('incomplete')
+    for asset in cars.values():
+        if not isinstance(asset, str) or not {asset + '.glb', asset + '.opts.json', asset + '_parts.opts.json'} <= names:
+            raise ImportError_('incomplete')
+    manifest = {}
+    for i, name in enumerate(files):
+        path = folder / name
+        if not path.is_file() or path.is_symlink():
+            raise ImportError_('incomplete')
+        if deep:
+            if CANCEL.is_set():
+                raise ImportError_('cancelled')
+            digest = hashlib.sha256()
+            with path.open('rb') as f:
+                while chunk := f.read(1 << 20):
+                    if CANCEL.is_set():
+                        raise ImportError_('cancelled')
+                    digest.update(chunk)
+            manifest[name] = [path.stat().st_size, digest.hexdigest()]
+            if progress:
+                progress(i + 1, len(files))
+    return index, manifest
+
+
+def installed(ui, deep=False, progress=None):
+    """An index alone is not proof of installation: its files and committed inventory must agree."""
+    dst = Path(ui) / 'mm-hq'
     try:
-        got = find(folder)
-        if not got['files']:                    # a zip in parts: one without a whole car still adds its files
-            raise ImportError_('no_cars')
-        dst = os.path.join(str(ui), 'mm-hq')
-        os.makedirs(dst, exist_ok=True)
-        z = zipfile.ZipFile(got['zip']) if got['zip'] else None
-        todo = sorted(got['files'].items())
+        manifest = _load(str(dst / '.installation.json'))
+        index, checked = _inventory(dst, deep, progress)
+        recorded = manifest['files']
+        if set(recorded) != set(index['files']):
+            return None
+        for name, value in recorded.items():
+            if not isinstance(value, list) or len(value) != 2 or (dst / name).stat().st_size != value[0]:
+                return None
+        if deep and checked != recorded:
+            return None
+        digest = hashlib.sha256((dst / 'index.json').read_bytes()).hexdigest()
+        if digest != manifest['indexSha256']:
+            return None
+        if manifest.get('version') == 2:
+            search = dst / 'search.json'
+            if not search.is_file() or search.is_symlink() or (deep and hashlib.sha256(search.read_bytes()).hexdigest() != manifest['searchSha256']):
+                return None
+        return {'cars': len(index['cars']), 'files': len(index['files']), 'packSha256': manifest.get('packSha256')}
+    except (OSError, ValueError, KeyError, TypeError, ImportError_):
+        return None
+
+
+def recover(ui):
+    """Settle only our fixed-name model transaction. No save/settings path appears in the journal."""
+    ui = Path(ui)
+    journal, active, previous, staging = ui / '.model-install.json', ui / 'mm-hq', ui / '.models-previous', ui / '.models-next'
+    if not journal.exists():
+        return False
+    if previous.exists():
+        if not installed(ui):
+            if active.exists():
+                shutil.rmtree(active)
+            model_download.replace_file(previous, active, 'restore_models')
+        else:
+            shutil.rmtree(previous)
+    if staging.exists():
+        shutil.rmtree(staging)
+    journal.unlink(missing_ok=True)
+    return True
+
+
+def _run(folder, ui, expected=None, known_pack=None):
+    z = None
+    verified_source = None
+    ui = Path(ui)
+    dst = ui / '.models-next'
+    journal = ui / '.model-install.json'
+    try:
+        ui.mkdir(parents=True, exist_ok=True)
+        recover(ui)
         with LOCK:
-            JOB.update(stage='files', done=0, total=len(todo))
+            JOB.update(state='running', stage='scan', done=0, total=0, error='', result=None, source='')
+        folder = os.path.abspath(folder)
+        z = zipfile.ZipFile(folder) if is_zip(folder) else None
+        got = _find_zip(folder, z) if z else find(folder)
+        if z and known_pack:
+            def verify_progress(stage, done, total):
+                with LOCK:
+                    JOB.update(stage=stage, done=done, total=total)
+            before = os.fstat(z.fp.fileno())
+            if model_download.matches_archive(z.fp, known_pack, CANCEL, verify_progress):
+                expected = known_pack
+                verified_source = (before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+        if not got['files'] or (not got['cars'] and not installed(ui)):
+            raise ImportError_('no_cars')
+        if expected and (len(got['cars']) != expected['cars'] or len(got['files']) != expected['files']):
+            raise ImportError_('incomplete')
+        todo = sorted(got['files'].items())
+        sizes = [z.getinfo(src).file_size if z else os.path.getsize(src) for _, src in todo]
+        if len(todo) > MAX_FILES or sum(sizes) > MAX_TOTAL:
+            raise ImportError_('too_large')
+        active = ui / 'mm-hq'
+        # A pinned download replaces the complete pack. A local import may contain only extra parts.
+        retained = {} if expected else {name: path for name, path in _named(str(active)).items() if name not in got['files']}
+        if shutil.disk_usage(ui).free < sum(sizes) + sum(os.path.getsize(p) for p in retained.values()) + (256 << 20):
+            raise ImportError_('disk_space')
+        model_download.atomic_json(journal, {'version': 1, 'phase': 'staging'})
+        dst.mkdir()
+        if not expected and active.is_dir():
+            for name, path in retained.items():
+                _put(path, str(dst / name))
+            if (active / 'index.json').is_file():
+                shutil.copyfile(active / 'index.json', dst / 'index.json')
+        with LOCK:
+            JOB.update(stage='extract' if z else 'files', done=0, total=len(todo))
         how = {'same': 0, 'link': 0, 'copy': 0}
         for i, (name, src) in enumerate(todo):
-            out = os.path.join(dst, name)
+            if CANCEL.is_set():
+                raise ImportError_('cancelled')
+            out = str(dst / name)
             how[_unzip(z, src, out) if z else _put(src, out)] += 1
             if i % 16 == 0:
                 with LOCK:
@@ -536,38 +733,78 @@ def _run(folder, ui):
             JOB.update(stage='index', done=0, total=len(got['cars']))
 
         def tick(i, n):
+            if CANCEL.is_set():
+                raise ImportError_('cancelled')
             with LOCK:
                 JOB.update(done=i, total=n)
-        out = build_index(dst, table, seed, tick)
+        out = build_index(str(dst), table, seed, tick)
+        with LOCK:
+            JOB.update(stage='check', done=0, total=out['files'])
+        index, inventory = _inventory(dst, deep=True, progress=tick)
+        for asset in index['cars'].values():
+            if not isinstance(_load(str(dst / (asset + '.opts.json'))), dict) or not isinstance(_load(str(dst / (asset + '_parts.opts.json'))), dict):
+                raise ImportError_('incomplete')
+        if expected:
+            if verified_source:
+                now = os.fstat(z.fp.fileno())
+                if (now.st_size, now.st_mtime_ns, now.st_ctime_ns) != verified_source:
+                    raise ImportError_('download_changed')
+            if any(len(index.get(key, ())) < count for key, count in expected.get('indexCounts', {}).items()):
+                raise ImportError_('incomplete')
+            for key, count in expected.get('fitment', {}).items():
+                if index.get('fitment', {}).get(key, {}).get('n', 0) < count:
+                    raise ImportError_('incomplete')
+        model_download.atomic_json(dst / '.installation.json', {'version': 2,
+            'searchSha256': hashlib.sha256((dst / 'search.json').read_bytes()).hexdigest(), 'packSha256': (expected or {}).get('sha256'),
+            'indexSha256': hashlib.sha256((dst / 'index.json').read_bytes()).hexdigest(), 'files': inventory})
+        if CANCEL.is_set():
+            raise ImportError_('cancelled')
+        with LOCK:
+            JOB.update(stage='publish', done=0, total=1)
+        model_download.atomic_json(journal, {'version': 1, 'phase': 'prepared'})
+        if active.exists():
+            model_download.replace_file(active, ui / '.models-previous', 'retain_models')
+        model_download.replace_file(dst, active, 'publish_models')
+        recover(ui)
         # imported: what this folder or zip brought (cars, files, and each kind of part); cars and files: all of mm-hq now
         out.update(layout=got['layout'], linked=how['link'], copied=how['copy'], kept=how['same'], table=bool(out['colours']),
+                   packSha256=(expected or {}).get('sha256'),
                    imported=dict(_kinds(got['files']), cars=len(got['cars']), files=len(got['files'])))
         with LOCK:
             JOB.update(state='done', stage='', result=out, error='')
     except (zipfile.BadZipFile, RuntimeError):      # a damaged or password-protected zip
         with LOCK:
-            JOB.update(state='error', error='bad_zip')
-    except ImportError_ as e:
+            JOB.update(state='error', error='bad_zip' if JOB.get('stage') in ('scan', 'extract') else 'index_failed')
+    except (ImportError_, model_download.DownloadError) as e:
         with LOCK:
             JOB.update(state='error', error=str(e))
-    except Exception as e:                      # a full disk, a file in use, a folder that went away
+    except OSError as e:
+        import errno
+        code = 'disk_space' if e.errno == errno.ENOSPC or getattr(e, 'winerror', None) == 112 else 'storage_permission' if isinstance(e, PermissionError) else 'storage_failed'
         with LOCK:
-            JOB.update(state='error', error='failed', detail=repr(e)[:300])
+            JOB.update(state='error', error=code)
+    except Exception:                      # Never expose a private source path or raw exception in diagnostics.
+        with LOCK:
+            JOB.update(state='error', error='failed')
     finally:
         if z:
             z.close()
+        if journal.exists():
+            try:
+                recover(ui)
+            except OSError:
+                pass  # The journal remains for the next process/retry; the previous installation is retained.
 
 
 def start(folder, ui):
-    """Start importing a folder or a zip into <ui>/mm-hq on a thread; status() follows it."""
+    """Start importing a folder or a zip into the selected library’s staging directory on a thread; status() follows it."""
     folder = os.path.abspath(os.path.expanduser(str(folder or '').strip().strip('"')))
     if not os.path.isdir(folder) and not is_zip(folder):
         raise ImportError_('no_folder')
-    if not os.path.isfile(os.path.join(str(ui), 'app.js')):
-        raise ImportError_('no_ui')
     with LOCK:
         if JOB['state'] == 'running':
             raise ImportError_('busy')
+        CANCEL.clear()
         JOB.update(state='running', stage='scan', done=0, total=0, error='', source=folder, result=None, started=time.time())
         JOB.pop('detail', None)
     threading.Thread(target=_run, args=(folder, ui), name='mmhq-import', daemon=True).start()
@@ -582,8 +819,15 @@ def status(ui):
     if out['state'] != 'running':
         try:
             idx = _load(os.path.join(str(ui), 'mm-hq', 'index.json'))
-            have = {'cars': len(idx.get('cars') or {}), 'files': len(idx.get('files') or [])}
+            files = idx.get('files') or []
+            if isinstance(files, list) and all(isinstance(n, str) and NAME.fullmatch(n) and os.path.isfile(os.path.join(str(ui), 'mm-hq', n)) for n in files):
+                have = {'cars': len(idx.get('cars') or {}), 'files': len(files)}
         except (OSError, ValueError, AttributeError):
             pass
     out['have'] = have
     return out
+
+
+def cancel():
+    """Stop the next import step; never remove existing models or any save data."""
+    CANCEL.set()

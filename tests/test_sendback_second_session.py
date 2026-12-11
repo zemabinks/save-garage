@@ -117,15 +117,20 @@ class FakePS5:
 
     def __init__(self, command_port):
         self.command_port = command_port
+        self.sockets = contextlib.ExitStack()
         self.advertised = []                                # the data address of each answer
         self.unreached = []
         self.files = {}                                     # path -> bytes received
+
+    def connect_control(self):
+        sock = self.sockets.enter_context(socket.create_connection(('127.0.0.1', self.command_port), timeout=10))
+        return Channel(sock, data=False)
 
     def connect_data(self, address):
         if address != REACHABLE:                            # anything but the address that worked can't be reached
             self.unreached.append(address)
             raise ConnectionRefusedError('the PS5 cannot reach %s' % ipaddress.ip_address(address))
-        sock = socket.create_connection(('::1', dt_source.DATA_PORT), timeout=10)
+        sock = self.sockets.enter_context(socket.create_connection(('::1', dt_source.DATA_PORT), timeout=10))
         return Channel(sock, data=True)
 
     def answer(self, ctl, cmd, sub):
@@ -140,7 +145,7 @@ class FakePS5:
 
     def run(self):
         # 1. control connection over IPv4: the power request, answered with the IPv6 data address
-        ctl = Channel(socket.create_connection(('127.0.0.1', self.command_port), timeout=10), data=False)
+        ctl = self.connect_control()
         self.answer(ctl, 0x91, 0)
         # 2. first data connection: the catalogue, then the Echo
         data = self.connect_data(self.advertised[-1])
@@ -165,7 +170,7 @@ class FakePS5:
         assert ctl.header().cmd == 0xb0
         ctl.sock.close()
         # 4. a new control connection: 0x93 asks again for the newer answer (data over IPv6)
-        ctl = Channel(socket.create_connection(('127.0.0.1', self.command_port), timeout=10), data=False)
+        ctl = self.connect_control()
         self.answer(ctl, 0x93, 7)
         # 5. second data connection: the files. Where this one never came, the PS5 stopped at 99 % (NW-102248-7)
         data = self.connect_data(self.advertised[-1])
@@ -224,6 +229,8 @@ class SecondDataSession(unittest.TestCase):
         command = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         command.bind(('127.0.0.1', 0))
         command.listen(1)
+        command.settimeout(0.1)
+        stop = threading.Event()
         listeners = [command]
         out = io.StringIO()
         args = SimpleNamespace(oracle_host='oracle', oracle_port=0)
@@ -238,9 +245,11 @@ class SecondDataSession(unittest.TestCase):
 
         def command_loop():                                 # main()'s accept loop
             attempts = {}
-            while True:
+            while not stop.is_set():
                 try:
                     client, address = command.accept()
+                except socket.timeout:
+                    continue
                 except OSError:
                     return
                 print(f'[tcp] connection from {address}', flush=True)
@@ -271,14 +280,19 @@ class SecondDataSession(unittest.TestCase):
             stack.enter_context(patch.object(dt_source, 'adapter_global_ipv6',
                                              return_value=('eth0', [ipaddress.ip_address(UNREACHABLE_GLOBAL)])))
             stack.enter_context(contextlib.redirect_stdout(out))
-            threading.Thread(target=command_loop, daemon=True).start()
+            worker = threading.Thread(target=command_loop, daemon=True)
+            worker.start()
             try:
-                ps5.run()
+                with ps5.sockets:
+                    ps5.run()
             except ConnectionRefusedError as exc:
                 error = exc
-            time.sleep(0.2)
-            for listener in listeners:
-                listener.close()
+            finally:
+                stop.set()
+                for listener in listeners:
+                    listener.close()
+                worker.join(5)
+                self.assertFalse(worker.is_alive(), 'command fixture did not stop')
         return ps5, out.getvalue().splitlines(), error
 
     def test_the_files_come_on_the_second_data_connection(self):

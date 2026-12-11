@@ -84,11 +84,11 @@ class GarlicDropsBadProxy(unittest.TestCase):
             self.assertEqual(garlic.Garlic().proxy, '')
 
     def test_env_proxy_with_a_stray_space_is_dropped(self):
-        with patch.dict(os.environ, dict(NO_PROXY_ENV, https_proxy='http://10.0.0.1 :3128')):
+        with patch.dict(os.environ, dict(NO_PROXY_ENV, https_proxy='http://10.0.0.1 :3128', HTTPS_PROXY='http://10.0.0.1 :3128')):
             self.assertEqual(garlic.Garlic.detect_proxy('https://garlicsaves.com'), '')
 
     def test_a_real_env_proxy_still_works(self):
-        with patch.dict(os.environ, dict(NO_PROXY_ENV, https_proxy='http://10.0.0.1:3128')):
+        with patch.dict(os.environ, dict(NO_PROXY_ENV, https_proxy='http://10.0.0.1:3128', HTTPS_PROXY='http://10.0.0.1:3128')):
             self.assertEqual(garlic.Garlic.detect_proxy('https://garlicsaves.com', with_source=True),
                              ('http://10.0.0.1:3128', 'https_proxy'))
 

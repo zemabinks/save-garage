@@ -1,0 +1,31 @@
+# Unofficial development downloads
+
+The owner explicitly authorized downloadable development releases on 10 December 2026. This replaces the earlier no-release policy. The project remains a contribution fork of NotHGM/save-garage; it is not marketed as a competing editor. Original project: https://github.com/NotHGM/save-garage. Support: https://savegarage.dev/support.
+
+Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
+
+The distributed modified app is named **Garage Development Build**, with the existing neutral code-brackets icon. This is minimal unofficial identification required by NOTICE. Main and independent feature/fix branches retain upstream branding for contribution review. Copyright, NOTICE, credits and official support links are preserved. Car Editor Studio remains credited to expcodes.
+
+## Downloads and use
+
+Development downloads are at https://github.com/zemabinks/save-garage/releases. They are explicitly marked prerelease and experimental. Physical PS5 Pro testing and genuine human review are pending. Nobody should treat automated checks as console verification or NotHGM approval.
+
+- Windows x64: a portable zip and a per-user setup.exe installer. Open GarageDevBuild.exe; Python is bundled.
+- macOS: separate Intel x64 and Apple Silicon arm64 .app downloads, supplied as zip and DMG. Drag Garage Development Build.app into Applications, then open it. Python is bundled.
+- Linux x64: extract the tar.gz and open GarageDevBuild. Built on Ubuntu 22.04; curl and the upstream documented PS5 network permissions are needed for transfer.
+
+macOS builds are ad-hoc signed for bundle integrity, **not Apple-notarized**. Windows builds have **no trusted publisher certificate**. Do not describe them as signed official Save Garage releases. Build/startup/API smoke tests run on each native platform; this does not establish support on every older OS version or real-console transfer success.
+
+On macOS the editor opens in a dedicated WebKit window with a Dock icon. View → Open in Browser opens the same session in your default browser. Windows and Linux packages open in the default browser. It includes bulk plates, the actual save-free Edit preview and Car Editor Studio. Models are stored separately from the desktop packages. The optional model pack can be installed from Rainbox using the pink Download and install models button. Existing libraries offer Update model pack. The dialog shows the current download size and space required on the selected drive. Choose a destination with the native folder picker (or type a path), confirm it, and the app downloads, verifies and installs the pack there. The chosen library holds the cache and extracted files. Reconnect removable storage before using those models. Remove cached zip frees the compressed archive while keeping installed models. Choose Preview the editor to explore without connecting or opening a personal save.
+
+Runtime data is under a separate GarageDevBuild user application-data folder (Application Support on macOS, LOCALAPPDATA on Windows, XDG_DATA_HOME or ~/.local/share on Linux). It never replaces the official SaveGarage profile. Do not delete the data folder while upgrading. Updates for these first packages are manual, through the fork releases page. The packaged app checks the fork for newer prereleases at startup and identifies them in its Downloads button; the official automatic updater is not used and NotHGM's release key is never used to certify a fork build.
+
+## Building and verification
+
+`.github/workflows/development-downloads.yml` is manual only. It builds on pinned native CI images for Windows, both Mac architectures and Linux, and runs the complete original suite, fork safety/distribution tests and UI JavaScript checks. Native builds start only after all three compatibility jobs pass. Each executable starts against fresh disposable data and exercises the real model endpoint and in-memory example/garage; example mutation and official-update installation must be refused. Windows also installs, runs and uninstalls its actual installer in CI. A failed gate does not produce an authorized public release.
+
+Build locally using Python 3.12, requirements.txt and requirements-build.txt, then `python fork/desktop/build.py --version 1.59.0-dev.1` on the target OS. Generated packages are under build_out/fork/release. Build overlays are deterministic, assert the upstream source they replace, and affect only a generated staging folder. No feature or engine source is rewritten. PyInstaller bundles the tracked engine/UI/vendor files and runtime dependencies; model packs, saves, config, relay credentials, local evidence and caches are excluded.
+
+Releases include SHA256SUMS.txt, build/source metadata, license notices and a matching full source archive/tag including all packaging overlays. SHA-256 files establish download integrity; they are not NotHGM signatures or OS vendor notarization. Release publishing uses the authenticated owner after all native artifacts and compatibility reports are verified; the build workflow itself has no release-publishing permission.
+
+All fork distribution code, tests and documentation were generated with OpenAI Codex (system identification GPT-6). Original upstream/expcodes code retains its credits. Human review remains pending; no claim of owner line-by-line understanding or console testing is made.

@@ -102,7 +102,9 @@ class Fetching(unittest.TestCase):
         self.assertEqual((out['kind'], out['tries'], out['methods']), ('stalled', 3, ['GET', 'GET', 'GET']))
 
     def test_a_download_longer_than_the_cap_is_slow(self):
-        out = node("console.log(JSON.stringify(await run(() => ({chunks: split(MANIFEST, 40), every: 50}), {cap: 400, waits: []})));")
+        # Isolate the total-duration cap from the idle timeout, which the preceding test exercises.
+        out = node("console.log(JSON.stringify(await run(() => ({chunks: split(MANIFEST, 40), every: 50}), "
+                   "{cap: 400, stall: 4000, waits: []})));")
         self.assertEqual((out['kind'], out['tries']), ('slow', 1))
 
     def test_a_failure_that_clears_is_read_on_a_later_try(self):

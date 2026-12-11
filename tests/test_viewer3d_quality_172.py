@@ -188,6 +188,14 @@ s2.setQuality('simple'); out.toSimple = s2.quality;
 // a picture made smaller for Simple, its shape kept
 const tex = {image: {width: 2048, height: 1024}};
 out.shrink = [V.shrinkTexture(tex, 512), tex.image.width, tex.image.height, tex.needsUpdate, V.shrinkTexture({image: {width: 256, height: 256}}, 512)];
+// The optional built studio room keeps the same draft-recovery guard. Canvas drawing fails in this stub.
+guarded = []; over = 0;
+V.setBackdropDefault('hall');
+const beforeStudioFetch = fetched;
+const studio = new V.Showroom(host(), {quality: 'web', studio: true});
+studio.vehicle = {root: T.any()}; studio.bdSync();
+await new Promise(r => setTimeout(r, 600));
+out.studio = [studio.bd.state, guarded, over, fetched - beforeStudioFetch];
 console.log(JSON.stringify(out));
 process.exit(0);
 """
@@ -209,6 +217,9 @@ class Viewer(unittest.TestCase):
             (p / 'quality.cjs').write_text(Q3.read_text('utf-8'), 'utf-8')
             (p / 'test.mjs').write_text(VIEWER_TEST.replace('QPATH', json.dumps('./quality.cjs')), 'utf-8')
             cls.out = node('', cwd=d, path=p / 'test.mjs')
+
+    def test_built_studio_room_keeps_recovery_guard_even_when_it_cannot_draw(self):
+        self.assertEqual(self.out['studio'], ['failed', [['backdrop', 'web']], 1, 0])
 
     def test_qualities(self):
         self.assertEqual(self.out['simple'], ['simple', False, 1, 1])      # no smoothing, pixel ratio 1, no anisotropy
@@ -336,6 +347,7 @@ class ThePage(unittest.TestCase):
         self.assertLess(html.index('src="quality3d.js"'), html.index('src="app.js"'))
         # High never by itself: no defaultTier() pick, no section tier of its own, no auto-load on High
         self.assertNotIn('defaultTier()', APP)
+        self.assertNotIn('m3dHqHigh', APP)                 # importing a model pack cannot silently choose High
         self.assertNotIn('data-ge-sel="tier"', APP)
         self.assertNotIn('data-gp-sel="tier"', APP)
         self.assertNotIn('data-w3d="quality"', APP)
@@ -352,7 +364,7 @@ class ThePage(unittest.TestCase):
         self.assertIn("m3dGuard('wardrobe')", APP)
         self.assertIn("host.addEventListener('sg-3d-lost', e => w3dLost(", APP)
         self.assertIn("m.setGuard?.(m3dGuard)", APP)
-        self.assertEqual(APP.count('${m3dQualitySel('), 8)           # Police, two Wardrobe views, View in 3D, Help, Merge Cars, Car Editor Studio (its 3D viewer settings menu in the top bar, both views), Weapon parts' gun
+        self.assertEqual(APP.count('${m3dQualitySel('), 8)           # Police, two Wardrobe views, View in 3D, Help, Merge Cars, shared Standard/HQ Studio viewer panel, Weapon parts' gun
         self.assertIn("['3d-quality', 'The 3D view is slow, or the page reloads when a 3D view opens'", APP)
         js = (UI / 'viewer3d.js').read_text('utf-8')
         self.assertIn("addEventListener('webglcontextlost', this.onLost)", js)

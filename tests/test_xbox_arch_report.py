@@ -63,6 +63,9 @@ class NativeMachineDetection(unittest.TestCase):
                        QueryValueEx=query, CloseKey=lambda k: None)
 
     def test_registry_beats_an_emulated_environment(self):
+        unavailable = self.patch('ctypes.WinDLL', side_effect=OSError, create=True)
+        unavailable.start()
+        self.addCleanup(unavailable.stop)
         env = self.ns(environ={'PROCESSOR_ARCHITECTURE': 'AMD64'})
         with self.patch.object(self.nb, 'os', env), self.patch.dict(sys.modules, {'winreg': self.fake_winreg('ARM64')}):
             self.assertEqual(self.nb.native_machine_info(), ('ARM64', 'registry'))
@@ -87,6 +90,9 @@ class NativeMachineDetection(unittest.TestCase):
             self.assertEqual(self.nb.native_machine_info(), ('ARM64', 'registry'))
 
     def test_environment_is_the_last_resort(self):
+        unavailable = self.patch('ctypes.WinDLL', side_effect=OSError, create=True)
+        unavailable.start()
+        self.addCleanup(unavailable.stop)
         env = self.ns(environ={'PROCESSOR_ARCHITEW6432': 'ARM64', 'PROCESSOR_ARCHITECTURE': 'x86'})
         with self.patch.object(self.nb, 'os', env), self.patch.dict(sys.modules, {'winreg': None}):
             self.assertEqual(self.nb.native_machine_info(), ('ARM64', 'environment'))

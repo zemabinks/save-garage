@@ -41,12 +41,13 @@ class FakeLine:
     def __init__(self, script=(), then=None):
         self.script, self.then = list(script), then
         self.calls = []
-        self.lock = threading.Lock()
+        self.calls_changed = threading.Condition()
 
     def __call__(self, url, body, headers):
         what = url.rsplit('/', 1)[1]
-        with self.lock:
+        with self.calls_changed:
             self.calls.append((what, json.loads(body), dict(headers)))
+            self.calls_changed.notify_all()
             if what in ('done', 'leave'):
                 return 200, b'{"ok":true,"mode":"on"}'
             plan = self.script.pop(0) if self.script else self.then
@@ -58,6 +59,10 @@ class FakeLine:
 
     def said(self, what):
         return [b for w, b, _ in self.calls if w == what]
+
+    def wait_for_beat(self, predicate):
+        with self.calls_changed:
+            return self.calls_changed.wait_for(lambda: any(predicate(b) for b in self.said('beat')), timeout=5)
 
 
 def ans(state='waiting', position=3, eta=40, poll=0.01, mode='on', ticket='q1.t.' + '0' * 64, **kw):
@@ -125,20 +130,27 @@ class Waiting(unittest.TestCase):
         ln = make_line(fake)
         seen = []
         saveline.BEAT_ADMITTED, old = 0.02, saveline.BEAT_ADMITTED
+        self.addCleanup(setattr, saveline, 'BEAT_ADMITTED', old)
+        p = ln.wait_turn('normal', 'decrypt', on_wait=seen.append)
         try:
-            p = ln.wait_turn('normal', 'decrypt', on_wait=seen.append)
-            self.assertTrue(p.real)
-            self.assertEqual([v['position'] for v in seen], [3, 2, 1])
-            self.assertEqual(seen[-1]['state'], 'next')
-            time.sleep(0.15)
-            beats = len(fake.said('beat'))
-            self.assertGreater(beats, 3)                        # keeps its slot while the job runs
-            p.progress({'status': 'running', 'waited': 12.5})
-            p.done('ok')
-            time.sleep(0.06)
-            self.assertLessEqual(len(fake.said('beat')), beats + 2)     # and stops once it reported (+ the running beat)
+            # Keep the beat count and completion ordered even if the test thread pauses between them.
+            with fake.calls_changed:
+                try:
+                    self.assertTrue(p.real)
+                    self.assertEqual([v['position'] for v in seen], [3, 2, 1])
+                    self.assertEqual(seen[-1]['state'], 'next')
+                    fake.calls_changed.wait_for(lambda: len(fake.said('beat')) > 3, timeout=5)
+                    beats = len(fake.said('beat'))
+                    self.assertGreater(beats, 3)                # three queue polls, then a background renewal
+                    p.progress({'status': 'running', 'waited': 12.5})
+                finally:
+                    p.done('ok')
         finally:
-            saveline.BEAT_ADMITTED = old
+            if p._thread is not None:
+                p._thread.join(timeout=5)
+        self.assertFalse(p._thread.is_alive())
+        self.assertTrue(fake.wait_for_beat(lambda b: b.get('running') is True))
+        self.assertLessEqual(len(fake.said('beat')), beats + 2)     # at most one in flight plus the running beat
         self.assertEqual(fake.said('done')[-1], {'ticket': ans()['ticket'], 'outcome': 'ok', 'queued': 12.5})
         self.assertEqual(fake.said('join')[0], {'install': IID, 'lane': 'normal', 'op': 'decrypt'})
         self.assertIsNone(ln.public())
@@ -330,13 +342,12 @@ class Green(unittest.TestCase):
         saveline.BEAT_ADMITTED, old = 0.05, saveline.BEAT_ADMITTED
         try:
             p = ln.wait_turn('normal', 'decrypt')
+            self.addCleanup(p.done, 'ok')
             p.progress({'status': 'queued', 'eta': 240, 'waited': 3})
-            time.sleep(0.12)
-            self.assertTrue(any(b.get('garlicEta') == 240 for b in fake.said('beat')))
+            self.assertTrue(fake.wait_for_beat(lambda b: b.get('garlicEta') == 240), fake.said('beat'))
             p.progress({'status': 'running', 'waited': 12.5})
-            time.sleep(0.05)
-            self.assertTrue(any(b.get('running') is True and b.get('queued') == 12.5 for b in fake.said('beat')))
-            p.done('ok')
+            self.assertTrue(fake.wait_for_beat(lambda b: b.get('running') is True and b.get('queued') == 12.5),
+                            fake.said('beat'))
         finally:
             saveline.BEAT_ADMITTED = old
 
@@ -409,12 +420,11 @@ class OwnerSwitch(unittest.TestCase):
         saveline.BEAT_ADMITTED, old = 0.05, saveline.BEAT_ADMITTED
         try:
             p = ln.wait_turn('normal', 'decrypt')
+            self.addCleanup(p.done, 'ok')
             p.progress({'status': 'queued', 'position': 37, 'waited': 2})
-            time.sleep(0.12)
-            p.done('ok')
+            self.assertTrue(fake.wait_for_beat(lambda b: b.get('garlicPos') == 37), fake.said('beat'))
         finally:
             saveline.BEAT_ADMITTED = old
-        self.assertTrue(any(b.get('garlicPos') == 37 for b in fake.said('beat')))
 
 
 class FakeClock:
@@ -435,20 +445,28 @@ class Research(unittest.TestCase):
 
     def test_the_line_wait_counts_towards_the_limit_never_a_fresh_hold(self):
         gs = FakeGarlicSaves(checks=['queued'] * 100000)          # GarlicSaves never gets to it
-        t_admit = time.monotonic() + 0.3
+        clock = FakeClock()
+        t0 = clock()
+        t_admit = t0 + 0.3
+        states = []
 
         def line(url, body, headers):
             what = url.rsplit('/', 1)[1]
             if what in ('done', 'leave'):
                 return 200, b'{"ok":true}'
-            st = 'admitted' if time.monotonic() >= t_admit else 'waiting'
+            st = 'admitted' if clock() >= t_admit else 'waiting'
+            states.append(st)
             return 200, json.dumps(ans(state=st, poll=0.01)).encode()
         g = fast_garlic(gs, wait=0.6)
-        g.line = make_line(line)
-        t0 = time.monotonic()
-        with self.assertRaises(garlic.QueueWaitOver):
-            self.encrypt(g)
-        self.assertLess(time.monotonic() - t0, 0.95)              # 0.6 s in all: the line's 0.3 s counted
+        g.line = make_line(line, clock=clock, sleep=clock.sleep)
+        # Both the line's polling and the job's cancellable status waits advance one clock.
+        g.stop.wait = clock.sleep
+        with unittest.mock.patch.object(garlic, 'time', unittest.mock.Mock(wraps=time, monotonic=clock)):
+            with self.assertRaises(garlic.QueueWaitOver):
+                self.encrypt(g)
+        self.assertIn('waiting', states)
+        self.assertIn('admitted', states)
+        self.assertAlmostEqual(clock() - t0, 0.6, delta=0.011)    # one total budget, within one polling step
         self.assertEqual(gs.made, 1)
 
     def test_a_wait_used_up_in_the_line_ends_with_still_busy_and_sends_nothing(self):
@@ -470,11 +488,11 @@ class Research(unittest.TestCase):
         deletes = []
         gs = FakeGarlicSaves(checks=['queued'] * 100000)
 
-        def curl(args, timeout=320, key=True, data=None, stall=None):
+        def curl(args, timeout=320, key=True, data=None, stall=None, cwd=None):
             if args[:2] == ['-X', 'DELETE']:
                 deletes.append(args[2])
                 return 404, {}, b''
-            return gs(args, timeout, key, data, stall)
+            return gs(args, timeout, key, data, stall, cwd)
         old = garlic.Garlic.cancel_supported
         garlic.Garlic.cancel_supported = True
         try:
@@ -494,11 +512,11 @@ class Research(unittest.TestCase):
         deletes = []
         gs = FakeGarlicSaves(checks=['queued'] * 100000)
 
-        def curl(args, timeout=320, key=True, data=None, stall=None):
+        def curl(args, timeout=320, key=True, data=None, stall=None, cwd=None):
             if args[:2] == ['-X', 'DELETE']:
                 deletes.append(args[2])
                 return 204, {}, b''
-            return gs(args, timeout, key, data, stall)
+            return gs(args, timeout, key, data, stall, cwd)
         old = garlic.Garlic.cancel_supported
         garlic.Garlic.cancel_supported = True
         try:
@@ -608,7 +626,7 @@ class FakeGarlicSaves:
         self.lock = threading.Lock()
         self.order = []
 
-    def __call__(self, args, timeout=320, key=True, data=None, stall=None):
+    def __call__(self, args, timeout=320, key=True, data=None, stall=None, cwd=None):
         url = next(a for a in reversed(args) if a.startswith('http'))
         h = {'content-type': 'application/json'}
         with self.lock:
@@ -621,7 +639,8 @@ class FakeGarlicSaves:
                 self.made += 1
                 return 201, h, json.dumps({'job_id': 'job%d' % self.made, 'status': 'queued'}).encode()
             if url.endswith('/result'):
-                with zipfile.ZipFile(args[args.index('-o') + 1], 'w') as z:
+                target = Path(cwd or '.') / args[args.index('-o') + 1]
+                with zipfile.ZipFile(target, 'w') as z:
                     z.writestr('image', IMAGE)
                 return 200, {}, b''
             plan = self.checks.pop(0) if self.checks else 'done'
@@ -825,13 +844,60 @@ REWORDED = {'Save Garage holds your turn for {0} more minutes.',
             'GarlicSaves isn’t answering right now. Save Garage starts you as soon as it’s back, in your place.',
             'Keep this page open. Your place is kept, even if you restart Save Garage within {0} minutes.',
             'When GarlicSaves is overloaded or coming back from an outage, Save Garage players take turns instead of all asking at once, so it doesn’t get swamped and everyone gets through sooner. Only a ticket goes to savegarage.dev: no save, no key request, no account and no sign-in. If the line can’t be reached, Save Garage goes to GarlicSaves directly, as before.'}
-SMART = json.loads((Path('/home/helm/projects/gta-6-save/dev_scratch/i18n/smartline_157/keys.json')).read_text('utf-8')) \
-    if Path('/home/helm/projects/gta-6-save/dev_scratch/i18n/smartline_157/keys.json').exists() else []
+# Translation keys added by public commit 4e70ded1.
+SMART = [
+    'GarlicSaves lets each sign-in send only so many jobs a minute, and yours reached that limit. It affects only your sign-in and lifts by itself, usually within a minute. Your saves are safe on this computer.',
+    'Your saves are safe on this computer.',
+    'Your sign-in reached GarlicSaves’ limit for now, so Save Garage waits a moment before asking again.',
+    'Save Garage can’t reach GarlicSaves. Either this computer is offline, or GarlicSaves is down. Your saves are safe on this computer.',
+    'GarlicSaves is too busy to give the transfer keys in time: none of its consoles was free before the PS5 stopped waiting. Nothing changed on your PS5, and your saves are safe on this computer. Wait a minute, then try again.',
+    'GarlicSaves is too busy to give transfer keys right now, so Save Garage didn’t start the send-back and nothing was sent. Keep the save on your PS5 for now: your edits are safe in Save Garage.',
+    'Save Garage waited in GarlicSaves’ queue for as long as your setting allows, and GarlicSaves still didn’t get to it. GarlicSaves is very busy right now. That is on its side, and your saves are safe on this computer.',
+    'GarlicSaves is down or restarting right now: it answered with a server error. That is on its side: your PS5, your network and Save Garage are fine, and your saves are safe on this computer. Wait a few minutes, then try again.',
+    'Save Garage needs the internet to reach GarlicSaves, the service that unlocks your saves. It got no answer: this computer may be offline, or GarlicSaves may be down. Your saves are safe on this computer.',
+    'If other websites work, GarlicSaves is probably down: wait a few minutes.',
+    'GarlicSaves answered with a server error, so it is down or restarting. That is on its side: your PS5, your network and Save Garage are fine. Your saves are safe on this computer.',
+    'None of GarlicSaves’ consoles was free in time, so the PS5 stopped waiting for its transfer keys. Nothing changed on your PS5, and your saves are safe on this computer.',
+    'Your sign-in reached GarlicSaves’ limit',
+    'GarlicSaves is limiting your sign-in for about {0} minutes. It affects only your sign-in and lifts by itself. Try again after that. Your saves are safe on this computer.',
+    'Save Garage is giving GarlicSaves a moment',
+    'This limit affects only your sign-in and lifts by itself.',
+    'GarlicSaves was too slow for the last few key requests, so Save Garage holds off for a moment instead of adding to its queue.',
+    'GarlicSaves is very busy right now. That is on its side: your PS5 and your network are fine, and your saves are safe on this computer.',
+    'You can leave this open and do something else. Save Garage keeps your place and carries on by itself.',
+    'Your sign-in reached GarlicSaves’ limit for now, so Save Garage waits, then carries on',
+    'GarlicSaves isn’t answering right now. You keep your place, and Save Garage starts you as soon as it’s back.',
+    'GarlicSaves is very busy: none of its consoles is free right now. Save Garage players take turns instead of all asking at once, so it doesn’t get swamped and everyone gets through sooner.',
+    'GarlicSaves’ queue is long right now. Save Garage players take turns, so it doesn’t get any longer and everyone gets through sooner.',
+    'GarlicSaves is busy, and Save Garage keeps only so many jobs in its queue at once, so its other users get through too. You go as soon as a place frees up.',
+    'GarlicSaves asked everyone to wait a moment. Save Garage starts you as soon as it says go.',
+    'Save Garage holds your turn for {0} more minutes. If you miss it, you go back one place, not to the end.',
+    'Waiting for GarlicSaves to come back',
+    'Working out how long',
+    'Save Garage is keeping a turn for your send-back, so the transfer keys come in time.',
+    'Save Garage is keeping a turn for your download, so the transfer keys come in time.',
+    'Turn it on and open Data Transfer, but don’t start it until Save Garage says so.',
+    'This updates as the line moves.',
+    'You can leave this open and do something else.',
+    'Your place is kept, even if you restart Save Garage within {0} minutes.',
+    'While GarlicSaves is fine there is no wait at all. When it is overloaded or coming back from an outage, Save Garage players take turns instead of all asking at once, so it doesn’t get swamped and everyone gets through sooner. Only a ticket goes to savegarage.dev: no save, no key request, no account and no sign-in. If the line can’t be reached, Save Garage goes to GarlicSaves directly, as before.',
+    'Players on older versions of Save Garage don’t wait in the line, so it works better the more players update.',
+]
 
 
 # 02-research.md: the ETA range, the limit warning, slow keys and the line-not-answering note
-RESEARCH = json.loads(Path('/home/helm/projects/gta-6-save/dev_scratch/i18n/research_157/keys.json').read_text('utf-8')) \
-    if Path('/home/helm/projects/gta-6-save/dev_scratch/i18n/research_157/keys.json').exists() else []
+# Translation keys added by public commit 5ee52ae8.
+RESEARCH = [
+    'GarlicSaves’ transfer keys are slow right now. Save Garage starts your turn once they answer quickly again, so the PS5 doesn’t give up.',
+    'Save Garage’s line isn’t answering, so you’ll go straight to GarlicSaves in a moment.',
+    'Under a minute',
+    'Over an hour',
+    'About {0} minutes',
+    'About {0} to {1} minutes',
+    'That is longer than Save Garage is set to wait ({0} minutes). You can let it wait longer on the Sign in step, under Advanced options, or come back later.',
+    'The wait went up because GarlicSaves slowed down.',
+    'GarlicSaves’ transfer keys are slow right now, so Save Garage asks its other key sources first.',
+]
 
 
 class Page(unittest.TestCase):

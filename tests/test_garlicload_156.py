@@ -49,7 +49,7 @@ class FakeDecrypt:
     def __init__(self, fail=None, hold=None):
         self.calls, self.fail, self.hold = [], dict(fail or {}), hold
         self.jsav = make_jsav()
-        self.lock = threading.Lock()
+        self.lock = threading.Condition()
         self.active = self.most = 0
 
     def __call__(self, img_path, out_dir, on_status=None, **_kw):
@@ -58,6 +58,7 @@ class FakeDecrypt:
             self.calls.append(p.name)
             self.active += 1
             self.most = max(self.most, self.active)
+            self.lock.notify_all()
         try:
             if self.hold is not None:
                 self.hold.wait(5)
@@ -221,16 +222,24 @@ class OnDemand(unittest.TestCase):
         app.decrypts_idle(10)
         hold = self.fake.hold = threading.Event()
         names = ['sdimg_SAVEDATASARC%04d' % i for i in (0, 1, 2, 4)]
-        for n in names[:3]:
-            app.request_decrypt(n, prefetch=True)
-        app.request_decrypt(names[3])                               # opened: before the queued prefetch
-        time.sleep(0.2)
-        hold.set()
-        app.decrypts_idle(10)
+        try:
+            for n in names[:2]:
+                app.request_decrypt(n, prefetch=True)
+            with self.fake.lock:
+                self.assertTrue(self.fake.lock.wait_for(lambda: self.fake.active == app.DECRYPT_AT_ONCE, timeout=4))
+            app.request_decrypt(names[2], prefetch=True)
+            app.request_decrypt(names[3])
+            # Inspect dispatch priority while both workers are busy. Once released, two workers
+            # can reach the fake decrypt in a different order than they took entries from the queue.
+            with app.LOCK:
+                self.assertEqual([item['file'] for item in app.DECRYPTS['queue']], [names[3], names[2]])
+        finally:
+            hold.set()
+        self.assertTrue(app.decrypts_idle(10))
         self.assertEqual(self.fake.most, app.DECRYPT_AT_ONCE)
         order = self.fake.calls[-4:]
-        self.assertEqual(sorted(order[:2]), names[:2])              # those two were running already
-        self.assertEqual(order[2], names[3])
+        self.assertEqual(sorted(order[:2]), names[:2])
+        self.assertCountEqual(order, names)
 
     def test_a_decrypt_for_a_download_no_longer_open_changes_nothing(self):
         self.download()

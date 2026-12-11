@@ -84,10 +84,11 @@ class XboxApi(unittest.TestCase):
         self.assertFalse((pathlib.Path(self.tmp.name) / 'xbox').exists())
 
     def test_uploads_are_raw_bytes_within_the_limit(self):
-        self.assertEqual(self.call('POST', '/api/xbox/inspect', self.xbox, ctype='application/json'),
+        # Invalid headers must get an immediate response, before the client sends the advertised body.
+        self.assertEqual(self.call('POST', '/api/xbox/inspect', b'', ctype='application/json', length=len(self.xbox)),
                          (409, {'error': 'xbox_bad_upload', 'detail': 'application/octet-stream, 1 to 33554432 bytes'}))
         self.assertEqual(self.call('POST', '/api/xbox/inspect', b'')[1]['error'], 'xbox_bad_upload')
-        self.assertEqual(self.call('POST', '/api/xbox/import', b'x', length=32 * 1024 * 1024 + 1)[1]['error'],
+        self.assertEqual(self.call('POST', '/api/xbox/import', b'', length=32 * 1024 * 1024 + 1)[1]['error'],
                          'xbox_bad_upload')
 
     def test_import_needs_the_key_values(self):

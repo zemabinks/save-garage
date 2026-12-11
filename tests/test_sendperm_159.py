@@ -48,6 +48,17 @@ else:
     builtins.open = opened
 sys.argv = ['poc.dt_source']
 from poc import dt_source
+if what == 'bind' and sys.platform == 'darwin':
+    # On a Mac the data port opens only after a command client connects. A local
+    # fixture client reaches that bind without starting a console transfer.
+    real_listen = dt_source.listen_socket
+    def listen(family, kind, address, port, role, **options):
+        server = real_listen(family, kind, address, port, role, **options)
+        if role == 'command':
+            with socket.create_connection(('127.0.0.1', port), timeout=5):
+                pass
+        return server
+    dt_source.listen_socket = listen
 dt_source.main()
 '''
 

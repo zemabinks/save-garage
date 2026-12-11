@@ -13,6 +13,7 @@ The network cases run the real dt_source against tests/sendback_sim.py's simulat
 lines then go through the real job_upload. Nothing goes to a network."""
 import json
 import re
+import queue
 import socket
 import struct
 import sys
@@ -247,14 +248,25 @@ class Fallback(unittest.TestCase):
     def test_the_wait_counts_from_the_first_unanswered_answer(self):
         # a PS5 that asks again every few seconds (issue #56) doesn't put the switch off for ever
         sock = self.sock(('192.168.1.20', 5000), ('192.168.1.5', 1004))
-        with patch('builtins.print'):
+        def capture_timer(interval, callback, args):
+            return SimpleNamespace(interval=interval, start=Mock(), fire=lambda: callback(*args))
+
+        now = 100.0
+        with patch.object(dt_source, 'time', SimpleNamespace(monotonic=lambda: now)), \
+                patch.object(dt_source, 'threading', SimpleNamespace(Timer=capture_timer)), patch('builtins.print'):
             first = dt_source.arm_v4_fallback(sock, bytes(16), seconds=0.2)
-            time.sleep(0.1)
+            self.assertAlmostEqual(first.interval, 0.2)
+            deadline = now + first.interval
+            now = 100.1
             again = dt_source.arm_v4_fallback(sock, bytes(16), seconds=0.2)
-            t0 = time.monotonic()
-            again.join(2)
-            first.join(2)
-        self.assertLess(time.monotonic() - t0, 0.18)
+            self.assertEqual(dt_source.V4_FALLBACK['since'], 100.0)
+            self.assertAlmostEqual(again.interval, 0.1)
+            self.assertAlmostEqual(now + again.interval, deadline)
+            first.start.assert_called_once_with()
+            again.start.assert_called_once_with()
+            now = 100.2
+            first.fire()
+            again.fire()
         self.assertTrue(dt_source.V4_FALLBACK['on'])
         sock.shutdown.assert_called_once()
 
@@ -325,6 +337,41 @@ class EngineFallback(Upload):
         self.assertEqual(self.failure.detail, 'nothing from the PS5 for 0 min; the PS5 searched for Save Garage but '
                                               'never connected')
         self.assertEqual(self.ps5, 'search')
+
+    def test_early_queue_timeout_still_reports_idle_at_the_original_deadline(self):
+        now = 100.0
+        waits = []
+        events = queue.SimpleQueue()
+        delivered = False
+
+        def get(timeout):
+            nonlocal now, delivered
+            if not delivered:
+                delivered = True
+                return events.get(timeout=2)  # let the real stdout pump deliver the search line
+            waits.append(timeout)
+            self.assertLessEqual(len(waits), 2)
+            now += timeout - 0.01 if len(waits) == 1 else timeout
+            raise queue.Empty
+
+        inbox = SimpleNamespace(put=events.put, get=get)
+        with patch.object(app, 'queue', SimpleNamespace(SimpleQueue=lambda: inbox, Empty=queue.Empty)), \
+                patch.object(app, 'time', Mock(wraps=time, monotonic=lambda: now)), patch.object(app, 'UPLOAD_IDLE', 0.3):
+            self.upload(Lines(['[ddp] 192.168.1.20: SRCH'], hold=True), error='upload_no_ps5')
+        self.assertEqual(self.ps5, 'search')
+        self.assertIn('never connected', self.failure.detail)
+        self.assertEqual(len(waits), 2)
+        self.assertAlmostEqual(waits[0], 0.3)
+        self.assertAlmostEqual(waits[1], 0.01)
+        self.assertAlmostEqual(now, 100.3)
+
+    def test_actual_eof_exits_while_the_deadline_is_still_in_the_future(self):
+        inbox = Mock()
+        inbox.get.side_effect = [None]
+        with patch.object(app, 'queue', SimpleNamespace(SimpleQueue=lambda: inbox, Empty=queue.Empty)), \
+                patch.object(app, 'time', SimpleNamespace(monotonic=lambda: 100.0)):
+            self.assertEqual(list(app.upload_lines((), lambda: 101.0)), [])
+        inbox.get.assert_called_once_with(timeout=1.0)
 
     def test_a_connected_ps5_that_goes_quiet_before_the_data_ends_too(self):
         with patch.object(app, 'UPLOAD_IDLE', 0.3):

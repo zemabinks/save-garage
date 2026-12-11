@@ -372,7 +372,7 @@ class Arrive(unittest.TestCase):
         self.arrived(MANUAL, bank, b'backup')
 
     def test_slow_garlicsaves_race_backup_wins(self):
-        w, g, r = self.failover(garlic_queued=3.0)
+        w, g, r = self.failover(garlic_queued=60.0)  # stays queued until the winning backup cancels it
         edits, bank = self.edit(AUTO, 909)
         with patch.object(app, 'W', w):
             app.job_patch(AUTO, edits)

@@ -2,6 +2,8 @@
   <img src="assets/banner.png" alt="Save Garage: a free GTA 6 save editor for PS5 and Xbox story saves. No jailbreak." width="100%">
 </h1>
 
+**Garage Development Build** is an unofficial build of Save Garage 1.59.0 by NotHGM. This fork adds bulk license plates and an optional model download for the Car Editor Studio. The links below lead to the official project. [Fork model setup](docs/CAR-EDITOR-STUDIO.md) · [Development builds](fork/desktop/README.md)
+
 <p align="center">
   <a href="https://github.com/NotHGM/save-garage/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/NotHGM/save-garage?style=flat-square&labelColor=302b50&color=fa2889"></a>
   <a href="https://savegarage.dev/download"><img alt="Downloads" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fsavegarage.dev%2Fapi%2Fstats&query=%24.downloads&label=downloads&style=flat-square&labelColor=302b50&color=fd5d62"></a>

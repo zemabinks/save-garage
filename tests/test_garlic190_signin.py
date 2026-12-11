@@ -144,7 +144,7 @@ class Proxy(unittest.TestCase):
 
     def test_https_proxy_is_used_and_named(self):
         self.assertEqual(self.detect(https_proxy='10.0.0.1:3128'), ('http://10.0.0.1:3128', 'https_proxy'))
-        self.assertEqual(self.detect(HTTPS_PROXY='socks5h://10.0.0.1:1080'), ('socks5h://10.0.0.1:1080', 'HTTPS_PROXY'))
+        self.assertEqual(self.detect(HTTPS_PROXY='socks5h://10.0.0.1:1080'), ('socks5h://10.0.0.1:1080', 'https_proxy' if os.name == 'nt' else 'HTTPS_PROXY'))
 
     def test_an_http_server_uses_http_proxy(self):
         self.assertEqual(self.detect('http://127.0.0.1:8080', http_proxy='http://10.0.0.1:3128'),

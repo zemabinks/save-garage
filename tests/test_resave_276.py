@@ -39,7 +39,7 @@ def snapshot(mod):
     """Everything in mod/, {relative path: bytes, or 'dir'}."""
     if not mod.exists():
         return {}
-    return {str(p.relative_to(mod)): ('dir' if p.is_dir() else p.read_bytes()) for p in sorted(mod.rglob('*'))}
+    return {p.relative_to(mod).as_posix(): ('dir' if p.is_dir() else p.read_bytes()) for p in sorted(mod.rglob('*'))}
 
 
 class Session(unittest.TestCase):

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -324,35 +325,37 @@ class BootstrapEndToEndTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             port = _free_port()
             app_dir, upd_dir, env = self._make_fake_install(Path(td), port)
-            p = subprocess.Popen(
-                [sys.executable, str(app_dir / 'engine' / 'main.py')],
-                env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            )
-            out = []
-            try:
-                deadline = time.monotonic() + 20
-                while time.monotonic() < deadline:
-                    line = p.stdout.readline()
-                    if not line:
-                        break
-                    out.append(line.strip())
-                    if 'is installed' in line:
-                        break
-            finally:
-                if os.name == 'nt':
-                    subprocess.run(['taskkill', '/PID', str(p.pid), '/T', '/F'], capture_output=True)
-                else:
-                    p.terminate()
-                p.wait(10)
-                p.stdout.close()
-                p.stderr.close()
+            log = upd_dir / 'update.log'
+            installed = '1.0.1 installed over 1.0.0'
+            with tempfile.TemporaryFile(mode='w+', encoding='utf-8') as output:
+                p = subprocess.Popen(
+                    [sys.executable, str(app_dir / 'engine' / 'main.py')],
+                    env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=os.name != 'nt',
+                )
+                try:
+                    deadline = time.monotonic() + bootstrap.HEALTH_TIMEOUT + 15
+                    while p.poll() is None and time.monotonic() < deadline:
+                        if log.exists() and installed in log.read_text('utf-8'):
+                            break
+                        time.sleep(0.1)
+                finally:
+                    if os.name == 'nt':
+                        subprocess.run(['taskkill', '/PID', str(p.pid), '/T', '/F'], capture_output=True)
+                    else:
+                        try:
+                            os.killpg(p.pid, signal.SIGTERM)
+                        except ProcessLookupError:
+                            pass
+                    p.wait(10)
+                output.seek(0)
+                diagnostics = output.read()
 
-            self.assertEqual(updater.app_version(app_dir), '1.0.1', '\n'.join(out))
+            self.assertIn(installed, log.read_text('utf-8') if log.exists() else '', diagnostics)
+            self.assertEqual(updater.app_version(app_dir), '1.0.1', diagnostics)
             self.assertTrue((app_dir / 'relay.token').is_file())
             self.assertEqual((app_dir / 'relay.token').read_text('utf-8').strip(), 'b' * 64)
             log_text = (upd_dir / 'update.log').read_text('utf-8')
             self.assertIn('installing 1.0.1 over 1.0.0', log_text)
-            self.assertIn('1.0.1 installed over 1.0.0', log_text)
 
     def test_other_instance_lock_logs_waiting_reason(self):
         with tempfile.TemporaryDirectory() as td:

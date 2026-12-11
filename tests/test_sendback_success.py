@@ -12,7 +12,6 @@ sockets: nothing goes to a network), and check the steps to come now say they ha
 upload_stalled, whose card suggests Send over IPv4 and the hotspot test."""
 import json
 import re
-import socket
 import struct
 import sys
 import threading
@@ -152,7 +151,7 @@ class RealTransferCode(unittest.TestCase):
     def test_a_ps5_that_reads_the_list_and_says_complete_without_a_file(self):
         class NoFile(sim.FakePS5):
             def run(self):                  # catalogue and Echo, then its finish and close: no 0xb2 for the files
-                ctl = sim.Channel(socket.create_connection(('127.0.0.1', self.command_port), timeout=10), data=False)
+                ctl = self.connect_control()
                 self.answer(ctl, 0x91, 0)
                 data = self.connect_data(self.advertised[-1])
                 data.request(0xa0, 2, bytes.fromhex('0b00000000000000'))
@@ -178,7 +177,7 @@ class RealTransferCode(unittest.TestCase):
     def test_a_ps5_that_stops_part_way(self):
         class Partial(sim.FakePS5):
             def run(self):                  # the files' request on the first data connection, then it hangs up after
-                ctl = sim.Channel(socket.create_connection(('127.0.0.1', self.command_port), timeout=10), data=False)
+                ctl = self.connect_control()
                 self.answer(ctl, 0x91, 0)   # the first file, without its finish, and closes with a zero body
                 data = self.connect_data(self.advertised[-1])
                 data.request(0xb2, 9, struct.pack('<II', 2, sim.ENTRY).ljust(96, b'\0'))

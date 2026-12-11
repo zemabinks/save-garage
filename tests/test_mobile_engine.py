@@ -35,7 +35,7 @@ import unittest
 from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'vendor'), str(ROOT / 'engine' / 'workers'), str(ROOT / 'engine')]
@@ -216,6 +216,7 @@ class Host(unittest.TestCase):
             self.assertEqual(app.local_ipv4s(), [('127.0.1.1', '127.0.1.255')])
         asked.assert_not_called()
 
+    @unittest.skipIf(os.name == 'nt', 'getifaddrs is a POSIX/mobile backend; Windows uses psutil')
     def test_netifs_matches_psutil(self):
         import netifs
         try:
@@ -235,6 +236,10 @@ class Host(unittest.TestCase):
                 'eth0': [netifs.Address(socket.AF_INET, '192.168.5.9', '255.255.255.0', '192.168.5.255')]}
         with patch.object(netifs, 'addresses', return_value=rows):
             self.assertEqual(sorted(netifs.ipv4_with_broadcast()), [('10.1.2.3', '10.1.255.255'), ('192.168.5.9', '192.168.5.255')])
+
+    @unittest.skipIf(os.name == 'nt', 'getifaddrs is a POSIX/mobile backend')
+    def test_native_netifs_includes_loopback(self):
+        import netifs
         own = netifs.addresses()
         self.assertTrue(any(a.address == '127.0.0.1' for rows in own.values() for a in rows))
 
@@ -243,17 +248,26 @@ class Host(unittest.TestCase):
                 "    if name == 'psutil': raise ImportError('no psutil')\n"
                 "    return real(name, *a, **k)\n"
                 "builtins.__import__ = no_psutil\n"
-                "from poc import dt_source\nimport netifs\n"
+                "from poc import dt_source\nimport netifs, os\n"
                 "try:\n    got = dt_source.adapter_addresses()\nexcept ValueError as e:\n    got = str(e)\n"
-                "print(json.dumps([got, {n: [a.address for a in rows] for n, rows in netifs.addresses().items()}]))\n")
+                "print(json.dumps([got, {n: [a.address for a in rows] for n, rows in (netifs.addresses() if os.environ.get('SAVEGARAGE_NETIFS') == '1' else {}).items()}]))\n")
 
+    @unittest.skipIf(os.name == 'nt', 'getifaddrs is a POSIX/mobile backend')
     def test_adapter_addresses_without_psutil(self):
         got, own = run_python({'SAVEGARAGE_NETIFS': '1'}, self.ADAPTERS)
         self.assertEqual(got, own)
 
     def test_adapter_addresses_without_psutil_on_a_computer_is_unchanged(self):
         got, own = run_python({}, self.ADAPTERS)
-        self.assertIn('the psutil package is missing', got)
+        if sys.platform == 'win32':
+            # The fork's portable Windows backend queries Get-NetIPAddress without psutil.
+            self.assertIsInstance(got, dict)
+            addresses = [address for rows in got.values() for address in rows]
+            self.assertIn('127.0.0.1', addresses)
+            for address in addresses:
+                ipaddress.ip_address(address)
+        else:
+            self.assertIn('the psutil package is missing', got)
 
     def test_shell_open_replaces_the_file_manager(self):
         import app
@@ -553,8 +567,10 @@ class Pairing(unittest.TestCase):
         free = free_ports(2)
         opts = {'ps5Ip': '127.0.0.1', 'hostId': HOST_ID.hex(), 'systemVersion': '0A4F0000', 'oracleHost': '127.0.0.1',
                 'oraclePort': 1, 'prefixPath': os.devnull, 'duration': 2.5, 'discoveryPort': free[0], 'commandPort': free[1]}
-        with patch.object(dt_pair, 'emit'), self.assertRaises(TimeoutError):
-            dt_pair.pair(opts)
+        with tempfile.TemporaryDirectory() as d:
+            opts['prefixPath'] = str(Path(d) / 'pairing.bin')
+            with patch.object(dt_pair, 'emit'), self.assertRaises(TimeoutError):
+                dt_pair.pair(opts)
         with self.assertRaises(socket.timeout):
             ps5.recvfrom(4096)
 
@@ -601,7 +617,21 @@ app.relay = lambda: SimpleNamespace(port=oracle.getsockname()[1])
 app.stage = lambda *a: None
 app.refresh_paired = lambda: None
 app.STATE['console'] = {'host': '127.0.0.1', 'name': 'PS5', 'hostId': t.HOST_ID.hex(), 'firmware': '0A4F0000'}
-app.job_pair()
+# 1.57 listens for the console's search on macOS instead of announcing. Exercise that real
+# path while retaining the mobile announcement path on Linux; never change app.MAC for a test.
+search_done = threading.Event()
+def console_search():
+    while not search_done.wait(0.1):
+        ps5.sendto(b'SRCH * HTTP/1.1\n', ('127.0.0.1', app.DT_PORTS['discovery']))
+searcher = threading.Thread(target=console_search, daemon=True) if app.MAC else None
+if searcher:
+    searcher.start()
+try:
+    app.job_pair()
+finally:
+    search_done.set()
+    if searcher:
+        searcher.join(timeout=2)
 out['paired'] = app.prefix_path().read_bytes() == t.PREFIX
 out['seen'] = seen == {'sender': app.DT_PORTS['discovery'], 'port': app.DT_PORTS['command']}
 # a tool that is stopped while it waits: ends at once and frees its ports for the next run (other ports: the pairing's
@@ -652,6 +682,7 @@ class DataAddress(unittest.TestCase):
     def setUp(self):
         from poc import dt_source
         self.dt = dt_source
+        self.arm_fallback = Mock()
         dt_source.POWER_REQUESTS.clear()
         dt_source.DATA_SEEN.clear()
         dt_source.DATA_REACHED.update(ipv6=None, answered=None, connections=0)
@@ -680,7 +711,9 @@ class DataAddress(unittest.TestCase):
                                     derive_session=Mock(return_value=(b'k', b'k', b'n', b'n')),
                                     recv_record=Mock(side_effect=lambda *a: records.pop(0)),
                                     send_command_record=Mock(side_effect=lambda s, k, n, q, data: sent.append(data)),
+                                    # This fixture ends with the reply. A real watchdog would keep its fake socket.
                                     watch_data_connection=Mock(),
+                                    arm_v4_fallback=self.arm_fallback,
                                     select_link_local=Mock(return_value=self.LINK_LOCAL), **state).items():
                 stack.enter_context(patch.object(dt, name, value))
             stack.enter_context(redirect_stdout(out))
@@ -740,6 +773,7 @@ class DataAddress(unittest.TestCase):
         info, lines, prepare = self.serve(extended=True)
         self.assertEqual(info[56:72], self.LINK_LOCAL)
         prepare.assert_called_once()
+        self.arm_fallback.assert_called_once_with(ANY, self.LINK_LOCAL)
 
     def test_announcing_takes_the_route_toward_the_console_at_once(self):
         """discovery_server with DT_CONSOLE_IP (a Mac, or a phone that can't hear UDP 1006): the data address is set

@@ -10,6 +10,28 @@
   // the version this page's files are from: engine/app.py serves this script as app.js?v=<its version>. Read here, while
   // the script runs (document.currentScript is null later); null from an engine that doesn't add it. See onState.
   const PAGE_VERSION = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || null; } catch { return null; } })();
+  // Check before registering handlers or reading any save. A failed deferred script otherwise leaves only the masthead.
+  const bootUrl = new URL(location.href);
+  const example = bootUrl.searchParams.get('editor-example') === '1';
+  if (!window.SGPlatformChoice || !window.SGXboxFlow || !window.SGEditorPreview || !window.SG_CAR_MODELS ||
+      !window.SG_ART || !window.SGSearch || !window.SGQuality3D || !window.SGOutfitShare || (example && !window.SG_EDITOR_EXAMPLE)) {
+    const attempt = Number(bootUrl.searchParams.get('editor-retry')) || 0;
+    document.documentElement.dataset.editorLoadFailed = '1';
+    const message = document.createElement('p'), retry = document.createElement('button');
+    message.textContent = 'Some editor files could not load.';
+    retry.type = 'button'; retry.className = 'btn primary'; retry.textContent = 'Reload editor';
+    retry.onclick = () => location.reload();
+    document.querySelector('main').replaceChildren(message, retry);
+    if (attempt < 2) {
+      bootUrl.searchParams.set('editor-retry', String(attempt + 1));
+      setTimeout(() => location.replace(bootUrl.href), attempt ? 800 : 200);
+    }
+    return;
+  }
+  if (bootUrl.searchParams.has('editor-retry')) {
+    bootUrl.searchParams.delete('editor-retry');
+    history.replaceState(history.state, '', bootUrl.href);
+  }
   const nf = new Intl.NumberFormat('en-US');
   // the most Items entries (inventory slots) the game itself is known to have written for one character: 5,492 for Lucia
   // in a fresh PS5 save nobody had edited (Discord, heraizen, 7 Dec 2026; before that 4,850, pull request #89). A save the
@@ -223,6 +245,7 @@
   // garage.py edition_not_owned (GitHub #196): the add-on's car the save shows no sign of; the Garage's pick says it too
   const GA_ED_MISSING_NOTE = 'This car comes with an add-on that this save shows no sign of: none of its edition cars and not its garage. Save Garage can’t see what your account owns, so either the add-on isn’t on this account or the game hasn’t given it out in this save yet. Save Garage adds the car anyway only with Experimental on. That isn’t tested: the game may not show a car from an add-on the account doesn’t have.';
   const ERR = {
+    preview_read_only: 'Preview is read-only. Leave preview to work with a save.',
     garlic_unreachable: 'Save Garage can’t reach GarlicSaves. Either this computer is offline, or GarlicSaves is down. Your saves are safe on this computer.',
     cancelled: 'You cancelled this task.',
     not_paired: 'This PS5 isn’t paired yet. Pair it first.',
@@ -1359,7 +1382,7 @@
   // the panels opened or closed by hand (<details data-keep>: advanced and experimental options, More help), kept across starts
   const KEEP_KEY = 'save-garage-open';
   const S = {
-    state: null, failures: 0, offline: false, manualView: null, consoles: null, searching: false, mainKey: '',
+    state: null, failures: 0, offline: false, manualView: null, consoles: null, searching: false, mainKey: '', editorPreview: false,
     slot: null, tab: 'overview', detail: {}, stats: {}, comp: {}, trophies: {}, world: {}, sd: {}, stuntSel: {}, stuntTick: {}, stuntKeys: {}, stuntPick: {}, drafts: {}, sig: '', deleted: false, reviewOpen: false,
     preview: {}, compExp: {}, keep: (() => { try { return JSON.parse(localStorage.getItem(KEEP_KEY)) || {}; } catch { return {}; } })(), items: {}, catalog: null, garments: null, outfitArt: null,
     gunsExp: null, consExp: null,
@@ -1393,6 +1416,9 @@
   }
   async function api(path, body) {
     const post = body !== undefined;
+    if (post && typeof S !== 'undefined' && S.editorPreview) {
+      throw Object.assign(new Error('Preview is read-only. Leave preview to work with a save.'), {code: 'preview_read_only'});
+    }
     const binary = body instanceof Blob;
     let r;
     if (post) {
@@ -1607,8 +1633,9 @@
   // the experimental Xbox cloud transfer (pull request #120, ui/xbox-download.js): only on Windows, once chosen there;
   // everywhere else this is false and the steps below are the PS5's, as before
   const xboxUI = () => window.SGPlatformChoice?.getPlatform() === 'xbox';
-  const viewFor = st => SIDE.includes(S.manualView) ? S.manualView : flowView(st);
+  const viewFor = st => S.editorPreview ? 'edit' : SIDE.includes(S.manualView) ? S.manualView : flowView(st);
   function flowView(st) {
+    if (S.editorPreview) return 'edit';
     if (xboxUI()) return window.SGXboxFlow.getStep();
     if (st.xboxCloudSession && S.manualView === 'connect') return 'connect';
     if (st.localEdit) return 'edit';
@@ -1629,6 +1656,7 @@
   }
 
   function available(id, st) {
+    if (S.editorPreview && id === 'edit') return true;
     if (st.localEdit) return id === 'edit';
     return {connect: true, signin: !!st.garlic, pair: !!st.console, download: !!(st.console && st.paired), edit: !!st.hasSession, send: !!st.hasSession}[id];
   }
@@ -1938,10 +1966,10 @@
     if (xboxUI()) { window.SGXboxFlow.renderRoute(routeEl); placeSun(); mastArt(view); return; }
     const idx = steps.findIndex(x => x[0] === view);
     const html = steps.map(([id, name], i) => {
-      const done = st.localEdit ? false            // a file open on its own went through none of the steps
+      const done = st.localEdit || S.editorPreview ? false // preview has not completed any connection steps
         : id === 'signin' ? !!(st.garlic?.signedIn && !st.garlic.refused)
         : i < idx || (id === 'pair' && st.paired) || (id === 'connect' && st.console) || (id === 'download' && st.hasSession);
-      return `<li><button class="step ${id === view ? 'current' : done ? 'done' : ''}" data-act="go" data-view="${id}" ${available(id, st) && !running() ? '' : 'disabled'} aria-current="${id === view ? 'step' : 'false'}"><span class="n">${i + 1}</span>${name}</button></li>`;
+      return `<li><button class="step ${id === view ? 'current' : done ? 'done' : ''}" data-act="go" data-view="${id}" ${(id === 'edit' || available(id, st)) && !running() ? '' : 'disabled'} aria-current="${id === view ? 'step' : 'false'}"><span class="n">${i + 1}</span>${name}</button></li>`;
     }).join('');
     const ol = routeEl.querySelector('ol');
     if (ol.dataset.html !== html) {             // only real changes: a step button keeps its focus between polls
@@ -2246,9 +2274,15 @@
   function renderMain() {
     const st = S.state;
     const view = viewFor(st);
+    if (S.editorPreview && view === 'edit') {
+      S.mainKey = ''; S.shownView = 'editor-preview';
+      editorPreview.mount(main);
+      return;
+    }
     if (xboxUI() && !SIDE.includes(view) && (view !== 'edit' || !st.xboxCloud?.editorActive)) {
       S.shownView = 'xbox-' + view; S.mainKey = '';
       window.SGXboxFlow.renderInto(main);
+      if (['connect', 'signin', 'pair', 'download'].includes(view)) main.insertAdjacentHTML('afterbegin', editorPreview.entry());
       return;
     }
     const job = st.job || {};
@@ -2273,6 +2307,7 @@
     S.mainKey = key; S.shownView = view;
     const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null;
     main.innerHTML = (xboxUI() && view === 'edit' ? window.SGXboxFlow.editorNav() : '') + ({connect: viewConnect, signin: viewSignin, pair: viewPair, download: viewDownload, edit: viewEdit, send: viewSend, credits: viewCredits, help: viewHelp, usage: viewUsage})[view]();
+    if (['connect', 'signin', 'pair', 'download'].includes(view)) main.insertAdjacentHTML('afterbegin', editorPreview.entry());
     if (xboxUI() && view === 'edit') main.insertAdjacentHTML('beforeend', window.SGXboxFlow.editorSend());
     const kept = editor ? editor() : false;      // the wardrobe editor: the same elements, patched (keepEditor), before anything mounts in it
     const recent = main.querySelector('[data-local-recent]');
@@ -2402,7 +2437,7 @@
         ${returnFile ? '' : `<div class="file-pick send-have">
           <span class="porthole" aria-hidden="true">${ic('send')}</span>
           <div class="fp-text"><strong>Already have a save for your PS5?</strong>
-            <p class="note">Put a save you already have (one you edited, or got from somewhere) straight onto your PS5, in place of one of your saves. You don’t have to edit it first.</p>
+            <p class="note">Use a save you already have (one you edited, or got from somewhere) in place of one of your PS5 saves. You don’t have to edit it first. Sending it uses a complete download from your PS5.</p>
             ${journey('open', 'ps5', true)}</div>
           <div class="row fp-acts"><label class="btn small file-btn">${ic('upload')}<span>Choose your save file</span><input type="file" data-send-open ${busy}></label></div></div>`}
         <div class="local-recent" data-local-recent><p class="loading" role="status">Reading the saves on this computer…</p></div>
@@ -2425,8 +2460,12 @@
   // find where to open a VIctory, Xbox or Whiplash save any more. It opens the fold and brings it into view.
   const localButton = () => onThisComputer() ? `<button type="button" class="btn" data-act="open-local-pick" aria-describedby="olp-d">${ic('pc')}Open a save on this computer</button><span class="note olp-d" id="olp-d">A VIctory, Xbox or Whiplash save, a decrypted file, or an earlier download.</span>` : '';
   // an edited file waiting for a download of its PS5 to go back in (Send to PS5, with no download open)
-  const returnNote = () => `<div class="callout info return-note"><span><span>${slotLabel(returnFile.name)}</span>: <span>${S.state?.console ? 'Your save is ready to send to your PS5. Download from it below, or open an earlier download, then choose the save your file replaces.' : 'Your save is ready to send to your PS5. Find your PS5 below: a recent download from it that wasn’t sent back opens by itself.'}</span></span>
-      <button class="link" type="button" data-act="return-cancel">Cancel</button></div>${journey('pick', otherPlatform(returnFrom) ? returnFrom : 'ps5', true)}`;
+  const returnNote = () => `<div class="callout info return-note"><div><strong>File ready: <span data-no-i18n>${esc(returnFile.name)}</span></strong>
+      <p>Your file is kept ready here. Sending it needs a complete download from your PS5, including its account and transfer files. A SARC or memory.dat file alone does not contain those files.</p>
+      <p>${S.state?.console ? 'Download from your PS5 below, or choose an earlier download. Your file will replace the matching save after you confirm.' : 'Find and pair your PS5 below, then download from it or choose an earlier download.'}</p>
+      <p class="note">An earlier download sends its other saves back too. Use a fresh download to keep your latest progress in every slot.</p>
+      <div class="row">${S.state?.console ? '<button class="btn small" type="button" data-act="open-local-pick">Choose an earlier PS5 download</button>' : ''}
+      <button class="link" type="button" data-act="return-cancel">Cancel</button></div></div></div>${journey('pick', otherPlatform(returnFrom) ? returnFrom : 'ps5', true)}`;
 
   // the picker's list: the latest download, then earlier ones, the copies recovered into them and the saves edited on this
   // computer, each a card with its date in the page's language
@@ -2912,7 +2951,7 @@
       // decrypted file of Export the file is not what the game reads there, so the page says so.
       const image = slot === 'SARC0015' ? 'sdimg_sce_sdmemory' : 'sdimg_SAVEDATA' + slot, inner = slot === 'SARC0015' ? 'memory.dat' : slot;
       return `${otherPlatform(src) ? `<p class="plat-risk">${riskTag('caution')}<span>An Xbox Autosave has been loaded on a jailbroken PS5 through Garlic Manager. Sending one with Data Transfer hasn’t been tested yet.</span></p>${journey('pick', src)}`
-          : '<p class="detail">Send your edited save straight to your PS5 (any unsaved edits are saved first), or export the file.</p>'}
+          : '<p class="detail">Send this file using a complete PS5 download (any unsaved edits are saved first), or export the file.</p>'}
         <div class="row"><button class="btn primary" type="button" data-act="local-return">${ic('send', 1)}Send to PS5</button>
           <button class="btn" type="button" data-act="local-export">${ic('download')}Export the file</button></div>
         <details class="other-save" data-keep="ps5Garlic" ${S.keep.ps5Garlic ? 'open' : ''}><summary>${ic('chevron-down')}Jailbroken PS5 with Garlic Manager</summary>
@@ -4025,10 +4064,11 @@
   // the home of the Edit step: what people come to do, each a card with what it covers and its edits so far; the other
   // sections as small buttons under More tools (nothing is left out: every section is one click from here)
   function taskHub(s) {
-    const pct = overallOf(s);
-    const status = {money: (() => { const bank = (s.items || []).find(x => x.kind === 'bank'); return bank ? `<span>Bank</span> <span class="cash fig">$${nf.format(bank.value)}</span>` : ''; })(),
+    const preview = S.editorPreview;
+    const pct = preview ? null : overallOf(s);
+    const status = preview ? {} : {money: (() => { const bank = (s.items || []).find(x => x.kind === 'bank'); return bank ? `<span>Bank</span> <span class="cash fig">$${nf.format(bank.value)}</span>` : ''; })(),
       complete: pct != null ? `<span class="fig">${esc(`${nf2.format(pct)}% complete`)}</span>` : ''};
-    return `${supportNudge()}<section class="hub" aria-labelledby="hub-h"><h2 class="hub-h" id="hub-h">What do you want to change?</h2>
+    return `${preview ? '' : supportNudge()}<section class="hub" aria-labelledby="hub-h"><h2 class="hub-h" id="hub-h">What do you want to change?</h2>
       ${paCard(s)}
       <ul class="hub-grid" role="list">${TASKS.map(([id, title, line, icon, tab, sub, counts]) => `
         <li><button type="button" class="task${id === 'fix' ? ' is-fix' : ''}" data-act="tab" data-tab="${tab}"${sub ? ` data-sub="${sub}"` : ''} id="task-${id}" aria-describedby="task-${id}-d">
@@ -4045,10 +4085,10 @@
   // inside a section: back to the tasks, and every section as a chip (the same tabs as before, smaller); the bar stays at
   // the top of the window while the section scrolls, with the save's slot and mission, so the save is always in view
   function sectionNav(sel) {
-    const s = slotOf(S.slot);
+    const preview = S.editorPreview, s = preview ? null : slotOf(S.slot);
     return `<div class="edit-nav" data-edit-nav>
         <div class="en-row"><button type="button" class="btn small quiet en-back" data-act="tab" data-tab="overview">${ic('chevron-right')}All tasks</button>
-          <span class="en-save">${slotTag(s)}${pendingDec(s) ? `<h1 class="en-t" id="save-h">${esc(label(s))}</h1>` : `<h1 class="en-t" id="save-h" data-no-i18n>${esc(missionName(s))}</h1>`}${noteTag(s)}${saved(s.savedAt)}</span></div>
+          <span class="en-save">${preview ? '<h1 class="en-t" id="save-h">Editor preview · no save selected</h1>' : `${slotTag(s)}${pendingDec(s) ? `<h1 class="en-t" id="save-h">${esc(label(s))}</h1>` : `<h1 class="en-t" id="save-h" data-no-i18n>${esc(missionName(s))}</h1>`}${noteTag(s)}${saved(s.savedAt)}`}</span></div>
         <div class="sections" role="tablist" aria-label="What to edit">${SECTIONS.filter(([id]) => id !== 'overview').map(([id, name, icon]) => `
           <button class="round" role="tab" id="tab-${id}" aria-selected="${sel === id}" aria-controls="panel" tabindex="${sel === id ? 0 : -1}" data-act="tab" data-tab="${id}"><span class="disc">${ic(icon)}<span class="tag" data-count="${id}"></span></span><span class="lbl">${name}</span></button>`).join('')}</div></div>`;
   }
@@ -4394,6 +4434,7 @@
   const DK = {asked: {}, offers: {}, sent: {}, timer: 0, busy: false};
   const dkLocal = () => { try { const v = JSON.parse(localStorage.getItem(DK_LOCAL) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
   function dkLocalSet(key, rec) {
+    if (globalThis.SG_EDITOR_EXAMPLE) return;
     try {
       const all = dkLocal(), now = Date.now() / 1000;
       if (rec) all[key] = rec; else delete all[key];
@@ -4405,6 +4446,7 @@
   }
   // each state: ask once for the drafts kept for the saves open now, then keep the drafts up to date
   function dkState(st) {
+    if (globalThis.SG_EDITOR_EXAMPLE) return;
     const ask = (st.slots || []).filter(x => x.draftKey && !(x.draftKey in DK.asked));
     if (ask.length && !DK.busy) {
       DK.busy = true;
@@ -4451,6 +4493,7 @@
   function dkSchedule() { if (!DK.timer) DK.timer = setTimeout(() => dkFlush(false), 800); }
   // the drafts that changed, kept (final: the page is going away, so the request outlives it)
   function dkFlush(final) {
+    if (globalThis.SG_EDITOR_EXAMPLE) return;
     clearTimeout(DK.timer); DK.timer = 0;
     if (typeof ST !== 'undefined' && ST.pv) { if (final) stPvEnd(false); else { dkSchedule(); return []; } }   // EXPCODES' FORK: HOVER PREVIEW: never written; tried again once it is off
     const sent = [];
@@ -7692,16 +7735,16 @@
     return {avail, staged};
   }
   function wdSubTabs(s, gunsHere, sub) {
-    const W = S.wd, who = W.who, X = WDX, d = draftOf(s.file);
-    const styleAvail = [...WD_STYLE_SET].reduce((a, cat) => a + (cat === 'tattoos' ? ttOffered(s.file, who) : wdOffered(s.file, who, cat).length), 0);
-    const styleStaged = wdPicks(s.file, who).filter(p => WD_STYLE_SET.has(X.byId.get(p.item)?.cat)).length + ttPicked(s.file, who);
-    const wepAvail = wdOffered(s.file, who, 'weapons').length + gunsHere.reduce((a, g) => a + wdGear(s.file, who, g).length, 0);
-    const wepStaged = wdPicks(s.file, who).filter(p => { const c = X.byId.get(p.item)?.cat; return c === 'weapons' || c === 'gear'; }).length + ggCountWho(d.gunGear, who);
-    const outfitAvail = ofOpen(s.file, who).length;
-    const outfitStaged = ofPicks(s.file, who).length + ofClears(s.file, who).length;
-    const oc = ofChar(s.file, who), edCount = oc && !oc.problem && oc.inUse != null ? `${nf.format(oc.inUse)}/${nf.format(ofData(s.file)?.slots || 11)}` : '';
-    const edStaged = Object.keys(d.outfitEditor?.[who]?.slots || {}).length;
-    const tools = wdToolsCount(s, who);
+    const preview = S.editorPreview, W = S.wd, who = W.who, X = WDX, d = preview ? {} : draftOf(s.file);
+    const styleAvail = preview ? 0 : [...WD_STYLE_SET].reduce((a, cat) => a + (cat === 'tattoos' ? ttOffered(s.file, who) : wdOffered(s.file, who, cat).length), 0);
+    const styleStaged = preview ? 0 : wdPicks(s.file, who).filter(p => WD_STYLE_SET.has(X.byId.get(p.item)?.cat)).length + ttPicked(s.file, who);
+    const wepAvail = preview ? 0 : wdOffered(s.file, who, 'weapons').length + gunsHere.reduce((a, g) => a + wdGear(s.file, who, g).length, 0);
+    const wepStaged = preview ? 0 : wdPicks(s.file, who).filter(p => { const c = X.byId.get(p.item)?.cat; return c === 'weapons' || c === 'gear'; }).length + ggCountWho(d.gunGear, who);
+    const outfitAvail = preview ? 0 : ofOpen(s.file, who).length;
+    const outfitStaged = preview ? 0 : ofPicks(s.file, who).length + ofClears(s.file, who).length;
+    const oc = preview ? null : ofChar(s.file, who), edCount = oc && !oc.problem && oc.inUse != null ? `${nf.format(oc.inUse)}/${nf.format(ofData(s.file)?.slots || 11)}` : '';
+    const edStaged = preview ? 0 : Object.keys(d.outfitEditor?.[who]?.slots || {}).length;
+    const tools = preview ? {avail: 0, staged: 0} : wdToolsCount(s, who);
     // 1.53.0 redesign: five big tiles, each with one line on what it is for, and a dot counting what is picked there (how
     // many items each part offers shows in the part itself, so the tiles carry no second number)
     const tabs = [
@@ -7709,7 +7752,7 @@
       ['weapons', 'Weapons & gear', 'gun', 'Weapons and parts for your guns', nf.format(wepAvail), wepStaged],
       ['outfits', 'Saved outfits', 'hanger', 'Ready-made and story outfits', nf.format(outfitAvail), outfitStaged],
       ['editor', 'Outfit editor', 'sliders', 'Make your own outfit in 3D', edCount, edStaged],
-      ['barber', 'Barber & salon', 'scissors', 'Hairstyles, colours, beards and nails', '', bbStaged(s.file, who) + nlStaged(s.file, who) + clStaged(s.file, who)],
+      ['barber', 'Barber & salon', 'scissors', 'Hairstyles, colours, beards and nails', '', preview ? 0 : bbStaged(s.file, who) + nlStaged(s.file, who) + clStaged(s.file, who)],
       ['tools', 'Tools & hair', 'wrench', 'Hair and repairs', tools.avail ? nf.format(tools.avail) : '', tools.staged],
     ];
     return `<nav class="ga-tabs wd-tabs wd3-tabs" role="tablist" aria-label="Wardrobe sections">${tabs.map(([id, label, icon, line, count, staged]) => `
@@ -9376,6 +9419,7 @@
   }
   // the card on the Edit step's main view: who is on offer, one button to NPC swap, and what is picked
   function paCard(s) {
+    if (!s?.file) return ''; // Catalogue-only callers have no example or connected slot.
     const items = S.items[s.file], list = items?.charLooks?.characters ? paList(s.file).map(p => [p.id, p.name]) : PA_LOOKS;
     if (!list.length) return '';
     const picked = paPicked(s.file);
@@ -13339,7 +13383,9 @@
 
   // Segmented sub-navigation bar inside Garage: Your garages · Add a car · Police & emergency · Edition & Special · Garages and properties
   function gaSubTabs(s, plan, sub) {
-    const G = S.garage[s.file], X = gaIndex(G), g = gaDraft(s.file), expOn = gaExpOn(s.file);
+    const reference = s?.catalogueReference;
+    const G = reference || S.garage[s.file], X = reference ? {models: G.catalogue || []} : gaIndex(G);
+    const g = reference ? {add: {}, give: {}, moves: []} : gaDraft(s.file), expOn = reference || gaExpOn(s.file);
     const totalCars = (G.vehicles || []).length;
     const visCatalog = X.models.filter(m => gaClassSpecial(m) || ((!m.special || expOn) && (expOn || (m.tag !== 'garage_unseen' && !gaBare(m) && !m.editionMissing)))).length;
     const polPicks = Object.values(g.add).filter(a => a.police).length;
@@ -13353,19 +13399,19 @@
       + Object.keys(g.sirens || {}).length + Object.keys(g.owners || {}).length + (g.moves || []).length
       + Object.keys(g.untag || {}).length + Object.keys(g.untrack || {}).length + (g.tracker ? 1 : 0);
     const propStaged = Object.keys(g.give || {}).length;
-    const addActive = !!(S.ga.replaceFor?.file === s.file || gaTarget(s.file, plan));
+    const addActive = !reference && !!(S.ga.replaceFor?.file === s.file || gaTarget(s.file, plan));
     const tabs = [
-      ['mine', 'Your garages', 'car', nf.format(totalCars), mineStaged],
+      ['mine', 'Your garages', 'car', reference ? '—' : nf.format(totalCars), mineStaged],
       // 1.57.0 (studiomerge): one car editor. The Mod shop's tab is gone: its slots, Force, plate, Parts from other cars,
       // paint and tint are in the Car Editor Studio (expcodes' fork), which counts the cars both of them changed
-      ['merge', 'Car Editor Studio', 'wrench', nf.format(geCars(s, plan).length), new Set([...Object.keys(g.mods || {}), ...Object.keys(g.swaps || {}), ...Object.keys(g.finish || {}), ...Object.keys(g.mm || {}).filter(k => Object.keys(g.mm[k] || {}).length)]).size
+      ['merge', 'Car Editor Studio', 'wrench', reference ? '—' : nf.format(geCars(s, plan).length), new Set([...Object.keys(g.mods || {}), ...Object.keys(g.swaps || {}), ...Object.keys(g.finish || {}), ...Object.keys(g.mm || {}).filter(k => Object.keys(g.mm[k] || {}).length)]).size
         + Object.values(g.add).filter(a => (a.mods && Object.keys(a.mods).length) || gaSirenOk(a.siren)).length],   // EXPCODES' FORK
       ['trunks', 'Trunks', 'trunk', nf.format((G.vehicles || []).filter(v => (v.trunk?.size || 0) > 0).length), Object.keys(g.trunks || {}).length + Object.values(g.add || {}).filter(a => a?.trunkEdit).length],
       ['add', 'Add a car', 'plus', nf.format(visCatalog), addPicks, addActive],
       ['police', 'Police & emergency', 'wanted', nf.format((G.policeLooks || []).length), polPicks],
       ['special', 'Edition & Special', 'trophy', nf.format(edSpecCount), specPicks],
-      ['props', 'Garages and properties', 'grid', `${nf.format(ownedProps)}/${nf.format(normProps.length)}`, propStaged],
-      ['share', 'Share & import', 'send', nf.format((G.vehicles || []).filter(v => v.shareable).length), Object.keys(g.shared || {}).length],
+      ['props', 'Garages and properties', 'grid', reference ? nf.format((G.properties || []).length) : `${nf.format(ownedProps)}/${nf.format(normProps.length)}`, propStaged],
+      ['share', 'Share & import', 'send', reference ? '—' : nf.format((G.vehicles || []).filter(v => v.shareable).length), Object.keys(g.shared || {}).length],
     ];
     return `<nav class="ga-tabs ga-subtabs" role="tablist" aria-label="Garage sections">${tabs.map(([id, label, icon, count, staged, pulse]) => `
       <button type="button" class="ga-tab${sub === id ? ' is-on' : ''}${pulse ? ' is-pulse' : ''}" role="tab" id="ga-tab-${id}" aria-selected="${sub === id}" aria-controls="ga-stage" tabindex="${sub === id ? 0 : -1}" data-act="ga-sub" data-sub="${id}">
@@ -14059,7 +14105,7 @@
       ? '<div class="empty"><p>No vehicles match. Clear the search.</p></div>' : '';
     // the phone's 40 vehicles reached: Add a car here is greyed out on the free spots below, and this says why
     const limit = !room && !qWords.length ? gaBlockNote(s.file, plan, 'limit', true) : '';
-    return `${gk !== '__loose' ? gaUpgradeBar(s.file, plan) : ''}${limit}${noGarageEmpty}${garageSections}${looseSection}${nothingMatched}`;
+    return `${gk !== '__loose' ? gaBulkPlateBar(s.file, plan) + gaUpgradeBar(s.file, plan) : ''}${limit}${noGarageEmpty}${garageSections}${looseSection}${nothingMatched}`;
   }
 
   // the spot a car could move to: its own and compatible free spots, by garage
@@ -14314,6 +14360,93 @@
     const desc = [`${sid}-n`, untested ? `ga-plate-untested-${k}` : '', v.plateReverts && !p ? `ga-plate-revert-${k}` : '', `ga-plate-err-${k}`].filter(Boolean).join(' ');
     return gaPlateField({id: `ga-plate-${k}`, data: `data-ga-plate="${k}"`, l: h.l, r: h.r, pic: p && !h.error ? gaLay(h.l, h.r) : v.plate || '',
       describe: desc}) + gaPlateErr('ga-plate-err-' + k) + warn;
+  }
+  // Bulk plates use the same fields and per-record draft edits as Change this car. The panel and undo history
+  // belong to this draft only: they are never sent to the engine or copied to another save.
+  const gaBulkPlateStates = new WeakMap();
+  function gaBulkPlateState(file) {
+    const g = gaDraft(file);
+    const saved = JSON.stringify(S.state?.slots?.find(s => s.file === file)?.applied?.garage || null);
+    if (!gaBulkPlateStates.has(g)) gaBulkPlateStates.set(g, {open: false, l: '', r: '', scope: '', undo: [], saved});
+    const b = gaBulkPlateStates.get(g);
+    if (b.saved !== saved) { b.saved = saved; b.undo = []; }  // Save edits ends this pending action's undo history
+    return b;
+  }
+  function gaBulkPlateInfo(file, plan, scope = gaBulkPlateState(file).scope) {
+    const g = gaDraft(file), b = gaBulkPlateState(file), eligible = [], change = [];
+    const parked = new Map([...plan.spots.values()].filter(o => o.car?.v).map(o => [o.car.v, o]));
+    const going = new Set([...Object.entries(g.remove), ...Object.entries(g.replace)].flatMap(([k, r]) => [k, r.ident]));
+    for (const sh of Object.values(g.shared || {})) if (sh.replace) going.add(sh.replace);
+    const problem = gaPlateProblem(b.l, b.r) || gaParsePlate(gaPlateText(b.l, b.r)).error;
+    const text = problem ? '' : gaPlateText(b.l, b.r);
+    let skipped = 0, already = 0, untested = 0;
+    for (const v of S.garage[file]?.vehicles || []) {
+      const o = parked.get(v);
+      if (scope && o?.garage.pid !== scope && !v.spotId?.startsWith(scope + ':')) continue;
+      if (!o || !v.plateEdit || !v.key || [v.key, v.spotId, o.id].some(k => k && going.has(k))) { skipped++; continue; }
+      eligible.push(v);
+      if (v.plateTested === false) untested++;
+      if (!problem) {
+        if ((g.plates[v.key]?.to ?? v.plate) === text) already++;
+        else change.push(v);
+      }
+    }
+    return {eligible, change, skipped, already, untested, problem, text};
+  }
+  // A later individual edit, even Reset or entering the same plate, is the user's latest choice. Older bulk
+  // actions must never restore over it. Object identity also keeps successive bulk actions independently undoable.
+  function gaBulkPlateTouch(file, key) {
+    for (const action of gaBulkPlateState(file).undo) for (const e of action) if (e.key === key) e.touched = true;
+  }
+  function gaBulkPlateApply(file) {
+    const g = gaDraft(file), b = gaBulkPlateState(file), info = gaBulkPlateInfo(file, gaPlan(file));
+    if (info.problem || !info.change.length) return 0;
+    const action = [];
+    for (const v of info.change) {
+      const before = g.plates[v.key];
+      if (v.plate === info.text) delete g.plates[v.key];
+      else g.plates[v.key] = {key: v.key, from: v.plate || '', to: info.text};
+      action.push({key: v.key, before, after: g.plates[v.key]});
+    }
+    b.undo.push(action);
+    return action.length;
+  }
+  function gaBulkPlateUndo(file) {
+    const g = gaDraft(file), b = gaBulkPlateState(file), action = b.undo.pop() || [];
+    const eligible = new Set(gaBulkPlateInfo(file, gaPlan(file), '').eligible.map(v => v.key));
+    let restored = 0;
+    for (const e of action) {
+      if (e.touched || !eligible.has(e.key) || g.plates[e.key] !== e.after) continue;
+      if (e.before) g.plates[e.key] = e.before; else delete g.plates[e.key];
+      restored++;
+    }
+    return restored;
+  }
+  function gaBulkPlateCounts(info) {
+    return `<span><b>${nf.format(info.eligible.length)}</b> eligible vehicles</span><span><b>${nf.format(info.already)}</b> already using this plate</span><span><b>${nf.format(info.skipped)}</b> skipped</span>
+      ${info.untested ? `<span class="note warn">${esc(`Placeholder or street-form records: ${nf.format(info.untested)}. Their plates may not stay after loading the game.`)}</span>` : ''}`;
+  }
+  function gaBulkPlateRefresh(file, box) {
+    const info = gaBulkPlateInfo(file, gaPlan(file)), panel = box.closest('.ga-bulk-plates');
+    const counts = panel?.querySelector('[data-ga-bulk-counts]'), apply = panel?.querySelector('[data-act="ga-plates-apply"]');
+    if (counts) counts.innerHTML = gaBulkPlateCounts(info);
+    if (apply) apply.disabled = !!info.problem || !info.change.length;
+  }
+  function gaBulkPlateBar(file, plan) {
+    const b = gaBulkPlateState(file), info = gaBulkPlateInfo(file, plan), id = 'ga-bulk-plate';
+    const undo = b.undo.length ? `<button type="button" class="btn small quiet" data-act="ga-plates-undo">${ic('restore')}Undo last plate change</button>` : '';
+    if (!b.open) return `<div class="ga-up-bar"><span class="ga-up-bar-txt">${ic('car')}<span>Give your parked cars the same plate.</span></span>
+      <span class="ga-up-bar-acts"><button type="button" class="btn small" data-act="ga-plates-open" aria-expanded="false">Change all plates</button>${undo}</span></div>`;
+    const groups = gaPropGroups(plan);
+    return `<section class="ga-bulk-plates" aria-labelledby="ga-bulk-title"><div class="section-head"><h4 id="ga-bulk-title">Change all license plates</h4>${riskTag('experimental')}
+      <p id="ga-bulk-help">Only eligible parked vehicles are changed. Unsupported vehicles, cars being removed or replaced, and new picks keep their own plates.</p></div>
+      <div class="ga-bulk-fields">${gaPlateField({id, data: 'data-ga-bulk-plate', l: b.l, r: b.r, pic: gaLay(b.l, b.r), describe: 'ga-bulk-help ga-bulk-warning ga-bulk-error'})}
+      <label class="ga-sel"><span>Scope</span><select data-ga-bulk-scope><option value=""${b.scope ? '' : ' selected'}>All garages</option>
+        ${groups.map(grp => `<option value="${esc(grp.pid)}"${b.scope === grp.pid ? ' selected' : ''}>${esc(gaPropText(grp.head.prop))}${grp.pid === S.ga.garageKey ? ' (selected garage)' : ''}</option>`).join('')}</select></label></div>
+      ${gaPlateErr('ga-bulk-error')}<div class="ga-bulk-counts" data-ga-bulk-counts role="status" aria-live="polite">${gaBulkPlateCounts(info)}</div>
+      <p class="note" id="ga-bulk-warning">Bulk plate editing is not tested on a console. This stages changes only; use Save edits when ready. Undo works in this editing session until saving or reloading, and keeps later individual edits.</p>
+      <div class="ga-up-bar-acts"><button type="button" class="btn small primary" data-act="ga-plates-apply"${info.problem || !info.change.length ? ' disabled' : ''}>Apply to all eligible vehicles</button>${undo}
+        <button type="button" class="btn small quiet" data-act="ga-plates-close">Close</button></div></section>`;
   }
   function gaUpgradeCtl(file, v, sid) {
     const G = S.garage[file], items = G?.upgrades?.items;
@@ -16777,8 +16910,19 @@
   // a part is [its list's joaat, its word]; from an SGP2 code the list may be '' (found from the word on apply)
   const stPreOk = p => !!p && typeof p.name === 'string' && /^[0-9a-f]{8}$/.test(p.model || '') && Array.isArray(p.items) && p.items.length > 0 && p.items.length <= 255
     && p.items.every(x => Array.isArray(x) && (/^[0-9a-f]{8}$/.test(x[0]) ? /^([0-9a-f]{8})?$/.test(x[1]) : x[0] === '' && /^[0-9a-f]{8}$/.test(x[1])));
-  const stPreAll = () => { try { const j = JSON.parse(localStorage.getItem(ST_PRE_KEY) || '[]'); return Array.isArray(j) ? j.filter(stPreOk) : []; } catch { return []; } };
-  const stPrePut = l => { try { localStorage.setItem(ST_PRE_KEY, JSON.stringify(l.slice(0, 200))); } catch { /* full or private */ } };
+  let standardStudioPresets = [], standardPresetWrites = Promise.resolve();
+  const stPreAll = () => standardStudioPresets.filter(stPreOk);
+  function stPrePut(list, success = () => {}) {
+    // Update the visible list immediately; only acknowledge saving after the app has committed it.
+    const records = list.map(p => ({...p, format: 'standard'}));
+    standardStudioPresets = records;
+    standardPresetWrites = standardPresetWrites.then(() => presetRequest({replaceStandard: records})).then(() => {
+      ST.storageError = ''; success();
+    }).catch(() => {
+      ST.storageError = 'Could not save your preset changes. Check the app data folder and try again.';
+    }).finally(() => geRefresh());
+    return standardPresetWrites;
+  }
   const stPreId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   function stPreTake(s, car, name) {
     const info = stInfo(s, car), items = [];
@@ -16887,7 +17031,7 @@
       <div class="st-pre-f"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" aria-label="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
       ${my}
       <div class="st-pre-f"><input type="text" data-st-pre-in placeholder="${esc(T('Paste a preset code'))}" aria-label="${esc(T('Paste a preset code'))}" autocomplete="off" spellcheck="false"><button type="button" class="st-chip" data-act="st-pre-import">${ic('download')}${esc(T('Import'))}</button></div>
-      ${ST.preErr ? `<p class="st-note st-err" role="alert">${esc(T(ST_PRE_ERR[ST.preErr] || ST_PRE_ERR.bad))}</p>` : ''}${stBuiltinUi(s, car, live, X)}`;
+      ${ST.storageError ? `<p class="st-note st-err" role="alert">${esc(ST.storageError)}</p>` : ''}${ST.preErr ? `<p class="st-note st-err" role="alert">${esc(T(ST_PRE_ERR[ST.preErr] || ST_PRE_ERR.bad))}</p>` : ''}${stBuiltinUi(s, car, live, X)}`;
   }
   // READY-MADE PRESETS (1.57.0, garagefeel; the idea is expcodes', read again from the game, see
   // tools/gen_studiohandling.py PRESETS): the carbon part finishes of the game's special '90 Elegy, put on through the
@@ -16948,6 +17092,8 @@
     S.ga.sub = 'merge';                // the studio draws Merge Cars' looks in 3D (geMount), so it stands on that tab
   }
   function stAct(b) {
+    if (b.dataset.act === 'st-model-setup') { stImpLater(); globalThis.SG_CAR_MODELS.open(); return; }
+    if (b.dataset.act === 'st-cat' && b.dataset.cat === 'presets') { presetError = ''; ensureStudioPresets(); }
     const a = b.dataset.act, s = slotOf(S.slot);
     if (!s) return;
     // EXPCODES' FORK: the high-quality studio's clicks (stActHq), and its buttons on this one
@@ -17066,7 +17212,7 @@
     if (a === 'st-pre-save') {
       const car = geCar(), p = car && stPreTake(s, car, main.querySelector('[data-st-pre-name]')?.value || '');
       if (!p) return;
-      stPrePut([p, ...stPreAll()]); ST.preErr = ''; stSay(`${T('Preset saved')}: ${p.name}`, true); geRefresh();
+      stPrePut([p, ...stPreAll()], () => { ST.preErr = ''; stSay(`${T('Preset saved')}: ${p.name}`, true); });
       return;
     }
     if (a === 'st-pre-code') { const p = stPreAll().find(x => x.id === b.dataset.id); ST.preCode = p && ST.preCode?.id !== p.id ? {id: p.id, code: stPreCode(p, geSlots(s.file, p.model) || null)} : null; geRefresh(); main.querySelector('.st-pre-code')?.select(); return; }
@@ -17074,7 +17220,7 @@
     if (a === 'st-pre-import') {
       const r = stPreRead(main.querySelector('[data-st-pre-in]')?.value || '');
       ST.preErr = r.err || '';
-      if (r.p) { stPrePut([r.p, ...stPreAll()]); stSay(`${T('Preset added')}: ${r.p.name}`, true); }
+      if (r.p) { stPrePut([r.p, ...stPreAll()], () => stSay(`${T('Preset added')}: ${r.p.name}`, true)); }
       geRefresh();
       return;
     }
@@ -17131,10 +17277,18 @@
     if (MMHQ.state !== 'idle') return MMHQ.state === 'ok';
     MMHQ.state = 'wait';
     // EXPCODES' FORK: game.json = facts read straight from the game's files (scripts/gamedata.py): the wheel fitment records
-    Promise.all([fetch('mm-hq/index.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null),
-      fetch('mm-hq/game.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null)]).then(([j, game]) => {
+    fetch('mm-hq/index.json?installed=1', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(async j => {
+      const game = j?.files?.includes('game.json') ? await fetch('mm-hq/game.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null) : null;
       MMHQ.game = game && typeof game === 'object' ? game : null;
       if (j && j.cars) { MMHQ.cars = j.cars; MMHQ.files = new Set(j.files || []); MMHQ.paint = j.paint || {}; MMHQ.colours = j.colours || []; MMHQ.rimZones = j.rimZones || {}; MMHQ.fitment = j.fitment || {}; MMHQ.fitWords = j.fitWords || {}; MMHQ.kitRide = j.kitRide || {}; MMHQ.handling = j.handling || {}; MMHQ.labelRegions = j.labelRegions || {}; for (const [w, f] of Object.entries(MMHQ.fitWords)) { const n = Array.isArray(f) ? mmFitLabel(Number(w), f[3]) : null; if (n) f[3] = n; } MMHQ.state = 'ok'; } else MMHQ.state = 'none';
+      if (j?.cars && j.studioIndex !== 2) {
+        // The installed index draws immediately while the local engine builds the extra
+        // fitment and search metadata for legacy libraries. Imports replace MMHQ.files.
+        const files = MMHQ.files;
+        fetch('mm-hq/index.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(index => {
+          if (files === MMHQ.files && index?.kitRide) { MMHQ.kitRide = index.kitRide; geRefresh(); }
+        }).catch(() => { /* the installed index still supports the model viewer */ });
+      }
       geRefresh();
     }).catch(() => { MMHQ.state = 'none'; });
     return false;
@@ -17144,16 +17298,18 @@
   function mmHqData(asset) {
     if (MMHQ.data[asset]) return MMHQ.data[asset];
     if (!MMHQ.wait[asset]) {
+      const store = MMHQ.data;
       MMHQ.wait[asset] = true;
       Promise.all([`mm-hq/${asset}.opts.json`, `mm-hq/${asset}_parts.opts.json`].map(u => fetch(u, {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject(r.status))))
         .then(([opts, parts]) => {
+          if (store !== MMHQ.data) return;
           const optCat = new Map();
           const catGroup = new Map();
           for (const c of opts.categories || []) { catGroup.set(c.id >>> 0, c.group || ''); for (const o of c.options || []) if (!optCat.has(o >>> 0)) optCat.set(o >>> 0, c.id >>> 0); }
           mmFitRelabel(parts.labels);
           MMHQ.data[asset] = {opts, parts, optCat, catGroup};
           geRefresh();
-        }).catch(() => { MMHQ.data[asset] = {failed: true}; });
+        }).catch(() => { if (store === MMHQ.data) { store[asset] = {failed: true}; geRefresh(); } });
     }
     return null;
   }
@@ -17451,7 +17607,7 @@
       // the tyre decals' file is listed but didn't load: nothing of it is drawn
       if (!TJ) { if (MMPR.t.state === 'none') res.set(w, {drawn: false, lack: true}); continue; }
       const o = TJ.options?.[String(w >>> 0)];
-      let n = 0, miss = 0;
+      let n = 0, miss = o?.prints?.length ? 0 : 1;
       for (const p of o?.prints || []) {
         const img = 'tyremask_' + p.img;
         if (!p.img || !MMHQ.files.has(img) || !(p.uv >= 1 && p.uv <= 4)) { miss++; continue; }
@@ -17463,7 +17619,7 @@
     }
     for (const w of aw) {
       const liv = AJ?.liveries?.[String(w >>> 0)];
-      if (!liv) continue;
+      if (!liv) { if (MMPR.a.state !== 'wait') res.set(w, {drawn: false, lack: true}); continue; }
       let n = 0, miss = (liv.texts || []).length;
       for (const p of liv.prints || []) {
         const img = p.img ? 'airprint_' + p.img : '';
@@ -17491,6 +17647,15 @@
     const d = mmHqData(a);
     if (!d) return 'wait';
     if (d.failed) return null;
+    if (car.rzFrom) {
+      // Each random donor has independent option metadata. Start at most four
+      // donors at once before assembling, so a roll needn't wait on them serially.
+      const pending = new Set(Object.values(car.rzFrom).map(model => MMHQ.cars[model]).filter(asset => asset && !MMHQ.data[asset]));
+      if (pending.size) {
+        for (const asset of [...pending].slice(0, 4)) mmHqData(asset);
+        return 'wait';
+      }
+    }
     const words = mmHqWords(file, car, d);
     const pieces = [], hidden = [], missing = [], geo = d.parts.partGeometry || {};
     // EXPCODES' FORK: the lists a part of another car takes on this car: its own part of that list isn't drawn (as in the game)
@@ -18118,7 +18283,7 @@
       <header class="st-top">
         <button type="button" class="st-icon" data-act="st-exit" aria-label="${esc(T('Close the studio'))}" title="${esc(T('Close the studio'))}">${ic('x')}</button>
         <span class="st-brand">${esc(T('Car Editor Studio'))}</span>${PM_BADGE}${riskTag('experimental')}
-        <button type="button" class="st-impb" data-act="st-hq-open" title="${esc(T('Bring in the high-quality 3D car files from this computer: a folder or a zip such as mm-hq.zip'))}">${ic('upload')}${esc(T('Import 3D models'))}</button>
+        <button type="button" class="st-impb" data-act="st-model-setup">${ic('download')}${esc(T('3D models'))}</button> <button type="button" class="st-impb" data-act="st-hq-open" title="${esc(T('Bring in the high-quality 3D car files from this computer: a folder or a zip such as mm-hq.zip'))}">${ic('upload')}${esc(T('Import 3D models'))}</button>
         <span class="st-title"><b data-no-i18n>${esc(car.label)}</b><span class="st-kicker">${esc(car.where)}</span>${pills}</span>
         <span class="st-sp"></span>
         <span class="st-count">${esc(T('Changes'))} <b>${nf.format(total)}</b> · ${esc(T('Cars'))} <b>${nf.format(edited)}</b></span>
@@ -18130,7 +18295,7 @@
       <aside class="st-strip" aria-label="${esc(T('Your cars'))}"><div class="st-strip-h"><b>${esc(T('Your cars'))}</b><span>${nf.format(cars.length)}</span></div><button type="button" class="st-allb${ST.all ? ' is-on' : ''}" data-act="st-all" aria-pressed="${!!ST.all}">${ic('car')}${esc(T('All vehicles'))}<span>${nf.format(Object.keys(pmGarage()).length)}</span></button><div class="st-cars">${strip}</div></aside>
       <section class="st-view">
         <div class="st-stage" data-ge3d-host data-no-i18n tabindex="0" role="img" aria-label="${esc(`${T('3D model')}: ${car.label}`)}"></div>
-        ${ST.cat === 'discover' && ST.rz && !ST.g && !ST.all ? `<div class="st-rz"><div class="st-rz-host" data-rz-host data-no-i18n></div><span class="st-rz-cap">${esc(T('Randomizer'))} · ${nf.format(ST.rz.rows?.length || 0)} ${esc(T('random parts'))} · ${esc(T('click a part to put it on your car'))}</span></div>` : ''}
+        ${ST.cat === 'discover' && ST.rz && !ST.g && !ST.all ? `<div class="st-rz"><div class="st-rz-host" data-rz-host aria-busy="true" data-no-i18n></div><span class="st-rz-cap">${esc(T('Randomizer'))} · ${nf.format(ST.rz.rows?.length || 0)} ${esc(T('random parts'))} · ${esc(T('click a part to put it on your car'))}</span></div>` : ''}
         <div class="st-cams" role="group" aria-label="${esc(T('View controls'))}">${cam('left', 'Turn left', '⟲')}${cam('in', 'Zoom in', ic('plus'))}${cam('reset', 'Reset view', ic('refresh'))}${cam('out', 'Zoom out', ic('minus'))}${cam('right', 'Turn right', '⟳')}<button type="button" data-act="ge-spin" aria-pressed="${!!vw?.spin}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Turntable'))}" title="${esc(T('Turntable'))}">${ic('refresh')}</button>${vw?.hasSirens ? `<button type="button" data-act="ge-lights" aria-pressed="${!!vw.sirens.on}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Light bar'))}" title="${esc(T('Light bar'))}">${ic('sparkles')}</button>` : ''}<button type="button" class="st-solo" data-act="pm-solo" aria-pressed="${!!GE.solo}" ${loaded && !GE.busy ? '' : 'disabled'} title="${esc(T('Hide this car and show only the parts from other cars. Click one to hide or remove it.'))}">${esc(T(GE.solo ? 'Show car' : 'Parts only'))}</button></div>
         <p class="st-msg${GE.err ? ' is-err' : ''}" role="status" aria-live="polite">${esc(GE.msg)}</p>
         ${GE.basic && !GE.msg ? `<p class="st-basic">${esc(T('Basic model while wheels from another vehicle are on, so they show'))}</p>` : ''}
@@ -18159,7 +18324,7 @@
       <p class="st-imp-st">${esc(T('The studio is on its basic view, because the high-quality 3D car files aren’t on this PC.'))}</p>
       <p class="st-note">${esc(T('Import them to get every option list and rim, fitment and handling from other cars, presets, share codes and Merge.'))}</p>
       <p class="st-note">${esc(T('Pick the zip or the folder that holds them, for example'))} <b data-no-i18n>mm-hq.zip</b> ${esc(T('in your Downloads.'))}</p>
-      <div class="st-imp-f"><span class="st-sp"></span><button type="button" class="st-chip" data-act="st-hq-later">${esc(T('Not now'))}</button><button type="button" class="st-done" data-act="st-hq-open">${ic('upload')}${esc(T('Import 3D models'))}</button></div></div></div>`;
+      <div class="st-imp-f"><span class="st-sp"></span><button type="button" class="st-chip" data-act="st-hq-later">${esc(T('Not now'))}</button><button type="button" class="st-chip" data-act="st-model-setup">${ic('download')}${esc(T('3D models'))}</button><button type="button" class="st-done" data-act="st-hq-open">${ic('upload')}${esc(T('Import 3D models'))}</button></div></div></div>`;
   }
   function stImpUi() {
     const I = ST.imp, j = I.job || {}, f = I.found;
@@ -18230,6 +18395,7 @@
     GE.ctl?.abort(); GE.ctl = null; GE.busy = false;
     GE.viewer?.dispose(); GE.viewer = null; GE.el?.remove(); GE.el = null; GE.key = ''; GE.fail = ''; GE.msg = ''; GE.err = false;
   }
+  globalThis.addEventListener('sg-car-models-installed', () => { stImpLoaded(); if (ST.on) geRefresh(); });
   async function stImpPoll() {
     const I = ST.imp;
     if (!I) return;
@@ -19189,7 +19355,8 @@
     const hq = mmHqSpec(s.file, stRzCar(car0));
     if (!hq || hq === 'wait') return;
     const key = `${car0.model}|${hq.sig}|${hq.lsig}`, same = RZ.key.split('|')[0] === car0.model;
-    if (key === RZ.key || key === RZ.fail || RZ.busy) return;
+    if (key === RZ.key) { host.setAttribute('aria-busy', 'false'); return; }
+    if (key === RZ.fail || RZ.busy) return;
     RZ.busy = true;
     const ctl = RZ.ctl = new AbortController();
     try {
@@ -19204,6 +19371,7 @@
       await RZ.viewer.loadHQ({...hq}, {signal: ctl.signal, keepView: same});
       if (ctl.signal.aborted) return;
       RZ.key = key; RZ.fail = '';
+      main.querySelector('[data-rz-host]')?.setAttribute('aria-busy', 'false');
       RZ.viewer.resize();
     } catch (e) {
       if (!ctl.signal.aborted && e?.name !== 'AbortError') RZ.fail = key;
@@ -19212,8 +19380,62 @@
     }
     if (RZ.key === key && main.querySelector('[data-rz-host]')) rzMount();
   }
-  const stPreAllHq = () => { try { const j = JSON.parse(localStorage.getItem(ST_PRE_KEY_HQ) || '[]'); return Array.isArray(j) ? j : []; } catch { return []; } };
-  const stPrePutHq = l => { try { localStorage.setItem(ST_PRE_KEY_HQ, JSON.stringify(l)); } catch { /* full or private */ } };
+  let hqStudioPresets = [], presetLoad, presetError = '';
+  const stPreAllHq = () => hqStudioPresets.filter(p => p.format !== 'standard');
+  async function requestPresetLibrary(change) {
+    // Migrate the browser's real storage. The example iframe deliberately has only memory storage.
+    const legacy = [];
+    if (change === undefined) {
+      for (const [key, format] of [[ST_PRE_KEY_HQ, null], [ST_PRE_KEY, 'standard']]) {
+        let raw; try { raw = localStorage.getItem(key); } catch { /* browser storage may be disabled */ }
+        if (raw) legacy.push({key, raw, presets: JSON.parse(raw).map(p => format ? {...p, format} : p)});
+      }
+      if (legacy.length) change = {add: legacy.flatMap(x => x.presets)};
+    }
+    const response = await fetch('/api/studio-presets', change === undefined ? {cache: 'no-store'} : {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(change)
+    });
+    if (!response.ok) throw new Error('Preset storage unavailable');
+    const result = await response.json();
+    for (const {key, raw} of legacy) {
+      try { if (raw === localStorage.getItem(key)) localStorage.removeItem(key); } catch { /* idempotent migration */ }
+    }
+    return result;
+  }
+  async function presetRequest(change) {
+    // The example cannot send mutating requests. Its parent handles only named preset actions.
+    if (!globalThis.SG_EDITOR_EXAMPLE) return requestPresetLibrary(change);
+    if (parent === window) throw new Error('Open the editor preview from the app to use presets.');
+    const channel = new MessageChannel();
+    return new Promise((resolve, reject) => {
+      const finish = (error, value) => {
+        clearTimeout(timeout); channel.port1.close();
+        if (error) reject(new Error('Preset storage unavailable')); else resolve(value);
+      };
+      const timeout = setTimeout(() => finish(true), 12000);
+      channel.port1.onmessage = event => finish(!Array.isArray(event.data?.presets), event.data);
+      parent.postMessage({type: 'sg-studio-presets', change}, location.origin, [channel.port2]);
+    });
+  }
+  async function loadStudioPresets() {
+    hqStudioPresets = (await presetRequest()).presets;
+    standardStudioPresets = hqStudioPresets.filter(p => p.format === 'standard');
+  }
+  function ensureStudioPresets() {
+    // Re-read on entry, so another browser's changes are visible.
+    if (!presetLoad) presetLoad = loadStudioPresets().catch(() => {
+      presetError = 'Could not load or migrate presets. Your existing presets are kept.'; ST.storageError = presetError;
+    }).finally(() => { presetLoad = null; if (ST.on && ST.cat === 'presets') geRefresh(); });
+    return presetLoad;
+  }
+  async function changeStudioPresets(change, success) {
+    try {
+      if (presetLoad) await presetLoad;
+      hqStudioPresets = (await presetRequest(change)).presets;
+      presetError = ''; success();
+    } catch { presetError = 'Could not save your preset changes. Check the app data folder and try again.'; }
+    geRefresh();
+  }
   function stPreTakeHq(s, car, hq, name) {
     const M = stChModel(s, car), items = [];
     if (!M) return null;
@@ -19339,7 +19561,7 @@
       return ps.length ? `<h4 class="st-gh">${esc(T(tyre ? 'Glitched tires' : label))} <span class="st-only">${nf.format(ps.length)}</span></h4>${tyre ? `<p class="st-note">${esc(T('This livery makes the whole tires white on some vehicles.'))}</p>` : ''}${ps.map(p => { const on = pmPresetOn(set, p) || pmPresetSaved(set, car, p);
         return `<button type="button" class="st-opt${on ? ' is-on' : ''}" data-act="st-preset" data-id="${esc(p.id)}" aria-pressed="${on}" title="${esc(p.what || '')}"><span class="st-opt-n">${esc(p.name)}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; }).join('')}` : '';
     }).join('') : '';
-    return `<h4 class="st-gh">${PM_BADGE} ${esc(T('My presets'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
+    return `${presetError ? `<p class="st-note" role="alert">${esc(T(presetError))}</p>` : ''}<h4 class="st-gh">${PM_BADGE} ${esc(T('My presets'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
       <p class="st-note">${esc(T('Save this car’s whole tune under a name, put it on another car in one click, or pass it on as a code. A part the other car has no list for goes on through Merge.'))}</p>
       <div class="st-pre-f"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
       ${my}
@@ -19636,7 +19858,7 @@
     // EXPCODES' FORK: every vehicle, and merging
     if (a === 'st-all') { ST.g = false; ST.all = !ST.all; ST.y = 0; geRefresh(); if (ST.all) main.querySelector('.st-panel .st-opt.is-on')?.scrollIntoView({block: 'center'}); return; }
     // EXPCODES' FORK: IMPORT 3D MODELS
-    if (a === 'st-hq-open') { stImpOpen(); return; }
+    if (a === 'st-hq-open') { if (globalThis.SG_EDITOR_EXAMPLE) globalThis.SG_CAR_MODELS.open(); else stImpOpen(); return; }
     if (a === 'st-hq-close') { if (ST.imp && ST.imp.view !== 'run') { ST.imp = null; stImpLater(); geRefresh(); } return; }
     if (a === 'st-hq-later') { stImpLater(); geRefresh(); return; }
     if (a === 'st-hq-go') { stImpGo(b.dataset.p || ''); return; }
@@ -19649,10 +19871,10 @@
       keepY();
       const say = (t, plain) => { ST.toast = {text: t, at: Date.now(), plain: !!plain}; setTimeout(() => { if (ST.toast && Date.now() - ST.toast.at >= 5000) { ST.toast = null; main.querySelector('.st-toast')?.remove(); } }, 5100); };
       const all = stPreAllHq(), p = all.find(x => x.id === b.dataset.id) || ST_BUILTIN.find(x => x.id === b.dataset.id);
-      if (a === 'st-pre-save') { const n = stPreTakeHq(s, car, mmHqSpec(s.file, car), main.querySelector('[data-st-pre-name]')?.value); if (n) { stPrePutHq([n, ...all]); say(`${T('Preset saved')}: ${n.name}`, true); } }
-      else if (a === 'st-pre-del' && p) { stPrePutHq(all.filter(x => x !== p)); if (ST.preCode?.id === p.id) ST.preCode = null; say(`${T('Preset deleted')}: ${p.name}`, true); }
+      if (a === 'st-pre-save') { const n = stPreTakeHq(s, car, mmHqSpec(s.file, car), main.querySelector('[data-st-pre-name]')?.value); if (n) { changeStudioPresets({add: [n]}, () => say(`${T('Preset saved')}: ${n.name}`, true)); } }
+      else if (a === 'st-pre-del' && p) { changeStudioPresets({remove: p.id}, () => { if (ST.preCode?.id === p.id) ST.preCode = null; say(`${T('Preset deleted')}: ${p.name}`, true); }); }
       else if (a === 'st-pre-code' && p) { stPreCodeHq(p).then(code => { ST.preCode = {id: p.id, code}; navigator.clipboard?.writeText(code).then(() => { say(T('Share code copied'), true); geRefresh(); }, () => {}); geRefresh(); }); return; }
-      else if (a === 'st-pre-import') { stPreReadHq(main.querySelector('[data-st-pre-in]')?.value).then(n => { if (n) { stPrePutHq([n, ...stPreAllHq()]); say(`${T('Preset imported')}: ${n.name}`, true); } else say(T('That is not a Save Garage share code'), true); geRefresh(); }); return; }
+      else if (a === 'st-pre-import') { stPreReadHq(main.querySelector('[data-st-pre-in]')?.value).then(n => { if (n) { changeStudioPresets({add: [n]}, () => say(`${T('Preset imported')}: ${n.name}`, true)); } else say(T('That is not a Save Garage share code'), true); geRefresh(); }); return; }
       else if (a === 'st-pre-apply' || a === 'st-preset' || a === 'st-fresh') {
         const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
         if (a === 'st-preset') { pmPreset(s, car, b.dataset.id, true); mmKeep(s.file, car); pmDropEmpty(s.file, car); if (pmWrites(s.file, car)) gaTidy(s.file); say(`${T('Look')}: ${PM_PRESETS.find(x => x.id === b.dataset.id)?.name || ''}`); }
@@ -19709,12 +19931,12 @@
       if (!na) { geRefresh(); return; }
       const pm = S.ga.ge.pm?.[car.id];
       let moved = 0;
-      if (pm && stAddWrites(na)) {
+      if (stAddWrites(na) && (pm || S.ga.ge.look?.[car.id])) {
         // what was tried on comes with it; a pick of a whole list drops every other option of that list from the record it gets
         const d = MMHQ.data[mmHqCar(car.model)], hex = x => (x >>> 0).toString(16).padStart(8, '0');
         const optsOf = cat => (d?.opts?.categories || []).find(c => (c.id >>> 0) === cat)?.options || [];
         na.mm = {};
-        for (const [k, m] of Object.entries(pm)) { if (!m || m.saved) continue; const cat = m.ch != null ? Number(m.ch) >>> 0 : m.slot && /^[0-9a-f]{8}$/.test(m.slot) ? parseInt(m.slot, 16) >>> 0 : null, opts = cat != null ? optsOf(cat) : [];
+        for (const [k, m] of Object.entries(pm || {})) { if (!m || m.saved) continue; const cat = m.ch != null ? Number(m.ch) >>> 0 : m.slot && /^[0-9a-f]{8}$/.test(m.slot) ? parseInt(m.slot, 16) >>> 0 : null, opts = cat != null ? optsOf(cat) : [];
           na.mm[k] = {...m, drop: [...new Set([...(m.drop || []), ...opts.map(hex).filter(h => !(m.put || []).includes(h))])]}; moved++; }
         for (const [slot, part] of Object.entries(S.ga.ge.look?.[car.id] || {})) {
           if (!/^[0-9a-f]{8}$/i.test(String(part || ''))) continue;
@@ -19722,7 +19944,7 @@
           if (na.mm[k]) continue;
           na.mm[k] = {clean: true, from: '', ch: cat, put: [String(part).toLowerCase()], drop: optsOf(cat).map(hex).filter(h => h !== String(part).toLowerCase())}; moved++;
         }
-        if (!moved) delete na.mm; else { delete S.ga.ge.pm[car.id]; delete S.ga.ge.look?.[car.id]; }
+        if (!moved) delete na.mm; else { delete S.ga.ge.pm?.[car.id]; delete S.ga.ge.look?.[car.id]; }
       }
       S.ga.ge.sel = 'a:' + key; ST.hist = []; ST.fut = [];
       gaTidy(s.file);
@@ -19955,7 +20177,7 @@
         <span class="st-rail-ic">${ic('sliders')}</span><span class="st-rail-t">${esc(T('3D viewer'))}</span></button>`;
   const stViewPanel = () => `<div class="st-list"><h4 class="st-gh">${esc(T('3D viewer settings'))}</h4><div class="st-card st-card-3d st-view-card">${m3dQualitySel()}${m3dBackdropSel()}${stLookSel()}</div></div>`;
   function stHqBar(s, car, at, total = 0) {
-    if (at === 'brand') return `<button type="button" class="st-impb" data-act="st-hq-open" title="${esc(T('Bring in the high-quality 3D car files from this computer: a folder or a zip such as mm-hq.zip'))}">${ic('upload')}${esc(T('Import 3D models'))}</button>
+    if (at === 'brand') return `<button type="button" class="st-impb" data-act="st-model-setup">${ic('download')}${esc(T('3D models'))}</button> <button type="button" class="st-impb" data-act="st-hq-open" title="${esc(T('Bring in the high-quality 3D car files from this computer: a folder or a zip such as mm-hq.zip'))}">${ic('upload')}${esc(T('Import 3D models'))}</button>
         ${ST.hqHas ? `<label class="st-switch"><input type="checkbox" data-st-hq ${mmHqOn() ? 'checked' : ''}><span>${esc(T('Use high-quality models'))}</span></label>` : ''}`;
     if (at === 'save') return `${car.kind === 'model' ? `<button type="button" class="st-save st-addb" data-act="st-addcar" title="${esc(T('Put this car in a free spot of your garages, with everything changed on it here. Save then writes both at once: no trip to the PS5 in between.'))}">${ic('plus')}${esc(T('Add to my garage'))}</button>` : ''}
         <button type="button" class="st-save" data-act="save" ${dirty(s) ? '' : 'disabled'} title="${esc(T(dirty(s) ? 'Write every change into this save (Save edits to this save)' : 'Nothing to save: no change on a car the save can take'))}">${ic(dirty(s) || !total ? 'save' : 'check')}${esc(T(dirty(s) || !total ? 'Save' : 'Saved'))}</button>`;
@@ -21070,6 +21292,7 @@
   async function geMount() {
     const host = main.querySelector('[data-ge3d-host]'), stOn = !!main.querySelector('.st');   // EXPCODES' FORK: CAR EDITOR STUDIO
     document.body.classList.toggle('st-open', stOn);
+    if (stOn && (MMHQ.state === 'wait' || main.querySelector('[data-st-ask]'))) return;
     rzMount();                                           // EXPCODES' FORK: the randomizer's own small view
     if (stOn) { const l = main.querySelector('.st .st-list'); if (l && !ST.pv && !ST.noY) l.scrollTop = ST.y || 0; requestAnimationFrame(() => GE.viewer?.resize?.());
       if (ST.findGo) { const f = main.querySelector('.st .st-opt.is-found, .st .st-swo.is-found'); if (f) { f.scrollIntoView({block: 'center'}); ST.findGo = false; } } }   // EXPCODES' FORK: SEARCH EVERY VEHICLE
@@ -21101,7 +21324,7 @@
     const slots = geSlots(s.file, car.model) || [];
     const view = geView(s.file, car, slots), foreign = geForeign(s.file, car), mm = S.ga.sub === 'merge';   // EXPCODES' FORK: Merge Cars draws its own merges
     // 1.57.0 (studiomerge): the Car Editor Studio draws the Mod shop's Parts from other cars as well as its merges
-    const q = m3dQuality(), key = `${car.id}|${src.cfg}:${JSON.stringify(view)}:${mm ? 'mm:' + JSON.stringify(pmList(s.file, car)) + (ST.on ? ':' + JSON.stringify(foreign) : '') : JSON.stringify(foreign)}|${q}`;
+    const q = m3dQuality(), key = `${car.id}|${src.cfg}:${JSON.stringify(view)}:${mm ? 'mm:' + JSON.stringify(pmList(s.file, car)) + (ST.on ? ':' + JSON.stringify(foreign) : '') : JSON.stringify(foreign)}|${q}|${stOn ? 'studio' : 'inline'}`;
     if (key === GE.key || key === GE.fail || GE.busy) return;   // a failed load waits for Load or another car: no retry loop
     geLoad(car, src, view, key, q, foreign);
   }
@@ -21453,6 +21676,7 @@
     const s = slotOf(S.slot), G = s && S.garage[s.file];
     if (!G || G.failed || G.problem) return;
     const g = gaDraft(s.file), d = el.dataset;
+    if (d.gaBulkScope !== undefined) { gaBulkPlateState(s.file).scope = el.value; gaRender(); return; }
     if (d.gaSeen !== undefined) {
       S.ga.seen = el.checked; S.ga.limit = GA_PAGE;
       const m = $('#ga-models'), plan = gaPlan(s.file); if (m) m.innerHTML = gaModelList(s, plan, gaCanAdd(s.file, plan));
@@ -21673,17 +21897,25 @@
       if (v !== el.value) { const p = Math.max(0, Math.min(el.selectionStart - (el.value.length - v.length), v.length)); el.value = v; el.setSelectionRange(p, p); }
       if (el === L && /^insert/.test(inputType) && /^[A-Z0-9]{3}$/.test(v) && el.selectionStart === GA_HALF) next = true;
     }
-    const g = gaDraft(s.file), pick = el.dataset.gaPickPlate !== undefined, l = L.value.toUpperCase(), r = R.value.toUpperCase();
-    const none = !l && !r, problem = none ? null : gaPlateProblem(l, r);
+    const g = gaDraft(s.file), pick = el.dataset.gaPickPlate !== undefined, bulk = el.dataset.gaBulkPlate !== undefined, l = L.value.toUpperCase(), r = R.value.toUpperCase();
+    const none = !l && !r, problem = bulk ? gaPlateProblem(l, r) || gaParsePlate(gaPlateText(l, r)).error : none ? null : gaPlateProblem(l, r);
     R.classList.toggle('is-long', r.length > GA_HALF);                  // a block across the emblem: room for 5
     L.setAttribute('aria-invalid', String(!!problem && (problem !== 'plate_characters' || /[^A-Z0-9]/.test(l))));
     R.setAttribute('aria-invalid', String(problem === 'plate_characters' && /[^A-Z0-9]/.test(r)));
     const err = document.getElementById(L.getAttribute('aria-describedby')?.split(' ').pop() || '');
     if (err) { const say = problem ? ERR['save_' + problem] : ''; if (err.textContent !== say) err.textContent = say; err.hidden = !problem || !typing; }
+    if (bulk) {
+      const b = gaBulkPlateState(s.file); b.l = l; b.r = r;
+      const pv = box.querySelector('.ga-plate-pv'); if (pv) pv.innerHTML = gaPlatePic(gaLay(l, r));
+      gaBulkPlateRefresh(s.file, box);
+      if (next) { R.focus(); R.select(); }
+      return;
+    }
     let v = null, a = null;
     if (!pick) v = (G.vehicles || []).find(x => x.key === el.dataset.gaPlate);
     else a = g.add[el.dataset.gaPickPlate];
     if (!problem && v) {
+      if (typing) gaBulkPlateTouch(s.file, v.key);
       const t = gaPlateText(l, r);
       if (none || t === v.plate) delete g.plates[v.key]; else g.plates[v.key] = {key: v.key, from: v.plate || '', to: t};   // '' for the placeholder
     } else if (!problem && a) {
@@ -21727,6 +21959,7 @@
   }
   // the plate left (the keyboard went somewhere else than its other half): the last good plate back in its halves
   function gaPlateLeave(el, to) {
+    if (el.dataset.gaBulkPlate !== undefined) return;     // the bulk panel is a preview until Apply
     const s = slotOf(S.slot), G = s && S.garage[s.file];
     const [box, L, R] = gaPlateHalves(el);
     if (!G || !box || !L || !R || (to && box.contains(to))) return;
@@ -24785,6 +25018,7 @@
   }
 
   function renderCounts() {
+    if (S.editorPreview) return;
     const d = draftOf(S.slot);
     const n = {money: Object.keys(d.money).length, ammo: Object.keys(d.ammo).length + gunCount(d.guns) + consCount(d.missingAmmo), consumables: ccCount(d.consumables), stats: 0, all: 0};
     const feat = new Set((S.detail[S.slot]?.featured || []).flatMap(f => f.entries.map(e => `${e.group}:${e.row}`)));
@@ -26939,6 +27173,7 @@
   // the bar, drawn; if drawing it fails, a plain bar that still saves and says what went wrong (1.52.0: an exception
   // here left the bar as it was, so a save's progress or its error never showed)
   function renderPending() {
+    if (S.editorPreview) { hideBar(false); return; }
     try { renderPendingBar(); } catch (e) { pendingFallback(e); }
   }
   function pendingFallback(e) {
@@ -26967,7 +27202,8 @@
     // Saving… on this save's button only: the request just sent for it (or for several saves), or a save job that is for it
     const busy = running() || !!S.saving, saving = !!S.saving && (!S.saving.file || S.saving.file === s.file) || (running() && st.job.kind === 'patch' && jobFor(st.job, s));
     main.querySelector('[data-act="attach-local"]')?.classList.toggle('primary', !n && !s.modified);
-    if (!n && !s.modified) { hideBar(true); return; }
+    // A file opened from disk is already sendable; it does not need a dummy edit.
+    if (!n && !s.modified && !st.localEdit) { hideBar(true); return; }
     const w = d.world || {}, now = S.world[s.file], P = now?.player, F = now?.fog;
     const who = k => P?.characters?.find(x => x.key === k);
     const worldList = [w.time && {label: 'Time of day', value: now ? `${two(now.clock.hour)}:${two(now.clock.minute)}` : '', newValue: `${two(w.time.hour)}:${two(w.time.minute)}`},
@@ -27083,11 +27319,11 @@
     // PS5's, encrypted again on the Edit step) and one from another platform (its destinations there) keep the Edit step
     const direct = !xboxUI() && st.localEdit && !st.encrypted && !otherPlatform(st.platform?.source);
     const html = st.localEdit && !isDirty && direct
-      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>Export the file or send it straight to your PS5.</small></div>
+      ? `<div class="sum"><span id="pending-title">${s.modified ? 'Edits saved on this computer' : 'File ready on this computer'}</span>${slotLine(s)}<small>Export the file or send it using a complete PS5 download.</small></div>
          <div class="row"><button class="btn" data-act="local-export">${ic('download')}Export the file</button>
            <button class="btn primary" data-act="local-return">${ic('send', 1)}Send to PS5</button></div>`
       : st.localEdit && !isDirty
-      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Export the file, or prepare to send it to the PS5.'}</small></div>`
+      ? `<div class="sum"><span id="pending-title">${s.modified ? 'Edits saved on this computer' : 'File ready on this computer'}</span>${slotLine(s)}<small>${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Export the file, or prepare to send it to the PS5.'}</small></div>`
       : !n && s.modified && !isDirty
       ? `<div class="sum"><span id="pending-title">Edits waiting to be sent</span>${slotLine(s)}<small>They were saved earlier. Send them to the PS5, or undo them on the Send back step.</small></div>
          <div class="row">${canUndoSaved(s) ? '<button class="btn quiet" data-act="undo-saved">' + ic('restore') + 'Undo these edits</button>' : ''}<button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`
@@ -27369,8 +27605,14 @@
     if (a === 'gg3-more') { (S.wd.gg3Open ||= new Set()).add(b.dataset.key); const m = $('#wd-items'), sl = slotOf(S.slot); if (m && sl) m.innerHTML = wdList(sl); $(`[data-gg3="${CSS.escape(b.dataset.key)}"] .gg3-sw:last-child input`)?.focus({preventScroll: true}); return; }
     if (a.startsWith('w3e-')) { w3eAct(a, b); return; }
     if (a === 'lightbox-close') { lightboxDlg?.close(); return; }
+    if (S.editorPreview && main.contains(b) && ['tab', 'ga-sub', 'wd-sub'].includes(a)) {
+      editorPreview.navigate(a, b.dataset); return;
+    }
     if (a === 'go') {
       const v = b.dataset.view;
+      if (v === 'edit' && !S.state.hasSession && !S.state.localEdit) { setEditorPreview(true); return; }
+      if (S.editorPreview && v === 'edit') return;
+      if (S.editorPreview) S.editorPreview = false;
       // Send back opens at once, and a full check of the backup follows (about a second for a whole download), which
       // redraws it if the backup doesn't match; sending checks it again on the server anyway (pull request #34)
       if (v === 'send') api('/api/state?verifyBackup=1').then(st => { if (S.manualView === 'send') onState(st); }).catch(() => {});
@@ -28179,8 +28421,20 @@
         return;
       }
       if (a === 'ga-plate-reset') {
+        gaBulkPlateTouch(s.file, b.dataset.key);
         delete g.plates[b.dataset.key];
         gaTidy(s.file); gaRender();
+        return;
+      }
+      if (a === 'ga-plates-open' || a === 'ga-plates-close') {
+        gaBulkPlateState(s.file).open = a === 'ga-plates-open'; gaRender();
+        (a === 'ga-plates-open' ? $('#ga-bulk-plate-l') : $('[data-act="ga-plates-open"]'))?.focus({preventScroll: true});
+        return;
+      }
+      if (a === 'ga-plates-apply' || a === 'ga-plates-undo') {
+        if (a === 'ga-plates-apply') gaBulkPlateApply(s.file); else gaBulkPlateUndo(s.file);
+        gaTidy(s.file); gaRender();
+        ($('[data-act="ga-plates-apply"]:not(:disabled)') || $('[data-act="ga-plates-undo"]') || $('#ga-bulk-plate-l'))?.focus({preventScroll: true});
         return;
       }
       if (a === 'ga-move') {                           // Move in a car's panel: its spot list, shut again (MOVING CARS)
@@ -28560,6 +28814,7 @@
   // can't start a second save, which the engine refused as busy and the bar then kept saying.
   function saveCurrentSlot(checked = false) { return saveSlot(S.slot, {checked}); }
   function saveSlot(file, opts = {}) {
+    if (globalThis.SG_EDITOR_EXAMPLE) { toast('Built-in example: changes cannot be saved or sent.', 'info'); return false; }
     const s = slotOf(file);
     if (!s) { saveRefused('bad_slot', String(file || '')); return false; }
     if (S.saving && !opts.again) return false;
@@ -28829,7 +29084,7 @@
         if (s) { wdRender(true); const n = $('[data-of-q]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
       }, 160);
     }
-    if (el.dataset.gaPlate !== undefined || el.dataset.gaPickPlate !== undefined) gaPlateInput(el, true, e.isComposing, e.inputType);
+    if (el.dataset.gaPlate !== undefined || el.dataset.gaPickPlate !== undefined || el.dataset.gaBulkPlate !== undefined) gaPlateInput(el, true, e.isComposing, e.inputType);
     if (el.dataset.gaQ !== undefined) {
       S.ga.q = el.value; S.ga.limit = GA_PAGE;
       clearTimeout(S.gaT);
@@ -29005,7 +29260,7 @@
     if (el.dataset.gaSpot !== undefined || el.dataset.gaRecord !== undefined || el.dataset.gaPolice !== undefined || el.dataset.gaGive !== undefined || el.dataset.gaExp !== undefined
         || el.dataset.gaSeen !== undefined || el.dataset.gaUp !== undefined || el.dataset.gaCond !== undefined || el.dataset.gaTracker !== undefined || el.dataset.gaSirenBar !== undefined || el.dataset.gaSirenLivery !== undefined
         || el.dataset.gaSirenLights !== undefined || el.dataset.gaSirenSound !== undefined || el.dataset.gaOwner !== undefined || el.dataset.gaPickOwner !== undefined
-        || el.dataset.gaCall !== undefined || el.dataset.gaCallSlot !== undefined || el.dataset.gaArmed !== undefined || el.dataset.gaMove !== undefined || el.dataset.gaPspec !== undefined) onGarage(el);
+        || el.dataset.gaCall !== undefined || el.dataset.gaCallSlot !== undefined || el.dataset.gaArmed !== undefined || el.dataset.gaMove !== undefined || el.dataset.gaPspec !== undefined || el.dataset.gaBulkScope !== undefined) onGarage(el);
     if (el.dataset.stacks && el.type === 'checkbox') onStacks(el);
     if (el.dataset.edit && el.type === 'checkbox') onEdit(el);
     if (el.dataset.raw && el.type === 'checkbox') onRaw(el);
@@ -29052,11 +29307,48 @@
 
   window.addEventListener('beforeunload', e => {
     if (reloading) return;                       // reloadForVersion: the edits come back after the reload
+    if (globalThis.SG_EDITOR_EXAMPLE) return;
     const s = S.state?.slots?.find(x => editCount(draftOf(x.file), x.file) && dirty(x));
     if (s) { e.preventDefault(); e.returnValue = ''; }
   });
 
   // ------------------------------------------------------------ start
+  function setEditorPreview(active) {
+    S.editorPreview = active; S.mainKey = '';
+    renderRoute(); renderMain(); renderPending(); renderJob();
+    main.focus({preventScroll: true});
+  }
+  async function editorPreviewItems() {
+    if (!S.catalog || S.catalog.failed) { S.catalog = await api('/api/items/catalog'); WDX = null; }
+    return [...wdIndex().byId.values()];
+  }
+  const editorPreview = window.SGEditorPreview.create({api, presetLibrary: requestPresetLibrary, esc, ic, sections: SECTIONS, tasks: TASKS, art: ART,
+    menus: {home: () => taskHub(null), sections: sectionNav,
+      garage: (data, sub) => gaSubTabs({catalogueReference: data}, null, sub),
+      wardrobe: sub => wdSubTabs(null, [], sub)},
+    wardrobeCategories: WD_CATS, wardrobeGroups: WD_STYLE_GROUPS, wardrobeIcons: WD_CAT_ICON, policeGroups: GP_GROUPS,
+    close: () => setEditorPreview(false),
+    gear: async () => (await editorPreviewItems()).filter(e => e.cat === 'gear' || e.cat === 'weapons'),
+    clothes: async () => {
+      const [reference, items] = await Promise.all([api('/api/garments'), editorPreviewItems()]);
+      const byId = new Map(reference.garments.map(g => [g.id, {...g}]));
+      for (const e of items.filter(e => e.cat !== 'gear' && e.cat !== 'weapons')) {
+        const existing = byId.get(e.id);
+        byId.set(e.id, {...existing, id: e.id, readable: existing?.readable || e.name,
+          label: existing?.label || e.name, cat: e.cat, inCatalogue: true,
+          who: [...(e.c || '')].map(c => c === 'L' ? 'lucia' : c === 'J' ? 'jason' : '').filter(Boolean),
+          tags: e.tg || [], wb: e.wb, wm: e.wm});
+      }
+      return {...reference, garments: [...byId.values()]};
+    },
+    view3d: async (info, from) => {
+      await m3dLoad(!!(S.models3d?.failed || S.models3d?.error));
+      if (S.editorPreview && from.isConnected) openM3d(info, from);
+    }
+  });
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-editor-preview]')) setEditorPreview(true);
+  });
   const openHash = () => {
     if (location.hash === '#usage') { S.manualView = 'usage'; S.mainKey = ''; renderMain(); renderStatus?.(); return; }
     // a shared look's link (#wdx=SG2-L-... or SG2-J-..., SG1- before 1.57.0, ui/wardrobe/share.js LINK_PREFIX): the new

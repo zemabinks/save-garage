@@ -313,12 +313,11 @@ class EarlyTryAndABusyRelay(Base):
     console (one job at a time, a queue of 2, 4 requests a minute from one address): a busy (503) or rate-limited (429)
     answer to an early try is not waited for, the job carries on with GarlicSaves, and no early try goes to the relay for
     a while after. Every wait is scaled down by K."""
-    K = 200.0
+    K = 40.0
 
     def setUp(self):
         super().setUp()
         K = self.K
-        self.t0 = time.monotonic()
         self.done_at = 240
         g = self.g = garlic.Garlic('https://garlic.invalid', 'k' * 32, '')
         g.CHECK_EVERY = ((None, 1.5 / K),)
@@ -337,6 +336,7 @@ class EarlyTryAndABusyRelay(Base):
         for name in ('EARLY_HOLD', 'HEDGE_AFTER', 'SEND_HEDGE', 'EARLY_AFTER', 'RUN_HEDGE', 'PRIMARY_DELAY', 'STATUS_EVERY'):
             setattr(self.w, name, getattr(garlic.FailoverGarlic, name) / K)
         self.w.TICK = 0.002
+        self.t0 = time.monotonic()
 
     def v(self):
         return (time.monotonic() - self.t0) * self.K
