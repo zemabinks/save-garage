@@ -601,7 +601,21 @@ app.relay = lambda: SimpleNamespace(port=oracle.getsockname()[1])
 app.stage = lambda *a: None
 app.refresh_paired = lambda: None
 app.STATE['console'] = {'host': '127.0.0.1', 'name': 'PS5', 'hostId': t.HOST_ID.hex(), 'firmware': '0A4F0000'}
-app.job_pair()
+# 1.57 listens for the console's search on macOS instead of announcing. Exercise that real
+# path while retaining the mobile announcement path on Linux; never change app.MAC for a test.
+search_done = threading.Event()
+def console_search():
+    while not search_done.wait(0.1):
+        ps5.sendto(b'SRCH * HTTP/1.1\n', ('127.0.0.1', app.DT_PORTS['discovery']))
+searcher = threading.Thread(target=console_search, daemon=True) if app.MAC else None
+if searcher:
+    searcher.start()
+try:
+    app.job_pair()
+finally:
+    search_done.set()
+    if searcher:
+        searcher.join(timeout=2)
 out['paired'] = app.prefix_path().read_bytes() == t.PREFIX
 out['seen'] = seen == {'sender': app.DT_PORTS['discovery'], 'port': app.DT_PORTS['command']}
 # a tool that is stopped while it waits: ends at once and frees its ports for the next run (other ports: the pairing's

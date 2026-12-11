@@ -47,6 +47,7 @@ jobs:
             compatibility-tests.txt
             fork-tests.txt
   native:
+    needs: compatibility
     if: github.repository == 'zemabinks/save-garage'
     strategy:
       fail-fast: false
