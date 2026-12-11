@@ -110,17 +110,25 @@ async function run() {
       assert(await page.locator('.ep-frame[open]').isVisible());
     }
     const pink = dialog.getByRole('button', {name:'Download and install models', exact:true});
-    await pink.click();
     const choose = page.getByRole('dialog', {name:'Choose model storage'});
-    await choose.getByRole('button', {name:'Install here'}).waitFor();
-    await choose.getByRole('status').filter({hasText:'Install location:'}).waitFor();
+    async function openChooser(button) {
+      const native=process.platform==='darwin' || process.platform==='win32';
+      const picked=native ? page.waitForResponse(base+'/api/mymods/hq/pick-folder') : Promise.resolve();
+      await button.click();
+      await picked;
+      await page.waitForFunction(() => {
+        const modal=document.querySelector('.cm-destination[open]');
+        return modal && !modal.querySelector('[data-native]').disabled &&
+          !modal.querySelector('[data-cm-confirm]').disabled;
+      });
+    }
+    await openChooser(pink);
     assert((await choose.locator('input').inputValue()).endsWith('car-editor'));
     await choose.getByRole('button', {name:'Cancel'}).click();
     await choose.waitFor({state:'hidden'});
     assert.equal((await read('/api/mymods/hq')).state, 'idle');
     console.log('Storage chooser cancelled; no download started.');
-    await pink.click();
-    await choose.getByRole('status').filter({hasText:'Install location:'}).waitFor();
+    await openChooser(pink);
     await choose.locator('input').fill(destination);
     await choose.getByRole('button', {name:'Go',exact:true}).click();
     await choose.getByRole('status').filter({hasText:'Garage Studio Models'}).waitFor();
@@ -163,7 +171,7 @@ async function run() {
             assert.equal(paused.state, 'cancelled');
             assert(paused.resumeBytes > 0 && paused.resumeBytes < paused.pack.bytes);
             result.pausedAt = paused.resumeBytes;
-            await resume.click();
+            await openChooser(resume);
             await choose.getByRole('button', {name:'Install here'}).click();
           }
         }
