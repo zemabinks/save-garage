@@ -129,10 +129,14 @@ def proxy_env_problems(env=None):
     value isn't one it takes as it is (clean_proxy). Names only ever leave this module, never the values."""
     env = os.environ if env is None else env
     out = {}
-    for n in PROXY_VARS:
-        if n in env and env[n]:
-            v = clean_proxy(env[n])
-            if v != env[n]:
+    # Windows exposes upper-case keys in os.environ. Keep the actual spelling so
+    # curl_env can clean the ordinary, case-sensitive dict it passes to curl.
+    # POSIX curl deliberately ignores HTTP_PROXY; Windows treats it as http_proxy.
+    names = (*PROXY_VARS, 'HTTP_PROXY') if os.name == 'nt' else PROXY_VARS
+    for n, value in env.items():
+        if n in names and value:
+            v = clean_proxy(value)
+            if v != value:
                 out[n] = v
     return out
 
