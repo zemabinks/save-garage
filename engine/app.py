@@ -4244,6 +4244,11 @@ def download_error(err, reached, late, refused=None):
     if reached == 'need_power' and (m.startswith(('eoferror', 'connectionreseterror', 'connectionabortederror', 'brokenpipeerror'))
                                     or 'connection closed' in m):
         return 'power_closed'
+    # recv_keys' 40-byte reply comes from our key relay, not the PS5 save stream.
+    # Its zero-byte EOF after an unanswered derivation must follow the bounded
+    # key retry path too. Other EOFs and closed power prompts keep their errors.
+    if reached == 'connecting' and late and m == 'eoferror: connection closed after 0/40 bytes':
+        return 'key_timeout'
     if 'timed out' not in m and 'timeout' not in m:
         return 'download_failed'
     if reached == 'need_power':
