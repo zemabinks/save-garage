@@ -142,12 +142,11 @@ def _validate(response, start, end, size, validator):
         # Hosts can return an HTTP-200 suspension/login page, even to a Range
         # request. Reject it before restarting or changing a valid checkpoint.
         media_type = headers.get('content-type', '').partition(';')[0].strip().lower()
-        if media_type in ('text/html', 'application/xhtml+xml'):
+        if (media_type.startswith('text/') or media_type in ('application/json', 'application/xml')
+                or media_type.endswith(('+json', '+xml'))):
             raise DownloadError('model_source_unavailable', http=status)
         if headers.get('content-encoding', 'identity').lower() not in ('identity', ''):
             raise DownloadError('download_protocol', http=status)
-        if status == 200 and start:
-            raise Restart('resume_refused', http=status)
         if status == 206:
             match = re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)', headers.get('content-range', ''))
             if not match or (int(match[1]), int(match[3])) != (start, size) or not start <= int(match[2]) <= end:
@@ -158,6 +157,11 @@ def _validate(response, start, end, size, validator):
         length = headers.get('content-length')
         if length is not None and (not length.isdecimal() or int(length) != expected):
             raise Restart('download_range', http=status)
+        if status == 200:
+            if 'content-range' in headers:
+                raise DownloadError('download_protocol', http=status)
+            if start:
+                raise Restart('resume_refused', http=status)
         etag = headers.get('etag', '')
         etag = etag if re.fullmatch(r'"[\x21\x23-\x7e]{1,250}"', etag) else ''
         modified = headers.get('last-modified', '')
@@ -387,17 +391,22 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
                            'validator': validator, 'validatorSource': validator_source})
     checkpoint()
     attempts, restarts, ipv4_probe = 0, 0, False
+    replay = False
     while done < pack['bytes']:
         if stop.is_set():
             raise DownloadError('cancelled')
         source_role = 'primary' if url == pack['url'] else 'mirror'
         tick('preflight', done, pack['bytes'], modelSource=source_role)
-        start = done
+        start = 0 if replay else done
+        prefix_left = done if replay else 0
+        prefix_digest = hashlib.sha256() if replay else None
         # Keep a healthy CDN connection open. A capped 206 or interruption resumes at its exact last byte.
         end = pack['bytes'] - 1
         persisted = done
         try:
-            with part.open('ab') as target:
+            with part.open('r+b') as target:
+                target.seek(done)
+
                 def sync():
                     nonlocal persisted
                     target.flush()
@@ -405,10 +414,20 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
                     checkpoint()
                     persisted = done
 
-                request_validator = validator if source_id == validator_source else ''
+                request_validator = validator if start and source_id == validator_source else ''
 
                 def write(chunk, remote):
-                    nonlocal done, validator, validator_source
+                    nonlocal done, validator, validator_source, prefix_left
+                    if prefix_left:
+                        # The fresh response starts at zero. Verify its entire overlap before writing its suffix.
+                        overlap = min(prefix_left, len(chunk))
+                        prefix_digest.update(chunk[:overlap])
+                        prefix_left -= overlap
+                        if not prefix_left and prefix_digest.digest() != digest.digest():
+                            raise DownloadError('download_changed')
+                        chunk = chunk[overlap:]
+                        if not chunk:
+                            return
                     target.write(chunk)
                     digest.update(chunk)
                     done += len(chunk)
@@ -432,8 +451,13 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
             # A nonzero Range receiving 200 must start again. Ask for the entire object
             # from zero on that retry, including when a CDN stops honoring subranges.
             restarts += 1
-            if restarts > 2 or (start and source_id != validator_source):
-                # A different origin refusing the range cannot invalidate another origin's checkpoint.
+            if restarts > 2:
+                raise DownloadError(exc.code, http=exc.http) from None
+            if replay or (done and (source_role == 'mirror' or source_id != validator_source)):
+                # Even a mirror's own checkpoint may need a full response on the next launch.
+                if start and exc.code == 'resume_refused' and exc.http == 200:
+                    replay = True
+                    continue
                 raise DownloadError(exc.code, http=exc.http) from None
             discard(cache, pack)
             done, validator, digest = 0, '', hashlib.sha256()
@@ -449,6 +473,7 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
                     raise
                 tick('retry', done, pack['bytes'], http=exc.http, network=exc.transport)
                 url = alternate
+                replay = False
                 source_id, proxy_mode, client = connection(url)
                 attempts, restarts, ipv4_probe = 0, 0, False
                 continue
@@ -459,6 +484,7 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
         else:
             attempts = 0
             ipv4_probe = False
+            replay = False
     if verify(part, pack['bytes'], 'verify') != pack['sha256']:
         discard(cache, pack)
         raise DownloadError('checksum')
