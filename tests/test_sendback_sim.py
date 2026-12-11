@@ -25,7 +25,14 @@ IMAGE = 'sdimg_SAVEDATASARC0000'
 class SendBack(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.engine = sim.load_engine(Path(__file__).resolve().parents[1] / 'engine')
+        # The standalone simulator can compare different --engine checkouts. This suite
+        # exercises the current one and must share its module identities with other tests.
+        engine_path = str(Path(__file__).resolve().parents[1] / 'engine')
+        sys.path.insert(0, engine_path)
+        cls.addClassCleanup(sys.path.remove, engine_path)
+        import garlic
+        import relayworker
+        cls.engine = garlic, relayworker
 
     def scenario(self, name):
         what, sc, allowed, bound = sim.SCENARIOS[name]
