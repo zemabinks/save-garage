@@ -48,22 +48,43 @@ async function run() {
     const dialog = page.locator('.cm-dialog[open]').first();
     const pink = dialog.getByRole('button',{name:'Download and install models',exact:true});
     const chooser = page.getByRole('dialog',{name:'Choose model storage'});
-    await pink.click();
-    await chooser.getByRole('status').filter({hasText:'Install location:'}).waitFor();
+    const native = process.platform==='darwin' || process.platform==='win32';
+    async function openChooser() {
+      const picked = native ? page.waitForResponse(base+'/api/mymods/hq/pick-folder') : Promise.resolve();
+      await pink.click();
+      await picked;
+      await page.waitForFunction(() => {
+        const modal=document.querySelector('.cm-destination[open]');
+        return modal && !modal.querySelector('[data-native]').disabled &&
+          !modal.querySelector('[data-cm-confirm]').disabled;
+      });
+    }
+    await openChooser();
     assert((await chooser.locator('input').inputValue()).endsWith('car-editor'));
     await chooser.getByRole('button',{name:'Cancel'}).click();
     assert.equal((await (await fetch(base+'/api/mymods/hq')).json()).state,'idle');
-    await pink.click();
-    await chooser.getByRole('status').filter({hasText:'Install location:'}).waitFor();
+    await openChooser();
+    if (native) assert.equal(await chooser.locator('input').inputValue(),folder);
     await chooser.locator('input').fill(folder);
     await chooser.getByRole('button',{name:'Go',exact:true}).click();
-    await chooser.getByRole('status').filter({hasText:path.join(folder,'Garage Studio Models')}).waitFor();
+    const target=path.join(folder,'Garage Studio Models');
+    try {
+      await page.waitForFunction(({target,mac}) => {
+        const text=document.querySelector('.cm-destination[open] [role=status]')?.textContent || '';
+        return mac ? text.normalize('NFC').includes(target.normalize('NFC')) : text.includes(target);
+      },{target,mac:process.platform==='darwin'});
+    } catch (error) {
+      console.log('Selected folder status:',await chooser.getByRole('status').textContent());
+      throw error;
+    }
     await chooser.getByRole('button',{name:'Install here'}).click();
     await dialog.getByText('Error code: download_http',{exact:true}).waitFor();
     const diagnostic = await (await fetch(base+'/api/mymods/hq/diagnostics')).json();
     assert.equal(diagnostic.http,404);
     const record = JSON.parse(await fs.readFile(path.join(profile,'model-location.json'),'utf8'));
-    assert.equal(record.folder,await fs.realpath(path.join(folder,'Garage Studio Models')));
+    const installed=await fs.realpath(target);
+    assert.equal(process.platform==='darwin' ? record.folder.normalize('NFC') : record.folder,
+                 process.platform==='darwin' ? installed.normalize('NFC') : installed);
     if (process.platform==='darwin' || process.platform==='win32') assert(nativeRequests>=2);
     await dialog.getByRole('button',{name:'Import an existing zip or folder'}).click();
     const source = dialog.getByRole('textbox',{name:'Folder or zip file on this computer'});
