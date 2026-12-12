@@ -1,0 +1,39 @@
+name: Check Studio lamp rows on upstream 1.60.0
+on:
+  push:
+    branches: [ci/studio-lamp-rows-160]
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.repository == 'zemabinks/save-garage'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 87ae0a2f63a360aedba3ff973d4d0fe4f38a0fa6
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
+      - name: Check contribution source
+        run: |
+          git rev-parse HEAD
+          node --check ui/app.js
+          python3 -m pytest tests/test_garage_mods_160.py -q -k without_model_categories
+      - name: Full upstream suite
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -m pytest tests -q | tee suite.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: lamp-tests-${{ matrix.os }}
+          path: suite.log
