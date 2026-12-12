@@ -6,13 +6,18 @@
 
 ## Downloads
 
-| Platform | Package |
-| --- | --- |
-| Windows x64 | [Installer](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-windows-x64-setup.exe) · [Portable ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-windows-x64.zip) |
-| Intel Mac | [DMG](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-macos-x64.dmg) · [ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-macos-x64.zip) |
-| Apple Silicon Mac | [Native ARM64 DMG](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-macos-arm64.dmg) · [Native ARM64 ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-macos-arm64.zip) |
-| Linux x64 | [Portable tar.gz](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-linux-x64.tar.gz) |
-| Source and verification | [Matching source](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-source.tar.gz) · [Build information](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/BUILD-INFO.json) · [SHA-256 checksums](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/SHA256SUMS.txt) |
+| Platform | Desktop app | Web browser |
+| --- | --- | --- |
+| **Windows x64** | [Installer](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-windows-x64-setup.exe) · [Portable ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-windows-x64.zip) | [Download ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-windows-x64.zip) → Extract all → open `Start in browser.cmd` |
+| **Intel Mac** | [DMG](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-macos-x64.dmg) · [ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-macos-x64.zip) | [Download DMG](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-macos-x64.dmg) → open the app → **View → Open in Browser** |
+| **Apple Silicon Mac** | [ARM64 DMG](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-macos-arm64.dmg) · [ARM64 ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-macos-arm64.zip) | [Download ARM64 DMG](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-macos-arm64.dmg) → open the app → **View → Open in Browser** |
+| **Linux x64** | Browser only | [Portable tar.gz](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-linux-x64.tar.gz) → extract → open `GarageDevBuild` |
+
+**Already installed on Windows?** For browser mode without the desktop window, save your edits, wait for any active job to finish and quit the app. In File Explorer, open `%LOCALAPPDATA%\Programs\GarageDevBuild` (the default install folder) and double-click `Start in browser.cmd`. Keep the command window open while you work.
+
+**Already using the Windows or Mac app?** Choose **View → Open in Browser** to open the current session in your default browser. Keep the app open for this option. Both modes use the same local installation and saved data.
+
+[Matching source](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-source.tar.gz) · [Build information](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/BUILD-INFO.json) · [SHA-256 checksums](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/SHA256SUMS.txt)
 
 Windows builds are unsigned. Mac builds are ad hoc signed and have no Apple notarization.
 
