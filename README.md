@@ -2,17 +2,17 @@
   <img src="assets/banner.png" alt="Save Garage: a free GTA 6 save editor for PS5 and Xbox story saves. No jailbreak." width="100%">
 </h1>
 
-**[Garage Development Build v1.59.5-dev.2](https://github.com/zemabinks/save-garage/releases/tag/v1.59.5-dev.2)** is an unofficial development build based on Save Garage 1.59.5 by NotHGM. This fork is for developing and testing contributions, including bulk license plate editing and optional 3D model installation. [Fork model setup](docs/CAR-EDITOR-STUDIO.md) · [Development builds](fork/desktop/README.md)
+**[Garage Development Build v1.59.5-dev.3](https://github.com/zemabinks/save-garage/releases/tag/v1.59.5-dev.3)** is an unofficial development build based on Save Garage 1.59.5 by NotHGM. This fork is for developing and testing contributions, including bulk license plate editing and optional 3D model installation. [Fork model setup](docs/CAR-EDITOR-STUDIO.md) · [Development builds](fork/desktop/README.md)
 
 ## Downloads
 
 | Platform | Package |
 | --- | --- |
-| Windows x64 | [Installer](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.2/GarageDevBuild-1.59.5-dev.2-windows-x64-setup.exe) · [Portable ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.2/GarageDevBuild-1.59.5-dev.2-windows-x64.zip) |
-| Intel Mac | [DMG](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.2/GarageDevBuild-1.59.5-dev.2-macos-x64.dmg) · [ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.2/GarageDevBuild-1.59.5-dev.2-macos-x64.zip) |
-| Apple Silicon Mac | [Native ARM64 DMG](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.2/GarageDevBuild-1.59.5-dev.2-macos-arm64.dmg) · [Native ARM64 ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.2/GarageDevBuild-1.59.5-dev.2-macos-arm64.zip) |
-| Linux x64 | [Portable tar.gz](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.2/GarageDevBuild-1.59.5-dev.2-linux-x64.tar.gz) |
-| Source and verification | [Matching source](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.2/GarageDevBuild-1.59.5-dev.2-source.tar.gz) · [Build information](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.2/BUILD-INFO.json) · [SHA-256 checksums](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.2/SHA256SUMS.txt) |
+| Windows x64 | [Installer](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.3/GarageDevBuild-1.59.5-dev.3-windows-x64-setup.exe) · [Portable ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.3/GarageDevBuild-1.59.5-dev.3-windows-x64.zip) |
+| Intel Mac | [DMG](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.3/GarageDevBuild-1.59.5-dev.3-macos-x64.dmg) · [ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.3/GarageDevBuild-1.59.5-dev.3-macos-x64.zip) |
+| Apple Silicon Mac | [Native ARM64 DMG](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.3/GarageDevBuild-1.59.5-dev.3-macos-arm64.dmg) · [Native ARM64 ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.3/GarageDevBuild-1.59.5-dev.3-macos-arm64.zip) |
+| Linux x64 | [Portable tar.gz](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.3/GarageDevBuild-1.59.5-dev.3-linux-x64.tar.gz) |
+| Source and verification | [Matching source](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.3/GarageDevBuild-1.59.5-dev.3-source.tar.gz) · [Build information](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.3/BUILD-INFO.json) · [SHA-256 checksums](https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.3/SHA256SUMS.txt) |
 
 Windows builds are unsigned. Mac builds are ad hoc signed and have no Apple notarization.
 
