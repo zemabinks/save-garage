@@ -34,8 +34,18 @@ def smoke(command, version, models=False, gui=None, evidence=None):
             test_data = Path(td)/'test'
             test_data.mkdir()
             check_env = dict(env, GARAGEDEV_DATA_DIR=str(test_data), SAVEGARAGE_DATA=str(test_data))
-            subprocess.run([str((probe/exe.name).resolve()), '--mod', 'windows_import_case', str(test_data)],
-                           cwd=test_data, env=check_env, check=True, timeout=60)
+            # Match the native launcher's open stdin. subprocess.run would close
+            # the pipe before the helper starts and conceal a Windows startup hang.
+            with subprocess.Popen([str((probe/exe.name).resolve()), '--mod', 'windows_import_case', str(test_data)],
+                                  cwd=test_data, env=check_env, stdin=subprocess.PIPE,
+                                  creationflags=subprocess.CREATE_NO_WINDOW) as child:
+                try:
+                    code = child.wait(timeout=60)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    raise
+                if code or not (test_data/'passed').is_file():
+                    raise RuntimeError(f'Windows helper or import test ended early (exit {code})')
         log=Path(td)/'process.log'
         with log.open('wb') as output:
             p=subprocess.Popen([str(x) for x in command]+['--port',str(port),'--no-browser'],env=env,stdout=output,stderr=subprocess.STDOUT)

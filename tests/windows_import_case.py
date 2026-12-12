@@ -5,6 +5,8 @@ import shutil
 import sqlite3
 import struct
 import sys
+import threading
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -101,6 +103,12 @@ def exercise(root, recovery):
 
 if __name__ == '__main__':
     assert app.FROZEN and sys.platform == 'win32'
+    # Keep the native launcher's pipe open while the helper starts. No PS5 or
+    # network is needed for the real metadata CLI to print its usage.
+    threading.Thread(target=app.lifeline_watch, daemon=True).start()
+    time.sleep(0.5)
+    assert '--entry-id' in app.run_tool(['poc.dt_metadata', '--help'], timeout=15)
     for recovered in (False, True):
         exercise(Path(sys.argv[1]), recovered)
-    print('Packaged Windows import, recovery, metadata and restore passed')
+    (Path(sys.argv[1]) / 'passed').touch()
+    print('Packaged Windows helper startup, import, recovery, metadata and restore passed')
