@@ -342,7 +342,9 @@ class ChunkedUpload(unittest.TestCase):
             def curl(args, **kwargs):
                 calls.append(args)
                 if '--data-binary' in args:
-                    chunks.append(Path(args[args.index('--data-binary') + 1].lstrip('@')).read_bytes())
+                    # curl_file can give curl a relative filename and a working directory on Windows.
+                    part = Path(args[args.index('--data-binary') + 1].lstrip('@'))
+                    chunks.append((Path(kwargs.get('cwd') or '.') / part).read_bytes())
                 if any(str(arg).endswith('/init') for arg in args):
                     return 200, {'content-type': 'application/json'}, b'{"upload_id": "u1"}'
                 if any(str(arg).endswith('/complete') for arg in args):
