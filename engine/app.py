@@ -5978,10 +5978,28 @@ def encrypt_slot(sess, slot, mod, announce=True):
     return {'path': Path(out), 'reused': False, 'alloc': alloc, 'cache': cache, 'mod': mod}
 
 
+def _local_transfer_call(fn, *args):
+    """Preserve the tool error codes when doing local file work in the Windows job thread."""
+    try:
+        fn(*args)
+    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
+        raise os_fail(exc) or path_fail(exc) or Fail('tool_failed', str(exc)[-300:]) from exc
+
+
+def import_transfer_image(lib, entry_id, name, image):
+    # Re-launching the packaged Windows engine for every image can time out even
+    # after encryption succeeded. Use the same validated, atomic import as the CLI.
+    if FROZEN and sys.platform == 'win32':
+        from poc.dt_local_saves import import_save
+        _local_transfer_call(import_save, winpath.long_path(lib), int(entry_id), name, winpath.long_path(image))
+    else:
+        run_tool(['poc.dt_local_saves', 'import', str(lib), str(entry_id), name, str(image)])
+
+
 def import_slot(sess, slot, enc):
     """Import encrypt_slot's image into the transfer (and remember a new one in the slot cache); its path."""
     stage('importing')
-    run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], str(enc['path'])])
+    import_transfer_image(sess / 'lib', STATE['entryId'], slot['file'], enc['path'])
     if enc['reused']:
         log('Reused packaged slot ' + slot['file'])
         return enc['path']
@@ -6528,7 +6546,7 @@ def job_restore(slot_file=None):
         raise Fail('bad_slot')
     for s in targets:
         if s['modified']:
-            run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), s['file'], str(sess / 'orig' / s['file'])])
+            import_transfer_image(sess / 'lib', entry, s['file'], sess / 'orig' / s['file'])
             for suffix in (*SAVED_EDITS, SAVED_EDIT_DATE, ENCRYPT_PENDING):
                 (sess / 'mod' / (s['file'] + suffix)).unlink(missing_ok=True)
             before = sess / 'before-recovery' / s['file']
@@ -6547,7 +6565,7 @@ def job_restore(slot_file=None):
             continue                            # one save put back: the other files stay as they are
         live = sess / 'lib/Saves' / owner / title / original.name
         if not live.is_file() or not filecmp.cmp(live, original, shallow=False):
-            run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(entry), original.name, str(original)])
+            import_transfer_image(sess / 'lib', entry, original.name, original)
     if not backup_ready(sess, owner, title, entry):
         raise Fail('incomplete_backup')
     with LOCK:
@@ -7082,6 +7100,20 @@ def job_send_prep(target=None):
     stage('send_ready', slotFile=None, slotIndex=None, slotCount=None)
 
 
+def prepare_transfer_metadata(lib, up, user, entry_id):
+    # The next local helper after import uses the same executable. Keep the
+    # network transfer worker isolated and only prepare its files here.
+    if FROZEN and sys.platform == 'win32':
+        from poc.dt_metadata import create_filtered_metadata
+        _local_transfer_call(create_filtered_metadata, up / 'generated-metadata.db',
+                             lib / 'Transfer-Metadata' / 'metadata.db', user['id'], user['name'],
+                             [int(entry_id)], winpath.long_path(lib), up / 'generated-upload-manifest.json')
+        return
+    run_tool(['poc.dt_metadata', '--output', str(up / 'generated-metadata.db'), '--user-id', user['id'], '--assets', str(lib),
+              '--user-name', user['name'], '--manifest-output', str(up / 'generated-upload-manifest.json'),
+              '--source', str(lib / 'Transfer-Metadata' / 'metadata.db'), '--entry-id', str(entry_id)])
+
+
 def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
     """Send the session's saves back to the PS5: to the account they came from, or, with target (another user on this PS5,
     an 8-hex user ID), as that account's saves, signed for it first (copy_to_user)."""
@@ -7098,9 +7130,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
     user, entry_id = STATE['user'], STATE['entryId']
     if target and target.lower() != str(user['id']).lower():
         entry_id, user = copy_to_user(sess, lib, entry_id, target.lower())
-    run_tool(['poc.dt_metadata', '--output', str(up / 'generated-metadata.db'), '--user-id', user['id'], '--assets', str(lib),
-              '--user-name', user['name'], '--manifest-output', str(up / 'generated-upload-manifest.json'),
-              '--source', str(lib / 'Transfer-Metadata' / 'metadata.db'), '--entry-id', str(entry_id)])
+    prepare_transfer_metadata(lib, up, user, entry_id)
     if overwrite:
         old_ts, new_ts, hdr_count = prepare_overwrite_upload(
             up / 'generated-metadata.db', up / 'generated-upload-manifest.json'

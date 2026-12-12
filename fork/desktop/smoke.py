@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -23,6 +24,18 @@ def smoke(command, version, models=False, gui=None, evidence=None):
         env=dict(os.environ, GARAGEDEV_DATA_DIR=str(data), SAVEGARAGE_DATA=str(data), SAVEGARAGE_DESKTOP='1', SAVEGARAGE_NO_BROWSER='1')
         for key in ['SAVEGARAGE_HOST','SAVEGARAGE_ALLOW','SAVEGARAGE_TOKEN','SAVEGARAGE_SHELL','SAVEGARAGE_UPDATE_TRIAL','SAVEGARAGE_UPDATE_CHOSEN','SAVEGARAGE_DEV_WORKER_KEY']:
             env.pop(key,None)
+        if sys.platform == 'win32' and len(command) == 1:
+            # Exercise the actual frozen engine without shipping a test module
+            # or writing to the installer, user's library or distributable.
+            exe = Path(command[0])
+            probe = Path(td)/'probe'
+            shutil.copytree(exe.parent, probe)
+            shutil.copyfile(ROOT/'tests/windows_import_case.py', probe/'_internal/vendor/windows_import_case.py')
+            test_data = Path(td)/'test'
+            test_data.mkdir()
+            check_env = dict(env, GARAGEDEV_DATA_DIR=str(test_data), SAVEGARAGE_DATA=str(test_data))
+            subprocess.run([str((probe/exe.name).resolve()), '--mod', 'windows_import_case', str(test_data)],
+                           cwd=test_data, env=check_env, check=True, timeout=60)
         log=Path(td)/'process.log'
         with log.open('wb') as output:
             p=subprocess.Popen([str(x) for x in command]+['--port',str(port),'--no-browser'],env=env,stdout=output,stderr=subprocess.STDOUT)
