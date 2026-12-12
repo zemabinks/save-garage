@@ -17604,6 +17604,11 @@
     fetch('mm-hq/index.json?installed=1', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(async j => {
       const game = j?.files?.includes('game.json') ? await fetch('mm-hq/game.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null) : null;
       MMHQ.game = game && typeof game === 'object' ? game : null;
+      // One library labels the rear Blue word as a second Yellow. Correct only that entry in memory.
+      const rear = MMHQ.game?.tint?.[0x33003d0a], front = MMHQ.game?.tint?.[0x7cbe8f76];
+      if (rear?.[0] === 'lr' && rear[1] === 'ffff00' && rear[2] === 'Yellow' && front?.[0] === 'lf' && front[2] === 'Blue') {
+        MMHQ.game.tint[0x33003d0a] = ['lr', front[1], 'Blue'];
+      }
       if (j && j.cars) { MMHQ.cars = j.cars; MMHQ.files = new Set(j.files || []); MMHQ.paint = j.paint || {}; MMHQ.colours = j.colours || []; MMHQ.rimZones = j.rimZones || {}; MMHQ.fitment = j.fitment || {}; MMHQ.fitWords = j.fitWords || {}; MMHQ.kitRide = j.kitRide || {}; MMHQ.handling = j.handling || {}; MMHQ.labelRegions = j.labelRegions || {}; for (const [w, f] of Object.entries(MMHQ.fitWords)) { const n = Array.isArray(f) ? mmFitLabel(Number(w), f[3]) : null; if (n) f[3] = n; } MMHQ.state = 'ok'; } else MMHQ.state = 'none';
       if (j?.cars && j.studioIndex !== 2) {
         // The installed index draws immediately while the local engine builds the extra
@@ -17654,10 +17659,13 @@
       for (const w of m.put || []) { const x = parseInt(w, 16) >>> 0; if (!list.includes(x)) list.push(x); }
     }
     for (const [slot, part] of Object.entries(gePicks(file, car))) {
-      const cat = parseInt(joaat(slot), 16) >>> 0;
-      const at = list.findIndex(w => d.optCat.get(w) === cat);
-      const put = part != null ? parseInt(part, 16) >>> 0 : fac[String(cat)] != null ? Number(fac[String(cat)]) >>> 0 : null;
-      for (let k = list.length - 1; k >= 0; k--) if (d.optCat.get(list[k]) === cat) list.splice(k, 1);
+      // A shared lamp list can be absent from this model's categories. Replace its saved word even then.
+      const cat = parseInt(joaat(slot), 16) >>> 0, lk = stLightSlotKind(slot);
+      const saved = lk && parseInt(car.v?.mods?.slots?.[slot]?.part, 16);
+      const replaces = w => d.optCat.get(w) === cat || (lk && (w === saved || MMHQ.game?.tint?.[w]?.[0] === lk));
+      const at = list.findIndex(replaces);
+      const put = part != null ? parseInt(part, 16) >>> 0 : !lk && fac[String(cat)] != null ? Number(fac[String(cat)]) >>> 0 : null;
+      for (let k = list.length - 1; k >= 0; k--) if (replaces(list[k])) list.splice(k, 1);
       if (put != null) list.splice(at >= 0 ? at : list.length, 0, put);
     }
     return list;
@@ -18305,6 +18313,7 @@
   function stChPutHq(s, car, M, cat, w) {
     const k = M.cats.find(x => x.id === cat);
     if (!k) return false;
+    if (k.lk && ST_LIGHT_SLOT[k.lk] && k.slot) return stLightPick(s, car, k.lk, w, true);
     const store = pmStore(s.file, car, true), key = 'ch:' + cat, hex = x => (x >>> 0).toString(16).padStart(8, '0');
     const addW = car.kind === 'add' && pmWrites(s.file, car);   // EXPCODES' FORK: an added car's picks are words of its record, never Mod-shop picks
     if (k.slot && !addW && (w == null || (k.slot.options || []).includes(hex(w)))) {
@@ -18544,16 +18553,17 @@
         }).join('')) || `<p class="st-note">${esc(T('No part matches.'))}</p>`}</div>`;
     } else if (open) {
       const sl = open, cur = info.cur(sl), q = ST.q.trim().toLowerCase();
+      const locked = !!car.v?.mods?.slots?.[sl.slot]?.locked;
       const all = geOptions(s.file, sl).map(o => ({...o, label: o.name || mmHqLabel(car.model, o.p) || T(`Option ${o.i + 1}`)}));
       const list = [...(sl.nullable !== false ? [{p: '', label: T('Factory'), i: -1}] : []), ...all].filter(o => !q || o.label.toLowerCase().includes(q));
       const stock = sl.stock || [];
       panel = `<div class="st-ph"><button type="button" class="st-back" data-act="st-close-list" aria-label="Back">${ic('chevron-right')}</button><h3>${esc(T(geSlotLabel(sl)))}</h3><span class="st-ph-n">${nf.format(all.length)}</span></div>
         <label class="st-search">${ic('search')}<input type="search" data-st-q value="${esc(ST.q)}" placeholder="${esc(T('Search parts…'))}" autocomplete="off"></label>
         ${car.kind === 'car' ? `<div class="st-was"><span>${esc(T('In your save'))}: <b data-no-i18n>${esc(info.name(sl, info.now(sl)))}</b></span>${info.changed(sl) ? `<button type="button" class="st-chip" data-act="st-pick" data-slot="${esc(sl.slot)}" data-p="${esc(info.now(sl) ?? '')}">${ic('restore')}${esc(T('Reset'))}</button>` : ''}</div>` : ''}
-        ${live ? '' : `<p class="st-note">${esc(T('This car’s parts can’t be written. Turn on Experimental, or pick a car parked in a garage.'))}</p>`}
+        ${locked ? `<p class="st-note">${esc(T(ERR.save_mod_slot_locked))}</p>` : live ? '' : `<p class="st-note">${esc(T('This car’s parts can’t be written. Turn on Experimental, or pick a car parked in a garage.'))}</p>`}
         <div class="st-list" role="listbox" aria-label="${esc(T(geSlotLabel(sl)))}">${list.map(o => {
           const on = (o.p || null) === (cur ?? null);
-          return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-pick" data-slot="${esc(sl.slot)}" data-p="${esc(o.p)}" ${live ? '' : 'disabled'}>
+          return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-pick" data-slot="${esc(sl.slot)}" data-p="${esc(o.p)}" ${live && !locked ? '' : 'disabled'}>
             <span class="st-opt-n" data-no-i18n>${esc(o.label)}</span>${o.p && stock.includes(o.p) ? `<span class="st-tag">${esc(T('Factory'))}</span>` : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`;
         }).join('') || `<p class="st-note">${esc(T('No part matches.'))}</p>`}</div>`;
     } else {
@@ -18563,7 +18573,11 @@
         // EXPCODES' FORK: one group per kind (every fitment list under Fitment), in a fixed order, its lists by name
         const gk = g => (g === ST_HID ? g : String(g || '').split('.').slice(0, 2).join('.'));
         const rank = g => { if (g === ST_HID) return 999; const i = ST_GORDER.indexOf(g.split('.')[1] || g); return i < 0 ? 500 : i; };
-        for (const x of CH.cats.filter(x => x.sec === k && !(k === 'wheels' && /^wheels\.fitment\./.test(String(x.group || ''))))) { const g = gk(x.group); if (!by.has(g)) by.set(g, []); by.get(g).push(x); }
+        for (const x of CH.cats) {
+          if (x.sec !== k || (k === 'wheels' && /^wheels\.fitment\./.test(String(x.group || '')))) continue;
+          if (ST_LIGHT_SLOT[x.lk] || stLightSlotKind(x.slot?.slot)) continue;   // already under Lamp tint
+          const g = gk(x.group); if (!by.has(g)) by.set(g, []); by.get(g).push(x);
+        }
         // EXPCODES' FORK: TYRE DECALS ON EVERY CAR: a car without its own Decal list gets the row too (stDecRow)
         if (k === 'wheels' && !stDecOwn(CH)) { if (!by.has('wheels.tyres')) by.set('wheels.tyres', []); by.get('wheels.tyres').push({dec: true, label: T('Decal'), group: 'wheels.tyres'}); }
         // PAINT: only the body paint is tested in the game; every other group says so
@@ -18590,7 +18604,7 @@
         paint: CH && MMHQ.game?.paint ? stPaintUi(s, car, CH) + stDoorUi(s, car, CH) + stLivUi(s, car, hq, X) : (sw.length ? `<h4 class="st-gh">${esc(T('Body paint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4>${CH ? `<p class="st-note">${esc(T('Where the save keeps the body colour isn’t known yet, so this colours the 3D only. The car starts in its factory colours.'))}</p>` : ''}<div class="st-sw">${sw.map((c, i) => `<button type="button" class="st-swb${c === paint ? ' is-on' : ''}" data-act="ge-paint" data-rgb="${c}" style="--sw:${c}" aria-label="${esc(allSw ? MMHQ.colours[i]?.name || c : c)}" title="${esc(allSw ? MMHQ.colours[i]?.name || c : c)}"></button>`).join('')}</div>` : ''),
         wheels: CH ? stFitUiHq(s, car, CH, X) : '',
         presets: stPreUiHq(s, car, hq, CH, X),
-        lights: CH && MMHQ.game?.tint ? stLightUi(s, car, CH) : `<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`,
+        lights: (CH ? stLightUi(s, car, CH, row) : '') + (CH && MMHQ.game?.tint ? '' : `<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`),
         plate: car.kind === 'car' && car.v.plateEdit && car.v.key ? `<h4 class="st-gh">${esc(T('Plate text'))}</h4><div class="st-plate">${gaPlateCtl(s.file, car.v, 'st-car')}</div>` : '',
         more: `<h4 class="st-gh">${PM_BADGE} ${esc(T('More tools'))}</h4><button type="button" class="st-row" data-act="st-exit" data-to="merge"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>`,
       }[k] || '') + (k === 'car' && CH ? stHandUiHq(s, car, CH, X) : '');
@@ -19234,6 +19248,19 @@
   const ST_LIGHT_CAT = {lf: 'Headlight tint', lr: 'Rear light tint', if: 'Front indicator tint', ir: 'Rear indicator tint'};
   // 1.60.0: the lamp tints the Mod shop has a slot for (garagemods light_tint_front, light_tint_rear)
   const ST_LIGHT_SLOT = {lf: 'light_tint_front', lr: 'light_tint_rear'};
+  const ST_SLOT_LIGHT = Object.fromEntries(Object.entries(ST_LIGHT_SLOT).map(([k, slot]) => [slot, k]));
+  const stLightSlotKind = slot => ST_SLOT_LIGHT[slot];
+  // Consult the car's Mod shop catalogue first. Some 3D packs omit those lists entirely.
+  function stLamp(s, car, M, k) {
+    const name = ST_LIGHT_SLOT[k];
+    if (!name) return null;
+    const slots = geSlots(s.file, car.model), slot = slots?.find(sl => sl.slot === name);
+    const own = slots && !slot && (M || stChModel(s, car))?.cats.find(x => x.lk === k);
+    const allowed = slot ? (slot.options || []).map(h => parseInt(h, 16) >>> 0) : own?.opts;
+    const blocked = !slots ? 'Looking up this car’s parts…' : car.v?.mods?.slots?.[name]?.locked ? ERR.save_mod_slot_locked
+      : slot && pmWrites(s.file, car) && !gaExpOn(s.file) ? MM_X_OFF : '';
+    return {slot, own, allowed, nullable: slot ? slot.nullable !== false : own?.fac == null, blocked};
+  }
   const stLightKind = w => {
     const G = MMHQ.game, k = String(w >>> 0), t = G?.tint?.[k], n = G?.neon?.[k], z = G?.zone?.[k];
     return t ? t[0] : n ? ST_NEON_K[n[0]] || null : G?.kit?.[k] ? 'gk' : z ? 'z' + z[0] : G?.bulb?.[k] ? 'hb' : stPaintKind(w) || stDoorKind(w);
@@ -19271,16 +19298,43 @@
   const stBulbFits = M => { const e = M?.d?.opts?.option_entries?.headlights; return Array.isArray(e) && e.length ? new Set(e.map(Number)) : null; };
   const stLightFor = (M, k) => { const o = stLightOpts(k); if (k !== 'hb') return o; const f = stBulbFits(M); return f ? o.filter(x => f.has(x[3])) : []; };
   const stLightNone = k => (ST_NEON[k] ? 'Off' : k === 'hb' ? 'As the model comes' : 'Not set');
-  const stLightSaved = (car, k) => (car.kind === 'car' && car.v.mods?.words ? car.v.mods.words : []).map(h => parseInt(h, 16) >>> 0).filter(x => stLightKind(x) === k);
+  const stLightSaved = (car, k) => {
+    const part = ST_LIGHT_SLOT[k] && car.v?.mods?.slots?.[ST_LIGHT_SLOT[k]]?.part;
+    if (part) return [parseInt(part, 16) >>> 0];
+    return (car.kind === 'car' && car.v.mods?.words ? car.v.mods.words : []).map(h => parseInt(h, 16) >>> 0).filter(x => stLightKind(x) === k);
+  };
   // what is on now: a pick not saved yet (pending; w null: taken off), else the record's own word
   const stLightNow = (s, car, M, k) => {
+    if (ST_LIGHT_SLOT[k]) {
+      const picks = gePicks(s.file, car), slot = ST_LIGHT_SLOT[k];
+      if (Object.prototype.hasOwnProperty.call(picks, slot)) return {w: picks[slot] == null ? null : parseInt(picks[slot], 16) >>> 0, pending: true};
+      const own = M.cats.find(x => x.lk === k);
+      if (own?.changed) return {w: own.cur, pending: true};
+    }
     const e = pmStore(s.file, car, false)?.['mg:lt:' + k];
     if (e && !e.saved && !e.gone && !e.hidden) return {w: e.put?.[0] ? parseInt(e.put[0], 16) >>> 0 : null, pending: true};
-    const w = M.words.find(x => stLightKind(x) === k);
+    const w = M.words.find(x => stLightKind(x) === k) ?? (ST_LIGHT_SLOT[k] && (!MMHQ.game?.tint || !car.v?.mods?.words?.length) ? stLightSaved(car, k)[0] : null);
     return w != null ? {w: w >>> 0, pending: false} : null;
   };
   function stLightPick(s, car, k, w, keep) {
-    const st = pmStore(s.file, car, true), key = 'mg:lt:' + k, hex = x => (x >>> 0).toString(16).padStart(8, '0');
+    const key = 'mg:lt:' + k, hex = x => (x >>> 0).toString(16).padStart(8, '0');
+    const lamp = stLamp(s, car, null, k);
+    if (lamp) {
+      if (lamp.blocked || (w == null ? !lamp.nullable : lamp.allowed && !lamp.allowed.includes(w))) return false;
+      const {slot, own} = lamp;
+      if (slot && (car.kind === 'model' || pmWrites(s.file, car))) {
+        const picks = gePicks(s.file, car), value = w == null ? null : hex(w);
+        const reset = !keep && picks[slot.slot] === value;
+        const st = pmStore(s.file, car, false);
+        delete st[key];
+        delete st['ch:' + (parseInt(joaat(slot.slot), 16) >>> 0)];
+        pmDropEmpty(s.file, car);
+        geSelect({dataset: {geSlot: slot.slot}, value: reset ? car.v?.mods?.slots?.[slot.slot]?.part || '' : value || ''});
+        return true;
+      }
+      if (own) return stChPick(s, car, own.id, !keep && own.changed && own.cur === w ? own.was : w);
+    }
+    const st = pmStore(s.file, car, true);
     // a tint set stands for all three tints: the record's own three go with it
     const kinds = k === 'gk' && w != null ? ['gk', 'gA', 'gB', 'gC'] : [k];
     const saved = kinds.flatMap(x => stLightSaved(car, x)), was = st[key];
@@ -19298,13 +19352,16 @@
     }
     pmDropEmpty(s.file, car); gaTidy(s.file);
   }
-  function stLightUi(s, car, M) {
-    const G = MMHQ.game, own = new Set(M.cats.map(x => x.lk).filter(Boolean));     // the car's own lists of a kind (the indicator tints) stay the one place for it
-    // 1.60.0: a tint the Mod shop has a slot for on this car (Headlight tint, Tail light tint) is picked there, in the
-    // Lights group, and written the way the Mod shop writes it; this row would write the same word another way
-    const shop = new Set((geSlots(s.file, car.model) || []).map(sl => sl.slot));
+  function stLightUi(s, car, M, shopRow) {
+    const G = MMHQ.game, own = new Set(M.cats.map(x => x.lk).filter(Boolean));
+    const slots = geSlots(s.file, car.model) || [];
     const row = ([k, label]) => {
-      if (own.has(k) || (k === 'hb' && !stBulbFits(M)) || (ST_LIGHT_SLOT[k] && shop.has(ST_LIGHT_SLOT[k]))) return '';
+      // Older libraries have no game.json. Open the same Mod shop lists, without inventing swatches.
+      if (!G?.tint || (ST_LIGHT_SLOT[k] && !stLightOpts(k).length)) {
+        const sl = slots.find(x => x.slot === ST_LIGHT_SLOT[k]);
+        return sl ? shopRow({...sl, label}) : '';
+      }
+      if ((!ST_LIGHT_SLOT[k] && own.has(k)) || (k === 'hb' && !stBulbFits(M))) return '';
       const now = stLightNow(s, car, M, k), o = now && now.w != null ? stLightOpts(k).find(x => x[0] === now.w) : null;
       let val = o ? `${o[2] ? `<span class="st-swd" style="--sw:#${esc(o[2])}"></span>` : ''}${esc(T(o[1]))}` : esc(T(stLightNone(k)));
       if (!o && 'ABC'.includes(k[1]) && k[0] === 'g') {            // not set by itself: what the tint set gives it
@@ -19317,23 +19374,26 @@
     };
     return ST_LIGHT.map(([head, note, rows]) => { const body = rows.map(row).join('');
       return body ? `<h4 class="st-gh">${PM_BADGE} ${esc(T(head))} <span class="st-only">${esc(T('Experimental'))}</span></h4><p class="st-note">${esc(T(note))}</p>${body}` : ''; }).join('')
-      + `<p class="st-note">${esc(T('Written as the game keeps them: one word in the car’s record. Only the headlight and tail light tints have been seen in a save so far, so keep a backup.'))}</p>`;
+      + (G?.tint ? `<p class="st-note">${esc(T('Written as the game keeps them: one word in the car’s record. Only the headlight and tail light tints have been seen in a save so far, so keep a backup.'))}</p>` : '');
   }
   function stLightList(s, car, M) {
     const k = ST.light, grp = [...ST_LIGHT, ST_PAINT_GRP, ST_DOOR_GRP].find(g => g[2].some(r => r[0] === k)), row = grp[2].find(r => r[0] === k);
-    const now = stLightNow(s, car, M, k), opts = stLightFor(M, k), saved = stLightSaved(car, k)[0] ?? null, none = T(stLightNone(k));
+    const lamp = stLamp(s, car, M, k), all = stLightFor(M, k);
+    const opts = lamp?.allowed ? all.filter(o => lamp.allowed.includes(o[0])) : all;
+    const now = stLightNow(s, car, M, k), saved = stLightSaved(car, k)[0] ?? null, none = T(stLightNone(k));
     const nameOf = w => (w == null ? none : T((opts.find(o => o[0] === w) || stLightOpts(k).find(o => o[0] === w))?.[1] || (stDoorIs(k) ? 'As the model comes' : `#${(w >>> 0).toString(16).padStart(8, '0')}`)));
-    const list = [[null, none, null], ...opts];
+    const list = lamp?.nullable === false ? opts : [[null, none, null], ...opts];
     return `<div class="st-ph"><button type="button" class="st-back" data-act="st-light" data-k="" aria-label="Back">${ic('chevron-right')}</button><h3>${esc(T(row[1]))}</h3><span class="st-ph-n">${nf.format(opts.length)}</span></div>
       <p class="st-note">${esc(T(grp[1]))} ${esc(T('Pick the one that is on again to go back to what your save has.'))}</p>
       ${car.kind === 'car' ? `<div class="st-was"><span>${esc(T('In your save'))}: <b data-no-i18n>${esc(nameOf(saved))}</b></span></div>` : ''}
+      ${lamp?.blocked ? `<p class="st-note">${esc(T(lamp.blocked))}</p>` : ''}
       ${pmWrites(s.file, car) ? '' : `<p class="st-note">${esc(T('Shown only: this car isn’t parked in a garage of this save, so its parts can’t be written.'))}</p>`}
       ${(() => {
         const swN = opts.filter(o => o[2]).length, swCan = swN >= 6 && swN >= opts.length * 0.6, grid = swCan && !ST.swList, onW = now ? now.w : null;
         const btn = o => { const on = onW === o[0];
-          return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-light-pick" data-k="${k}" data-w="${o[0] ?? ''}">${o[2] ? `<span class="st-swd" style="--sw:#${esc(o[2])}"></span>` : ''}<span class="st-opt-n" data-no-i18n>${esc(o[0] == null ? o[1] : T(o[1]))}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; };
+          return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-light-pick" data-k="${k}" data-w="${o[0] ?? ''}"${lamp?.blocked ? ' disabled' : ''}>${o[2] ? `<span class="st-swd" style="--sw:#${esc(o[2])}"></span>` : ''}<span class="st-opt-n" data-no-i18n>${esc(o[0] == null ? o[1] : T(o[1]))}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; };
         const sw = o => { const on = onW === o[0];
-          return `<button type="button" class="st-swo${on ? ' is-on' : ''}" data-act="st-light-pick" data-k="${k}" data-w="${o[0]}" style="--sw:#${esc(o[2])}" title="${esc(T(o[1]))}" aria-label="${esc(T(o[1]))}" aria-pressed="${on}"></button>`; };
+          return `<button type="button" class="st-swo${on ? ' is-on' : ''}" data-act="st-light-pick" data-k="${k}" data-w="${o[0]}" style="--sw:#${esc(o[2])}" title="${esc(T(o[1]))}" aria-label="${esc(T(o[1]))}" aria-pressed="${on}"${lamp?.blocked ? ' disabled' : ''}></button>`; };
         const mode = swCan ? `<div class="st-chips st-g-f"><button type="button" class="st-chip" data-act="st-swmode" title="${esc(T('Colours as a grid of swatches, or as a list of names'))}">${esc(T(ST.swList ? 'Swatches' : 'Names'))}</button></div>` : '';
         return `${mode}<div class="st-list ${grid || opts.some(o => String(o[1]).length > 26) ? 'st-wide' : 'st-down'}" style="--n:${Math.ceil(list.length / 2)}" role="listbox" aria-label="${esc(T(row[1]))}">${grid
           ? `<div class="st-pvn" data-st-pvn data-no-i18n data-now="${esc(nameOf(onW))}">${esc(nameOf(onW))}</div>${list.filter(o => !o[2]).map(btn).join('')}<div class="st-swg">${list.filter(o => o[2]).map(sw).join('')}</div>`
@@ -19785,7 +19845,20 @@
     for (const m of hq && hq !== 'wait' ? hq.merged : []) { pmStore(s.file, car, true)['mg:off:' + hex(m.w)] = {from: m.from, slot: hex(m.w), part: hex(m.w), put: [], drop: [hex(m.w)], mg: true}; n++; }
     // EXPCODES' FORK: the light, tint, neon, bulb and door words in the record that are not factory come out too (the paint stays)
     const facW = new Set(Object.values(M0?.d?.opts?.factory || {}).map(x => Number(x) >>> 0));
-    const ltOff = (car.kind === 'car' && car.v.mods?.words ? car.v.mods.words : []).map(h => parseInt(h, 16) >>> 0).filter(w => stLightKind(w) && !/^p..$/.test(stLightKind(w)) && !facW.has(w) && !(M0 && M0.cats.some(x => x.id === M0.d.optCat.get(w))));
+    // Reset shared tints through the same slot as the Lights panel, including when the pack has no category.
+    const lamps = new Set();
+    for (const sl of geSlots(s.file, car.model) || []) {
+      const lk = stLightSlotKind(sl.slot);
+      if (!lk) continue;
+      lamps.add(lk);
+      if (M0?.cats.some(x => x.slot?.slot === sl.slot)) continue;
+      const now = M0 && stLightNow(s, car, M0, lk);
+      if (now?.w != null && !facW.has(now.w) && stLightPick(s, car, lk, null, true) !== false) n++;
+    }
+    const ltOff = (car.kind === 'car' && car.v.mods?.words ? car.v.mods.words : []).map(h => parseInt(h, 16) >>> 0).filter(w => {
+      const lk = stLightKind(w);
+      return lk && !lamps.has(lk) && !/^p..$/.test(lk) && !facW.has(w) && !(M0 && M0.cats.some(x => x.id === M0.d.optCat.get(w)));
+    });
     if (ltOff.length) { pmStore(s.file, car, true)['mg:off:lt'] = {from: car.model, slot: 'lt', part: '', put: [], drop: ltOff.map(hex), mg: true, lt: true}; n += ltOff.length; }
     pmDropEmpty(s.file, car); gaTidy(s.file);
     return n;
@@ -19800,7 +19873,10 @@
       const M = stChModel(s, car);
       if (!M) return n;
       const lk = w ? stLightKind(w) : null;
-      if (lk && !M.cats.some(x => x.lk === lk)) { if (!M.words.includes(w) && (lk !== 'hb' || stLightFor(M, lk).some(o => o[0] === w))) { stLightPick(s, car, lk, w, true); n++; } continue; }
+      if (lk && (ST_LIGHT_SLOT[lk] || !M.cats.some(x => x.lk === lk))) {
+        if (!M.words.includes(w) && (lk !== 'hb' || stLightFor(M, lk).some(o => o[0] === w)) && stLightPick(s, car, lk, w, true) !== false) n++;
+        continue;
+      }
       const dd = MMHQ.data[mmHqCar(from)];
       const cat = cat0 ?? M.d.optCat.get(w) ?? (dd && !dd.failed ? dd.optCat.get(w) : null) ?? MMHQ.fitWords?.[String(w >>> 0)]?.[1] ?? 0;
       const own = M.cats.find(x => x.id === cat);
@@ -20222,7 +20298,7 @@
       if (!car) return;
       keepY();
       const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
-      stLightPick(s, car, b.dataset.k, b.dataset.w === '' ? null : Number(b.dataset.w) >>> 0);
+      if (stLightPick(s, car, b.dataset.k, b.dataset.w === '' ? null : Number(b.dataset.w) >>> 0) === false) return;
       ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
       geRefresh();
       return;

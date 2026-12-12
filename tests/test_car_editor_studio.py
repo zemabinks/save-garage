@@ -163,6 +163,28 @@ assert.deepEqual([...result.values()],[{drawn:false,lack:true},{drawn:false,lack
 assert.deepEqual(look.prints,[]);
 """)
 
+    def test_rear_blue_in_the_pack_with_two_yellows(self):
+        source = cut("  function mmHqIndex()", "  const mmHqCar =")
+        self.exercise(source, """
+const MMHQ = {}, geRefresh = () => {};
+let tint;
+const fetch = async path => ({ok:true, json:async () => path.endsWith('game.json') ? {tint} :
+    {cars:{}, studioIndex:2, files:['game.json']}});
+async function load(blue) {
+  tint = {[0x7cbe8f76]:['lf','8fc4ff','Blue'], [0xc92ebbd3]:['lr','ffff00','Yellow'], [0x33003d0a]:blue};
+  MMHQ.state = 'idle';
+  mmHqIndex();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(MMHQ.state,'ok');
+  assert.deepEqual(MMHQ.game.tint[0xc92ebbd3],['lr','ffff00','Yellow']);
+  return MMHQ.game.tint[0x33003d0a];
+}
+(async () => {
+  assert.deepEqual(await load(['lr','ffff00','Yellow']),['lr','8fc4ff','Blue']);
+  assert.deepEqual(await load(['lr','87cefa','Blue']),['lr','87cefa','Blue']);
+})().catch(err => {console.error(err); process.exitCode = 1;});
+""")
+
     def test_optional_paint_and_door_words_recover_after_a_library_change(self):
         source = cut('  function stPtMap(', '  function stPaintUi(') + cut('  function stDoorMap(', '  function stDoorUi(')
         self.exercise(source, """

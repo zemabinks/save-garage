@@ -366,9 +366,77 @@ class Page(unittest.TestCase):
                       block)
         self.assertIn("['bike', 'Bike parts', [", block)
         self.assertEqual(js.count("['rear', 'Exhaust and truck bed'], ['bike', 'Bike parts']]"), 2)   # both studio layouts
-        # the studio's lamp tint row steps aside where the Mod shop has the slot (one place to pick it, one way to write)
-        self.assertIn("const ST_LIGHT_SLOT = {lf: 'light_tint_front', lr: 'light_tint_rear'};", js)
-        self.assertIn('(ST_LIGHT_SLOT[k] && shop.has(ST_LIGHT_SLOT[k]))', js)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is not installed')
+    def test_studio_lamp_tints_with_and_without_shop_slots(self):
+        # The HQ pack describes the shared lamp colours in game.json. A car can lack
+        # model-specific categories for both, even when it has both Mod shop slots.
+        import nodescript
+        js = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
+
+        def take(a, b):
+            start = js.index(a)
+            return js[start:js.index(b, start)]
+
+        runtime = (take('  const joaat = ', '  // a mods set') +
+                   take('  function gePicks(', '  // PARTS FROM OTHER CARS') +
+                   take('  function geSelect(', '  function geKey(') +
+                   take('  const stAddWrites =', "  // EXPCODES' FORK: PARTS ALREADY IN THE SAVE") +
+                   take('  function mmHqWords(', '  // a finish by its name') +
+                   take('  const ST_LIGHT = [', "  // EXPCODES' FORK: BODY PAINT AS THE SAVE"))
+        slots = [sl for sl in garage._mod_catalogue(J('comet7')) if sl['slot'].startswith('light_tint_')]
+        self.assertEqual(len(slots), 2)
+        script = runtime + r"""
+const assert = require('node:assert/strict');
+const [front, rear] = JSON.parse(process.argv[1]);
+const s = {file:'f'}, S = {slot:'f', ga:{ge:{look:{}}}}, ST = {light:'lr'}, PM_BADGE = '';
+const T = String, esc = String, nf = new Intl.NumberFormat('en'), ic = () => '';
+const ST_PAINT_GRP = ['', '', []], ST_DOOR_GRP = ['', '', []], stDoorIs = () => false;
+const MM_X_OFF = 'off', ERR = {save_mod_slot_locked:'locked'};
+let slots = [front, rear], experimental = true;
+const draft = {mods:{}, mm:{}, swaps:{}}, car = {kind:'car', id:'v:c', model:'440851d8',
+  v:{key:'c', modEdit:true, mods:{words:['87781935','c92ebbd3'],
+    slots:{light_tint_front:{part:'87781935'},light_tint_rear:{part:'c92ebbd3'}}}}};
+const gaDraft = () => draft, geCar = () => car, geSlots = () => slots, slotOf = () => s;
+const geSwaps = () => ({}), gaExpOn = () => experimental, gaRender = () => {}, gaTidy = () => {}, geRefresh = () => {};
+const d = {opts:{},optCat:new Map()}, M = {d, cats:[{lk:'if'},{lk:'ir'}], words:mmHqWords('f',car,d)};
+const stChModel = () => M;
+const MMHQ = {game:{tint:{[0x87781935]:['lf','ffff00','Yellow'],[0xc92ebbd3]:['lr','ffff00','Yellow'],
+  [0x701cdf46]:['lf','ff9478','Red'],[0x33003d0a]:['lr','8fc4ff','Blue'],[42]:['lr','000000','Unknown']}}};
+for (slots of [[front,rear], [front], [rear], []]) {
+  const panel = stLightUi(s,car,M);
+  assert.match(panel,/Lamp tint[\s\S]*Headlights[\s\S]*Yellow[\s\S]*Rear lights[\s\S]*Yellow/);
+  for (const k of ['lf','lr']) assert.equal(panel.split('data-k="'+k+'"').length,2);
+}
+slots = [front,rear];
+assert.doesNotMatch(stLightList(s,car,M),/data-w="42"/);
+const pick = (k,w) => stLightPick(s,car,k,w);
+pick('lr',42);
+experimental = false; pick('lf',0x701cdf46); experimental = true;
+slots = null; pick('lr',0x33003d0a); slots = [front,rear];
+car.v.mods.slots.light_tint_rear.locked = true; pick('lr',0x33003d0a);
+car.v.mods.slots.light_tint_rear.locked = false;
+assert.deepEqual(draft,{mods:{}, mm:{}, swaps:{}});
+pick('lf',0x701cdf46); pick('lr',0x33003d0a);
+assert.deepEqual(draft.mods.c,{light_tint_front:'701cdf46',light_tint_rear:'33003d0a'});
+assert.deepEqual(draft.mm,{});
+assert.deepEqual(mmHqWords('f',car,d),[0x701cdf46,0x33003d0a]);
+assert.deepEqual(mmHqTints(mmHqWords('f',car,d)),{lf:'ff9478',lr:'8fc4ff'});
+pick('lr',null);
+assert.deepEqual(mmHqWords('f',car,d),[0x701cdf46]);
+pick('lr',null); pick('lf',0x701cdf46);
+assert.deepEqual(draft.mods,{});
+slots = [front];
+pick('lr',0x33003d0a);
+assert.deepEqual(draft.mm.c['mg:lt:lr'].put,['33003d0a']);
+assert.deepEqual(draft.mm.c['mg:lt:lr'].drop,['c92ebbd3']);
+assert.deepEqual(draft.mods,{});
+MMHQ.game = null; slots = [front,rear];
+const legacy = stLightUi(s,car,M, sl => sl.slot);
+assert.match(legacy,/Lamp tint[\s\S]*light_tint_front[\s\S]*light_tint_rear/);
+"""
+        result = nodescript.run(['node', '-e', script, json.dumps(slots)], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_labels_in_every_language(self):
         keys = [gm.LABELS[s] for s in NEW] + ['Bike parts', 'Written as the game keeps them: one word in the car’s record. '
