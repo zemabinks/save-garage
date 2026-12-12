@@ -244,8 +244,14 @@ class RecoveryDuringDecrypt(unittest.TestCase):
             try:
                 self.assertTrue(app.request_decrypt(B))
                 self.assertTrue(old.half.wait(5))
-                with patch.object(app, 'DECRYPT_STALE', 0):
+                # Two monotonic readings may be equal on Windows. Make the
+                # held request unambiguously stale before asking for a retry.
+                with app.LOCK:
+                    held = app.any_slot(B)
+                    held['decryptSince'] -= app.DECRYPT_STALE + 1
+                    old_run = held['decryptRun']
                     self.assertTrue(app.request_decrypt(B, retry=True))
+                    self.assertNotEqual(held['decryptRun'], old_run)
                 self.wait_for(lambda: app.slot_by_file(B) is not None)
                 self.assertEqual((self.sess / 'dec' / B / 'chives.dat').read_bytes(), b'B' * 64)
             finally:
@@ -258,20 +264,22 @@ class RecoveryDuringDecrypt(unittest.TestCase):
 
     def test_try_again_for_a_save_with_no_progress_for_long(self):
         self.fake.hold.clear()
+        self.fake.half.clear()
         app.request_decrypt(B)
         self.wait_for(lambda: self.state(B) == 'running')
         w = next(s for s in app.public_state()['slots'] if s['file'] == B)
         self.assertNotIn('decryptStale', w)
         self.assertNotIn('decryptRun', w)
-        with patch.object(app, 'DECRYPT_STALE', 0):
-            time.sleep(0.01)
-            w = next(s for s in app.public_state()['slots'] if s['file'] == B)
-            self.assertTrue(w['decryptStale'])
-            self.assertTrue(app.request_decrypt(B))          # opened again: the one at work goes on
-            time.sleep(0.2)
-            self.assertEqual(self.fake.count(B), 1)
-            self.assertTrue(app.request_decrypt(B, retry=True))      # Try again: a new one beside it
-            self.wait_for(lambda: self.fake.count(B) == 2)
+        self.assertTrue(self.fake.half.wait(5))
+        with app.LOCK:
+            app.any_slot(B)['decryptSince'] -= app.DECRYPT_STALE + 1
+        w = next(s for s in app.public_state()['slots'] if s['file'] == B)
+        self.assertTrue(w['decryptStale'])
+        self.assertTrue(app.request_decrypt(B))          # opened again: the one at work goes on
+        time.sleep(0.2)
+        self.assertEqual(self.fake.count(B), 1)
+        self.assertTrue(app.request_decrypt(B, retry=True))      # Try again: a new one beside it
+        self.wait_for(lambda: self.fake.count(B) == 2)
         self.fake.hold.set()
         self.assertTrue(app.decrypts_idle(10))
         self.assertIsNotNone(app.slot_by_file(B))
