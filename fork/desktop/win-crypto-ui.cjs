@@ -27,6 +27,8 @@ async function until(get) {
   }
   await page.waitForFunction(() => window.SGEditorPreview && !!document.querySelector('#quit'));
   page.setDefaultTimeout(45000);
+  // A fresh profile offers optional 3D models. Dismiss it just as a tester would.
+  await page.addLocatorHandler(page.locator('dialog.cm-dialog[open] [data-cm-close]'), async btn => await btn.click());
   const state = () => page.evaluate(async () => (await fetch('/api/state')).json());
   const before = await state();
   if ((mode==='native') !== (before.shell==='windows/1.0')) throw Error('Unexpected shell');
@@ -64,4 +66,4 @@ async function until(get) {
   }
   if(mode==='browser') await browser.close();
   process.exit(0);
-})().catch(err => {console.error(String(err.message).split('\n').slice(0,4).join('\n'));process.exit(1);});
+})().catch(err => {console.error(String(err.message).split('\n').slice(0,12).join('\n'));process.exit(1);});

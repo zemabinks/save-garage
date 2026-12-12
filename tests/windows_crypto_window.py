@@ -97,6 +97,8 @@ def run(root):
         with zipfile.ZipFile(archive) as z:
             z.extractall(root)
         package=root/'GarageDevBuild'
+    import windows_recovery_probe
+    windows_recovery_probe.check(package)
     with ThreadingHTTPServer(('127.0.0.1',0), LocalService) as service:
         service.results={'decrypt':decrypted.read_bytes(),'encrypt':(root/'e.zip').read_bytes()}
         threading.Thread(target=service.serve_forever,daemon=True).start()
