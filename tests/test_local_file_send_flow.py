@@ -13,14 +13,15 @@ SCRIPT = r'''
 const fs = require('fs'), vm = require('vm'), assert = require('assert');
 const js = fs.readFileSync(process.argv[1], 'utf8');
 const cut = (a, b) => js.slice(js.indexOf(a), js.indexOf(b, js.indexOf(a)));
+const buttons = cut('  const canExportSave =', '  const stillSelected =');
 const bar = cut('  function renderPendingBar() {', '\n  // the bar leaves when');
 function render(local, modified, platform = 'ps5') {
-  const slot = {file:'SARC0013', inner:'SARC0013', modified};
+  const slot = {file:'sdimg_SAVEDATASARC0013', inner:'SARC0013', modified};
   const draft = Object.fromEntries(['money','ammo','stats','world','raw','completion','guns','items',
     'removeItems','consumables','missingAmmo','outfits','equip','outfitEditor'].map(k => [k, {}]));
   const pending = {hidden:true, dataset:{}, innerHTML:'', querySelector:()=>null,
     classList:{contains:()=>false, remove(){}, add(){}}};
-  const ctx = {S:{state:{localEdit:local, platform:{source:platform}, job:{}}, world:{},comp:{},detail:{},outfits:{},preview:{},consumables:{},guns:{},items:{}},
+  const ctx = {onThisComputer:()=>true,pendingDec:()=>false,ic:()=>'',S:{state:{hasSession:true,selectionId:'active',localEdit:local, platform:{source:platform}, job:{}}, world:{},comp:{},detail:{},outfits:{},preview:{},consumables:{},guns:{},items:{}},
     slotOf:()=>slot, draftOf:()=>draft, editCount:()=>0, dirty:()=>false,
     keepLogs:()=>()=>{}, xboxUI:()=>false, viewFor:()=> 'edit', running:()=>false,
     main:{querySelector:()=>null}, pendingEl:pending, hideBar:()=>{pending.hidden=true;},
@@ -33,7 +34,7 @@ function render(local, modified, platform = 'ps5') {
     if (!['if','for','while','switch','function'].includes(m[1]) && !(m[1] in ctx)) ctx[m[1]]=m[1].endsWith('Review') ? ()=>[] : ()=>0;
   }
   ctx.ofWho=()=>({place:{},clear:[],add:[]}); ctx.oeDraftMask=()=>false; ctx.motionOK=()=>false;
-  vm.runInNewContext(bar+'\nrenderPendingBar();',ctx);
+  vm.runInNewContext(buttons+bar+'\nrenderPendingBar();',ctx);
   return pending;
 }
 const clean = render(true, false);
@@ -42,7 +43,10 @@ assert(clean.innerHTML.includes('data-act="local-return"'));
 assert(clean.innerHTML.includes('data-act="local-export"'));
 assert(clean.innerHTML.includes('File ready on this computer'));
 assert(!clean.innerHTML.includes('data-act="save"'));
-assert(render(false,false).hidden, 'An unchanged console download keeps its usual bar behavior');
+const unedited = render(false,false);
+assert(!unedited.hidden && unedited.innerHTML.includes('data-act="local-export"'));
+assert(!unedited.innerHTML.includes('data-act="local-return"'));
+assert(!unedited.innerHTML.includes('data-act="save"'));
 assert(render(true,true).innerHTML.includes('Edits saved on this computer'));
 assert(!render(true,false,'xbox').innerHTML.includes('data-act="local-return"'));
 

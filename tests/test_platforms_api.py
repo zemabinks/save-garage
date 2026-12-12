@@ -112,7 +112,75 @@ class PlatformApi(unittest.TestCase):
         self.assertEqual((app.JOB['status'], app.JOB['stage']), ('done', 'local_saved'), app.JOB.get('error'))
         code, edited = self.call('GET', '/api/local-file?selectionId=' + st['selectionId'])
         self.assertEqual(code, 200)
+        name = st['slots'][0]['file']
+        self.assertEqual(self.call('GET', '/api/local-file?selectionId=' + st['selectionId'] + '&slot=' + name),
+                         (200, edited))
         return edited
+
+    def test_export_current_download_slot(self):
+        root = pathlib.Path(self.tmp.name)
+        manual, auto = 'sdimg_SAVEDATASARC0013', 'sdimg_sce_sdmemory'
+        slots = []
+        for i, name in enumerate((manual, auto)):
+            folder = root / 'dec' / name
+            folder.mkdir(parents=True)
+            (folder / app.inner_name(name)).write_bytes(money_jsav(cash=10 + i))
+            slots.append(app.read_slot(name, folder, standalone=True))
+        app.STATE.update(session=str(root), slots=slots, selectionId='first')
+        url = '/api/local-file?selectionId=first&slot='
+        for sl in slots:
+            self.assertEqual(self.call('GET', url + sl['file']), (200, app.slot_bytes(sl)))
+            self.assertIn(sl['inner'], self.last_headers['Content-Disposition'])
+            self.assertEqual(self.last_headers['Cache-Control'], 'no-store')
+        changed = root / 'mod' / manual / 'SARC0013'
+        changed.parent.mkdir(parents=True)
+        changed.write_bytes(self.jsav)
+        # An undo can leave an obsolete mod folder behind.
+        self.assertEqual(self.call('GET', url + manual), (200, money_jsav(cash=10)))
+        slots[0].update(modified=True, recovered=True)
+        for cash in (99, 123):
+            changed.write_bytes(money_jsav(cash=cash))
+            self.assertEqual(self.call('GET', url + manual), (200, changed.read_bytes()))
+            self.assertEqual(self.call('GET', url + auto), (200, money_jsav(cash=11)))
+        self.assertEqual(app.slot_bytes(slots[0]), money_jsav(cash=10))
+        with patch.dict(app.JOB, id=8, kind='patch', status='done', slotFiles=[manual]):
+            self.assertEqual(self.call('GET', url + manual + '&job=8'), (200, changed.read_bytes()))
+            for suffix in (manual + '&job=7', auto + '&job=8', manual + '&slot=' + auto, '../data', '', 'absent'):
+                self.assertEqual(self.call('GET', url + suffix)[0], 409)
+            for status in ('running', 'error'):
+                app.JOB['status'] = status
+                self.assertEqual(self.call('GET', url + manual + '&job=8')[0], 409)
+        changed.unlink()
+        self.assertEqual(self.call('GET', url + manual)[0], 409)
+        try:
+            changed.symlink_to(root / 'dec' / auto / 'memory.dat')
+        except OSError:     # symlinks can be disabled on Windows
+            pass
+        else:
+            self.assertEqual(self.call('GET', url + manual)[0], 409)
+        slots[1]['decrypt'] = 'waiting'
+        self.assertEqual(self.call('GET', url + auto)[0], 409)
+        del slots[1]['decrypt']
+        app.STATE['selectionId'] = 'second'
+        self.assertEqual(self.call('GET', url + auto)[0], 409)
+
+    def test_export_standalone_and_xbox_selection(self):
+        app.open_decrypted('SARC0003', self.jsav)
+        root = pathlib.Path(app.STATE['session'])
+        url = '/api/local-file?selectionId=' + app.STATE['selectionId'] + '&slot='
+        first = app.STATE['slots'][0]
+        self.assertEqual(self.call('GET', url + first['file']), (200, app.slot_bytes(first)))
+        second = 'sdimg_SAVEDATASARC0008'
+        folder = root / 'dec' / second
+        folder.mkdir()
+        (folder / 'SARC0008').write_bytes(self.jsav)
+        slot = app.read_slot(second, folder, standalone=True)
+        app.STATE.update(slots=[first, slot], xboxCloudSession='test')
+        (root / 'edited').mkdir(exist_ok=True)
+        (root / 'edited' / 'SARC0008').write_bytes(money_jsav(cash=42))
+        slot['modified'] = True
+        self.assertEqual(self.call('GET', url + second), (200, money_jsav(cash=42)))
+        self.assertEqual(self.call('GET', url + first['file']), (200, app.slot_bytes(first)))
 
     def test_status(self):
         code, s = self.call('GET', '/api/platform/status')

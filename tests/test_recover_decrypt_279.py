@@ -124,6 +124,19 @@ class RecoveryDuringDecrypt(unittest.TestCase):
         self.assertIsNone(app.damaged(name, Path(s['dir'])))
         self.assertTrue((Path(s['dir']) / 'chives.dat').is_file())      # the whole folder, not half of it
 
+    def test_recovery_keeps_another_slots_sent_edit_for_export(self):
+        from test_platforms import money_jsav
+        name = MANUAL[-1]
+        slot = app.slot_by_file(name)
+        slot['modified'] = True
+        mod = self.sess / 'mod' / name
+        mod.mkdir(parents=True, exist_ok=True)
+        data = money_jsav(cash=99)
+        (mod / slot['inner']).write_bytes(data)
+        self.recover()
+        self.assertEqual(app.export_save({'selectionId': [app.STATE['selectionId']], 'slot': [name]}),
+                         (slot['inner'], data))
+
     def test_a_save_being_decrypted_ends_decrypted_in_the_recovery_copy(self):
         # scenario 1: B running as the recovery is made; a failed save and the decrypted ones stay as they were
         self.fake.fail[E] = garlic.Unavailable(503)
