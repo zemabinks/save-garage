@@ -1,6 +1,6 @@
 import json,os,subprocess
 from pathlib import Path
-repo='zemabinks/save-garage';baseline='8f0387b075040edee5495a3df226c415c0c0515a';ship='9902dfc7104d9477dd999d409476ab81fb83280d'
+repo='zemabinks/save-garage';baseline='8f0387b075040edee5495a3df226c415c0c0515a';ship='9c78b1d2738d58509a8990a6630fe6d150d36e07'
 def gh(path):return json.loads(subprocess.check_output(['gh','api','repos/'+repo+'/'+path],text=True))
 assert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()==ship
 changed=subprocess.check_output(['git','diff','--name-only',baseline,ship],text=True).splitlines()
