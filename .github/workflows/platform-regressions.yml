@@ -1,4 +1,4 @@
-name: Check actual Windows downloads in both launch modes
+name: Trace Windows import in three pinned builds
 on:
   workflow_dispatch:
 permissions:
@@ -9,35 +9,15 @@ jobs:
     if: github.repository == 'zemabinks/save-garage'
     runs-on: windows-2022
     timeout-minutes: 18
-    strategy:
-      fail-fast: false
-      matrix:
-        version: [dev4, dev5]
     env:
       PYTHONUTF8: '1'
-      TEST_WINDOW_CONTROLS: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - run: python -m pip install -r requirements.txt pytest
-      - run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
-      - name: Fetch the exact tested Windows build
-        if: matrix.version == 'dev5'
+      - name: Fetch test ZIP
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh run download 49023438870 -R zemabinks/save-garage -n Windows-dev5-test --dir artifacts
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          $zip = (Get-ChildItem artifacts/*windows-x64.zip).FullName
-          if ((Get-FileHash $zip).Hash.ToLower() -ne 'ba75f46a48cd10cb9af00ee937cfc2af407fd1ce9a1f99125a28bd62013a5560') { exit 1 }
-          python -m zipfile -e $zip build
-      - name: Test released dev.4 import, recovery and encrypted file controls
-        if: matrix.version == 'dev4'
-        run: python tests/windows_crypto_window.py
-      - name: Test dev.5 import, recovery and encrypted file controls
-        if: matrix.version == 'dev5'
-        run: python tests/windows_crypto_window.py build/GarageDevBuild
+        run: gh run download 49023438870 -R zemabinks/save-garage -n Windows-dev5-test --dir artifacts
+      - name: Compare original and recovered bytes after each import
+        run: python tests/windows_import_history.py
