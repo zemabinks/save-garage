@@ -1,4 +1,4 @@
-"""Test shipped packages with small generated model fixtures while the pack URL returns 404."""
+"""Test shipped packages with small generated model fixtures during a controlled local proxy failure."""
 import os
 from pathlib import Path
 import subprocess
