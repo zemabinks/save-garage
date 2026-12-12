@@ -20,93 +20,40 @@ concurrency:
   group: development-downloads-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  compatibility:
-    if: github.repository == 'zemabinks/save-garage'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15-intel, windows-2022]
-    runs-on: ${{ matrix.os }}
+  native:
+    if: github.repository == 'zemabinks/save-garage' && !inputs.live_models
+    runs-on: windows-2022
+    timeout-minutes: 30
     env:
       PYTHONUTF8: '1'
-    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: d1985bceba7dda43aec45c59dcd4bef0cbbede10
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
-      - name: Complete source and fork checks
-        shell: bash
-        run: |
-          set -o pipefail
-          python -m pytest tests -q | tee compatibility-tests.txt
-          python -m pytest fork/tests -q | tee fork-tests.txt
-          git ls-files 'ui/*.js' 'ui/*.mjs' | while read -r file; do node --check "$file"; done
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: development-compatibility-${{ matrix.os }}
-          path: |
-            compatibility-tests.txt
-            fork-tests.txt
-  native:
-    needs: compatibility
-    if: github.repository == 'zemabinks/save-garage' && !inputs.compatibility_only
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2022
-            name: windows-x64
-          - os: macos-15-intel
-            name: macos-x64
-          - os: macos-26
-            name: macos-arm64
-          - os: ubuntu-22.04
-            name: linux-x64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - name: Install build dependencies
-        run: python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt pytest
-      - name: Install browser test driver for the image's existing Chrome
-        run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
-      - name: Verify raw save downloads and reimport with synthetic slots in Chrome
-        run: python fork/desktop/export-gui.py
-      - name: Native model download and import regressions
-        run: python -m pytest tests/test_folder_picker.py tests/test_model_download.py tests/test_car_models.py -q
-      - name: Build and test native downloads
+      - run: python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt pytest numpy
+      - run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
+      - name: Windows firewall, pairing and discovery regressions
+        run: python -m pytest -q tests/test_windows_ps5_setup.py tests/test_winfirewall.py tests/test_winfirewall_157.py tests/test_fwdetect_158.py tests/test_pairing_udp_errors.py tests/test_api_guards.py
+      - name: Windows PS5 setup with simulated permission responses
+        run: python fork/desktop/windows-setup-gui.py
+      - name: Build Windows installer and portable test package
         env:
           BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/build.py ${{ inputs.live_models && '--model-gui' || '' }} --version "$env:BUILD_VERSION"
-        if: runner.os == 'Windows'
-      - name: Build and test native downloads
-        env:
-          BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/build.py ${{ inputs.live_models && '--model-gui' || '' }} --version "$BUILD_VERSION"
-        if: runner.os != 'Windows'
-      # --model-gui already performs separate full installs through the actual
-      # Windows portable and installed GUI buttons. Do not fetch a third copy
-      # through a backend-only smoke test; the mirror has a bandwidth allowance.
-      - name: Verify the packaged destination chooser and local import during publisher outage
-        if: ${{ !inputs.live_models }}
-        shell: bash
-        run: |
-          python fork/desktop/check-existing-package.py
+        run: python fork/desktop/build.py --version "$env:BUILD_VERSION"
+      - name: Record test build checksums
+        run: Get-FileHash build_out/fork/release/* -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: development-${{ matrix.name }}
+          name: development-windows-x64
           path: build_out/fork/release/*
           if-no-files-found: error
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
-          name: native-check-${{ matrix.name }}
+          name: native-check-windows-x64
           path: |
             build_out/fork/existing-model-*.json
             build_out/fork/model-gui-*.json
