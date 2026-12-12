@@ -1,23 +1,35 @@
-name: Windows PowerShell module environment
+name: Windows native QA controller module environment
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  native:
+  controller:
     if: github.repository == 'zemabinks/save-garage'
     runs-on: windows-2022
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          fetch-depth: 4
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - name: Run real Windows children from a PowerShell 7 host
+      - name: Exercise the exact owned-process discovery helper from pwsh 7
         shell: pwsh
         run: |
           $env:PYTHONUTF8='1'
           $env:PSModulePath="$PSHOME\Modules"
-          python fork/desktop/windows-ps-environment-control.py
+          $env:QA_PARENT_PID="$PID"
+          @'
+          import json, os, pathlib, subprocess
+          old = pathlib.Path('fork/desktop/ps-controller-original.ps1').resolve()
+          isolated = pathlib.Path(os.environ['RUNNER_TEMP']) / 'ps-controller-isolated.ps1'
+          script = old.read_text(encoding='utf-8')
+          isolated.write_text(script.replace("$ErrorActionPreference = 'Stop'", "$ErrorActionPreference = 'Stop'\n$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')"),encoding='utf-8-sig')
+          system = pathlib.Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+          for path in (old, isolated):
+              r=subprocess.run([str(system),'-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',str(path),'-LauncherPid',os.environ['QA_PARENT_PID'],'-Action','dismiss'],capture_output=True,text=True,errors='replace',timeout=50)
+              print(path.name, 'exit',r.returncode,'stdout',r.stdout.strip(),'stderr',r.stderr[:900])
+              if path==old and r.returncode:
+                  assert 'CouldNotAutoloadMatchingModule' in r.stderr or 'could not be loaded' in r.stderr
+              else:
+                  assert r.returncode==0
+                  out=json.loads(r.stdout)
+                  assert out['dismissed']==0 and out['launcherPid']==int(os.environ['QA_PARENT_PID'])
+          '@ | python -
           exit $LASTEXITCODE
