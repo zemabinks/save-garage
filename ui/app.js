@@ -2317,7 +2317,10 @@
     if (xboxUI() && !SIDE.includes(view) && (view !== 'edit' || !st.xboxCloud?.editorActive)) {
       S.shownView = 'xbox-' + view; S.mainKey = '';
       window.SGXboxFlow.renderInto(main);
-      if (['connect', 'signin', 'pair', 'download'].includes(view)) main.insertAdjacentHTML('afterbegin', editorPreview.entry());
+      // Xbox keeps the current screen between polls. Keep its preview button and keyboard focus too.
+      if (['connect', 'signin', 'download'].includes(view) && !main.querySelector('[data-editor-preview]')) {
+        main.insertAdjacentHTML('afterbegin', editorPreview.entry());
+      }
       return;
     }
     const job = st.job || {};

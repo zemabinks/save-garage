@@ -102,6 +102,49 @@ class ExampleModels(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which('node'), 'node unavailable')
 class ExampleTransport(unittest.TestCase):
+    def test_xbox_polls_keep_one_preview_without_replacing_controls(self):
+        js = (ROOT / 'ui/app.js').read_text('utf-8')
+        start = js.index('  function renderMain() {')
+        render = js[start:js.index('\n  }', start) + 4]
+        script = """
+const assert = require('node:assert/strict'), handlers = {};
+globalThis.window = {SGPlatformChoice: {getPlatform: () => 'xbox'}};
+globalThis.document = {addEventListener: (type, fn) => { handlers[type] = fn; }};
+require('./ui/editor-preview.js');
+require('./ui/xbox-download.js');
+const flow = window.SGXboxFlow, editorPreview = window.SGEditorPreview.create({});
+const S = {state: {xboxCloud: {connected: true}}}, SIDE = [], xboxUI = () => true, viewFor = flow.getStep;
+let html = '', writes = 0;
+const main = {
+  dataset: {},
+  set innerHTML(value) { html = value; writes++; },
+  insertAdjacentHTML(where, value) { assert.equal(where, 'afterbegin'); html = value + html; writes++; },
+  querySelector(selector) { return html.includes(selector.slice(1, -1)) ? {} : null; }
+};
+RENDER
+function poll() { flow.update(S.state); renderMain(); }
+function check(step, previews) {
+  flow.go(step);
+  poll();
+  assert(html.includes('data-sgxb-screen="' + step + '"'));
+  const before = writes;
+  for (let i = 0; i < 10; i++) poll();
+  assert.equal((html.match(/data-editor-preview/g) || []).length, previews, step);
+  assert.equal(writes, before, 'unchanged polls must leave focused controls in place');
+}
+check('connect', 1);
+handlers.change({target: {matches: s => s === '[data-xbox-ack]', checked: true}});
+check('connect', 1);
+assert(html.includes('data-xbox-ack checked'));
+check('signin', 1);
+check('download', 1);
+check('operations', 0);
+check('connect', 1);
+""".replace('RENDER', render)
+        p = subprocess.run([shutil.which('node')], cwd=ROOT, input=script, encoding='utf-8',
+                           capture_output=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
     def test_transport_routes_example_reads_blocks_all_writes_and_isolates_storage(self):
         script = """
 const assert=require('node:assert/strict'), vm=require('node:vm');
