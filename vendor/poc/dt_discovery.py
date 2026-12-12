@@ -54,10 +54,10 @@ def discover_routes(routes, timeout, port=1006):
 
         deadline = time.monotonic() + timeout
         while sockets and time.monotonic() < deadline:
-            remaining = deadline - time.monotonic()
+            remaining = max(0, deadline - time.monotonic())
             readable, _, _ = select.select(sockets, [], [], min(0.2, remaining))
             for sock in readable:
-                while True:
+                while time.monotonic() < deadline:
                     try:
                         response, address = sock.recvfrom(4096)
                     except BlockingIOError:
@@ -67,7 +67,10 @@ def discover_routes(routes, timeout, port=1006):
                         # reading this socket for now and let the other routes and the timeout carry on
                         break
                     if response.startswith(b"HTTP/1.1"):
-                        console = parse_response(response, address)
+                        try:
+                            console = parse_response(response, address)
+                        except UnicodeDecodeError:
+                            continue
                         consoles[address[0]] = console
     finally:
         for sock in sockets:

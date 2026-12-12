@@ -3382,6 +3382,7 @@
 
   function viewPSConnect() {
     const list = S.consoles, found = !!list?.length;
+    const windowsSetup = S.state?.shell?.startsWith('windows/');
     return `
       <section class="title-card st3-head">${stepChip('connect', S.state)}<h1>Find your PS5</h1>
         <p>Save Garage talks to your PS5 over your home network, so it finds it first.</p></section>
@@ -3389,6 +3390,7 @@
         ${returnFile ? returnNote() : ''}
         ${savesSafe(S.state)}
         ${st3Ready(['The PS5 is on and shows its home screen.', 'The PS5 and this computer are on the same home network.'])}
+        ${windowsSetup ? '<div data-fw-check data-fw-setup aria-live="polite"></div>' : ''}
         <div class="find st3-go">
           <button class="btn ${found ? '' : 'primary'}" data-act="discover" ${S.searching ? 'disabled aria-busy="true"' : ''}>${ic(S.searching ? 'spinner' : 'search')}${S.searching ? 'Searching…' : 'Find my PS5'}</button>
         </div>
@@ -3398,7 +3400,7 @@
           <div class="inputs"><button class="btn primary small" data-act="pick" data-host="${esc(c.host)}">${ic('console')}Use this PS5</button></div></div>`).join('')}</div>`
           : empty('No PS5 answered. Check it is on and on the same network, or type its IP address.', 'console')) : ''}
         ${jobBox('connect')}
-        ${list && !list.length ? '<div data-fw-check></div>' : ''}
+        ${!windowsSetup && list && !list.length ? '<div data-fw-check></div>' : ''}
         <details class="other-save adv st3-fold" data-keep="ipFold" ${list && !list.length || S.keep.ipFold ? 'open' : ''}><summary>${ic('chevron-down')}Type the PS5’s IP address instead</summary>
           <div class="adv-body"><form data-form="ip" class="st3-ip"><label class="note" for="ip">Or type its IP address</label>
             <input id="ip" class="ip" inputmode="decimal" autocomplete="off" placeholder="192.168.1.50">
@@ -3746,7 +3748,8 @@
   // under Python), with the steps to turn it off by hand and a button that turns off exactly those rules, elevated, never
   // deleting them; group-policy rules are left to the administrator. On a Public network the player can choose to have the
   // rules cover Public networks too (off by default). A known third-party firewall gets one line on where to allow it.
-  const FW = {data: null, asked: false, busy: false, result: null, reason: null, publicToo: false, code: null};
+  const FW = {data: null, asked: false, busy: false, result: null, reason: null, publicToo: false, code: null,
+    checking: false, skipped: false, reopened: false, help: false};
   // 1.58.0 (lowgraphiics, a PC with only Windows Security, told another firewall was installed): the firewalls the player
   // said aren't there ("This isn’t right"), by name, kept in this browser. The card then goes on with Windows Firewall.
   const FW_NOT_THIRD_KEY = 'save-garage-fw-not-third-party';
@@ -3904,24 +3907,72 @@
         <div class="row"><button class="btn small quiet" type="button" data-act="fw-yes-third">Show the other firewall again</button></div></div></div>`);
     return out.join('');
   }
+  // Only the Windows desktop PS5 screen offers setup before discovery. Leave the
+  // detailed Pair troubleshooter (including its separate Public opt-in) available.
+  function firewallSetupHTML() {
+    const f = FW.data;
+    const button = (action, label, style = '') =>
+      `<button class="btn small ${style}" type="button" data-act="fw-${action}">${label}</button>`;
+    if (FW.checking) return '<span class="note">Checking Windows Firewall…</span>';
+    if (FW.busy) return '<div class="callout info" role="status">Waiting for Windows permission…</div>';
+    if (FW.result === 'added') return '<div class="callout info" role="status">Private network access is ready. Choose Find my PS5.</div>';
+    if (FW.result === 'failed' && f?.checked) return firewallHTML();
+    if (f?.checked && !f.needsRules && !f.publicMissing?.length && !fwThird(f).length && !f.localRulesOff) return '';
+    if (FW.skipped && !FW.reopened) return button('setup-open', 'PS5 network setup', 'quiet');
+    const skip = button('skip', 'Not now', 'quiet');
+    let message, action = button('recheck', 'Check again');
+    if (!f?.checked) message = 'Windows Firewall couldn’t be checked. You can still search for your PS5.';
+    else if (f.blocked?.length || fwThird(f).length || f.localRulesOff || f.serviceOff) {
+      message = f.localRulesOff ? 'Your administrator manages Windows Firewall on this PC.'
+        : f.serviceOff ? 'Windows Firewall is unavailable.'
+        : fwThird(f).length ? 'Another firewall manages connections on this PC.' : 'A firewall rule blocks PS5 connections.';
+      if (!f.localRulesOff && !f.serviceOff) action += button('setup-help', 'Show firewall help', 'quiet');
+    } else if (!f.privateActive) {
+      message = f.public?.length
+        ? 'Windows lists this network as Public. Only on a trusted home network, open its properties, select Private, then check again.'
+        : 'Connect this PC and your PS5 to the same private home network, then check again.';
+      if (f.public?.length) action = button('network-settings', 'Open network settings', 'primary') + action;
+    } else if (f.missing?.length) {
+      message = 'Allow this app to receive PS5 connections on your private home network. Windows will ask you to approve the change. Public networks stay unchanged.';
+      action = button('setup-allow', 'Allow private network access', 'primary');
+    } else return '';
+    return `<div class="callout info"><div><strong>Set up PS5 network access</strong>
+      ${FW.result === 'cancelled' ? '<p>Permission declined. No rules were added.</p>' : ''}
+      <p>${message}</p><div class="row">${action}${skip}</div></div></div>`;
+  }
+  function paintFirewall(box = $('[data-fw-check]')) {
+    if (!box) return;
+    box.innerHTML = box.hasAttribute('data-fw-setup') && !FW.help ? firewallSetupHTML() : firewallHTML();
+    box.hidden = !box.innerHTML;
+  }
   function showFirewall(box, again) {
     if (!IS_WIN || !box) return;
-    box.innerHTML = firewallHTML();
-    if (FW.asked && !again) return;
-    FW.asked = true;
-    api('/api/firewall').then(f => { FW.data = f; }).catch(() => {}).finally(() => {
-      const el = $('[data-fw-check]'); if (el) el.innerHTML = firewallHTML();
+    if (FW.checking || FW.busy || (FW.asked && !again)) return paintFirewall(box);
+    FW.asked = FW.checking = true;
+    paintFirewall(box);
+    api('/api/firewall').then(f => {
+      FW.data = f;
+      if (f.setupSkipped) FW.skipped = true;
+    }).catch(() => { FW.data = null; }).finally(() => {
+      FW.checking = false;
+      paintFirewall();
     });
   }
-  async function firewallAllow() {
-    if (FW.busy) return;
+  async function skipFirewallSetup() {
+    FW.skipped = true; FW.reopened = false;
+    paintFirewall();
+    try { await api('/api/firewall/skip', {}); }
+    catch { toast('Network setup skipped for this session. Your preference couldn’t be saved.', 'info'); }
+  }
+  async function firewallAllow(privateOnly = false) {
+    if (FW.busy || FW.checking) return;
     const f = FW.data || {};
-    const pub = FW.publicToo && !!f.publicMissing?.length;
+    const pub = !privateOnly && FW.publicToo && !!f.publicMissing?.length;
     FW.busy = true; FW.result = null; showFirewall($('[data-fw-check]'), false);
     try { const r = await api('/api/firewall/allow', pub ? {public: true, private: !!f.missing?.length} : {}); FW.data = r.status || FW.data; FW.result = r.result; FW.reason = r.reason || null; FW.code = r.code ?? null; }
     catch { FW.result = 'failed'; FW.reason = null; FW.code = null; }
     FW.busy = false;
-    const el = $('[data-fw-check]'); if (el) el.innerHTML = firewallHTML();
+    paintFirewall();
   }
   // turn off exactly the block rules on the card (those this computer controls), elevated; then the card shows the re-check
   async function firewallDisable() {
@@ -3935,7 +3986,7 @@
       FW.result = r.result === 'failed' ? 'disable_failed' : r.result;
     } catch { FW.result = 'disable_failed'; }
     FW.busy = false;
-    const el = $('[data-fw-check]'); if (el) el.innerHTML = firewallHTML();
+    paintFirewall();
   }
 
   // a recent download for this PS5 that still needs decryption (asked for on the Download step, never in /api/state)
@@ -27945,13 +27996,21 @@
     // pairing, downloading, saving edits and sending need the GarlicSaves sign-in: without it, the sign-in step comes first
     if (['pair', 'download', 'retry-decrypt', 'upload', 'send-prep'].includes(a) && mustSignIn(S.state)) { goSignIn(SIGNIN_BACK[a]); return; }
     if (a === 'pair') { act('/api/pair'); return; }
+    if (a === 'fw-setup-allow') { firewallAllow(true); return; }
+    if (a === 'fw-network-settings') {
+      api('/api/firewall/network-settings', {}).catch(() => toast('Open Settings, then Network & Internet.', 'info'));
+      return;
+    }
+    if (a === 'fw-skip') { skipFirewallSetup(); return; }
+    if (a === 'fw-setup-open') { FW.reopened = true; FW.result = null; showFirewall($('[data-fw-check]'), true); return; }
+    if (a === 'fw-setup-help') { FW.help = true; paintFirewall(); return; }
     if (a === 'fw-allow') { firewallAllow(); return; }
     if (a === 'fw-disable') { firewallDisable(); return; }
-    if (a === 'fw-recheck') { FW.result = null; showFirewall($('[data-fw-check]'), true); return; }
+    if (a === 'fw-recheck') { FW.result = null; FW.help = false; showFirewall($('[data-fw-check]'), true); return; }
     if (a === 'fw-not-third' || a === 'fw-yes-third') {
       const names = FW.data?.thirdParty || [];
       fwSetNotThird(a === 'fw-not-third' ? [...new Set([...fwNotThird(), ...names])] : fwNotThird().filter(n => !names.includes(n)));
-      const el = $('[data-fw-check]'); if (el) el.innerHTML = firewallHTML();
+      paintFirewall();
       return;
     }
     if (a === 'pair-forget') {

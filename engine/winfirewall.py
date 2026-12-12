@@ -350,7 +350,7 @@ def evaluate(raw, program):
             'serviceOff': bool(service) and service.lower() != 'running',
             'missing': missing, 'blocked': blocked, 'blockRules': listed,
             'needsRules': bool(missing or blocked),
-            'public': public, 'publicMissing': public_missing,
+            'privateActive': 'Private' in in_use, 'public': public, 'publicMissing': public_missing,
             'thirdParty': third, 'thirdPartyInfo': [{'name': n, 'vendor': vendor_of(n)} for n in third],
             'thirdPartyIgnored': [{'name': n, 'why': w} for n, w in ignored]}
 

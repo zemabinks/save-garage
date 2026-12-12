@@ -53,6 +53,19 @@ def smoke(command, version, models=False, gui=None, evidence=None):
             js=get('/app.js').decode()
             assert version+' · Downloads' in js and 'Manual updates' in js
             assert 'Car Editor Studio' in js and 'Change all plates' in js
+            if sys.platform == 'win32' and len(command) == 1:
+                # Check that the packaged discovery module loads and returns within
+                # its deadline. Only contact loopback, without broadcasting or pairing.
+                assert 'fw-setup-allow' in js
+                probe = urllib.request.Request(base+'/api/console', data=b'{"host":"127.0.0.1"}',
+                                               headers={'Content-Type':'application/json'})
+                try:
+                    urllib.request.urlopen(probe, timeout=10).close()
+                except urllib.error.HTTPError as error:
+                    assert json.load(error)['error'] == 'console_not_found'
+                else:
+                    raise AssertionError('Unexpected console on the test machine')
+                print('Packaged Windows PS5 loopback check passed')
             assert 'editor-example-runtime.js' in html and 'car-editor-models.js' in html
             get('/car-editor-models.js'); get('/editor-preview.js'); get('/viewer3d.js')
             model_status=json.loads(get('/api/mymods/hq'))

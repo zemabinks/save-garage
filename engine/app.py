@@ -2705,8 +2705,14 @@ def discover():
                 routes.append({'bind': ip, 'target': bc})
     except (OSError, subprocess.SubprocessError):
         pass
-    out = run_tool(['poc.dt_discovery', '--timeout', '3', '--routes', json.dumps(routes)], timeout=30)
-    cons = json.loads(out.strip().splitlines()[-1])['consoles']
+    if FROZEN and sys.platform == 'win32':
+        # The packaged Windows helper can time out starting a second GarageEngine.exe.
+        # Discovery already owns its sockets and deadline, just like sweep() above.
+        from poc.dt_discovery import discover_routes
+        cons = discover_routes([(r['bind'], r['target']) for r in routes], 3)
+    else:
+        out = run_tool(['poc.dt_discovery', '--timeout', '3', '--routes', json.dumps(routes)], timeout=30)
+        cons = json.loads(out.strip().splitlines()[-1])['consoles']
     try:                                        # probe the last console used directly (a broadcast cannot reach it from another subnet)
         last = json.loads((DATA / 'last_console.json').read_text('utf-8'))['host']
         if not any(c['host'] == last for c in cons):
@@ -2726,8 +2732,12 @@ def discover():
 
 
 def probe_host(host):
-    out = run_tool(['poc.dt_discovery', '--broadcast', host, '--timeout', '3'], timeout=30)
-    cons = json.loads(out.strip().splitlines()[-1])['consoles']
+    if FROZEN and sys.platform == 'win32':
+        from poc.dt_discovery import discover as probe
+        cons = probe(host, 3)
+    else:
+        out = run_tool(['poc.dt_discovery', '--broadcast', host, '--timeout', '3'], timeout=30)
+        cons = json.loads(out.strip().splitlines()[-1])['consoles']
     return cons[0] if cons else None
 
 
@@ -8679,7 +8689,7 @@ class H(BaseHTTPRequestHandler):
             return False
         REQUEST.loopback = client.is_loopback
         path = urlsplit(self.path).path
-        if not client.is_loopback and (path.startswith(('/api/local-', '/api/xbox-cloud/', '/api/worker/', '/api/mymods/hq')) or path in
+        if not client.is_loopback and (path.startswith(('/api/local-', '/api/xbox-cloud/', '/api/worker/', '/api/mymods/hq', '/api/firewall')) or path in
                 ('/api/open-history', '/api/recover-slot', '/api/offline-backups', '/api/open-backup-slot', '/api/signout')
                 or (getattr(self, 'command', '') == 'POST' and path.startswith('/api/outfit-art'))   # writes to the data folder
                 or (STATE.get('localEdit') and path.startswith('/api/'))):
@@ -8805,7 +8815,10 @@ class H(BaseHTTPRequestHandler):
         if path == '/api/key-check':                   # the Send back step, before it says to delete the PS5 save (1.56.0)
             return self._send(200, key_service_check())
         if path == '/api/firewall':                    # Windows only: the inbound rules pairing needs, the network profile, third-party firewalls (read only)
-            return self._send(200, winfirewall.status(FW_PROGRAM))
+            status = winfirewall.status(FW_PROGRAM)
+            if status.get('supported') and CFG.get('ps5FirewallSkipped') is True:
+                status['setupSkipped'] = True
+            return self._send(200, status)
         if path == '/api/update/notes':                # the latest release's notes, as plain text, for the update prompt
             return self._send(200, UPDATER.notes())
         if path == '/api/state':
@@ -9349,6 +9362,16 @@ class H(BaseHTTPRequestHandler):
                     folder = kept_folder(body.get('id') if isinstance(body, dict) else None)
                 open_folder(folder)
                 return self._send(200, {'opened': True, 'path': str(folder)})
+            if path == '/api/firewall/network-settings':
+                if not winfirewall.supported():
+                    raise Fail('not_supported')
+                os.startfile('ms-settings:network-status')
+                return self._send(200, {'ok': True})
+            if path == '/api/firewall/skip':
+                if not winfirewall.supported():
+                    raise Fail('not_supported')
+                save_config(ps5FirewallSkipped=True)
+                return self._send(200, {'ok': True})
             if path == '/api/firewall/allow':          # Windows only, on the player's click: add the two rules elevated (UAC prompt)
                 if not winfirewall.supported():
                     raise Fail('not_supported')
