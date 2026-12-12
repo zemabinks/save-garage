@@ -2,7 +2,7 @@
 # the additional terms in NOTICE. See LICENSE.
 """GarlicSaves client: decrypt, encrypt and transfer-key derivation, and the sign-in that gets this installation its
 worker key. Uses curl because Cloudflare blocks Python's own HTTP fingerprint."""
-import email.utils, errno, json, math, select, subprocess, sys, time, urllib.request, urllib.parse, shutil, os, re, socket, threading, unicodedata, uuid, zipfile
+import email.utils, errno, json, math, select, subprocess, sys, tempfile, time, urllib.request, urllib.parse, shutil, os, re, socket, threading, unicodedata, uuid, zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 import curlshim
@@ -33,6 +33,10 @@ RATE_WINDOW = 60
 # for worker keys), a sign-in must be made to carry one and a request without one must be treated as needing a new
 # sign-in; today a key with no stored installation id still works exactly as before.
 INSTALL_HEADER = 'X-Installation-Id'
+# 1.59.4: names Save Garage on every request to GarlicSaves (its name and version, from the User-Agent), so GarlicSaves
+# can spot the app's traffic in its logs and stats, asked for by GarlicSaves. Not a secret and not proof of anything:
+# the app is open source. Nothing about the user or the computer.
+CLIENT_HEADER = 'X-Client'
 
 # The sign-in: GarlicSaves' device authorisation, adapted from GarlicTransfer 0.4.0 (electron/device_auth.cjs, GPL-3.0).
 DEVICE_NAME = 'Save Garage'     # what GarlicSaves calls this installation: the app's name, nothing about the computer
@@ -449,6 +453,32 @@ class Unavailable(GarlicError):
         super().__init__('GarlicSaves is unavailable (HTTP %d)' % status)
 
 
+# 1.59.5: GarlicSaves' own verdict in its public stats (/api/v1/stats "health", added by GarlicSaves for apps to read).
+# "online" is up; these mean it is not taking jobs. Any other value, or none, goes by its workers online (none given:
+# up, as a 200 always was).
+HEALTH_DOWN = frozenset(('offline', 'down', 'maintenance', 'outage', 'unavailable'))
+
+
+def stats_health(body):
+    """Whether GarlicSaves' stats answer (body: its bytes) says it is up: its "health" when it gives one, else its
+    workers online, else True (a 200 with no stats in it, as before 1.59.5)."""
+    try:
+        d = json.loads((body or b'{}').decode('utf-8', 'replace'))
+    except ValueError:
+        return True
+    if not isinstance(d, dict):
+        return True
+    h = d.get('health')
+    if isinstance(h, str) and h.strip():
+        h = h.strip().lower()
+        if h == 'online':
+            return True
+        if h in HEALTH_DOWN:
+            return False
+    w = d.get('workers_online')
+    return w > 0 if isinstance(w, (int, float)) and not isinstance(w, bool) else True
+
+
 class Challenged(Unavailable):
     """1.59.3 (12 Dec 2026): Cloudflare in front of GarlicSaves answers with its browser check ("Just a moment...",
     HTTP 403 with cf-mitigated: challenge, an HTML page) instead of passing the request on. No app can pass that check,
@@ -458,6 +488,9 @@ class Challenged(Unavailable):
     def __init__(self, status):
         GarlicError.__init__(self, "GarlicSaves' Cloudflare protection is blocking apps right now (HTTP %d browser check)" % status)
         self.status = status
+
+
+REACH_PATH = '/api/v1/stats'     # what reachable() asks (1.59.4): part of the API, public, no key
 
 
 def _challenge(status, headers):
@@ -691,7 +724,7 @@ def _credentials(ans, status):
         raise SignInError('bad_answer', status)
     # 1.60.0: the sign-in's answer may say whether the account has Priority (GarlicTransfer-iOS Credentials), None if not
     return {'worker_key': key, 'installation_id': inst, 'username': clean_username(ans.get('username')),
-            'priority': account_priority(ans)}
+            'priority': account_priority(ans), 'until': account_until(ans)}
 
 
 # 1.60.0 (GitHub #342, a Priority account with no Priority chip): GarlicSaves' docs show GET /api/v1/account only as a
@@ -809,10 +842,22 @@ def account_priority(ans, now=None):
     return until > now
 
 
+def account_until(ans, now=None):
+    """1.59.3 (GitHub #348): when an answer says the account has Priority now (account_priority True), the time it ends
+    (its "supporter_until", a time.time() value), so Save Garage can remember it until then; None when it gives none,
+    or doesn't say the account has Priority."""
+    a = _account_object(ans)
+    if a is None or account_priority(a, now) is not True:
+        return None
+    until = _account_time(a.get('supporter_until'))
+    return until if isinstance(until, float) else None
+
+
 def parse_account(ans, now=None):
     """GET /api/v1/account's answer, read as GarlicSaves' own clients read it, leniently (see ACCOUNT_FIELDS):
     {'username', 'priority'}, priority True only while the account has GarlicSaves Priority, False when GarlicSaves says
     it hasn't, None when the answer doesn't say in a way Save Garage can read (then nothing is said, never guessed).
+    With Priority and an end date ("supporter_until"), 'until' too (1.59.3, account_until): nothing else is kept.
     username '' when there is none. None when the answer isn't an object with the account's name or its Priority."""
     a = _account_object(ans)
     if a is None:
@@ -820,7 +865,8 @@ def parse_account(ans, now=None):
     name, prio = clean_username(a.get('username')), account_priority(a, now)
     if not name and prio is None:
         return None
-    return {'username': name, 'priority': prio}
+    until = account_until(a, now)              # 1.59.3: only with Priority and an end date, to remember it until then
+    return dict({'username': name, 'priority': prio}, **({'until': until} if until is not None else {}))
 
 
 def account_report(status, ans=None, error=None, now=None):
@@ -1357,7 +1403,7 @@ class Garlic:
         if data is not None:
             conf.append('data-raw = "%s"' % data.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n'))
         cmd = [self.curl, '-q', '-sS'] + revoke_args(self.curl) + ['-m', str(timeout if stall else timeout - 10)] + list(
-               ANSWER_ARGS) + ['-K', '-', '-A', self.user_agent]
+               ANSWER_ARGS) + ['-K', '-', '-A', self.user_agent, '-H', self.client_header()]
         if stall:
             cmd += ['--connect-timeout', str(min(self.CONNECT_TIMEOUT, timeout)), '--speed-limit', '1', '--speed-time', str(int(stall))]
         if self.proxy:
@@ -1420,9 +1466,16 @@ class Garlic:
         except ValueError:                      # only the status and type: a page from a proxy can quote this computer's address
             raise GarlicError('bad response: HTTP %d, %s' % (status, headers.get('content-type', 'no content type')[:40]))
 
+    def client_header(self):
+        """The CLIENT_HEADER line: 'X-Client: SaveGarage/<version>', taken from the User-Agent (user_agent()), or plain
+        'SaveGarage' when the User-Agent carries no version."""
+        name = str(self.user_agent or '').split(' ', 1)[0]
+        return '%s: %s' % (CLIENT_HEADER, name if re.fullmatch(r'SaveGarage/[0-9A-Za-z.+-]{1,32}', name) else 'SaveGarage')
+
     def reachable(self):
-        """Whether GarlicSaves answers at all, for key_service_check and backend_reachable: a direct GET of its home
-        page, with no worker key, no job and no key request. True when it answers 200, and also when it answers 429: a
+        """Whether GarlicSaves answers at all, for key_service_check and backend_reachable: a direct GET of its public
+        stats (REACH_PATH; its home page before 1.59.4), with no worker key, no job and no key request. True when it
+        answers 200 and its stats don't say it is down (stats_health, 1.59.5: its "health"), and also when it answers 429: a
         429 means GarlicSaves is up but busy (it is applying backpressure to drain its queue), not down, so it must never
         read as unreachable. A 429 here is recorded as the rate limit GarlicSaves announced (_note_limit, honouring its
         Retry-After), so the key service then reads busy with the wait left, not unreachable. Any other answer, or none
@@ -1430,22 +1483,34 @@ class Garlic:
         Windows couldn't check the certificate's revocation (revocation_failure), so the page can say tls_revocation_check."""
         self.tls_revocation = False
         try:
-            cmd = [self.curl, '-q', '-sS'] + revoke_args(self.curl) + ['-m', '10', '-o', os.devnull] + list(
-                   ANSWER_ARGS) + ['-A', self.user_agent]
+            cmd = [self.curl, '-q', '-sS'] + revoke_args(self.curl) + ['-m', '10'] + list(
+                   ANSWER_ARGS) + ['-A', self.user_agent, '-H', self.client_header()]
             if self.proxy:
                 cmd += ['-x', self.proxy]
-            cmd += [self.server + '/']
+            # 1.59.4 (12 Dec 2026): the public stats, not the home page. Cloudflare kept its browser check on the home
+            # page (403, "Just a moment...") for hours after the API answered apps again, so a home-page probe said
+            # "unreachable" and blocked pairing and Try again while GarlicSaves worked. /api/v1/stats is part of the API
+            # apps use, needs no key and is cached at the edge (max-age=5).
+            cmd += [self.server + REACH_PATH]
             r = subprocess.run(cmd, capture_output=True, timeout=15, env=curl_env(), creationflags=NOWIN)
         except Exception:
             return False
-        if curl_exit(r.returncode, r.stdout, cmd) != 0:
+        rc = curl_exit(r.returncode, r.stdout, cmd)
+        if rc == 43 and complete_response(r.stdout, os.devnull):
+            # 1.59.5: the body is read now (stats_health), but only GarlicSaves' own words on it are wanted: a whole
+            # status and headers are enough here, as when the body went to os.devnull (a VPN's exit 43, test_curlw_158)
+            note_http(EXIT43_USED)
+            rc = 0
+        if rc != 0:
             self.tls_revocation = revocation_failure(r.returncode, (r.stderr or b'').decode('utf-8', 'replace'))
             return False
-        status, headers, _body = parse_response(r.stdout)
+        status, headers, body = parse_response(r.stdout)
+        if _challenge(status, headers):         # Cloudflare's browser check on the API itself: unavailable to apps
+            return False
         if status == 429:
             self._note_limit(retry_after(headers.get('retry-after')))
             return True
-        return status == 200
+        return status == 200 and stats_health(body)
 
     # How often a job's status is checked: every 1.5 s at first, then less often the longer it has waited in the queue,
     # since a long wait means a long queue at GarlicSaves, where every check is one more request to answer. At most every
@@ -1650,16 +1715,126 @@ class Garlic:
                          'position': None, 'eta': None, 'limited': left})
         self._pause(left, stop)
 
+    # Pull request #357 (earthonion, GarlicSaves, 1.60.0): a save bigger than CHUNK_SIZE goes to GarlicSaves in parts
+    # through its upload API (POST /api/upload/init, then /api/upload/<id>/chunk/<n> for each part, then
+    # /api/upload/<id>/complete), and the job's request then names the upload (upload_ids, a JSON list) instead of
+    # carrying the file. A save of CHUNK_SIZE or less (every manual save) goes in the job's request as before.
+    CHUNK_SIZE = 10 * 1024 * 1024
+    # the upload's ID, as GarlicSaves gives it, before it goes into a request's path: letters, digits, '_', '-' and '.',
+    # never starting with '.' (so never '.' or '..', which curl would fold into the path)
+    UPLOAD_ID = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}')
+
+    def _upload_step(self, args, t0, stop=None, on_trouble=None, on_progress=None, data=None, cwd=None, part=None):
+        """One request of a chunked upload (_upload_chunks), tried as _submit tries the job's request: a 5xx, Cloudflare's
+        browser check, an answer that isn't a 2xx and no answer at all are tried again, DOWN_TRIES tries in all with
+        DOWN_WAITS between (on_trouble hears a 5xx or no answer, so FailoverGarlic's backup may step in); a 429 while
+        holding (holds()) is waited out and doesn't count as a try, else it raises RateLimited; any other refusal
+        (GarlicRefused) raises at once. curl exit 26 (it couldn't read the part, `part`) is a LocalFileError, never sent
+        again. Returns the answer's JSON object ({} for a 2xx with none)."""
+        attempt, last = 0, None
+        while True:
+            self._stopped(stop)
+            while self.limited():
+                self._wait_limit(t0, stop, on_trouble, on_progress)
+            try:
+                status, headers, body = self._curl(args, timeout=self.SEND_TIMEOUT, stall=self.STALL_TIME,
+                                                   **({'data': data} if data is not None else {}), **({'cwd': cwd} if cwd else {}))
+                if _challenge(status, headers):
+                    raise Challenged(status)
+                self._refusal(status, headers, body)
+                if 500 <= status <= 599:
+                    raise Unavailable(status)
+                if not 200 <= status < 300:
+                    raise GarlicError('GarlicSaves upload: HTTP %d' % status)
+                try:
+                    j = json.loads(body) if body.strip() else {}
+                except ValueError:
+                    j = {}
+                return j if isinstance(j, dict) else {}
+            except NetworkError as e:
+                if e.exit == 26 and part is not None:
+                    raise LocalFileError(26, os.fspath(part), e.stderr) from None
+                last = e
+            except RateLimited:
+                if not self.holds():
+                    raise
+                self._wait_limit(t0, stop, on_trouble, on_progress)
+                continue
+            except GarlicRefused:
+                raise
+            except GarlicError as e:
+                last = e
+            attempt += 1
+            if attempt == DOWN_TRIES:
+                raise last
+            if on_trouble and isinstance(last, (Unavailable, NetworkError)):
+                on_trouble(last)
+            self._pause(self.DOWN_WAITS[min(attempt - 1, len(self.DOWN_WAITS) - 1)], stop)
+
+    def _upload_chunks(self, file_path, filename, size, t0, stop=None, on_trouble=None, on_progress=None):
+        """Send the save at file_path (size bytes) to GarlicSaves in CHUNK_SIZE parts; returns the upload's ID for the
+        job's upload_ids. Each request is tried as _upload_step says; t0 is _submit's, so a rate limit's wait counts
+        towards the same wait the user allows. Each part is written to a folder of its own in the temporary folder and
+        given to curl as curl_file says (on Windows by its plain ASCII name, from that folder, so a user folder with
+        other letters can't stop curl reading it); the folder is removed when the upload ends, however it ends (Cancel
+        too). on_progress hears 'sending' after each part, with the bytes sent so far (sent) and the save's size."""
+        init = self._upload_step(
+            ['-X', 'POST', self.server + '/api/upload/init',
+             '-H', 'Content-Type: application/json', '-H', 'Accept: application/json'],
+            t0, stop, on_trouble, on_progress,
+            data=json.dumps({'filename': filename, 'total_size': size, 'chunk_size': self.CHUNK_SIZE}))
+        upload_id = init.get('upload_id')
+        if not isinstance(upload_id, str) or not self.UPLOAD_ID.fullmatch(upload_id):
+            raise GarlicError('GarlicSaves upload: no upload ID')
+        base = self.server + '/api/upload/' + upload_id
+        folder = tempfile.mkdtemp(prefix='sg-upload-')
+        try:
+            part = os.path.join(folder, 'part.bin')
+            sent = 0
+            with open(file_path, 'rb') as source:
+                index = 0
+                while True:
+                    self._stopped(stop)
+                    chunk = source.read(self.CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    with open(part, 'wb') as out:
+                        out.write(chunk)
+                    given, cwd = curl_file(part)
+                    given = given if cwd else Path(part).as_posix()
+                    self._upload_step(['-X', 'POST', '%s/chunk/%d' % (base, index),
+                                       '-H', 'Content-Type: application/octet-stream', '--data-binary', '@' + given],
+                                      t0, stop, on_trouble, on_progress, cwd=cwd, part=part)
+                    sent += len(chunk)
+                    index += 1
+                    if on_progress:
+                        on_progress({'job': None, 'status': 'sending', 'waited': time.monotonic() - t0, 'running': None,
+                                     'position': None, 'eta': None, 'sent': sent, 'size': size})
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        self._upload_step(['-X', 'POST', base + '/complete'], t0, stop, on_trouble, on_progress)
+        return upload_id
+
     def _submit(self, fields, file_path, filename, stop=None, on_trouble=None, on_progress=None):
         t0 = time.monotonic()
         while self.limited():                   # a rate limit GarlicSaves announced is still on: nothing goes out (issue #49)
             self._wait_limit(t0, stop, on_trouble, on_progress)
+        try:
+            size = os.path.getsize(file_path)
+        except OSError:                         # a save that isn't there goes as before: curl's exit 26, a LocalFileError
+            size = None
+        fields = dict(fields)
+        if size is not None and size > self.CHUNK_SIZE:
+            fields['upload_ids'] = json.dumps([self._upload_chunks(file_path, filename, size, t0, stop, on_trouble, on_progress)])
+            given = cwd = None
+        else:
+            given, cwd = curl_file(file_path)
+            given = given if cwd else Path(file_path).as_posix()
         args = ['-X', 'POST', self.server + '/api/v1/jobs']
         for k, v in fields.items():
             args += ['--form-string', '%s=%s' % (k, v)]
-        given, cwd = curl_file(file_path)
-        given = given if cwd else Path(file_path).as_posix()
-        args += ['-F', 'files=@%s;filename=%s;type=application/octet-stream' % (given, filename)]
+        if given is not None:
+            args += ['-F', 'files=@%s;filename=%s;type=application/octet-stream' % (given, filename)]
         last = None
         # Cloudflare sometimes answers 5xx: retry. Not a refusal, which would only be refused again and count against the
         # key's limit. A 5xx to the last try too ends it with Unavailable. A 429 makes no job: while holding (GitHub #253)
@@ -2942,7 +3117,7 @@ def _discard(path):
 BACK_WHY = {'kept': 'to check its job from before (no new job)',
             'open': 'which is taking jobs again',
             'priority': "where your account's Priority still applies (GarlicSaves' workers are online)",
-            'workers': "as its workers are online and the job may go through there even with its free queue closed"}
+            'workers': "whose workers are online (whether the account has Priority isn't known yet)"}
 
 
 class FailoverGarlic:
@@ -3018,6 +3193,10 @@ class FailoverGarlic:
     # the job back after SWITCH_AFTER; 'workers' only after SWITCH_UNKNOWN, as the job may run there all the same. True
     # and False (an older garlic_up) stand for 'open' and None. With priority (a callable: True when the account is
     # known to have Priority), the backup never goes first after a long queue at GarlicSaves: GarlicSaves gets the job.
+    # 1.59.3 (GitHub #348): nor when whether it has Priority isn't known (the callable says None: the account check never
+    # answered, nothing remembered) while GarlicSaves' workers are online (garlic_up gives any of ROUTES, asked then and
+    # there when its last answer is older than UP_EVERY): GarlicSaves keeps the job, and the backup steps in only after
+    # the usual waits (a hedge, a failure, SWITCH_UNKNOWN to go back). Known to have no Priority (False): as before.
     SWITCH_AFTER = 45
     SWITCH_UNKNOWN = 180
     MIN_SIDE = 30
@@ -3113,13 +3292,38 @@ class FailoverGarlic:
         threading.Thread(target=ask, daemon=True).start()
         return st['value']
 
-    def _has_priority(self):
-        """Whether the signed-in account is known to have Priority (the priority callable). Never raises."""
-        fn = self.priority
+    def _garlic_route_now(self):
+        """How usable garlic_up says GarlicSaves is (one of ROUTES, or None), asked now unless its last answer is younger
+        than UP_EVERY. For the one choice a job makes before it starts; never raises."""
+        fn = self.garlic_up
+        if fn is None:
+            return None
+        with self._lock:
+            st = dict(self._up)
+        if st['at'] is not None and time.monotonic() - st['at'] < self.UP_EVERY:
+            return st['value']
         try:
-            return fn is not None and fn() is True
+            v = self._route(fn())
+        except Exception:
+            v = None
+        with self._lock:
+            self._up.update(value=v, at=time.monotonic())
+        return v
+
+    def _garlic_first(self):
+        """Whether GarlicSaves gets a job first even right after the backup did one for its long queue: the account has
+        Priority, or (1.59.3, GitHub #348) whether it has isn't known and GarlicSaves' workers are online. Without a
+        priority callable, or with an account known to have none: no, as before. Never raises."""
+        fn = self.priority
+        if fn is None:
+            return False
+        try:
+            p = fn()
         except Exception:
             return False
+        if p is True:
+            return True
+        return p is None and self._garlic_route_now() is not None
 
     def _kept(self, op, args):
         """GarlicSaves' job kept from an earlier try of this request (Garlic.kept_for), or None."""
@@ -3530,7 +3734,7 @@ class FailoverGarlic:
 
         t0 = time.monotonic()
         last_emit = (None, 0.0)
-        if self._kept(op, args) is None and self.primary.queue_busy() and not self._has_priority() and self._early_ok() \
+        if self._kept(op, args) is None and self.primary.queue_busy() and self._early_ok() and not self._garlic_first() \
                 and self.backup_state() not in self.NOT_FREE and gate(False):
             # backup first, right after it did a job because GarlicSaves' queue was long (its state, when not yet known,
             # doesn't hold it up)
