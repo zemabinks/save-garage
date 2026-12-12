@@ -8,13 +8,9 @@ import tempfile
 import urllib.request
 import zipfile
 
-url = 'https://github.com/zemabinks/save-garage/releases/download/v1.59.5-dev.4/GarageDevBuild-1.59.5-dev.4-windows-x64.zip'
-digest = 'f67d70ca03bb17c1fbc2dff015f30f672f2596da35b0005d1c026fb200109ab7'
 with tempfile.TemporaryDirectory() as td:
     root = Path(td)
-    archive = root/'dev4.zip'
-    urllib.request.urlretrieve(url, archive)
-    assert hashlib.sha256(archive.read_bytes()).hexdigest() == digest
+    archive, = list(Path('build_out/fork/release').glob('*windows-x64.zip'))
     with zipfile.ZipFile(archive) as z:
         z.extractall(root)
     exe, = list(root.rglob('GarageEngine.exe'))
