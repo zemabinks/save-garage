@@ -2889,6 +2889,13 @@ while a file is open on its own every other client is refused.
   platform came from, or null, and `savedAt` when the PS5 wrote the save it was opened from, for one opened from a
   download on this computer, or null), and `POST /api/local-reopen` with `{"id"}` opens one again, with its platform.
 
+**Export save file.** On this computer, `GET /api/local-file?selectionId=…&slot=…` takes the current
+selection and one ready slot’s `file` from state. It returns the decrypted JSAV as an attachment named
+`SARCnnnn` or `memory.dat`. This is a raw editing copy. Console transfers, encrypted images and platform
+packages use their existing actions. The response contains only the last committed save, never drafts.
+A save-and-export client waits for its single-slot patch to finish successfully and passes its numeric
+`job` too. A stale selection, missing edit, conflicting job or mismatched patch returns 409. No path is accepted.
+
 While a file is open on its own, `localEdit` is true and `slots` holds just it. `/api/patch` (with the state's
 `selectionId`) saves the edited file on this computer, without GarlicSaves (stage `local_saved`): it ends where its JSON
 does, then has the zero bytes the game writes there, a zero byte and 1 to 16 more up to the next 16-byte boundary (pull

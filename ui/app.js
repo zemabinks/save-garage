@@ -1789,6 +1789,7 @@
     safely('job', renderJob);
     renderPending();
     safely('drafts', () => dkState(st));
+    checkSavedExport(job);
   }
   function safely(what, fn) {
     try { fn(); } catch (e) { try { console.error('Drawing ' + what, e); } catch { /* no console */ } }
@@ -2292,7 +2293,7 @@
         (st.slots || []).map(x => x.decrypt || '').join('')].join(',') : '',
       view === 'connect' ? [S.searching, JSON.stringify(S.consoles)].join(',') : '',
       ['connect', 'download'].includes(view) ? [st.savesHere, st.savesFolder].join(',') : '',
-      view === 'send' ? [st.backupReady, sentBack(job), (st.slots || []).map(x => x.modified).join(''), keyBlock(st)?.why || '',
+      view === 'send' ? [S.slot, s?.decrypt, st.backupReady, sentBack(job), (st.slots || []).map(x => x.modified).join(''), keyBlock(st)?.why || '',
         Math.ceil((keyBlock(st)?.seconds || 0) / 5), S.keyCheck?.done ? 1 : 0, S.keyCheck?.busy ? 1 : 0,
         (st.users || []).map(u => u.id).join(' '), S.sendTo || '', prepState(st, job, sendTarget(st)), JSON.stringify(st.sendPrep || null)].join(',') : '',
       ['signin', 'pair', 'download'].includes(view) ? signinKey(st) : '',
@@ -2307,6 +2308,7 @@
     S.mainKey = key; S.shownView = view;
     const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null;
     main.innerHTML = (xboxUI() && view === 'edit' ? window.SGXboxFlow.editorNav() : '') + ({connect: viewConnect, signin: viewSignin, pair: viewPair, download: viewDownload, edit: viewEdit, send: viewSend, credits: viewCredits, help: viewHelp, usage: viewUsage})[view]();
+    if (view === 'send') main.querySelector('.title-card')?.insertAdjacentHTML('afterend', exportRow(s));
     if (xboxUI() && view === 'edit') main.insertAdjacentHTML('beforeend', window.SGXboxFlow.editorSend());
     const kept = editor ? editor() : false;      // the wardrobe editor: the same elements, patched (keepEditor), before anything mounts in it
     const recent = main.querySelector('[data-local-recent]');
@@ -2948,9 +2950,9 @@
       return `${otherPlatform(src) ? `<p class="plat-risk">${riskTag('caution')}<span>An Xbox Autosave has been loaded on a jailbroken PS5 through Garlic Manager. Sending one with Data Transfer hasn’t been tested yet.</span></p>${journey('pick', src)}`
           : '<p class="detail">Send your edited save straight to your PS5 (any unsaved edits are saved first), or export the file.</p>'}
         <div class="row"><button class="btn primary" type="button" data-act="local-return">${ic('send', 1)}Send to PS5</button>
-          <button class="btn" type="button" data-act="local-export">${ic('download')}Export the file</button></div>
+          ${exportButton(s)}</div>
         <details class="other-save" data-keep="ps5Garlic" ${S.keep.ps5Garlic ? 'open' : ''}><summary>${ic('chevron-down')}Jailbroken PS5 with Garlic Manager</summary>
-          <p class="detail">This download is the save file as the PS5 keeps it. Export the file gives a decrypted file, which the game doesn’t load when you put it in with Garlic Manager.</p>
+          <p class="detail">This download is the save file as the PS5 keeps it. Export save file gives a decrypted file, which the game doesn’t load when you put it in with Garlic Manager.</p>
           ${slotPick}<ol class="how plat-steps"><li><strong>Close GTA VI, and keep a copy of the PS5 save you’re replacing.</strong></li>
             <li><strong>In Garlic Manager, open this save. It must be on the PS5 already.</strong><span class="path" data-no-i18n>${esc(image)}</span></li>
             <li><strong>Replace the file in it with your download, under exactly this name, then unmount the save.</strong><span class="path" data-no-i18n>${esc(inner)}</span></li>
@@ -3072,6 +3074,71 @@
     recoverIntoSlot(returnFile, exact, st.selectionId);
     return true;
   }
+  // Only a real, decrypted slot on this computer. The name is never a path supplied to the server.
+  const canExportSave = s => onThisComputer() && S.state?.hasSession && S.state.selectionId && !pendingDec(s)
+    && (s?.file === AUTOSAVE || /^sdimg_SAVEDATASARC[0-9]+$/.test(s?.file)) && s.inner;
+  const exportButton = s => canExportSave(s)
+    ? `<button class="btn" type="button" data-act="local-export" title="Decrypted copy · ${esc(s.inner)}">${ic('download')}<span>Export save file</span> <small>Decrypted</small></button>` : '';
+  const exportRow = s => canExportSave(s)
+    ? `<div class="row save-export">${exportButton(s)}<span class="detail">${esc(label(s))} · <strong data-no-i18n>${esc(s.inner)}</strong> · Raw save for editing. Use the platform options to prepare a console copy.</span></div>` : '';
+  const stillSelected = target => target.selectionId === S.state?.selectionId && target.slot === S.slot && canExportSave(slotOf(S.slot));
+  let exportAfterSave = null;
+  function checkSavedExport(job) {
+    const target = exportAfterSave;
+    if (!target) return;
+    if (stillSelected(target) && (job.id < target.job || (job.id === target.job && job.status === 'running'))) return;
+    exportAfterSave = null;
+    if (stillSelected(target) && job.id === target.job && job.kind === 'patch' && job.status === 'done'
+        && job.slotFiles?.length === 1 && job.slotFiles[0] === target.slot && slotOf(target.slot).modified) {
+      downloadSave(target);
+    } else toast('Export stopped. Check the selected save and try again.', 'error');
+  }
+  async function downloadSave(target) {
+    if (!stillSelected(target)) return;
+    const name = slotOf(target.slot).inner;
+    try {
+      const response = await fetch('/api/local-file?' + new URLSearchParams(target), {cache: 'no-store'});
+      if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/octet-stream')) throw new Error();
+      const blob = await response.blob();
+      if (!stillSelected(target) || !blob.size) throw new Error();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob); link.download = name;
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch { toast('Couldn’t export this save. Check the selected slot and its saved copy, then try again.', 'error'); }
+  }
+  function exportSelectedSave() {
+    const s = slotOf(S.slot);
+    if (!canExportSave(s)) return;
+    if ((running() && S.state.job.kind !== 'send-prep') || S.saving) { toast('Wait for the current job to finish, then export.'); return; }
+    const target = {selectionId: S.state.selectionId, slot: s.file};
+    if (!dirty(s)) return downloadSave(target);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dialog';
+    dialog.setAttribute('aria-labelledby', 'export-question');
+    dialog.innerHTML = `<form method="dialog" class="dialog-box">
+      <h2 id="export-question">Export save file</h2>
+      <p>${esc(label(s))} · <strong data-no-i18n>${esc(s.inner)}</strong> has unsaved changes. Which decrypted copy do you want?</p>
+      <div class="dialog-actions">
+        <button class="btn primary" value="save">${ic('save')}Save changes and export</button>
+        <button class="btn" value="last">${ic('download')}Export the last saved version</button>
+        <button class="btn quiet" value="cancel" autofocus>Cancel</button>
+      </div></form>`;
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (!stillSelected(target)) return;
+      if (dialog.returnValue === 'last') return downloadSave(target);
+      if (dialog.returnValue !== 'save') return;
+      if (running() || S.saving) { toast('Wait for the current job to finish, then save and export.'); return; }
+      // The editor's existing safety questions and errors appear in its action bar.
+      if (viewFor(S.state) === 'send') {
+        S.manualView = 'edit'; S.mainKey = ''; renderRoute(); renderMain(); renderPending();
+      }
+      saveGuard(() => saveSlot(s.file, {exportTarget: target}));
+    }, {once: true});
+    document.body.append(dialog); dialog.showModal();
+  }
+
   // a decrypted file open on its own (localEdit): export it, send it to a PS5 in a save of one of its downloads, or close it
   async function localFileAction(action) {
     const st = S.state, current = slotOf(S.slot);
@@ -3087,12 +3154,6 @@
       const response = await fetch('/api/local-file?' + new URLSearchParams({selectionId: st.selectionId}), {cache: 'no-store'});
       if (!response.ok) { let code; try { code = (await response.json()).error; } catch { /* no body */ } throw Object.assign(new Error(code), {code: code || 'request_failed'}); }
       const file = new File([await response.blob()], current.inner, {type: 'application/octet-stream'});
-      if (action === 'local-export') {
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(file); link.download = file.name; link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-        return;
-      }
       // the file waits from now: a poll that comes back before the close's own answer finds it already
       returnFile = action === 'local-return' ? file : null;
       returnFrom = action === 'local-return' ? st.platform?.source || null : null;
@@ -4059,7 +4120,7 @@
       <section id="panel" class="dec-panel" aria-live="polite">${decPanel(s)}</section>`;
     // in a section the slim bar names the save (its h1), and the other saves wait one click away under Change save
     return `
-      ${home ? head + stepGuide('edit') + autoNote + (multi ? row : '') : sectionNav(sel) + (multi ? `<details class="other-save change-save" data-keep="changeSave" ${S.keep.changeSave ? 'open' : ''}><summary>${ic('chevron-down')}Change save</summary>${row}</details>` : '')}
+      ${home ? head + exportRow(s) + stepGuide('edit') + autoNote + (multi ? row : '') : sectionNav(sel) + (multi ? `<details class="other-save change-save" data-keep="changeSave" ${S.keep.changeSave ? 'open' : ''}><summary>${ic('chevron-down')}Change save</summary>${row}</details>` : '')}
       ${st.reuseSummary?.localGroup ? `<div class="callout info reused">Save Garage used an earlier download again instead of copying the saves from the PS5.${st.reuseSummary.sourceDate ? ` Download date: ${when(st.reuseSummary.sourceDate)}` : ''}</div>` : ''}
       ${snapshotNote(st)}
       ${st.localEdit ? '' : `${WDC_HOST}
@@ -27176,7 +27237,7 @@
     const busy = running() || !!S.saving;
     const err = {code: 'save_unexpected', detail: String(e?.stack || e?.message || e), at: 0};
     const full = `<div class="sum"><span id="pending-title">Changes not saved yet</span>${slotLine(s)}</div>
-      <div class="row"><button class="btn quiet" data-act="discard">Discard</button><button class="btn primary" data-act="save" ${busy ? 'disabled' : ''}>${ic(busy ? 'spinner' : 'save')}${busy ? 'Saving…' : 'Save edits to this save'}</button></div>`
+      <div class="row"><button class="btn quiet" data-act="discard">Discard</button>${exportButton(s)}<button class="btn primary" data-act="save" ${busy ? 'disabled' : ''}>${ic(busy ? 'spinner' : 'save')}${busy ? 'Saving…' : 'Save edits to this save'}</button></div>`
       + localErrLine(S.localError, s) + `<div class="job-line pb-line sv3-msg" data-pb-key="bar|${esc(pbHash(err.detail))}">${problemCard(err, {compact: true})}</div>`;
     if (pendingEl.dataset.html !== full) { const back = keepLogs(pendingEl); pendingEl.innerHTML = full; pendingEl.dataset.html = full; back(); }
     pendingEl.hidden = false; pendingEl.classList.remove('is-leaving');
@@ -27195,7 +27256,7 @@
     // Saving… on this save's button only: the request just sent for it (or for several saves), or a save job that is for it
     const busy = running() || !!S.saving, saving = !!S.saving && (!S.saving.file || S.saving.file === s.file) || (running() && st.job.kind === 'patch' && jobFor(st.job, s));
     main.querySelector('[data-act="attach-local"]')?.classList.toggle('primary', !n && !s.modified);
-    if (!n && !s.modified) { hideBar(true); return; }
+    if (!n && !s.modified && !canExportSave(s)) { hideBar(true); return; }
     const w = d.world || {}, now = S.world[s.file], P = now?.player, F = now?.fog;
     const who = k => P?.characters?.find(x => x.key === k);
     const worldList = [w.time && {label: 'Time of day', value: now ? `${two(now.clock.hour)}:${two(now.clock.minute)}` : '', newValue: `${two(w.time.hour)}:${two(w.time.minute)}`},
@@ -27310,23 +27371,25 @@
     // a PS5 save opened on its own goes straight to the PS5 from the bar (pull request #87); an encrypted one (a jailbroken
     // PS5's, encrypted again on the Edit step) and one from another platform (its destinations there) keep the Edit step
     const direct = !xboxUI() && st.localEdit && !st.encrypted && !otherPlatform(st.platform?.source);
-    const html = st.localEdit && !isDirty && direct
-      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>Export the file or send it straight to your PS5.</small></div>
-         <div class="row"><button class="btn" data-act="local-export">${ic('download')}Export the file</button>
+    const html = !n && !s.modified && !st.localEdit
+      ? `<div class="sum"><span id="pending-title">Save ready</span>${slotLine(s)}</div><div class="row">${exportButton(s)}</div>`
+      : st.localEdit && !isDirty && direct
+      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>Export a decrypted copy or send it straight to your PS5.</small></div>
+         <div class="row">${exportButton(s)}
            <button class="btn primary" data-act="local-return">${ic('send', 1)}Send to PS5</button></div>`
       : st.localEdit && !isDirty
-      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Export the file, or prepare to send it to the PS5.'}</small></div>`
+      ? `<div class="sum"><span id="pending-title">Edits saved on this computer</span>${slotLine(s)}<small>${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Export the file, or prepare to send it to the PS5.'}</small></div><div class="row">${exportButton(s)}</div>`
       : !n && s.modified && !isDirty
       ? `<div class="sum"><span id="pending-title">Edits waiting to be sent</span>${slotLine(s)}<small>They were saved earlier. Send them to the PS5, or undo them on the Send back step.</small></div>
-         <div class="row">${canUndoSaved(s) ? '<button class="btn quiet" data-act="undo-saved">' + ic('restore') + 'Undo these edits</button>' : ''}<button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`
+         <div class="row">${canUndoSaved(s) ? '<button class="btn quiet" data-act="undo-saved">' + ic('restore') + 'Undo these edits</button>' : ''}${exportButton(s)}<button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`
       : isDirty
-      ? `<div class="sum"><span id="pending-title">${n === 1 ? '1 change not saved yet' : `${nf.format(n)} changes not saved yet`}</span>${st.localEdit ? slotLine(s) : saveToLine(s)}<small>${st.localEdit ? 'Saving keeps an edited copy on this computer.' : 'Saving encrypts the save through GarlicSaves and gets it ready to send.'}</small></div>
+      ? `<div class="sum"><span id="pending-title">${n === 1 ? '1 change not saved yet' : `${nf.format(n)} changes not saved yet`}</span>${st.localEdit ? slotLine(s) : saveToLine(s)}<small>${st.localEdit ? 'Saving keeps an edited copy on this computer.' : 'Saving prepares the edits on this computer. Encryption happens at send time.'}</small></div>
          <div class="row"><button class="btn quiet" data-act="review" aria-expanded="${S.reviewOpen}">${S.reviewOpen ? 'Hide list' : 'Review'}</button>
            <button class="btn quiet" data-act="discard">Discard</button>${copyButton(st)}${saveAllButton(st, busy)}
-           <button class="btn primary" data-act="save" ${busy ? 'disabled' : ''}${saving ? ' aria-busy="true"' : ''}>${ic(saving ? 'spinner' : 'save')}${saving ? 'Saving…' : 'Save edits to this save'}</button></div>`
+           ${exportButton(s)}<button class="btn primary" data-act="save" ${busy ? 'disabled' : ''}${saving ? ' aria-busy="true"' : ''}>${ic(saving ? 'spinner' : 'save')}${saving ? 'Saving…' : 'Save edits to this save'}</button></div>`
       : `<div class="sum"><span id="pending-title">Edits saved</span>${slotLine(s)}<small>${n === 1 ? '1 change.' : `${n} changes.`} ${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Edit another save, or send them back to the PS5.'}</small></div>
          <div class="row"><button class="btn quiet" data-act="review" aria-expanded="${S.reviewOpen}">${S.reviewOpen ? 'Hide list' : 'Review'}</button>${canUndoSaved(s) ? '<button class="btn quiet" data-act="undo-saved">' + ic('restore') + 'Undo these edits</button>' : ''}${copyButton(st)}${saveAllButton(st, busy)}
-           <button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`;
+           ${exportButton(s)}<button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`;
     const review = S.reviewOpen ? `<ul class="review">${list.map(c => `<li><span>${esc(c.label || 'Change')}</span><span>${c.plain != null ? esc(c.plain) : `${esc(fmtChange(c.value))} to ${esc(fmtChange(c.newValue))}`}</span></li>`).join('')}</ul>` : '';
     const job = st.job || {};
     const gate = S.localError;     // a refusal before any job ran (the Outfit editor's check, the request, something unexpected)
@@ -27657,7 +27720,8 @@
       act('/api/pair/forget', {}, st => { onState(st); toast('Pairing removed.', 'ok'); });
       return;
     }
-    if (['local-export','local-close','local-return'].includes(a)) { localFileAction(a); return; }
+    if (a === 'local-export') { exportSelectedSave(); return; }
+    if (['local-close','local-return'].includes(a)) { localFileAction(a); return; }
     if (a === 'enc-pick') { encOpen(b.dataset.name); return; }           // an encrypted save of a folder or zip
     if (a === 'enc-export') { encExport(); return; }                    // the edited save encrypted again for the PS5
     if (a === 'saved-edit') { openLocalSave('/api/local-reopen', {id: b.dataset.id}); return; }
@@ -28788,6 +28852,7 @@
   // can't start a second save, which the engine refused as busy and the bar then kept saying.
   function saveCurrentSlot(checked = false) { return saveSlot(S.slot, {checked}); }
   function saveSlot(file, opts = {}) {
+    if (opts.exportTarget && !stillSelected(opts.exportTarget)) return false;
     const s = slotOf(file);
     if (!s) { saveRefused('bad_slot', String(file || '')); return false; }
     if (S.saving && !opts.again) return false;
@@ -28811,7 +28876,7 @@
     const stuntKeys = S.stuntKeys[s.file] || new Set();
     const risky = d.stats.some(c => !stuntKeys.has(`${c.group}:${c.row}`) && !(S.detail[s.file]?.featured || []).some(f => f.entries.some(e => e.group === c.group && e.row === c.row)));
     if (risky && !opts.risky) { S.saving = null; S.saveAsk = {file: s.file, kind: 'risky', opts}; renderPending(); return false; }
-    saveAct('/api/patch', {slot: s.file, selectionId: S.state.selectionId, ...d});
+    saveAct('/api/patch', {slot: s.file, selectionId: S.state.selectionId, ...d}, opts.exportTarget);
     return true;
   }
   // a Save edits refusal said in the bar
@@ -28820,11 +28885,14 @@
     renderJob(); renderPending();
   }
   // the save request: the job's progress (the state is read at once, not at the next poll), or what stopped it
-  function saveAct(path, body) {
+  function saveAct(path, body, exportTarget) {
     S.localError = null; S.saveAsk = null;
     S.saving = {file: body.slot || null, at: Date.now()};
     renderPending();
-    return api(path, body).then(() => api('/api/state').then(onState).catch(() => { /* the next poll shows the job */ }), e => {
+    return api(path, body).then(result => {
+      if (exportTarget && result?.job) exportAfterSave = {...exportTarget, job: result.job};
+      return api('/api/state').then(onState).catch(() => { /* the next poll shows the job */ });
+    }, e => {
       const code = e?.code;                    // no code: fetch itself failed (Save Garage closed, or no answer in time)
       S.localError = !code ? {code: 'request_failed', detail: String(e?.message || e || ''), at: Date.now()}
         : /^(bad_request|internal|not_found|forbidden)$/.test(code) ? {code: 'save_unexpected', detail: [code, e.detail].filter(Boolean).join(': '), at: Date.now()}

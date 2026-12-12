@@ -5732,6 +5732,39 @@ def local_result(slot):
     return output if output.exists() else Path(slot['dir']) / slot['inner']
 
 
+def export_save(query):
+    """Snapshot one decrypted story save. Never fall back to the original when a committed edit is missing."""
+    with LOCK:
+        if not STATE.get('session') or not STATE.get('selectionId') or query.get('selectionId') != [STATE['selectionId']]:
+            raise Fail('selection_changed')
+        # Send preparation reads the committed JSAV and writes the separate transfer image.
+        if JOB['status'] == 'running' and JOB.get('kind') != 'send-prep':
+            raise Fail('busy')
+        names = query.get('slot', [])
+        slot = slot_by_file(names[0]) if len(names) == 1 else None
+        if not slot or not SLOT_RE.fullmatch(slot['file']) or slot['inner'] != inner_name(slot['file']):
+            raise Fail('bad_slot')
+        if 'job' in query and not (query['job'] == [str(JOB['id'])] and JOB['kind'] == 'patch'
+                                   and JOB['status'] == 'done' and JOB.get('slotFiles') == names and slot['modified']):
+            raise Fail('selection_changed')
+        root, name, inner = Path(STATE['session']), slot['file'], slot['inner']
+        folder = root / 'dec' / name
+        if Path(slot['dir']) != folder:
+            raise Fail('bad_slot')
+        if slot['modified']:
+            folder = root / 'edited' if STATE.get('localEdit') else root / 'mod' / name
+        path = folder / inner
+        try:
+            if path.resolve(strict=True) != root.resolve(strict=True) / path.relative_to(root) or not path.is_file():
+                raise Fail('bad_slot')
+            with path.open('rb') as source:
+                data = source.read(MAX_RECOVERY + 1)
+        except (OSError, RuntimeError):
+            raise Fail('bad_slot') from None
+    validate_recovery(data)
+    return inner, data
+
+
 def make_room(mod, inner, name=None):
     """mod/chives.dat with room for the edited save mod/<inner> packed (encsave.roomy_chives), so GarlicSaves packs it
     compressed, as the game does, rather than three times as big (an edited save then won't come back from PS Plus cloud
@@ -6399,9 +6432,12 @@ def job_recover(name, selection_id, data):
             for meta in (sess / 'mod').glob('*' + suffix):
                 if meta.name != name + suffix:
                     shutil.copyfile(meta, dest / 'mod' / meta.name)
-                    other = sess / 'mod' / meta.name[:-len(suffix)]
-                    if suffix == ENCRYPT_PENDING and other.is_dir():    # its edits, still to be encrypted (1.56.0)
-                        shutil.copytree(other, dest / 'mod' / other.name)
+        # Keep the committed decrypted edits of the other slots even after sending cleared their pending marks.
+        for other in STATE['slots']:
+            if other['file'] != name and other.get('modified'):
+                source = sess / 'mod' / other['file']
+                if source.is_dir():
+                    shutil.copytree(source, dest / 'mod' / other['file'])
         folder = dest / 'dec' / name
         before = dest / 'before-recovery' / name
         before.parent.mkdir(exist_ok=True)
@@ -8688,10 +8724,19 @@ class H(BaseHTTPRequestHandler):
         if path.startswith('/api/local-enc/'):
             return self._enc('GET', url)
         if path == '/api/local-file':
-            with LOCK:
-                if (not STATE.get('localEdit') or parse_qs(url.query).get('selectionId') != [STATE['selectionId']]):
-                    return self._send(409, {'error': 'selection_changed'})
-                return self._send(200, raw=local_result(STATE['slots'][0]).read_bytes(), ctype='application/octet-stream')
+            query = parse_qs(url.query, keep_blank_values=True)
+            if 'slot' not in query and 'job' not in query:    # original standalone Send to PS5 and Close
+                with LOCK:
+                    if (not STATE.get('localEdit') or query.get('selectionId') != [STATE['selectionId']]
+                            or len(STATE['slots']) != 1):
+                        return self._send(409, {'error': 'selection_changed'})
+                    return self._send(200, raw=local_result(STATE['slots'][0]).read_bytes(), ctype='application/octet-stream')
+            try:
+                name, data = export_save(query)
+            except Fail as e:
+                return self._send(409, {'error': e.code})
+            return self._send(200, raw=data, ctype='application/octet-stream',
+                              headers={'Content-Disposition': 'attachment; filename="%s"' % name})
         if path == '/api/offline-backups':
             backups = offline_backups()
             query = parse_qs(url.query)

@@ -5723,3 +5723,9 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .sp-done { margin-inline-start: auto; color: var(--sg-sign-green-text); font-size: var(--sg-text-label); font-weight: 600; white-space: nowrap; }
 .sp-item:has(input:disabled) .sp-name { color: var(--sg-text-2); }
 .sp-body .note { margin: var(--sg-space-2) 0 0; }
+
+/* The raw file is independent of send-back and platform conversions. */
+.save-export { margin-block: var(--sg-space-3); flex-wrap: wrap; }
+.save-export .detail { flex: 1 1 20rem; margin: 0; }
+.btn[data-act="local-export"] { flex-wrap: wrap; }
+.btn[data-act="local-export"] small { font-weight: normal; }
