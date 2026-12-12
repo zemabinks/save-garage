@@ -11,7 +11,7 @@ root = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(root / name) for name in ('engine', 'vendor')]
 
 
-def run(folder):
+def run(folder, script):
     os.environ.update(SAVEGARAGE_DATA=folder, SAVEGARAGE_SHELL='windows/1.0')
     import app
     app.LINE.warm = lambda: None
@@ -26,12 +26,13 @@ def run(folder):
     with ThreadingHTTPServer(('127.0.0.1', 0), app.H) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            subprocess.run(['node', str(Path(__file__).with_suffix('.cjs')),
+            subprocess.run(['node', str(script),
                             'http://127.0.0.1:%s' % server.server_port], check=True, timeout=100)
         finally:
             server.shutdown()
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory() as temp:
-        run(temp)
+    for test in ('windows-setup-gui.cjs', 'xbox-preview-gui.cjs'):
+        with tempfile.TemporaryDirectory() as temp:
+            run(temp, Path(__file__).with_name(test))

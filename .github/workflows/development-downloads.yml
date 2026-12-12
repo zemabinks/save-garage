@@ -78,6 +78,9 @@ jobs:
         run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
       - name: Verify raw save downloads and reimport with synthetic slots in Chrome
         run: python fork/desktop/export-gui.py
+      - name: Check Windows PS5 setup and Xbox preview navigation with simulated accounts
+        if: runner.os == 'Windows'
+        run: python fork/desktop/windows-setup-gui.py
       - name: Native model download and import regressions
         run: python -m pytest tests/test_folder_picker.py tests/test_model_download.py tests/test_car_models.py -q
       - name: Build and test native downloads
