@@ -41,6 +41,27 @@ class LifelineTests(unittest.TestCase):
             if p.poll() is None:
                 p.kill()
 
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows synchronous pipe inheritance')
+    def test_helper_can_start_while_desktop_keeps_the_pipe_open(self):
+        # The launcher must stay alive until the helper finishes. communicate()
+        # would close stdin first and conceal the deadlock.
+        p = self.start("""
+import app, subprocess, threading, time
+threading.Thread(target=app.lifeline_watch, daemon=True).start()
+time.sleep(0.5)
+r = subprocess.run([sys.executable, '-c', 'print(42)'], capture_output=True,
+                   timeout=8, creationflags=app.NOWIN, check=True)
+if r.stdout.strip() != b'42':
+    sys.exit(1)
+""")
+        try:
+            self.assertEqual(p.wait(timeout=20), 0)
+        finally:
+            p.stdin.close()
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+
     def test_main_picks_the_lifeline_over_the_idle_exit(self):
         import inspect
         sys.path[:0] = PATHS

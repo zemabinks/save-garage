@@ -9895,11 +9895,24 @@ def already_running():
 def lifeline_watch():
     """Exit when the desktop app that started this service has gone. With SAVEGARAGE_LIFELINE=stdin the app gives the
     service the read end of a pipe as its standard input and keeps the other end, which closes however the app ends, a
-    crash or a force-quit included (the macOS app; the Windows app puts the service in a job object instead). The app
-    never writes to it. An update's first start inherits the same standard input, so it ends with the app too."""
+    crash or a force-quit included. An update's first start inherits the same standard input, so it ends with the app too."""
     try:
-        while os.read(0, 4096):
-            pass
+        if os.name == 'nt':
+            # A pending synchronous read on the launcher's pipe can block a Windows child
+            # during interpreter startup, before its module runs. Leave the pipe idle
+            # between checks. Only this watcher consumes data. A closed pipe raises OSError.
+            import _winapi
+            import msvcrt
+            pipe = msvcrt.get_osfhandle(0)
+            while True:
+                available = _winapi.PeekNamedPipe(pipe, 0)[0]
+                if not available:
+                    time.sleep(0.25)
+                elif not os.read(0, min(available, 4096)):
+                    break
+        else:
+            while os.read(0, 4096):
+                pass
     except OSError:
         pass
     kill_proc()
