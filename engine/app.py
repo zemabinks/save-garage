@@ -4122,11 +4122,15 @@ def decrypt_now(sess, f, cache, progress=True, report=None):
             mark.unlink(missing_ok=True)
         raise                                   # a folder left behind may be half written: damaged() says so
     mark.unlink(missing_ok=True)
+    _cache_decrypted_slot(cache, f, slot)
+    return slot
+
+
+def _cache_decrypted_slot(cache, f, slot):
     try:
         slotreuse.remember_pair(cache, f, Path(slot['dir']), slot['account'])
     except (OSError, ValueError):
         log('Could not cache the decrypted slot.')
-    return slot
 
 
 def prefetch_choice(slots):
@@ -4494,6 +4498,45 @@ def _decrypt_worker():
                 DECRYPTS['running'] = [it for it in DECRYPTS['running'] if it is not item]
 
 
+def _background_slot(item, sess, f, cache, report):
+    """A retry can run beside a stalled decrypt. Only the current attempt may
+    publish its folder. A late worker must never write into the retry's files."""
+    dest = sess / 'dec' / f.name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=sess, prefix='.dec-') as scratch:
+        work = Path(scratch)
+        staged = work / 'dec' / f.name
+        staged.parent.mkdir()
+        skipped = None
+        try:
+            got = load_slot(work, f.name, f, progress=False, report=report)
+        except Unreadable as exc:
+            # Keep complete empty or unrecognized saves for the skipped-slot
+            # metadata and future opens. Never publish a partial extraction.
+            if exc.why not in ('empty', 'layout') or not staged.is_dir():
+                raise
+            skipped = exc
+        with LOCK:
+            slot = _item_slot(item)
+            if slot is None or slot.get('decrypt') != 'running':
+                return None
+            previous = work / 'previous'
+            if dest.exists():
+                dest.rename(previous)
+            try:
+                staged.rename(dest)
+            except OSError:
+                if previous.exists():
+                    previous.rename(dest)
+                raise
+            extract_marker(dest).unlink(missing_ok=True)
+        if skipped is not None:
+            raise skipped
+        got['dir'] = str(dest)
+        _cache_decrypted_slot(cache, f, got)
+        return got
+
+
 def _decrypt_item(item):
     """Decrypt one save for request_decrypt and put the outcome in STATE, while the same download is still open, or the
     recovery copy job_recover made of it meanwhile (1.57.0, GitHub #279). A save decrypted into the download the
@@ -4515,7 +4558,7 @@ def _decrypt_item(item):
             take_decrypted(Path(item['copyFrom']), sess / 'dec' / name)
         got = reuse_slot(sess, f, cache)
         if got is None:
-            got = decrypt_now(sess, f, cache, progress=False, report=report)
+            got = _background_slot(item, sess, f, cache, report)
     except Unreadable as u:
         _left_out(name, u)
         why = u.why

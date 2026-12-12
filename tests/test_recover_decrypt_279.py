@@ -228,6 +228,34 @@ class RecoveryDuringDecrypt(unittest.TestCase):
         self.assertTrue(app.decrypts_idle(10))
         self.assertIsNotNone(app.slot_by_file(C))
 
+    def test_late_decrypt_cannot_overwrite_a_completed_retry(self):
+        old = HalfThenWhole()
+        old.hold.clear()
+        destinations = []
+
+        def decrypt(image, out, **kw):
+            destinations.append(Path(out))
+            first = len(destinations) == 1
+            path = (old if first else self.fake)(image, out, **kw)
+            (Path(path) / 'chives.dat').write_bytes((b'A' if first else b'B') * 64)
+            return path
+
+        with patch.object(app.G, 'decrypt', side_effect=decrypt):
+            try:
+                self.assertTrue(app.request_decrypt(B))
+                self.assertTrue(old.half.wait(5))
+                with patch.object(app, 'DECRYPT_STALE', 0):
+                    self.assertTrue(app.request_decrypt(B, retry=True))
+                self.wait_for(lambda: app.slot_by_file(B) is not None)
+                self.assertEqual((self.sess / 'dec' / B / 'chives.dat').read_bytes(), b'B' * 64)
+            finally:
+                old.hold.set()
+                self.assertTrue(app.decrypts_idle(10))
+        self.assert_decrypted_in(B, self.sess)
+        self.assertEqual((self.sess / 'dec' / B / 'chives.dat').read_bytes(), b'B' * 64)
+        self.assertEqual(len(set(destinations)), 2)
+        self.assertFalse(any(d.exists() for d in destinations))
+
     def test_try_again_for_a_save_with_no_progress_for_long(self):
         self.fake.hold.clear()
         app.request_decrypt(B)
