@@ -36,14 +36,24 @@ def fetch(url, destination, maximum, digest=None):
 def verify_microsoft(executable):
     env = dict(os.environ, GARAGEDEV_WEBVIEW_SETUP=str(executable.resolve()))
     script = r"""$ErrorActionPreference='Stop'
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
         $signature=Get-AuthenticodeSignature -LiteralPath $env:GARAGEDEV_WEBVIEW_SETUP
+        [pscustomobject]@{
+            status=[string]$signature.Status; statusMessage=$signature.StatusMessage
+            publisher=$signature.SignerCertificate.Subject; thumbprint=$signature.SignerCertificate.Thumbprint
+            timestampThumbprint=$signature.TimeStamperCertificate.Thumbprint
+        } | ConvertTo-Json -Compress
         if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
-            throw 'The WebView2 installer does not have a valid Microsoft signature'
+            exit 1
         }
-        [pscustomobject]@{publisher=$signature.SignerCertificate.Subject;thumbprint=$signature.SignerCertificate.Thumbprint} | ConvertTo-Json -Compress
     """
     result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script],
-                            env=env, capture_output=True, text=True, encoding='utf-8', check=True)
+                            env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if result.returncode:
+        digest = hashlib.sha256(executable.read_bytes()).hexdigest()
+        detail = (result.stdout + '\n' + result.stderr).strip()[:4096]
+        raise RuntimeError(f'WebView2 signature verification failed (exit {result.returncode}, '
+                           f'{executable.stat().st_size} bytes, SHA-256 {digest}): {detail}')
     return json.loads(result.stdout)
 
 
