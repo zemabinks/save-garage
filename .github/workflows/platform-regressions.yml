@@ -11,7 +11,7 @@ on:
       artifact_run_id:
         description: Recovery run containing the frozen Windows x64 artifact
         type: string
-        default: '48899732306'
+        default: '48904339353'
       native_smoke_only:
         description: Compile and test only the native Windows window
         type: boolean
@@ -97,10 +97,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:RELEASE_RUN_ID -ne '48899732306') { throw 'Expected frozen release run 48899732306' }
+          if ($env:RELEASE_RUN_ID -ne '48904339353') { throw 'Expected frozen release run 48904339353' }
           if ($env:LIVE_BUILD_VERSION -ne '1.59.1-dev.1') { throw 'Expected frozen release version 1.59.1-dev.1' }
           $info = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RELEASE_RUN_ID" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $info.head_sha -ne '58766c01310c2cce904302a8be7333b47550e41b' -or
+          if ($LASTEXITCODE -ne 0 -or $info.head_sha -ne 'a2203b3185b726be758f0ed1d6934498d0e49a40' -or
               $info.head_branch -ne 'qa/release-recovery-1.59.1' -or $info.path -ne '.github/workflows/platform-regressions.yml' -or
               $info.event -ne 'workflow_dispatch' -or $info.repository.full_name -ne $env:GITHUB_REPOSITORY -or
               $info.head_repository.full_name -ne $env:GITHUB_REPOSITORY) { throw 'Unexpected release run provenance' }
