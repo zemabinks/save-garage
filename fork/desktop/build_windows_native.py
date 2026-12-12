@@ -34,7 +34,10 @@ def fetch(url, destination, maximum, digest=None):
 
 
 def verify_microsoft(executable):
-    env = dict(os.environ, GARAGEDEV_WEBVIEW_SETUP=str(executable.resolve()))
+    # PowerShell 7 may pass its incompatible modules to the Windows PowerShell 5.1 child.
+    system_shell = Path(os.environ.get('SystemRoot') or r'C:\Windows') / 'System32/WindowsPowerShell/v1.0'
+    env = {key: value for key, value in os.environ.items() if key.lower() != 'psmodulepath'}
+    env.update(PSModulePath=str(system_shell / 'Modules'), GARAGEDEV_WEBVIEW_SETUP=str(executable.resolve()))
     script = r"""$ErrorActionPreference='Stop'
         [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
         $signature=Get-AuthenticodeSignature -LiteralPath $env:GARAGEDEV_WEBVIEW_SETUP
@@ -47,7 +50,7 @@ def verify_microsoft(executable):
             exit 1
         }
     """
-    result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script],
+    result = subprocess.run([str(system_shell / 'powershell.exe'), '-NoProfile', '-NonInteractive', '-Command', script],
                             env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if result.returncode:
         digest = hashlib.sha256(executable.read_bytes()).hexdigest()
