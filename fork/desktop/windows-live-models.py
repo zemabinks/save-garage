@@ -12,7 +12,7 @@ import urllib.request
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-RELEASE_SHA = '9902dfc7104d9477dd999d409476ab81fb83280d'
+RELEASE_SHA = '9c78b1d2738d58509a8990a6630fe6d150d36e07'
 PACK_SHA = 'f892a1634a506e3b2e257eae5819a790651b080f59f1f53773795ae45f2a1ee3'
 PACK_URL = f'https://nanopineo2.tail7976e9.ts.net:8443/mm-hq.zip?sha256={PACK_SHA}'
 PACK_BYTES = 3_555_211_367
