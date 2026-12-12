@@ -45,6 +45,10 @@ def choose(initial):
                 executable = powershell()
             except Exception as exc:
                 raise PickerError('picker_unavailable') from exc
+            # The system Windows PowerShell needs its own modules even when launched from pwsh 7.
+            env = {key: value for key, value in env.items() if key.lower() != 'psmodulepath'}
+            env['PSModulePath'] = str(Path(os.environ.get('SystemRoot') or r'C:\Windows') /
+                                      'System32/WindowsPowerShell/v1.0/Modules')
             script = '''$ErrorActionPreference='Stop'
                 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
                 Add-Type -AssemblyName System.Windows.Forms

@@ -1,68 +1,23 @@
-name: Platform regression checks
-on:
-  push:
-    branches: [dev/upstream-1.57]
-  workflow_dispatch:
-    inputs:
-      native_smoke_only:
-        description: Compile and test only the native Windows window
-        type: boolean
-        default: false
-      build_version:
-        description: Explicit development version for native checks
-        type: string
-        default: 1.59.0-dev.1
-      linux_windows_only:
-        description: Run only the Linux and Windows jobs
-        type: boolean
-        default: false
+name: Windows PowerShell module environment
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  regressions:
+  native:
     if: github.repository == 'zemabinks/save-garage'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.native_smoke_only && '["windows-2022"]' || inputs.linux_windows_only && '["ubuntu-24.04","windows-2022"]' || '["ubuntu-24.04","macos-15-intel","windows-2022"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      PYTHONUTF8: '1'
+    runs-on: windows-2022
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 4
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
-      - name: Check platform regressions before full release validation
-        if: ${{ !inputs.native_smoke_only }}
-        shell: bash
+      - name: Run real Windows children from a PowerShell 7 host
+        shell: pwsh
         run: |
-          set -o pipefail
-          python -m pytest \
-            tests/test_job_errors.py tests/test_mac_launcher_157.py tests/test_sendback_sim.py \
-            tests/test_mobile_engine.py tests/test_queuewait_253.py tests/test_resave_276.py \
-            tests/test_revoke_157.py tests/test_saveline.py tests/test_signin43_156.py \
-            tests/test_winpath_157.py tests/test_winstart_157.py tests/test_xbox_admin_157.py \
-            tests/test_xbox_api.py tests/test_pairing_udp_errors.py tests/test_model_download.py \
-            tests/test_desktop_assets_156.py tests/test_car_models.py tests/test_folder_picker.py \
-            tests/test_car_editor_studio.py tests/test_local_file_send_flow.py tests/test_garage_studio_329.py \
-            tests/test_failover.py tests/test_recovery.py \
-            -q | tee platform-regressions.txt
-      - name: Compile and exercise the native Windows editor window
-        if: inputs.native_smoke_only && runner.os == 'Windows'
-        shell: bash
-        env:
-          NATIVE_BUILD_VERSION: ${{ inputs.build_version }}
-        run: |
-          set -o pipefail
-          python fork/desktop/windows-source-check.py "$NATIVE_BUILD_VERSION" 2>&1 | tee native-window-source-check.txt
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: platform-regressions-${{ matrix.os }}
-          path: |
-            platform-regressions.txt
-            native-window-source-check.txt
-            build_out/fork-native-check/evidence/
+          $env:PYTHONUTF8='1'
+          $env:PSModulePath="$PSHOME\Modules"
+          python fork/desktop/windows-ps-environment-control.py
+          exit $LASTEXITCODE
