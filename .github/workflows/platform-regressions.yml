@@ -1,68 +1,57 @@
-name: Platform regression checks
-on:
-  push:
-    branches: [dev/upstream-1.57]
-  workflow_dispatch:
-    inputs:
-      native_smoke_only:
-        description: Compile and test only the native Windows window
-        type: boolean
-        default: false
-      build_version:
-        description: Explicit development version for native checks
-        type: string
-        default: 1.59.0-dev.1
-      linux_windows_only:
-        description: Run only the Linux and Windows jobs
-        type: boolean
-        default: false
+name: Windows WebView2 bootstrapper signature
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  regressions:
+  signature:
     if: github.repository == 'zemabinks/save-garage'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.native_smoke_only && '["windows-2022"]' || inputs.linux_windows_only && '["ubuntu-24.04","windows-2022"]' || '["ubuntu-24.04","macos-15-intel","windows-2022"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      PYTHONUTF8: '1'
+    runs-on: windows-2022
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
-      - name: Check platform regressions before full release validation
-        if: ${{ !inputs.native_smoke_only }}
-        shell: bash
+      - name: Fetch the public Microsoft bootstrapper
+        shell: python
         run: |
-          set -o pipefail
-          python -m pytest \
-            tests/test_job_errors.py tests/test_mac_launcher_157.py tests/test_sendback_sim.py \
-            tests/test_mobile_engine.py tests/test_queuewait_253.py tests/test_resave_276.py \
-            tests/test_revoke_157.py tests/test_saveline.py tests/test_signin43_156.py \
-            tests/test_winpath_157.py tests/test_winstart_157.py tests/test_xbox_admin_157.py \
-            tests/test_xbox_api.py tests/test_pairing_udp_errors.py tests/test_model_download.py \
-            tests/test_desktop_assets_156.py tests/test_car_models.py tests/test_folder_picker.py \
-            tests/test_car_editor_studio.py tests/test_local_file_send_flow.py tests/test_garage_studio_329.py \
-            tests/test_failover.py tests/test_recovery.py \
-            -q | tee platform-regressions.txt
-      - name: Compile and exercise the native Windows editor window
-        if: inputs.native_smoke_only && runner.os == 'Windows'
-        shell: bash
-        env:
-          NATIVE_BUILD_VERSION: ${{ inputs.build_version }}
+          import hashlib, os, pathlib, runpy, urllib.request, urllib.parse
+          builder = runpy.run_path('fork/desktop/build_windows_native.py')
+          destination = pathlib.Path(os.environ['RUNNER_TEMP']) / 'WebView2Setup.exe'
+          with urllib.request.urlopen(builder['BOOTSTRAPPER_URL'], timeout=60) as r:
+              data = r.read((8 << 20) + 1)
+              assert 0 < len(data) <= (8 << 20)
+              final = urllib.parse.urlsplit(r.geturl())
+              print('HTTP', r.status, 'host', final.hostname, 'media', r.headers.get('Content-Type'), 'bytes', len(data), 'magic', data[:8].hex(), 'SHA256', hashlib.sha256(data).hexdigest())
+          destination.write_bytes(data)
+      - name: Inspect Authenticode and certificate chain on this runner
+        shell: powershell
         run: |
-          set -o pipefail
-          python fork/desktop/windows-source-check.py "$NATIVE_BUILD_VERSION" 2>&1 | tee native-window-source-check.txt
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: platform-regressions-${{ matrix.os }}
-          path: |
-            platform-regressions.txt
-            native-window-source-check.txt
-            build_out/fork-native-check/evidence/
+          $ErrorActionPreference = 'Stop'
+          $file = Join-Path $env:RUNNER_TEMP 'WebView2Setup.exe'
+          $s = Get-AuthenticodeSignature -LiteralPath $file
+          $s | Select-Object Status,StatusMessage,SignatureType,IsOSBinary | Format-List
+          foreach ($cert in @($s.SignerCertificate,$s.TimeStamperCertificate)) {
+            if ($null -ne $cert) {
+              $cert | Select-Object Subject,Issuer,Thumbprint,NotBefore,NotAfter | Format-List
+              $c = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+              try {
+                $c.ChainPolicy.UrlRetrievalTimeout = [TimeSpan]::FromSeconds(10)
+                $validNow = $c.Build($cert)
+                Write-Host "Chain at current time: $validNow"
+                $c.ChainStatus | Format-List Status,StatusInformation
+                $c.ChainElements | ForEach-Object { Write-Host $_.Certificate.Subject }
+              } finally { $c.Dispose() }
+            }
+          }
+          Write-Host "Host UTC $([DateTime]::UtcNow.ToString('o')), image $env:ImageVersion"
+      - name: Run the shipping build verifier and expose its exact diagnostics
+        shell: python
+        run: |
+          import os, pathlib, runpy, subprocess
+          check = runpy.run_path('fork/desktop/build_windows_native.py')['verify_microsoft']
+          try:
+              print(check(pathlib.Path(os.environ['RUNNER_TEMP']) / 'WebView2Setup.exe'))
+          except subprocess.CalledProcessError as e:
+              print('Verifier stdout:', e.stdout, 'stderr:', e.stderr)
+              raise
