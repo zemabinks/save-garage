@@ -17,13 +17,30 @@ async function run() {
   await once(server, 'listening');
   const port = server.address().port;
   await new Promise(resolve => server.close(resolve));
+  // A local CONNECT proxy creates a deterministic network failure without contacting the model publisher.
+  const proxyRequests = [];
+  const proxySockets = new Set();
+  const proxy = net.createServer(socket => {
+    proxySockets.add(socket);
+    socket.on('close', () => proxySockets.delete(socket));
+    socket.on('error', () => {});
+    socket.once('data', data => {
+      proxyRequests.push(data.toString('ascii').split('\r\n')[0]);
+      socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+    });
+  });
+  proxy.listen(0, '127.0.0.1');
+  await once(proxy, 'listening');
+  const proxyURL = 'http://127.0.0.1:' + proxy.address().port;
   const base = 'http://127.0.0.1:' + port;
   const profile = path.join(temp,'disposable-profile');
   let folder = path.join(temp,'Chosen storage Å');
   await fs.mkdir(folder);
   folder = await fs.realpath(folder);
   const service = spawn(exe, ['--port',String(port),'--no-browser'], {env:{
-    ...process.env, GARAGEDEV_DATA_DIR:profile, SAVEGARAGE_DESKTOP:'1', SAVEGARAGE_NO_BROWSER:'1'
+    ...process.env, GARAGEDEV_DATA_DIR:profile, SAVEGARAGE_DATA:profile, SAVEGARAGE_DESKTOP:'1', SAVEGARAGE_NO_BROWSER:'1',
+    https_proxy:proxyURL, HTTPS_PROXY:proxyURL, all_proxy:proxyURL, ALL_PROXY:proxyURL,
+    no_proxy:'127.0.0.1,localhost,::1', NO_PROXY:'127.0.0.1,localhost,::1'
   },stdio:'ignore'});
   const stopped = once(service,'exit');
   let browser;
@@ -78,9 +95,19 @@ async function run() {
       throw error;
     }
     await chooser.getByRole('button',{name:'Install here'}).click();
-    await dialog.getByText('Error code: download_http',{exact:true}).waitFor();
+    try {
+      await dialog.getByText('Error code: download_proxy',{exact:true}).waitFor();
+    } catch (error) {
+      const status = await (await fetch(base+'/api/mymods/hq')).json();
+      const diag = await (await fetch(base+'/api/mymods/hq/diagnostics')).json();
+      console.log('Controlled outage diagnostics', {state:status.state,error:status.error,done:status.done,http:diag.http,proxyRequests});
+      throw error;
+    }
     const diagnostic = await (await fetch(base+'/api/mymods/hq/diagnostics')).json();
-    assert.equal(diagnostic.http,404);
+    assert.equal(diagnostic.http,407);
+    assert(proxyRequests.length > 0 && proxyRequests.every(line => line.startsWith('CONNECT ')));
+    assert.equal(diagnostic.partialBytes,0);
+    assert.equal((await (await fetch(base+'/api/mymods/hq')).json()).done,0);
     const record = JSON.parse(await fs.readFile(path.join(profile,'model-location.json'),'utf8'));
     const installed=await fs.realpath(target);
     assert.equal(process.platform==='darwin' ? record.folder.normalize('NFC') : record.folder,
@@ -114,7 +141,7 @@ async function run() {
         previous=status.state+status.stage;
       }
       if (status.state==='done' && status.ready) break;
-      if (status.state==='error' && status.error!=='download_http') throw new Error(JSON.stringify(status));
+      if (status.state==='error' && status.error!=='download_proxy') throw new Error(JSON.stringify(status));
       await delay(800);
     } while (Date.now()<deadline);
     assert(status.ready);
@@ -129,7 +156,7 @@ async function run() {
     if (Number(cars)===184) {
       for (const key of ['rim_offset','rim_offset_f','rim_offset_r']) assert.equal(index.fitment[key].n,6);
     }
-    const report = {status:'passed',modelTest:'local fixture import',publisherHttp:404,chooserCancelled:true,customLocationRemembered:true,
+    const report = {status:'passed',modelTest:'local fixture import',controlledProxyHttp:407,outboundModelBytes:0,nativePickerRepliesSimulated:native,chooserCancelled:true,customLocationRemembered:true,
       graphicalImport:true,nativePickerRequests:nativeRequests,importedCars:status.have.cars,importedFiles:status.have.files,servedFromSelectedFolder:true};
     await fs.writeFile(evidence,JSON.stringify(report,null,2)+'\n');
     console.log(report);
@@ -140,6 +167,8 @@ async function run() {
       await Promise.race([stopped,delay(8000)]);
       if (service.exitCode===null) { service.kill('SIGTERM'); await stopped; }
     }
+    for (const socket of proxySockets) socket.destroy();
+    await new Promise(resolve => proxy.close(resolve));
     await fs.rm(temp,{recursive:true,force:true});
   }
 }
