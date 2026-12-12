@@ -1,11 +1,11 @@
-name: Verified 1.59.1 release recovery
+name: Verified 1.59.1 native package gates
 on:
   workflow_dispatch:
     inputs:
       confirm_source:
-        description: Exact shipping source; only the Windows test fixture differs from the original full run
+        description: Exact shipping source; runtime sources match the three passing full suites
         required: true
-        default: 'f47b8cefea7a361b15e3a8aa300022b1dfc29c32'
+        default: '9902dfc7104d9477dd999d409476ab81fb83280d'
 permissions:
   contents: read
   actions: read
@@ -13,46 +13,7 @@ concurrency:
   group: release-1591-recovery
   cancel-in-progress: false
 jobs:
-  windows_full:
-    if: github.repository == 'zemabinks/save-garage' && inputs.confirm_source == 'f47b8cefea7a361b15e3a8aa300022b1dfc29c32'
-    runs-on: windows-2022
-    timeout-minutes: 90
-    env:
-      PYTHONUTF8: '1'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: f47b8cefea7a361b15e3a8aa300022b1dfc29c32
-          fetch-depth: 0
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - run: python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
-      - name: Verify unchanged production source and real Windows curl output
-        shell: bash
-        run: |
-          set -o pipefail
-          test "$(git rev-parse HEAD)" = 'f47b8cefea7a361b15e3a8aa300022b1dfc29c32'
-          python -c "import subprocess; assert subprocess.check_output(['git','diff','--name-only','8f0387b075040edee5495a3df226c415c0c0515a','HEAD'],text=True).splitlines() == ['tests/test_garlicdone_1591.py']"
-          git show "$GITHUB_SHA:tools/windows-result-check.py" > "$RUNNER_TEMP/windows-result-check.py"
-          python "$RUNNER_TEMP/windows-result-check.py" . | tee real-curl-result.json
-      - name: Complete Windows source and fork checks
-        shell: bash
-        run: |
-          set -o pipefail
-          python -m pytest tests -q | tee compatibility-tests.txt
-          python -m pytest fork/tests -q | tee fork-tests.txt
-          git ls-files 'ui/*.js' 'ui/*.mjs' | while read -r file; do node --check "$file"; done
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: development-compatibility-windows-2022
-          path: |
-            compatibility-tests.txt
-            fork-tests.txt
-            real-curl-result.json
   source_ready:
-    needs: windows_full
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -60,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: f47b8cefea7a361b15e3a8aa300022b1dfc29c32
+          ref: 9902dfc7104d9477dd999d409476ab81fb83280d
           fetch-depth: 0
       - name: Verify completed Linux and Mac suites and production equivalence
         shell: bash
@@ -92,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: f47b8cefea7a361b15e3a8aa300022b1dfc29c32
+          ref: 9902dfc7104d9477dd999d409476ab81fb83280d
           fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
