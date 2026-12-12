@@ -1,4 +1,4 @@
-name: Windows save operation regression checks
+name: Windows dev.5 test build for desktop save jobs
 on:
   workflow_dispatch:
 permissions:
@@ -8,26 +8,42 @@ jobs:
     if: github.repository == 'zemabinks/save-garage'
     runs-on: windows-2022
     timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: candidate
     env:
       PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          path: checks
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: bbbdcb1fc39ce160e15c9735b387969b70fdc4ee
+          persist-credentials: false
+          path: candidate
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - name: Install build dependencies
         run: python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt pytest
       - run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
-      - name: Verify published dev.4 in Chrome and the real desktop window
-        id: baseline
-        continue-on-error: true
-        run: python tests/windows_crypto_window.py
+      - name: Verify test source and keep the matching copy
+        run: |
+          if ((git rev-parse HEAD) -ne 'bbbdcb1fc39ce160e15c9735b387969b70fdc4ee') { exit 1 }
+          git archive --format=tar.gz --prefix=GarageDevBuild-1.59.5-dev.5/ -o ../source.tar.gz HEAD
+      - run: python fork/desktop/export-gui.py
+      - run: python fork/desktop/windows-setup-gui.py
       - name: Exercise Windows lifeline and offline save paths
         run: python -m pytest -q tests/test_desktop_lifeline.py tests/test_windows_local_import.py tests/test_windows_ps5_setup.py tests/test_encrypted_saves.py tests/test_garlicpr_357.py tests/test_garlic429_156.py tests/test_curlw_158.py
-      - name: Build disposable portable and installed Windows apps
+      - name: Build the Windows test installer and portable ZIP
         run: python fork/desktop/build.py --version 1.59.5-dev.5
+      - name: Load the QA-only checks after packaging
+        run: |
+          Copy-Item ../checks/tests/windows_job_*.py tests/
+          Copy-Item ../checks/tests/windows_crypto_window.py tests/
+          Copy-Item ../checks/fork/desktop/win-crypto*.cjs fork/desktop/
       - name: Compare save jobs and helper startup with and without the desktop pipe
         run: python tests/windows_job_runner.py
       - name: Test the freshly installed native Windows app and browser launcher
@@ -39,6 +55,42 @@ jobs:
           python tests/windows_crypto_window.py "$dest"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Start-Process "$dest\unins000.exe" -Wait -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
-      - name: Check that the dev.4 comparison also completed
-        if: steps.baseline.outcome == 'failure'
-        run: exit 1
+      - name: Record exact package hashes
+        run: |
+          Copy-Item ../source.tar.gz build_out/fork/release/GarageDevBuild-1.59.5-dev.5-source.tar.gz
+          $files = Get-ChildItem build_out/fork/release/GarageDevBuild-*
+          if ($files.Count -ne 3) { exit 1 }
+          $files | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii build_out/fork/release/SHA256SUMS.txt
+          Get-Content build_out/fork/release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Windows-dev5-test
+          path: candidate/build_out/fork/release/*
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Verify the browser and desktop file picker and encryption controls
+        run: |
+          $env:TEST_WINDOW_CONTROLS = "1"
+          python tests/windows_crypto_window.py build_out/fork/dist/GarageDevBuild
+  baseline:
+    if: github.repository == 'zemabinks/save-garage'
+    runs-on: windows-2022
+    timeout-minutes: 14
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pytest
+      - run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
+      - name: Check published dev.4 in both Chrome and the native app
+        run: python tests/windows_crypto_window.py
+      - name: Exercise the dev.4 picker and encryption controls
+        env:
+          TEST_WINDOW_CONTROLS: '1'
+        run: python tests/windows_crypto_window.py

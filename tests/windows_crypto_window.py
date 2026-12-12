@@ -58,12 +58,14 @@ def exercise(root, package, service, source, digest, mode):
     (profile/'config.json').write_text(json.dumps({'serverUrl':'http://127.0.0.1:%s'%service.server_port, 'proxy':''}))
     http_port, debug = port(), port()
     env = dict(os.environ, SAVEGARAGE_DEV_WORKER_KEY='x'*40, GARAGEDEV_DATA_DIR=str(profile),
+               SAVEGARAGE_DATA=str(profile), HTTPS_PROXY='http://127.0.0.1:1', ALL_PROXY='http://127.0.0.1:1',
                GARAGEDEV_WEBVIEW2_DEBUG_PORT=debug, SAVEGARAGE_PORT=http_port, NO_PROXY='127.0.0.1')
     exe = [str(package/'GarageDevBuild.exe')] if mode == 'native' else [str(package/'GarageEngine.exe'), '--no-browser']
     service.operations = []
     process = subprocess.Popen(exe, cwd=package, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        subprocess.run(['node', 'fork/desktop/win-crypto.cjs', mode, http_port, debug, source, digest],
+        script = 'win-crypto-ui.cjs' if os.environ.get('TEST_WINDOW_CONTROLS') else 'win-crypto.cjs'
+        subprocess.run(['node', 'fork/desktop/'+script, mode, http_port, debug, source, digest],
                        timeout=220, check=True)
         assert service.operations == ['decrypt','encrypt'], service.operations
     finally:
