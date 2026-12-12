@@ -137,7 +137,11 @@ class PlatformApi(unittest.TestCase):
         changed.write_bytes(self.jsav)
         # An undo can leave an obsolete mod folder behind.
         self.assertEqual(self.call('GET', url + manual), (200, money_jsav(cash=10)))
+        with patch.dict(app.JOB, id=6, kind='restore', status='done', slotFiles=[manual]):
+            self.assertEqual(self.call('GET', url + manual + '&job=6'), (200, money_jsav(cash=10)))
         slots[0].update(modified=True, recovered=True)
+        with patch.dict(app.JOB, kind='send-prep', status='running'):
+            self.assertEqual(self.call('GET', url + manual), (200, self.jsav))
         for cash in (99, 123):
             changed.write_bytes(money_jsav(cash=cash))
             self.assertEqual(self.call('GET', url + manual), (200, changed.read_bytes()))

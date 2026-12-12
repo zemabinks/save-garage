@@ -3088,9 +3088,10 @@
     if (!target) return;
     if (stillSelected(target) && (job.id < target.job || (job.id === target.job && job.status === 'running'))) return;
     exportAfterSave = null;
-    if (stillSelected(target) && job.id === target.job && job.kind === 'patch' && job.status === 'done'
-        && job.slotFiles?.length === 1 && job.slotFiles[0] === target.slot && slotOf(target.slot).modified) {
-      downloadSave(target);
+    const {kind, ...request} = target;
+    if (stillSelected(target) && job.id === target.job && job.kind === kind && job.status === 'done'
+        && job.slotFiles?.length === 1 && job.slotFiles[0] === target.slot && !!slotOf(target.slot).modified === (kind === 'patch')) {
+      downloadSave(request);
     } else toast('Export stopped. Check the selected save and try again.', 'error');
   }
   async function downloadSave(target) {
@@ -3134,6 +3135,8 @@
       if (viewFor(S.state) === 'send') {
         S.manualView = 'edit'; S.mainKey = ''; renderRoute(); renderMain(); renderPending();
       }
+      // A refused local Send may have left its continuation armed. Export must never run it.
+      pendingReturnAfterSave = false;
       saveGuard(() => saveSlot(s.file, {exportTarget: target}));
     }, {once: true});
     document.body.append(dialog); dialog.showModal();
@@ -28836,7 +28839,20 @@
     if (a === 'sv3-ask-yes' || a === 'sv3-ask-no') {   // the bar's question before saving (S.saveAsk)
       const q = S.saveAsk; S.saveAsk = null;
       if (a === 'sv3-ask-no' || !q) { renderPending(); return; }
-      if (q.kind === 'restore' || q.kind === 'undo') { renderPending(); act('/api/restore', {selectionId: S.state.selectionId, slot: q.file}, () => dropDrafts([q.file])); return; }
+      if (q.kind === 'restore' || q.kind === 'undo') {
+        renderPending();
+        const target = q.exportTarget;
+        if (target && !stillSelected(target)) return;
+        act('/api/restore', {selectionId: S.state.selectionId, slot: q.file}, result => {
+          dropDrafts([q.file]);
+          if (!target || !stillSelected(target)) return;
+          // Removing every saved change goes through the normal undo confirmation.
+          // Local restores finish in the request. PS5 downloads have a restore job.
+          if (result?.job && typeof result.job === 'number') exportAfterSave = {...target, job: result.job, kind: 'restore'};
+          else if (result?.selectionId === target.selectionId && result.slots?.some(x => x.file === target.slot && !x.modified)) downloadSave(target);
+        });
+        return;
+      }
       saveGuard(() => saveSlot(q.file, {...q.opts, risky: true}));
       return;
     }
@@ -28852,7 +28868,10 @@
   // can't start a second save, which the engine refused as busy and the bar then kept saying.
   function saveCurrentSlot(checked = false) { return saveSlot(S.slot, {checked}); }
   function saveSlot(file, opts = {}) {
-    if (opts.exportTarget && !stillSelected(opts.exportTarget)) return false;
+    if (opts.exportTarget && !stillSelected(opts.exportTarget)) {
+      if (opts.again) { S.saving = null; renderPending(); }
+      return false;
+    }
     const s = slotOf(file);
     if (!s) { saveRefused('bad_slot', String(file || '')); return false; }
     if (S.saving && !opts.again) return false;
@@ -28864,7 +28883,7 @@
     // 1580835771663908890, Xbox, 1.57.0: a look picked on an untouched save was refused as no_change, on any console)
     if (none && !s.modified) { saveRefused('no_change'); return false; }          // was a silent return
     if (none) {                                // this save's original only: the other saves keep their edits, saved or not
-      S.saving = null; S.saveAsk = {file: s.file, kind: 'restore'}; renderPending(); return false;
+      S.saving = null; S.saveAsk = {file: s.file, kind: 'restore', exportTarget: opts.exportTarget}; renderPending(); return false;
     }
     if (mustSignIn(S.state)) { S.saving = null; goSignIn('edit'); return false; }   // the drafts stay here while signing in
     if (d.outfitEditor && !opts.checked) {     // the Outfit editor's check first: an outfit it refuses never fails the save late
@@ -28890,7 +28909,7 @@
     S.saving = {file: body.slot || null, at: Date.now()};
     renderPending();
     return api(path, body).then(result => {
-      if (exportTarget && result?.job) exportAfterSave = {...exportTarget, job: result.job};
+      if (exportTarget && result?.job) exportAfterSave = {...exportTarget, job: result.job, kind: 'patch'};
       return api('/api/state').then(onState).catch(() => { /* the next poll shows the job */ });
     }, e => {
       const code = e?.code;                    // no code: fetch itself failed (Save Garage closed, or no answer in time)
