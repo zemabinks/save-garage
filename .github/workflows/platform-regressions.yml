@@ -45,13 +45,24 @@ jobs:
             }
           }
           Write-Host "Host UTC $([DateTime]::UtcNow.ToString('o')), image $env:ImageVersion"
-      - name: Run the shipping build verifier and expose its exact diagnostics
+      - name: Accept the genuine bootstrapper and reject an unsigned file
         shell: python
         run: |
-          import os, pathlib, runpy, subprocess
+          import hashlib, os, pathlib, runpy
           check = runpy.run_path('fork/desktop/build_windows_native.py')['verify_microsoft']
+          folder = pathlib.Path(os.environ['RUNNER_TEMP'])
+          accepted = check(folder / 'WebView2Setup.exe')
+          assert accepted['status'] == 'Valid' and 'O=Microsoft Corporation' in accepted['publisher']
+          print('Accepted Microsoft bootstrapper:', accepted)
+          sample = folder / 'unsigned-fixture.exe'
+          data = b'Unsigned QA fixture; never executed.'
+          sample.write_bytes(data)
           try:
-              print(check(pathlib.Path(os.environ['RUNNER_TEMP']) / 'WebView2Setup.exe'))
-          except subprocess.CalledProcessError as e:
-              print('Verifier stdout:', e.stdout, 'stderr:', e.stderr)
-              raise
+              check(sample)
+          except RuntimeError as err:
+              detail = str(err)
+              assert hashlib.sha256(data).hexdigest() in detail and f'{len(data)} bytes' in detail
+              assert '"status":' in detail and '"status":"Valid"' not in detail
+              print('Rejected unsigned fixture:', detail)
+          else:
+              raise AssertionError('The unsigned file was accepted')
