@@ -5,7 +5,7 @@ on:
       version:
         description: Unofficial build version (upstream version followed by -dev.N)
         required: true
-        default: 1.59.3-dev.1
+        default: 1.59.5-dev.1
       live_models:
         description: Verify the full model download when the publisher archive is available
         type: boolean
@@ -76,6 +76,8 @@ jobs:
         run: python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt pytest
       - name: Install browser test driver for the image's existing Chrome
         run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
+      - name: Verify raw save downloads and reimport with synthetic slots in Chrome
+        run: python fork/desktop/export-gui.py
       - name: Native model download and import regressions
         run: python -m pytest tests/test_folder_picker.py tests/test_model_download.py tests/test_car_models.py -q
       - name: Build and test native downloads
