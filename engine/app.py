@@ -5751,8 +5751,9 @@ def export_save(query):
         slot = slot_by_file(names[0]) if len(names) == 1 else None
         if not slot or not SLOT_RE.fullmatch(slot['file']) or slot['inner'] != inner_name(slot['file']):
             raise Fail('bad_slot')
-        if 'job' in query and not (query['job'] == [str(JOB['id'])] and JOB['kind'] == 'patch'
-                                   and JOB['status'] == 'done' and JOB.get('slotFiles') == names and slot['modified']):
+        expected = 'patch' if slot['modified'] else 'restore'
+        if 'job' in query and not (query['job'] == [str(JOB['id'])] and JOB['kind'] == expected
+                                   and JOB['status'] == 'done' and JOB.get('slotFiles') == names):
             raise Fail('selection_changed')
         root, name, inner = Path(STATE['session']), slot['file'], slot['inner']
         folder = root / 'dec' / name
