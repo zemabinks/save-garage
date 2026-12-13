@@ -63,7 +63,14 @@ def smoke(command, version, models=False, gui=None, evidence=None):
             else: raise AssertionError('Packaged app did not start: '+log.read_text(errors='replace', encoding='utf-8'))
             assert state['version']==version.split('-')[0]
             assert not state.get('hasSession') and not state.get('localEdit') and not state.get('slots')
-            assert state['update']['mode']=='notify' and state['update']['why']=='fork_manual' and state['update']['auto'] is False
+            u = state['update']
+            assert u['current'] == version and not u.get('installed')
+            # Source runs and all unprovisioned builds are notification-only.
+            signed = (ROOT / 'fork/desktop/fork_channel.py').read_text(encoding='utf-8').find('\nPIN = bytes.fromhex(') >= 0
+            if signed and len(command) == 1 and Path(command[0]).name != 'GarageDevBuild.exe':
+                assert u['mode'] == 'install' and u['why'] is None, u
+            else:
+                assert u['mode'] == 'notify' and u['why'] == 'fork_manual', u
             with urllib.request.urlopen(base+'/',timeout=10) as response:
                 html=response.read().decode('utf-8'); policy=response.headers['Content-Security-Policy']
             # HTML normalizes CRLF before applying CSP hashes. Verify the exact browser interpretation.
@@ -74,7 +81,8 @@ def smoke(command, version, models=False, gui=None, evidence=None):
             assert 'Garage Development Build' in html and 'art/development-mark.svg' in html
             assert 'Based on Save Garage by NotHGM' in html and 'https://savegarage.dev/support' in html
             js=get('/app.js').decode()
-            assert version+' · Downloads' in js and 'Manual updates' in js
+            assert 'https://github.com/zemabinks/save-garage/releases' in js
+            assert 'Download and install' in js and 'Open the download page' in js and 'Check automatically' in js
             assert 'Car Editor Studio' in js and 'Change all plates' in js
             if sys.platform == 'win32' and len(command) == 1:
                 # Check that the packaged discovery module loads and returns within
@@ -143,7 +151,7 @@ def smoke(command, version, models=False, gui=None, evidence=None):
             final=json.loads(get('/api/state')); assert not final.get('hasSession') and not final.get('slots')
             assert data.is_dir(), 'Runtime data override was not used'
             result=dict(status='passed',version=version,platform=sys.platform,nativeExecutable=str(command[0]),
-                        checks=['startup','isolated disposable data','unofficial identity and legal credits','manual updates only',
+                        checks=['startup','isolated disposable data','unofficial identity and legal credits','fork-only updates and explicit consent',
                                 'model installer','bulk plates','actual in-memory Edit and garage','example writes blocked','empty real session'])
             if models or gui:
                 result['checks']+=['live HTTPS model download through ' + ('pink GUI button from ' + gui if gui else 'packaged API'),'complete pinned archive size and SHA-256',
