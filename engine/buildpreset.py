@@ -48,6 +48,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 from pathlib import Path
 
@@ -417,6 +418,9 @@ def apply(b, preset, keys, kinds=None):
 
 # ------------------------------------------------------------------ where presets are kept
 
+# Each request gets a new Store. Hold the lock from reading the list through replacing it.
+_WRITE_LOCK = threading.Lock()
+
 class Store:
     """The presets of this computer: one JSON file in Save Garage's data folder ({"format", "version", "presets":
     [newest first]}), at most MAX_PRESETS. A preset that doesn't pass check() (a hand-edited file) is left out when
@@ -450,7 +454,7 @@ class Store:
 
     def _write(self, presets):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_name(self.path.name + '.tmp')
+        tmp = self.path.with_name(self.path.name + '.%d.tmp' % os.getpid())
         tmp.write_text(json.dumps({'format': FORMAT, 'version': VERSION, 'presets': presets}, ensure_ascii=False,
                                   indent=1), 'utf-8')
         os.replace(tmp, self.path)
@@ -459,16 +463,19 @@ class Store:
     def put(self, preset):
         """Keep a preset (first in the list; one of the same id is replaced). Returns the list."""
         p = check(preset)
-        return self._write(([p] + [x for x in self.all() if x['id'] != p['id']])[:MAX_PRESETS])
+        with _WRITE_LOCK:
+            return self._write(([p] + [x for x in self.all() if x['id'] != p['id']])[:MAX_PRESETS])
 
     def rename(self, pid, name):
         if not isinstance(name, str) or not name.strip() or len(name.strip()) > MAX_NAME or CTRL.search(name):
             raise fl.FeatureError('bad_request')
-        cur = self.all()
-        if not any(p['id'] == pid for p in cur):
-            raise fl.FeatureError('preset_gone')
-        return self._write([dict(p, name=name.strip()) if p['id'] == pid else p for p in cur])
+        with _WRITE_LOCK:
+            cur = self.all()
+            if not any(p['id'] == pid for p in cur):
+                raise fl.FeatureError('preset_gone')
+            return self._write([dict(p, name=name.strip()) if p['id'] == pid else p for p in cur])
 
     def drop(self, pid):
-        cur = self.all()
-        return self._write([p for p in cur if p['id'] != pid]) if any(p['id'] == pid for p in cur) else cur
+        with _WRITE_LOCK:
+            cur = self.all()
+            return self._write([p for p in cur if p['id'] != pid]) if any(p['id'] == pid for p in cur) else cur
