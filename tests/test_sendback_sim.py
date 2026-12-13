@@ -139,6 +139,25 @@ class SendBackNetwork(unittest.TestCase):
         self.assertEqual(r['files'], sorted(sim.PS5_FILES))
         self.assertLess(r['seconds'], 120 * ALLOWANCE)  # the fallback's 20 s, the power waits, two data sessions
 
+    def test_busy_ipv4_data_port(self):
+        import errno, socket
+        from unittest.mock import patch
+
+        bind = socket.socket.bind
+        busy = []
+
+        def collide_once(sock, address):
+            if address[0] == '127.0.0.1' and address[1] and not busy:
+                busy.append(address[1])
+                raise OSError(errno.EADDRINUSE, 'the IPv6 port is busy on IPv4')
+            return bind(sock, address)
+
+        with patch.object(socket.socket, 'bind', collide_once):
+            r = self.scenario('v6_stall_fallback')
+        self.assertTrue(busy)
+        self.assertEqual(r['data_targets'], ['IPv4', 'IPv4'])
+        self.assertEqual(r['files'], sorted(sim.PS5_FILES))
+
     def test_ipv6_stall_without_an_ipv4_path(self):
         r = self.scenario('v6_stall_no_ipv4')
         self.assertEqual((r['data_targets'], r['closed_by_save_garage']), ([], 0))
