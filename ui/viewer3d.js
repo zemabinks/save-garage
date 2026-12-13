@@ -487,23 +487,31 @@ export class Viewer {
     const gltf = await new Promise((res, rej) => this.loader.parse(buf, '', res, e => rej(new ModelError('bad', String(e?.message || e)))));
     return this.prepare(gltf.scene);
   }
-  async open(src, opts) { return this.parse(await fetchModel(src, opts), {meshopt: !!src?.meshopt}); }
+  async open(src, opts) {
+    const data = await fetchModel(src, opts);
+    if (opts?.signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    const obj = await this.parse(data, {meshopt: !!src?.meshopt});
+    if (opts?.signal?.aborted) { disposeTree(obj); throw new DOMException('aborted', 'AbortError'); }
+    return obj;
+  }
   async openKept(src, opts = {}) {
+    if (opts.signal?.aborted) throw new DOMException('aborted', 'AbortError');
     if (src instanceof ArrayBuffer || !src?.url) return this.open(src, opts);
     const key = new URL(src.url, location.href).href + (src.meshopt ? '#m' : '');
     let t = sceneCache.get(key);
     if (t) { sceneCache.delete(key); sceneCache.set(key, t); opts.onProgress?.(src.size || 1, src.size || 1); }
     else {
-      let p = this.sgPending?.get(key);
-      if (!p) {
-        p = this.open(src, opts).then(obj => {
-          if (opts.signal?.aborted) { disposeTree(obj); throw new DOMException('aborted', 'AbortError'); }
-          return obj;
-        }).finally(() => this.sgPending.delete(key));
-        (this.sgPending ||= new Map()).set(key, p);
+      // Switching configurations can request the same body while the old decode is still winding down.
+      const pending = this.sgPending ||= new Map();
+      let job = pending.get(key);
+      if (!job || job.signal !== opts.signal) {
+        job = {signal: opts.signal, promise: this.open(src, opts)};
+        pending.set(key, job);
       }
-      t = await p;
+      try { t = await job.promise; }
+      finally { if (pending.get(key) === job) pending.delete(key); }
       if (!sceneCache.has(key)) keepScene(key, t);
+      else if (sceneCache.get(key) !== t) disposeTree(t);
       t = sceneCache.get(key) || t;
     }
     return copyScene(t);
@@ -1947,16 +1955,17 @@ export class Showroom extends Viewer {
     const got = new Array(files.length).fill(0), size = files.map(f => f.src.size || 0), total = size.reduce((a, b) => a + b, 0);
     const prog = () => onProgress?.(got.reduce((a, b) => a + b, 0), total);
     const objs = new Array(files.length);
-    let next = 0;
+    let next = 0, failed = false;
     const worker = async () => {
       while (next < files.length) {
         const i = next++;
         objs[i] = await this.openKept(files[i].src, {signal, onProgress: g => { got[i] = g; prog(); }});
+        if (failed) { disposeTree(objs[i]); return; }
         if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
       }
     };
     try { await Promise.all(Array.from({length: Math.min(4, files.length)}, worker)); await this.fitForeign(files, objs, signal); }
-    catch (e) { for (const o of objs) if (o) disposeTree(o); throw e; }
+    catch (e) { failed = true; for (const o of objs) if (o) disposeTree(o); throw e; }
     const car = new THREE.Group();
     car.name = 'vehicle';
     objs.forEach((o, i) => { o.userData.sgSiren = !!files[i].siren; o.userData.sgRole = files[i].role || (i ? 'part' : 'body');
@@ -1996,17 +2005,18 @@ export class Showroom extends Viewer {
     const srcs = [body, ...pieces.map(p => p.src)];
     const got = new Array(srcs.length).fill(0), total = srcs.reduce((a, s) => a + (s.size || 0), 0);
     const objs = new Array(srcs.length);
-    let next = 0;
+    let next = 0, failed = false;
     const worker = async () => {
       while (next < srcs.length) {
         const i = next++;
         try { objs[i] = await this.openKept(srcs[i], {signal, onProgress: g => { got[i] = g; onProgress?.(got.reduce((a, b) => a + b, 0), total); }}); }
         catch (e) { if (!i || e?.name === 'AbortError') throw e; objs[i] = null; }   // a missing piece: the car without it
+        if (failed) { disposeTree(objs[i]); return; }
         if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
       }
     };
     try { await Promise.all(Array.from({length: Math.min(6, srcs.length)}, worker)); }
-    catch (e) { for (const o of objs) if (o) disposeTree(o); throw e; }
+    catch (e) { failed = true; for (const o of objs) if (o) disposeTree(o); throw e; }
     // EXPCODES' FORK: each file's root keeps its file name (mm-hq/<file>): the tyre zones are listed per file (mmPrints)
     objs.forEach((o, i) => { const m = o && /^mm-hq\/([^/?#]+\.glb)$/.exec(String(srcs[i]?.url || '')); if (m) o.userData.mmFile = m[1]; });
     // EXPCODES' FORK: PLATES IN BOTH SIZES. A piece made from two files (app.js mmHqPlateAlt): the model of p.src with the
@@ -2085,12 +2095,16 @@ export class Showroom extends Viewer {
     // all that hangs on it (its door card, mirror and glass), a window it names by itself
     if (look?.off?.length) { const off = new Set(look.off); b.traverse(o => { if (off.has(o.isMesh ? o.name.split('@')[1] : o.name)) o.visible = false; }); }
     // EXPCODES' FORK: the rims' paint zones (valve cap, bolts, barrel...): a zone per vertex from the rim's own zone file
-    if (look?.rimZones) await this.mmLoadRimZones(b, look, signal);
+    if (look?.rimZones) {
+      try { await this.mmLoadRimZones(b, look, signal); }
+      catch (e) { disposeTree(car); throw e; }
+    }
     // EXPCODES' FORK: ONE-CLICK LOOKS ON A HIGH-QUALITY CAR (mmAddLooks)
     if (extras.length) {
       try { await this.mmAddLooks(car, b, extras, extrasRef, signal); }
       catch (e) { if (e?.name === 'AbortError' || signal?.aborted) { disposeTree(car); throw e; } }
     }
+    if (signal?.aborted) { disposeTree(car); throw new DOMException('aborted', 'AbortError'); }
     // the body paint: the files name it paint_P (dress() takes a material ending in #paint for the paint)
     car.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && /^paint_P/.test(m.name || '') && !m.name.endsWith('#paint')) m.name += '#paint'; });
     const view = keepView && this.vehicle ? {t: this.controls.target.clone(), p: this.camera.position.clone(), home: this.home} : null;
@@ -2279,14 +2293,22 @@ export class Showroom extends Viewer {
     const zn = o => look.rimZones[o.name] ? o.name : look.rimZones[o.userData?.name] ? o.userData.name : o.name.replace(/_\d+$/, '');
     root.traverse(o => { if (o.isMesh && look.rimZones[zn(o)]) want.push(o); });
     this.mmRimFiles ||= new Map();
+    const missed = new Set();
     for (const o of want) {
       const f = look.rimZones[zn(o)];
-      if (!this.mmRimFiles.has(f)) this.mmRimFiles.set(f, fetch('mm-hq/' + f, {signal}).then(r => r.ok ? r.json() : null).catch(() => null));
-      const d = await this.mmRimFiles.get(f);
-      if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
-      const b64 = d?.meshes?.[zn(o)];
+      if (missed.has(f)) continue;
+      let d = this.mmRimFiles.get(f);
+      if (!d) {
+        d = await fetch('mm-hq/' + f, {signal}).then(r => r.ok ? r.json() : null).catch(() => null);
+        if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+        if (!d?.meshes) { missed.add(f); continue; }   // retry on the next load, not once per wheel
+        this.mmRimFiles.set(f, d);
+      }
+      const b64 = d.meshes[zn(o)];
       if (!b64) continue;
-      const bin = atob(b64), z = new Uint8Array(bin.length);
+      let bin;
+      try { bin = atob(b64); } catch { this.mmRimFiles.delete(f); missed.add(f); continue; }
+      const z = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) z[i] = bin.charCodeAt(i);
       if (z.length !== o.geometry.getAttribute('position').count) continue;
       let rw = look.rim;

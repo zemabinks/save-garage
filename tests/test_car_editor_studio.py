@@ -235,6 +235,71 @@ function load() {
 })().catch(err => {console.error(err); process.exitCode = 1;});
 """)
 
+    def test_cancelled_load_does_not_cancel_its_replacement_or_leave_late_parts(self):
+        viewer = (Path(__file__).resolve().parents[1] / 'ui/viewer3d.js').read_text(encoding='utf-8')
+        def method(name):
+            start = viewer.index('  async ' + name + '(')
+            return viewer[start:viewer.index('\n  }', start)+4]
+        source = 'class View {\n' + '\n'.join(map(method, ('open', 'openKept', 'loadAssembly', 'loadHQ'))) + '\n}\n'
+        self.exercise(source, """
+const location = new URL('http://localhost/'), sceneCache = new Map(), pending = [];
+const fetchModel = async () => 1, keepScene = (k,t) => sceneCache.set(k,t), copyScene = x => x;
+const disposeTree = x => x && x.dispose();
+(async () => {
+  const view = new View(), a = new AbortController(), b = new AbortController(), body = {url:'car.glb'};
+  view.parse = () => new Promise(resolve => pending.push(resolve));
+  let dropped = 0;
+  const old = view.openKept(body, {signal:a.signal});
+  await Promise.resolve();
+  a.abort();
+  const current = view.openKept(body, {signal:b.signal});
+  pending[0]({dispose() { dropped++; }});
+  await assert.rejects(old, {name:'AbortError'});
+  const other = view.openKept(body, {signal:b.signal});
+  await Promise.resolve();
+  assert.equal(pending.length,2);
+  pending[1]('current');
+  assert.deepEqual(await Promise.all([current,other]), ['current','current']);
+  assert.equal(dropped,1);
+
+  for (const load of ['loadAssembly','loadHQ']) {
+    const files = Array.from({length:10}, (_,i) => ({src:i+1}));
+    const waiting = [];
+    let disposed = 0;
+    view.openKept = async src => {
+      if (src === 1) throw Error('missing body');
+      await new Promise(resolve => waiting.push(resolve));
+      return {dispose() { disposed++; }};
+    };
+    await assert.rejects(view[load]({files,body:1,pieces:files.slice(1)}), /missing body/);
+    const started = waiting.length;
+    waiting.forEach(done => done());
+    await new Promise(setImmediate);
+    assert.equal(waiting.length, started);
+    assert.equal(disposed, started);
+  }
+})().catch(err => {console.error(err); process.exitCode = 1;});
+""")
+
+    def test_rim_zones_retry_after_a_failed_load(self):
+        viewer = (Path(__file__).resolve().parents[1] / 'ui/viewer3d.js').read_text(encoding='utf-8')
+        start = viewer.index('  async mmLoadRimZones(')
+        self.exercise('class View {\n' + viewer[start:viewer.index('\n  }', start)+4] + '\n}\n', """
+let calls = 0;
+const mesh = {isMesh:true, name:'rim', userData:{}, geometry:{getAttribute:()=>({count:1})}};
+const fetch = async () => ({ok: ++calls !== 1, json:async () => ({meshes:{rim:'Ag=='}})});
+(async () => {
+  const view = new View(), load = () => view.mmLoadRimZones({traverse:f=>{f(mesh); f(mesh);}}, {rimZones:{rim:'zones'}});
+  await load();
+  assert.equal(calls,1);
+  assert(!mesh.userData.mmRimZ);
+  await load();
+  await load();
+  assert.equal(calls,2);
+  assert.deepEqual([...mesh.userData.mmRimZ],[2]);
+})().catch(err => {console.error(err); process.exitCode = 1;});
+""")
+
     def test_local_model_stream_and_cache_on_reimport(self):
         viewer = (Path(__file__).resolve().parents[1] / 'ui/viewer3d.js').read_text(encoding='utf-8')
         source = viewer[viewer.index('export const MAX_BYTES'):viewer.index('export function copyScene')].replace('export ', '')
