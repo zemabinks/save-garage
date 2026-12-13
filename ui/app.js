@@ -17604,10 +17604,13 @@
   const mmHqOn = () => { try { return localStorage.getItem('mm-hq') !== '0'; } catch { return true; } };
   function mmHqIndex() {
     if (MMHQ.state !== 'idle') return MMHQ.state === 'ok';
+    const library = MMHQ.data;   // stImpLoaded replaces this object, even for an import at the same path
     MMHQ.state = 'wait';
     // EXPCODES' FORK: game.json = facts read straight from the game's files (scripts/gamedata.py): the wheel fitment records
     fetch('mm-hq/index.json?installed=1', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(async j => {
+      if (library !== MMHQ.data) return;
       const game = j?.files?.includes('game.json') ? await fetch('mm-hq/game.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null) : null;
+      if (library !== MMHQ.data) return;
       MMHQ.game = game && typeof game === 'object' ? game : null;
       // One library labels the rear Blue word as a second Yellow. Correct only that entry in memory.
       const rear = MMHQ.game?.tint?.[0x33003d0a], front = MMHQ.game?.tint?.[0x7cbe8f76];
@@ -17624,7 +17627,7 @@
         }).catch(() => { /* the installed index still supports the model viewer */ });
       }
       geRefresh();
-    }).catch(() => { MMHQ.state = 'none'; });
+    }).catch(() => { if (library === MMHQ.data) { MMHQ.state = 'none'; geRefresh(); } });
     return false;
   }
   const mmHqCar = model => (mmHqIndex() && MMHQ.cars[model]) || null;
@@ -17923,10 +17926,11 @@
     if (P.state === 'idle') {
       if (!MMHQ.files.has(f)) P.state = 'none';
       else {
+        const files = MMHQ.files;
         P.state = 'wait';
         fetch('mm-hq/' + f, {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject(r.status))
-          .then(j => { if (P.of !== MMHQ.files) return; P.j = j; P.state = 'ok'; geRefresh(); })
-          .catch(() => { if (P.of === MMHQ.files) { P.state = 'none'; geRefresh(); } });
+          .then(j => { if (files !== MMHQ.files) return; P.j = j; P.state = 'ok'; geRefresh(); })
+          .catch(() => { if (files === MMHQ.files) { P.state = 'none'; geRefresh(); } });
       }
     }
     return P.state === 'ok' ? P.j : null;
@@ -18353,8 +18357,10 @@
   const STS = {state: 'idle', res: null};
   function stsLoad() {
     if (STS.state !== 'idle') return STS.state === 'ok';
+    const library = MMHQ.data;
     STS.state = 'wait';
     fetch('mm-hq/search.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => {
+      if (library !== MMHQ.data) return;
       if (!j || !Array.isArray(j.words) || !Array.isArray(j.lists) || !Array.isArray(j.has)) throw new Error('search.json');
       STS.cars = j.cars; STS.lists = j.lists; STS.has = j.has;
       STS.cats = j.cats.map(c => ({id: c[0] >>> 0, label: stChTxt(c[1]), group: c[2] || ''}));
@@ -18370,7 +18376,7 @@
       STS.liv = Array.isArray(j.liv) ? j.liv : []; STS.livz = Array.isArray(j.livz) ? j.livz : [];   // EXPCODES' FORK: the livery pictures (stLivUi)
       STS.state = 'ok'; STS.res = null; STS.nm = null; STS.mine = null;
       geRefresh();
-    }).catch(() => { STS.state = 'none'; geRefresh(); });
+    }).catch(() => { if (library === MMHQ.data) { STS.state = 'none'; geRefresh(); } });
     return false;
   }
   // every word one car lists (the car on screen), as indexes into STS.words
@@ -18730,8 +18736,10 @@
   }
   // the studio reads the new files: the index again, each car's lists again, and the 3D view built again
   function stImpLoaded() {
-    Object.assign(MMHQ, {state: 'idle', cars: {}, files: new Set(), data: {}, wait: {}});
-    Object.assign(STS, {state: 'idle', res: null, nm: null, mine: null});   // EXPCODES' FORK: SEARCH EVERY VEHICLE
+    Object.assign(MMHQ, {state: 'idle', cars: {}, files: new Set(), data: {}, wait: {}, game: null});
+    Object.assign(STS, {state: 'idle', res: null, nm: null, mine: null, byWord: null});
+    if (RZ.viewer || RZ.busy) rzDrop();
+    M3D_MOD?.then(m => m.forgetStudio?.(), () => {});
     try { localStorage.setItem('mm-hq', '1'); } catch { /* private mode */ }
     GE.ctl?.abort(); GE.ctl = null; GE.busy = false;
     GE.viewer?.dispose(); GE.viewer = null; GE.el?.remove(); GE.el = null; GE.key = ''; GE.fail = ''; GE.msg = ''; GE.err = false;
@@ -21741,9 +21749,10 @@
     GE.busy = true; GE.err = false; GE.msg = 'Loading the 3D model…';
     const stY = () => { const l = main.querySelector('.st .st-list'); if (l) ST.y = l.scrollTop; };   // EXPCODES' FORK: the list stays where it is scrolled to
     stY(); geRefresh();
-    let done = () => {}, drawn = false;
+    let done = () => {}, drawn = false, progressFrame = 0;
     try {
       const mod = await m3dModule();
+      if (ctl.signal.aborted) return;
       if (GE.viewer && (GE.q === 'simple') !== (q === 'simple')) geDrop();    // Simple's view is made without smoothing: a new one
       if (!GE.viewer) {
         GE.el = document.createElement('div'); GE.el.className = 'm3d-canvas gp-canvas';
@@ -21756,7 +21765,19 @@
       // the unsaved edits kept and the load marked before the model comes (#172: the app reloaded during High)
       done = await m3dGuard('mod-shop', GE.viewer.quality);
       if (ctl.signal.aborted) return;
-      const progress = (got, total) => { GE.msg = total ? `Loading the 3D model: ${M3D_MB(got)} of ${M3D_MB(total)} MB` : `Loading the 3D model: ${M3D_MB(got)} MB`; const m = main.querySelector('.ge-msg'); if (m) m.textContent = GE.msg; };
+      // Several parts can stream at once. Paint the latest progress at most once per frame.
+      let received = 0;
+      const progress = (got, total) => {
+        received = got;
+        if (progressFrame || GE.ctl !== ctl) return;
+        progressFrame = requestAnimationFrame(() => {
+          progressFrame = 0;
+          if (GE.ctl !== ctl || ctl.signal.aborted) return;
+          GE.msg = total ? `Loading the 3D model: ${M3D_MB(received)} of ${M3D_MB(total)} MB` : `Loading the 3D model: ${M3D_MB(received)} MB`;
+          const m = main.querySelector('.ge-msg, .st-msg');
+          if (m && m.textContent !== GE.msg) m.textContent = GE.msg;
+        });
+      };
       if (src.hq) await GE.viewer.loadHQ({...src.hq}, {signal: ctl.signal, onProgress: progress, keepView: same, wide: !!main.querySelector('.st')});   // EXPCODES' FORK: HIGH-QUALITY CARS
       else if (src.gv) await GE.viewer.loadAssembly(key.includes(':mm:') ? pmAsm(slotOf(S.slot)?.file, car, src, q === 'hd' ? 'hd' : 'web', view, ST.on ? foreign : null) : geAsm(src, view, foreign, q === 'hd' ? 'hd' : 'web'), {signal: ctl.signal, onProgress: progress, keepView: same});
       else await GE.viewer.loadVehicle(src.one, {signal: ctl.signal});
@@ -21773,6 +21794,7 @@
       GE.err = true; GE.msg = M3D_ERR[e?.code] || M3D_ERR.offline; GE.key = ''; GE.fail = key;
       if (e?.code === 'webgl' || e?.code === 'module') geDrop();
     } finally {
+      if (progressFrame) cancelAnimationFrame(progressFrame);
       if (!drawn) done();
       if (GE.ctl === ctl) { GE.busy = false; GE.ctl = null; }
     }
