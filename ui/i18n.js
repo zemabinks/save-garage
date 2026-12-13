@@ -170,19 +170,29 @@
     } finally { obs.takeRecords(); busy = false; }
   });
 
+  let languageRequest = 0, observing = false;
   async function setLang(code, save) {
+    const request = ++languageRequest;
     if (!LANGS.some(([c]) => c === code)) code = 'en';
     let dict = {};
     if (code !== 'en') {
       try { dict = await (await fetch(`i18n/${code}.json`, {cache: 'no-cache'})).json(); } catch { code = 'en'; }
     }
+    if (request !== languageRequest) return;
     lang = code; compile(dict);
     if (save) try { localStorage.setItem(KEY, code); } catch { /* private mode */ }
     document.documentElement.lang = code;
     document.documentElement.dir = RTL.has(code) ? 'rtl' : 'ltr';
     const sel = document.getElementById('lang');
     if (sel && sel.value !== code) sel.value = code;
-    busy = true; try { walk(document.body); document.title = document.documentElement.dataset.developmentTitle || 'Save Garage'; } finally { obs.takeRecords(); busy = false; }
+    document.title = document.documentElement.dataset.developmentTitle || 'Save Garage';
+    // The page starts in English. Once translated, keep observing even in English to restore reused nodes.
+    if (!observing) {
+      if (code === 'en') return;
+      obs.observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS});
+      observing = true;
+    }
+    busy = true; try { walk(document.body); } finally { obs.takeRecords(); busy = false; }
   }
 
   function start() {
@@ -193,7 +203,6 @@
     }
     let saved = 'en';
     try { saved = localStorage.getItem(KEY) || 'en'; } catch { /* private mode */ }
-    obs.observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS});
     setLang(saved, false);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
