@@ -238,14 +238,15 @@ class UpdateTrial(unittest.TestCase):
     def server(self, td, state):
         script = Path(td) / 'fake_engine.py'
         script.write_text(textwrap.dedent('''
-            import http.server, json, os
+            import http.server, json, os, socketserver
             BODY = json.dumps(%r).encode()
             class H(http.server.BaseHTTPRequestHandler):
                 def log_message(self, *a): pass
                 def do_GET(self):
                     self.send_response(200); self.send_header('Content-Type', 'application/json')
                     self.send_header('Content-Length', str(len(BODY))); self.end_headers(); self.wfile.write(BODY)
-            http.server.HTTPServer(('127.0.0.1', int(os.environ['SAVEGARAGE_PORT'])), H).serve_forever()
+            # As in the app, listening on loopback must not wait for reverse DNS.
+            socketserver.TCPServer(('127.0.0.1', int(os.environ['SAVEGARAGE_PORT'])), H).serve_forever()
         ''' % (state,)), 'utf-8')
         return [sys.executable, str(script)]
 
