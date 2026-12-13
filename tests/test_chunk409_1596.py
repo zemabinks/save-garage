@@ -182,7 +182,19 @@ class HandOver(Base):
         backup, notes = Backup(), []
         router = garlic.FailoverGarlic(self.g, backup, notify=lambda op, phase, err: notes.append((op, phase, err)))
         out = self.root / 'out'
-        top = router.decrypt(str(self.save), str(out))
+        # The backup can win while the primary is still removing its temporary upload.
+        done = threading.Event()
+        decrypt = self.g.decrypt
+
+        def primary(*args, **kw):
+            try:
+                return decrypt(*args, **kw)
+            finally:
+                done.set()
+
+        with patch.object(self.g, 'decrypt', primary):
+            top = router.decrypt(str(self.save), str(out))
+            self.assertTrue(done.wait(10), 'the cancelled upload did not finish')
         self.assertEqual(Path(top, 'from.txt').read_text(), 'backup')
         self.assertEqual(backup.calls and len(backup.calls), 1)
         self.assertNotIn('/api/v1/jobs', curl.paths())
