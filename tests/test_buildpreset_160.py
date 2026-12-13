@@ -22,6 +22,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import synth  # noqa: F401  (adds engine/ to sys.path)
+import nodescript
 import buildpreset as bp
 import featurelib as fl
 import garage
@@ -439,7 +440,7 @@ class Page(unittest.TestCase):
         out |= set(re.findall(r"\['\w+', '([^']+)'\]", b))
         out |= set(re.findall(r"const BP_NOTE = '([^']+)'", b))
         out |= {s for s in re.findall(r"<span>([A-Z][^<$]+)</span>", b)}
-        out |= set(re.findall(r"T\(P\.list \? '([^']+)' : '([^']+)'\)", b)[0])
+        out |= set(re.findall(r"T\(bpLibrary\.list \? '([^']+)' : '([^']+)'\)", b)[0])
         return {s for s in out if re.search('[A-Za-z]{2}', s)}
 
     def test_wired_and_marked(self):
@@ -451,6 +452,41 @@ class Page(unittest.TestCase):
         for why in ('not_parked', 'no_record', 'shared', 'layout', 'no_slots', 'paint_layout', 'paint_pns', 'no_slot',
                     'not_offered', 'locked', 'refused', 'stale_item', 'other_model'):
             self.assertRegex(self.block, r'\b%s: ' % why)
+
+    @unittest.skipUnless(shutil.which('node'), 'needs Node.js')
+    def test_bulk_picks_and_late_preview_belong_to_one_draft(self):
+        js = self.src[self.src.index('  // BULK PLATES (1.57.0'):self.src.index('  function gaPlateCtl(')]
+        script = """
+        const assert = require('node:assert/strict');
+        const document = {addEventListener() {}}, main = {querySelector() {}};
+        const garage = {vehicles: [{key:'car'}]}, drafts = {a:{}, b:{}};
+        const S = {slot:'a', ga:{}, garage:{a:garage, b:garage}};
+        const draftOf = f => drafts[f], gaDraft = draftOf, gaRender = () => {}, gaIndex = () => ({byId:new Map()});
+        let reply;
+        const api = () => new Promise(resolve => { reply = resolve; });
+        """ + js + """
+        (async () => {
+          GB().text = 'ABC 123';
+          BPS().on.car = true;
+          BPS().undo = {mods:{car:null}};
+          const pending = bpAct('a', 'preview');
+          await bpAct('a', 'none');
+          reply({cars:[{key:'car'}]});
+          await pending;
+          assert.equal(BPS().plan, null);
+          S.slot = 'b';
+          assert.equal(BPS().undo, null);
+          assert.equal(GB().text, '');
+          S.slot = 'a';
+          assert.equal(GB().text, 'ABC 123');
+          assert(BPS().undo);
+          drafts.a = {};
+          assert.equal(BPS().undo, null);
+          assert.equal(GB().text, '');
+        })().catch(e => { console.error(e); process.exitCode = 1; });
+        """
+        result = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_every_string_in_14_languages(self):
         strings = self.strings()
