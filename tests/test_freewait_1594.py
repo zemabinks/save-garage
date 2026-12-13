@@ -84,12 +84,14 @@ class FreeQueue:
 
 class BusyBackup:
     """Save Garage's backup service, one console, busy: each try says "busy, trying again in 30 s" and ends busy (HTTP
-    503) after `delay` seconds, or does the job once `frees` seconds have gone. Counts its tries and how many at once."""
+    503) after `delay` seconds, or does the job once `frees` seconds have gone or on try `succeed_on`.
+    Counts its tries and how many at once."""
     BUSY_TRIES = 4
     STOPPABLE = True
     SERVICE = "Save Garage's backup service"
 
-    def __init__(self, delay=0.05, frees=math.inf):
+    def __init__(self, delay=0.05, frees=math.inf, *, succeed_on=None):
+        self.succeed_on = succeed_on
         self.delay, self.frees, self.t0 = delay, frees, time.monotonic()
         self.calls, self.active, self.most = [], 0, 0
         self.lock = threading.Lock()
@@ -100,6 +102,7 @@ class BusyBackup:
     def encrypt(self, ws, account, out, on_status=None, *, busy_tries=None, stop=None):
         with self.lock:
             self.calls.append(time.monotonic() - self.t0)
+            attempt = len(self.calls)
             self.active += 1
             self.most = max(self.most, self.active)
         try:
@@ -107,7 +110,7 @@ class BusyBackup:
                 on_status("Save Garage's backup service is busy, trying again in 30 s")
             if stop.wait(self.delay):
                 raise garlic.Cancelled()
-            if time.monotonic() - self.t0 >= self.frees:
+            if attempt == self.succeed_on or time.monotonic() - self.t0 >= self.frees:
                 Path(out).write_bytes(gd.B_IMAGE)
                 return out
             raise relayworker.BackupUnavailable(503, 'busy')
