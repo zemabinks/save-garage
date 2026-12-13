@@ -114,7 +114,7 @@ let observer = null;
 global.window = global; global.NodeFilter = {SHOW_ELEMENT: 1, SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2};
 global.localStorage = {getItem: () => null, setItem() {}};
 global.MutationObserver = class { constructor(f) { observer = f; } observe() {} takeRecords() { return []; } };
-global.document = {readyState: 'complete', documentElement: {}, body: null, title: '', getElementById: () => null};
+global.document = {readyState: 'complete', documentElement: {dataset: {}}, body: null, title: '', getElementById: () => null};
 global.fetch = async url => ({json: async () => dicts[/i18n\/(\w+)\.json/.exec(url)[1]]});
 eval(src);
 (async () => {
