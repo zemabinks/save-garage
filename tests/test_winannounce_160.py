@@ -45,9 +45,12 @@ APP = (ROOT / 'engine' / 'app.py').read_text('utf-8')
 SEARCH = b'SRCH * HTTP/1.1\ndevice-discovery-protocol-version:00030010\n'
 
 
-def opts(free, **more):
+def opts(test, **more):
+    free = test.free
+    folder = tempfile.TemporaryDirectory()
+    test.addCleanup(folder.cleanup)
     return dict({'ps5Ip': '127.0.0.1', 'hostId': tm.HOST_ID.hex(), 'systemVersion': '0A4F0000',
-                 'oracleHost': '127.0.0.1', 'oraclePort': 1, 'prefixPath': os.devnull, 'duration': 30,
+                 'oracleHost': '127.0.0.1', 'oraclePort': 1, 'prefixPath': str(Path(folder.name) / 'pairing.bin'), 'duration': 30,
                  'discoveryPort': free[0], 'commandPort': free[1]}, **more)
 
 
@@ -300,7 +303,7 @@ class Pairing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             dest = Path(d) / 'pairing.bin'
             t0 = time.monotonic()
-            self.dt_pair.pair(opts(self.free, announceAfter=1.5, prefixPath=str(dest),
+            self.dt_pair.pair(opts(self, announceAfter=1.5, prefixPath=str(dest),
                                    oraclePort=oracle.getsockname()[1]))
             self.assertEqual(dest.read_bytes(), tm.PREFIX)
         self.assertEqual(errors, [])
@@ -315,7 +318,7 @@ class Pairing(unittest.TestCase):
     def test_a_search_first_is_answered_as_before_and_nothing_is_announced(self):
         later(0.2, lambda: self.ps5.sendto(SEARCH, ('127.0.0.1', self.free[0])))
         with self.assertRaises(TimeoutError) as caught:
-            self.dt_pair.pair(opts(self.free, announceAfter=0.8, duration=3))
+            self.dt_pair.pair(opts(self, announceAfter=0.8, duration=3))
         self.assertIn("the PS5's search reached this computer", str(caught.exception))
         self.assertNotIn('announced', str(caught.exception))
         self.ps5.settimeout(1)
@@ -340,7 +343,7 @@ class Pairing(unittest.TestCase):
         threading.Thread(target=ps5, daemon=True).start()
         alive = []
         pairing = threading.Thread(target=lambda: self.assertRaises(
-            TimeoutError, self.dt_pair.pair, opts(self.free, announceAfter=0.3, duration=6)), daemon=True)
+            TimeoutError, self.dt_pair.pair, opts(self, announceAfter=0.3, duration=6)), daemon=True)
         pairing.start()
         self.assertTrue(done.wait(15))
         alive.append(bool(self.announcers_alive()))
@@ -359,7 +362,7 @@ class Pairing(unittest.TestCase):
             self.skipTest('no 127.0.0.2 on this system')
         later(0.2, lambda: other.sendto(SEARCH, ('127.0.0.1', self.free[0])))
         with self.assertRaises(TimeoutError) as caught:
-            self.dt_pair.pair(opts(self.free, ps5Ip='127.0.0.1', announceAfter=0.5, duration=4))
+            self.dt_pair.pair(opts(self, ps5Ip='127.0.0.1', announceAfter=0.5, duration=4))
         self.assertIn('no search from the PS5 reached this computer; Save Garage announced itself to the PS5 at '
                       '127.0.0.1', str(caught.exception))
         other.settimeout(0.3)
@@ -389,7 +392,7 @@ class Pairing(unittest.TestCase):
                 return super().recvfrom(*a)
         later(0.3, lambda: self.ps5.sendto(SEARCH, ('127.0.0.1', self.free[0])))
         with patch.object(self.dt_pair.socket, 'socket', WindowsUDP), self.assertRaises(TimeoutError) as caught:
-            self.dt_pair.pair(opts(self.free, announceAfter=5, duration=2))
+            self.dt_pair.pair(opts(self, announceAfter=5, duration=2))
         self.assertEqual(failed, [1])
         self.assertIn("the PS5's search reached this computer", str(caught.exception))
 

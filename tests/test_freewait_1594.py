@@ -76,7 +76,7 @@ class FreeQueue:
                 return self.answer, h, b'{"error": "free queue closed"}'
             return 201, H, json.dumps({'job_id': 'job1', 'status': 'queued'}).encode()
         if url.endswith('/result'):
-            with zipfile.ZipFile(args[args.index('-o') + 1], 'w') as z:
+            with zipfile.ZipFile(Path(cwd or '.') / args[args.index('-o') + 1], 'w') as z:
                 z.writestr('image', IMAGE)
             return 200, {}, b''
         return 200, H, json.dumps({'status': 'done'}).encode()

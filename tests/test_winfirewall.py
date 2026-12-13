@@ -149,7 +149,7 @@ class StatusAndAllow(unittest.TestCase):
         self.assertEqual(r['result'], 'added')
         self.assertEqual(r['status']['missing'], [])
         elevate = win.calls[0][-1]
-        self.assertIn("Start-Process -FilePath 'powershell.exe'", elevate)
+        self.assertIn(f"Start-Process -FilePath '{W.powershell_exe('powershell.exe', inner=True)}'", elevate)
         self.assertIn('-Verb RunAs', elevate)
         self.assertNotIn('netsh', elevate + inner_of(elevate))
         self.assertFalse((self.data / 'firewall_rules.txt').exists())      # no script file
@@ -377,7 +377,7 @@ class DisableBlocks(unittest.TestCase):
         self.assertEqual((r['status']['blocked'], r['status']['blockRules']), ([], []))
         self.assertIn('{80}', [x.get('id') for x in win.rules])
         elevate = [c[-1] for c in win.calls if 'Start-Process' in c[-1]][0]
-        self.assertIn("-FilePath 'powershell.exe'", elevate)
+        self.assertIn(f"-FilePath '{W.powershell_exe('powershell.exe', inner=True)}'", elevate)
         self.assertIn('-Verb RunAs', elevate)
         inner = base64.b64decode(re.search(r"'-EncodedCommand', '([^']+)'", elevate)[1]).decode('utf-16-le')
         self.assertIn('Disable-NetFirewallRule', inner)

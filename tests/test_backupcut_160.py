@@ -20,12 +20,13 @@ import json
 import math
 import os
 import shutil
-import stat
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -44,10 +45,13 @@ IMAGE = b'\0' * 8 + b'\x0b\x2a\x33\x01' + b'I' * (0x10000 - 12)
 # The fake curl: each call takes the next answer of script.json (the last one again once they run out): its header
 # block to standard output (-D -), its body to -o's file unless 'cut_body' (the connection was cut before the body came),
 # then its exit code. /relay/status gets {"crypt": status.txt's word}. Every command line goes to calls.jsonl.
-FAKE = r'''#!%s
+FAKE = r'''
 import json, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 args = sys.argv[1:]
+if args == ['--version']:
+    print('curl 8.0.0')
+    sys.exit(0)
 if '-K' in args or '@-' in args:
     sys.stdin.buffer.read()
 url = args[-1]
@@ -55,7 +59,7 @@ out = sys.stdout.buffer
 if url.endswith('/status'):
     word = open(os.path.join(here, 'status.txt')).read().strip()
     body = json.dumps({'crypt': word}).encode()
-    out.write(b'HTTP/2 200\r\ncontent-length: %%d\r\n\r\n' %% len(body) + body)
+    out.write(b'HTTP/2 200\r\ncontent-length: %d\r\n\r\n' % len(body) + body)
     sys.exit(0)
 with open(os.path.join(here, 'calls.jsonl'), 'a') as f:
     f.write(json.dumps(args) + '\n')
@@ -73,9 +77,9 @@ if not a.get('cut_body'):
             f.write(body)
 out.flush()
 if a.get('exit'):
-    sys.stderr.write('curl: (%%d) Failed sending data to the peer\n' %% a['exit'])
+    sys.stderr.write('curl: (%d) Failed sending data to the peer\n' % a['exit'])
 sys.exit(a.get('exit', 0))
-''' % sys.executable
+'''
 
 
 def head(status, headers=(), version='HTTP/2'):
@@ -98,7 +102,17 @@ class FakeCurl:
         self.path = os.path.join(self.dir, 'curl')
         with open(self.path, 'w') as f:
             f.write(FAKE)
-        os.chmod(self.path, os.stat(self.path).st_mode | stat.S_IEXEC)
+        # Windows cannot execute a shebang. Keep the same real pipes and exit codes everywhere.
+        popen = subprocess.Popen
+
+        def launch(args, *a, **kw):
+            if args[0] == self.path:
+                args = [sys.executable, *args]
+            return popen(args, *a, **kw)
+
+        patcher = patch.object(subprocess, 'Popen', launch)
+        patcher.start()
+        test.addCleanup(patcher.stop)
         with open(os.path.join(self.dir, 'status.txt'), 'w') as f:
             f.write(status)
         self.script(*script)
