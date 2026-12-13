@@ -1648,7 +1648,7 @@ button.w3e-wpic { cursor: pointer; }
 .w3e-favpaste { display: grid; gap: .25rem; font-size: var(--sg-text-small); color: var(--sg-text-2); }
 .w3e-favpaste textarea { min-height: 3.4rem; resize: vertical; font-size: .8rem; }
 .w3e-tiles.is-skel .w3e-tnm { height: .8rem; width: 70%; border-radius: 4px; background: var(--sg-surface-2); }
-.w3e-skel-head { display: flex; gap: .5rem; }
+.w3e-skel-head { display: flex; gap: .5rem; min-width: 0; }
 .w3e-skel-head span { width: 10rem; height: 4.4rem; border-radius: var(--sg-radius-md); background: linear-gradient(90deg, var(--sg-surface-1) 0%, var(--sg-surface-2) 50%, var(--sg-surface-1) 100%) 0 0 / 200% 100%; animation: sg-shimmer 1.6s linear infinite; }
 .w3e .more { display: flex; justify-content: center; }
 
