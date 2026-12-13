@@ -630,12 +630,12 @@ def verified_sums(sums, sig, version, key=None):
 
 
 # ---------------------------------------------------------------- unpacking
-def safe_parts(name):
-    """The path parts of an archive member, which must be inside the SaveGarage folder and safe on every system."""
+def safe_parts(name, top=TOP):
+    """The path parts of an archive member, which must be inside the release folder and safe on every system."""
     if not name or len(name) > 400 or name.startswith('/') or re.search(r'[\x00-\x1f\\:*?"<>|]', name):
         raise UpdateError('bad_archive', 'unsafe name')
     parts = name[:-1].split('/') if name.endswith('/') else name.split('/')
-    if parts[0] != TOP or len(parts) > 40:
+    if parts[0] != top or len(parts) > 40:
         raise UpdateError('bad_archive', 'outside the SaveGarage folder')
     for p in parts:
         if p in ('', '.', '..') or p.rstrip(' .') != p or WIN_RESERVED.fullmatch(p.split('.')[0]):
@@ -699,7 +699,7 @@ class _Unpacker:
             os.chmod(target, 0o755 if executable else 0o644)
 
 
-def unpack(archive, dest, kind, skip=None):
+def unpack(archive, dest, kind, skip=None, *, top=TOP):
     """Unpack a release archive ('zip' or 'tar') into dest. Returns ({rel: sha256} written, {rel: sha256} skipped)."""
     u = _Unpacker(dest, skip)
     try:
@@ -709,7 +709,7 @@ def unpack(archive, dest, kind, skip=None):
                 if len(infos) > MAX_FILES:
                     raise UpdateError('too_large', 'too many files')
                 for i in infos:
-                    parts = safe_parts(i.filename)
+                    parts = safe_parts(i.filename, top)
                     mode = i.external_attr >> 16
                     if (i.create_system == 3 and stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR)) or i.flag_bits & 0x1 \
                             or i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
@@ -724,7 +724,7 @@ def unpack(archive, dest, kind, skip=None):
         elif kind == 'tar':
             with tarfile.open(archive, 'r|gz') as t:
                 for m in t:
-                    parts = safe_parts(m.name + ('/' if m.isdir() else ''))
+                    parts = safe_parts(m.name + ('/' if m.isdir() else ''), top)
                     if m.isdir():
                         u.dir(parts)
                         continue
