@@ -17,7 +17,7 @@ FEED = 'https://api.github.com/repos/' + REPO + '/releases?per_page=30'
 INDEX = 'GarageDevBuild-updates.json'
 SIGNATURE = INDEX + '.sig'
 # Only the public half of the fork's independently provisioned Ed25519 key belongs here.
-PIN = None
+PIN = bytes.fromhex('74acbe0a07545e8b65378177368c7c0a834ef8ca20f0ae16b8a67d6a2c08b067')
 PROTOCOL = 1
 NUMBER = r'(0|[1-9][0-9]{0,7})'
 VERSION = re.compile(r'\.'.join([NUMBER] * 3) + r'-dev\.' + NUMBER)

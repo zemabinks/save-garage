@@ -1,7 +1,6 @@
 """The isolated fork channel cannot authorize official or unsigned package installation."""
 import io
 import json
-import os
 from pathlib import Path
 import secrets
 import stat
@@ -171,24 +170,28 @@ def test_reject_unsafe_mac_members(tmp_path, member, target):
     assert not (tmp_path / 'escaped').exists()
 
 
-@pytest.mark.skipif(os.name != 'posix', reason='Signing is only supported on the offline POSIX host')
-def test_encrypted_owner_key_roundtrip(tmp_path, monkeypatch, capsys):
-    key = tmp_path / 'fixture.pem'
-    secret = secrets.token_hex(28).encode()
-    monkeypatch.setattr(signer, 'password', lambda prompt: secret)
-    monkeypatch.setattr(signer, 'ROOT', tmp_path / 'source')
-    signer.generate(key)
-    public = signer.unlock(key).public_key().public_bytes_raw()
-    text = capsys.readouterr().out
-    assert public.hex() in text and secret.decode() not in text and 'PRIVATE' not in text
-    assert key.read_bytes().startswith(b'-----BEGIN ENCRYPTED PRIVATE KEY-----')
+def test_prepare_and_verify_owner_release(signed, tmp_path, monkeypatch):
+    _, payload, seed = signed
+    commit = 'a' * 40
+    record = dict(source='https://github.com/' + channel.REPO, version=NEW, sourceCommit=commit,
+                  official=False, packages=json.loads(payload[channel.INDEX])['packages'])
+    info = tmp_path / 'BUILD-INFO.json'
+    info.write_text(json.dumps(record))
+    with pytest.raises(FileNotFoundError):
+        signer.process(tmp_path, NEW, commit, 'Reviewed notes')
+    monkeypatch.setattr(channel, 'TARGETS', {SYSTEM: channel.TARGETS[SYSTEM]})
+    signer.process(tmp_path, NEW, commit, 'Reviewed notes')
     with pytest.raises(FileExistsError):
-        signer.generate(key)
-    monkeypatch.setattr(signer, 'password', lambda prompt: b'wrong')
+        signer.process(tmp_path, NEW, commit, 'Reviewed notes')
+    index = (tmp_path / channel.INDEX).read_bytes()
+    signature = tmp_path / channel.SIGNATURE
+    signature.write_bytes(up.ed25519.sign(seed, index))
+    signer.process(tmp_path, NEW, commit, 'Reviewed notes', verify=True)
     with pytest.raises(ValueError):
-        signer.unlock(key)
-    with pytest.raises(ValueError):
-        signer.generate(signer.ROOT / 'never.pem')
+        signer.process(tmp_path, NEW, commit, 'Different notes', verify=True)
+    signature.write_bytes(bytes(64))
+    with pytest.raises(up.UpdateError):
+        signer.process(tmp_path, NEW, commit, 'Reviewed notes', verify=True)
 
 
 def test_job_and_mutation_barriers(tmp_path):
