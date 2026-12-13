@@ -160,8 +160,6 @@
     let picker = dialog.querySelector('.cm-picker');
     if (!picker) { picker = document.createElement('section'); picker.className = 'cm-picker'; dialog.querySelector('.cm-actions').after(picker); }
     picker.hidden = false;
-    const turn = String(Number(picker.dataset.request || 0) + 1);
-    picker.dataset.request = turn;
     picker.replaceChildren();
     const form = document.createElement('form'), label = document.createElement('label'), input = document.createElement('input'), go = document.createElement('button');
     label.textContent = 'Folder or zip file on this computer';
@@ -170,25 +168,36 @@
     go.type = 'submit'; go.className = 'btn small quiet'; go.textContent = 'Open';
     label.append(input); form.append(label, go); picker.append(form);
     form.addEventListener('submit', event => { event.preventDefault(); showPicker(input.value); });
-    const note = document.createElement('p'); note.textContent = 'Looking for folders and model archives…'; picker.append(note);
+    const note = document.createElement('p'), results = document.createElement('div');
+    note.setAttribute('role', 'status');
+    note.textContent = 'Looking for folders and model archives…';
+    picker.append(note, results);
+    input.addEventListener('input', () => {
+      results.replaceChildren();
+      note.textContent = 'Choose Open to check this folder or zip.';
+    });
+    input.focus();
     let result;
     try { result = await request('ls', {path}); }
-    catch (error) { note.textContent = errors[error.message] || 'That folder or archive could not be opened.'; return; }
-    if (!picker.isConnected || picker.dataset.request !== turn) return;
+    catch (error) {
+      if (input.value === path) note.textContent = errors[error.message] || 'That folder or archive could not be opened.';
+      return;
+    }
+    if (!input.isConnected || input.value !== path) return;
     input.value = result.path;
     note.textContent = result.found?.cars ? `${result.found.cars} complete cars · ${result.found.files} model and metadata files found.` : 'Choose the folder or zip that contains the car models.';
     const list = document.createElement('div'); list.className = 'cm-folder-list';
     const add = (name, value) => { const button = document.createElement('button'); button.type = 'button'; button.className = 'btn small quiet'; button.textContent = name; button.addEventListener('click', () => showPicker(value)); list.append(button); };
     if (result.parent !== null) add('Parent folder', result.parent || '');
     for (const entry of [...(result.folders || []), ...(result.zips || [])]) add(entry.name, entry.path);
-    picker.append(list);
     const take = document.createElement('button'); take.type = 'button'; take.className = 'btn primary'; take.textContent = result.zip ? 'Import this zip' : 'Import this folder'; take.disabled = !result.found?.cars;
     take.addEventListener('click', async () => {
+      if (input.value !== result.path) return;
       take.disabled = true;
       if (await act('import', {path: result.path})) picker.hidden = true;
       else take.disabled = false;
     });
-    picker.append(take);
+    results.append(list, take);
   }
   function paint() {
     const j = current || {}, running = j.state === 'running';
