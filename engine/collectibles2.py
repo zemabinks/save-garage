@@ -1102,11 +1102,12 @@ def read(b):
     held_scan = {'scanGate': gate_scan, 'blocked': None if gate_scan['open'] else 'mission_scans'}
     cat('scantargets', 'UNDERWATER DISCOVERIES + WAiNK LOCATIONS (the 146-key family)', len(SCAN146), _found(tabs, U, SCAN146), _line(st, 'waink'),
         dict(held_scan, underwaterLine=_line(st, 'underwater'), needs='both lines are set to 100 when all 146 are found'))
-    unk_keys = [k for k in tabs[U]['pos'] if k not in _known_sets()[0]]
+    known_u, known_i = _known_sets()
+    unk_u = [k for k in tabs[U]['pos'] if k not in known_u]
     gate_unid = scan_gate(tabs, st, 'unidentified')
     held_unid = {'scanGate': gate_unid, 'blocked': None if gate_unid['open'] else 'mission_scans'}
-    cat('unidentified', 'UNIDENTIFIED COLLECTIBLES (85 unnamed unique keys, the playlist posters among them)', len(unk_keys),
-        _found(tabs, U, unk_keys), {'label': 'UNIQUE PLAYLISTS COMPLETED', 'of': 2, 'percentRowCandidates': _unnamed_pct(st)},
+    cat('unidentified', 'UNIDENTIFIED COLLECTIBLES (85 unnamed unique keys, the playlist posters among them)', len(unk_u),
+        _found(tabs, U, unk_u), {'label': 'UNIQUE PLAYLISTS COMPLETED', 'of': 2, 'percentRowCandidates': _unnamed_pct(st)},
         dict(held_unid, wymanShells={c: _found(tabs, U, ks)[0] for c, ks in WYMAN_SHELLS.items()},
              wymanShellsLeftOut=len(WYMAN_SHELLS_ALL)))
     ex_u, ex_i = list(AHOL), list(GOLD_DOUBLOONS) + list(INF303)
@@ -1165,8 +1166,6 @@ def read(b):
                                             for h in hideouts if h['swept'] and not h['taken']], 'experimental': True},
                'magazineStyles': {'unlockable': mag_store['unlockable'], 'toUnlock': mag_store['toUnlock'],
                                   'swept': mag_store['swept'], 'problem': mag_store['problem'], 'experimental': True}}
-    known_u, known_i = _known_sets()
-    unk_u = [k for k in tabs[U]['pos'] if k not in known_u]
     unk_i = [k for k in tabs[I]['pos'] if k not in known_i]
     found_unk_keys = [fl.hexid(k) for k in unk_u if _entry(tabs, U, tabs[U]['pos'][k][0]) != (0, 0)] + \
         [fl.hexid(k) for k in unk_i if any(_entry(tabs, I, tabs[I]['pos'][k][0]))]
