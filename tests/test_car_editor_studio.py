@@ -124,6 +124,17 @@ class StudioModelEffects(unittest.TestCase):
                              text=True, capture_output=True, timeout=15)
         self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_only_the_visible_panel_is_built_in_both_studio_layouts(self):
+        # No paint, car, light or wheel data should be needed to draw Presets.
+        for start in ('  function stEditor(', '  function stEditorHq('):
+            with self.subTest(layout=start):
+                begin = APP.index('      const extra = (', APP.index(start))
+                panel = APP[begin:APP.index(';\n', begin) + 1]
+                self.exercise("""
+const k = 'presets', s = {}, car = {}, X = {}, hq = {}, CH = {}, live = true;
+const stPreUiHq = () => 'saved', stPreUi = () => 'sav', stPresetUi = () => 'ed';
+""" + panel, "assert.equal(extra, 'saved');")
+
     def test_fitment_combines_record_units_and_per_car_ride_height(self):
         self.exercise(cut('  function mmHqWheelFx(', '  // EXPCODES\' FORK: FITMENT OPTIONS BY'), """
 const MMHQ = {game: {fit: {3: [['front','spacing',0.12,0], ['rear','rimRatio',0.1,1], ['rear','spacing2',5,0]]}}};
