@@ -102,6 +102,28 @@ class ExampleModels(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which('node'), 'node unavailable')
 class ExampleTransport(unittest.TestCase):
+    def test_only_a_loaded_example_stops_polling(self):
+        js = (ROOT / 'ui/app.js').read_text('utf-8')
+        start = js.index('  async function poll()')
+        script = js[start:js.index('\n  }', start)+4] + """
+const assert = require('node:assert/strict'), S = {failures: 0};
+let polling = false, pollTimer = 0, calls = 0;
+function pollNext() { pollTimer = ++calls; }
+function onState(st) { S.state = st; }
+async function api() { if (!calls) throw Error('offline'); return {editorExample: true}; }
+(async () => {
+  globalThis.SG_EDITOR_EXAMPLE = true;
+  await poll();
+  assert.equal(pollTimer, 1);
+  await poll();
+  assert.equal(pollTimer, 0);
+  globalThis.SG_EDITOR_EXAMPLE = false;
+  await poll();
+  assert.equal(pollTimer, 2);
+})();
+"""
+        subprocess.run([shutil.which('node')], input=script, text=True, timeout=30, check=True)
+
     def test_xbox_polls_keep_one_preview_without_replacing_controls(self):
         js = (ROOT / 'ui/app.js').read_text('utf-8')
         start = js.index('  function renderMain() {')

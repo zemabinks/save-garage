@@ -87,6 +87,21 @@ const action = '[data-act="local-export"]';
       await p.goto(url + '/?editor-example=1');
       await p.locator('.hub-grid').first().waitFor({state:'attached'});
       assert.equal(await p.locator(action).count(), 0);
+      // Exercise the real menus against the built-in slot, including their async catalogues.
+      await p.locator('#task-cars').click();
+      await p.locator('#ga-tab-special').click();
+      await p.locator('.ga-specials').waitFor();
+      assert.deepEqual(await p.locator('.ga-subtabs .ga-tab-lbl').allTextContents(),
+        ['Your garages', 'Car Editor Studio', 'Trunks', 'Add a car', 'Police & emergency', 'Edition & Special', 'Garages and properties', 'Share & import']);
+      await p.locator('#tab-wardrobe').click();
+      await p.locator('#wd-tab-tools').waitFor();
+      assert.deepEqual(await p.locator('.wd-tab').evaluateAll(tabs => tabs.map(b => b.id.slice(7))),
+        ['clothing', 'weapons', 'outfits', 'editor', 'barber', 'tools']);
+      const categories = await p.evaluate(async () => {
+        const {items} = await (await fetch('/api/items/catalog')).json();
+        return [...new Set(items.map(item => item.cat))];
+      });
+      for (const cat of ['phone', 'hair', 'cosmetics', 'tattoos']) assert(categories.includes(cat), cat);
     }
     assert.deepEqual(errors, []);
     console.log('GUI PASS', downloads, posts);

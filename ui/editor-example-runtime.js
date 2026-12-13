@@ -7,7 +7,7 @@
   const viewPreferences = new Map();
   try {
     for (const key of ['save-garage-language', 'save-garage-open', 'sg-garage-experimental', 'sg-wardrobe-experimental', 'sg-guns-experimental', 'sg-3d-quality',
-      'mm-hq', 'sg.studio.look', 'sg.backdrop', 'sg.backdrop.kind']) {
+      'save-garage-theme', 'save-garage-text-size', 'save-garage-colour-vision', 'mm-hq', 'sg.studio.hd', 'sg.studio.look', 'sg.backdrop', 'sg.backdrop.kind']) {
       const value = window.localStorage?.getItem?.(key);
       if (value != null) viewPreferences.set(key, value);
     }

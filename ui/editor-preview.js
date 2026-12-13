@@ -39,7 +39,10 @@
         window.removeEventListener('message', openModels);
         window.removeEventListener('sg-car-models-installed', modelsInstalled);
         dialog = null; d.remove(); document.body.style.overflow = overflow;
-        close(); if (opener?.isConnected) opener.focus({preventScroll: true});
+        close();
+        // Both the step and the preview button can be replaced when the original page is drawn again.
+        const target = opener?.matches('[data-editor-preview]') ? '[data-editor-preview]' : '[data-act="go"][data-view="edit"]';
+        document.querySelector(target)?.focus({preventScroll: true});
       }, {once: true});
       document.body.append(d); document.body.style.overflow = 'hidden'; d.showModal();
       revealTabs(document);

@@ -1,6 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """The no-save editor must expose the same navigation and special catalogues as the real editor."""
-import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -58,54 +57,9 @@ class NavigationParity(unittest.TestCase):
         p = subprocess.run([shutil.which('node')], input=script, text=True, capture_output=True, timeout=30)
         self.assertEqual(p.returncode, 0, p.stderr)
 
-    def test_garage_preview_reuses_all_normal_menu_labels_order_and_markup(self):
-        self.node("const assert=require('node:assert/strict');let reads=0;"
-                  "const data={catalogue:[],properties:[],editionCars:[{}],standouts:[{}],special:[{}],policeLooks:[]};"
-                  "const S={editorPreview:false,garage:{test:data},ga:{}};const nf=new Intl.NumberFormat('en');"
-                  "const esc=String,T=String,ic=()=>'',GA_EXP=new Set();"
-                  "const gaIndex=()=>({models:[]}),gaDraft=()=>{reads++;return{add:{},give:{},moves:[]}},"
-                  "gaExpOn=()=>false,gaClassSpecial=()=>false,gaBare=()=>false,gaTarget=()=>false,"
-                  "geCars=()=>[],gaSirenOk=()=>false;\n" +
-                  cut('  function gaSubTabs(s, plan, sub) {', '\n  // the tracker removal') +
-                  "\nconst labels=html=>[...html.matchAll(/class=\"ga-tab-lbl\">([^<]+)/g)].map(m=>m[1]);"
-                  "const real=gaSubTabs({file:'test'},null,'special');assert(reads>0);reads=0;S.editorPreview=true;"
-                  "const preview=gaSubTabs({catalogueReference:data},null,'special');"
-                  "assert.deepEqual(labels(preview),labels(real));"
-                  "assert.deepEqual(labels(preview),['Your garages','Car Editor Studio','Trunks',"
-                  "'Add a car','Police & emergency','Edition & Special','Garages and properties','Share & import']);"
-                  "assert(labels(preview).includes('Edition & Special'));assert(preview.includes('ga-tab-special'));"
-                  "assert(preview.includes('data-act=\"ga-sub\"'));assert(preview.includes('—')); assert.equal(reads,0);")
-
-    def test_wardrobe_preview_reuses_all_six_normal_submenus_without_draft_reads(self):
-        self.node("const assert=require('node:assert/strict');let reads=0;"
-                  "const S={editorPreview:false,wd:{who:'lucia'}};const WDX={byId:new Map()};"
-                  "const nf=new Intl.NumberFormat('en'),esc=String,T=String,ic=()=>'',WD_STYLE_SET=new Set();"
-                  "const draftOf=()=>{reads++;return{}},wdOffered=()=>[],wdPicks=()=>[],ttPicked=()=>0,"
-                  "ofOpen=()=>[],ofPicks=()=>[],ofClears=()=>[],ofChar=()=>null,ggCountWho=()=>0,"
-                  "wdToolsCount=()=>({avail:0,staged:0}),bbStaged=()=>0,nlStaged=()=>0,clStaged=()=>0;\n" +
-                  cut('  function wdSubTabs(s, gunsHere, sub) {', '\n  // ---- 1.53.0 redesign of Wardrobe and gear') +
-                  "\nconst labels=html=>[...html.matchAll(/class=\"ga-tab-lbl\">([^<]+)/g)].map(m=>m[1]);"
-                  "const real=wdSubTabs({file:'test'},[],'clothing');assert(reads>0);reads=0;S.editorPreview=true;"
-                  "const preview=wdSubTabs(null,[],'clothing');assert.deepEqual(labels(preview),labels(real));"
-                  "assert.equal(labels(preview).length,6);assert(preview.includes('wd-tab-editor'));"
-                  "assert(preview.includes('wd-tab-barber'));assert(preview.includes('wd-tab-tools'));assert.equal(reads,0);")
-
     def test_counts_never_create_or_inspect_a_draft_while_previewing(self):
         self.node("const S={editorPreview:true};const draftOf=()=>{throw Error('draft read')};\n" +
                   cut('  function renderCounts() {', '\n  //',) + '\nrenderCounts();')
-
-    def test_clothing_reference_includes_the_editors_phone_hair_cosmetic_and_tattoo_items(self):
-        self.node("const assert=require('node:assert/strict');"
-                  "const reference={garments:[{id:'base',readable:'Reference shirt',cat:'tops',who:['jason']}]};"
-                  "const api=async()=>reference;const original=JSON.stringify(reference);"
-                  "const editorPreviewItems=async()=>['hair','cosmetics','tattoos','phone','weapons'].map(cat=>"
-                  "({id:cat,name:cat+' item',cat,c:'LJ',tg:['edited'],wb:cat==='phone'?['NPC']:undefined}));\n"
-                  "const callback=({" + cut('    clothes: async () => {', '    view3d:') + "}).clothes;\n"
-                  "(async()=>{const result=await callback();"
-                  "assert.deepEqual(result.garments.map(g=>g.id).sort(),['base','cosmetics','hair','phone','tattoos']);"
-                  "assert.deepEqual(result.garments.find(g=>g.id==='phone').who,['lucia','jason']);"
-                  "assert.deepEqual(result.garments.find(g=>g.id==='phone').wb,['NPC']);"
-                  "assert.equal(JSON.stringify(reference),original);})().catch(e=>{console.error(e);process.exitCode=1});")
 
     def test_selected_section_is_revealed_in_a_narrow_menu_without_vertical_scrolling(self):
         source = (ROOT / 'ui/editor-preview.js').read_text('utf-8')
