@@ -3277,17 +3277,27 @@
   // the save the file goes into isn't decrypted yet: decrypt it (its own folder is what the file goes into, and what is
   // encrypted again for the PS5), then the file goes in by itself (returnAwaited, from onState)
   function returnWait(file) {
-    returnAwait = file; returnTarget = file;
+    returnAwait = {file, selectionId: S.state.selectionId, source: returnFile};
+    returnTarget = file;
     decryptSlot(file);
     S.mainKey = ''; renderMain();
   }
   function returnAwaited(st) {
-    if (!returnAwait) return;
-    const t = returnFile && !st.localEdit ? (st.slots || []).find(x => x.file === returnAwait) : null;
-    if (!t) { returnAwait = null; return; }               // closed, cancelled, or the save couldn't be read (state.skipped)
+    const wait = returnAwait;
+    if (!wait) return;
+    const {file, selectionId, source} = wait;
+    const t = !st.localEdit && st.selectionId === selectionId && returnTarget === file && slotOf(file);
+    if (!t || returnFile !== source) { returnAwait = null; return; }
     if (pendingDec(t) || running()) return;
     returnAwait = null;
-    setTimeout(() => { const x = slotOf(t.file); if (returnFile && x && !pendingDec(x) && !running()) recoverIntoSlot(returnFile, x, S.state.selectionId); }, 0);
+    // The selection can change between the poll and the confirmation, even to the same slot in another download.
+    setTimeout(() => {
+      if (returnAwait) return;
+      const x = slotOf(file);
+      if (returnFile === source && returnTarget === file && S.state.selectionId === selectionId && x && !pendingDec(x) && !running()) {
+        recoverIntoSlot(source, x, selectionId);
+      }
+    }, 0);
   }
   // Only a real, decrypted slot on this computer. The name is never a path supplied to the server.
   const canExportSave = s => !globalThis.SG_EDITOR_EXAMPLE && !S.editorPreview && onThisComputer() && S.state?.hasSession && S.state.selectionId && !pendingDec(s)
@@ -3561,8 +3571,8 @@
         <div><dt>Replaces</dt><dd>${into ? saveLine(into) : '<span>Choose a save below.</span>'}</dd></div></dl>
       ${offer ? `<p class="rf-offer"><strong>${offer.inner === 'memory.dat' ? 'Replace the Autosave with your file?' : `Replace ${slotLabel(offer.inner)} with your file?`}</strong>${slotIdTag(offer)}</p>` : pick}
       ${cross ? '<div class="callout">This moves progress between the Autosave and a manual save. Continue in the game loads the Autosave.</div>' : ''}
-      ${into && pendingDec(into) ? `<div class="callout info return-dec"><span>Save Garage decrypts the PS5’s copy of this save first: your file goes inside it, so the PS5 takes it back. Your file and its edits stay as they are.</span>${returnAwait === into.file ? ' <span>Your file goes in as soon as this save is decrypted.</span>' : ''}</div>` : ''}
-      <div class="row"><button class="btn${first ? ' primary' : ''}" data-act="attach-local"${offer ? ` data-file="${esc(offer.file)}"` : ''} ${!into || running() || returnAwait === into?.file ? 'disabled' : ''}>${ic('send', 1)}Use your file in this save</button>
+      ${into && pendingDec(into) ? `<div class="callout info return-dec"><span>Save Garage decrypts the PS5’s copy of this save first: your file goes inside it, so the PS5 takes it back. Your file and its edits stay as they are.</span>${returnAwait?.file === into.file ? ' <span>Your file goes in as soon as this save is decrypted.</span>' : ''}</div>` : ''}
+      <div class="row"><button class="btn${first ? ' primary' : ''}" data-act="attach-local"${offer ? ` data-file="${esc(offer.file)}"` : ''} ${!into || running() || returnAwait?.file === into?.file ? 'disabled' : ''}>${ic('send', 1)}Use your file in this save</button>
         <button class="btn quiet" data-act="return-cancel">Cancel</button></div>
       ${jobBox('recover')}</section>`;
   }
@@ -4428,7 +4438,9 @@
     if (!x || !(['waiting', 'failed'].includes(x.decrypt) || x.decryptStale) || !S.state?.selectionId) return;
     const retry = !!x.decryptStale;
     x.decrypt = 'queued'; x.decryptStale = false;    // at once, until the answer: no second request for it
-    api('/api/decrypt-slot', {file, selectionId: S.state.selectionId, retry}).then(st => { if (st) onState(st); })
+    api('/api/decrypt-slot', {file, selectionId: S.state.selectionId, retry}).then(st => {
+      if (st && st.selectionId === S.state.selectionId && slotOf(file) === x) onState(st);
+    })
       .catch(e => { x.decrypt = 'failed'; x.decryptError = {code: e.code || 'request_failed', detail: e.detail || ''}; S.mainKey = ''; renderMain(); renderPending(); });
   }
 
@@ -29642,6 +29654,7 @@
       $('#wd-tab-editor')?.scrollIntoView({block: 'start', behavior: motionOK() ? 'smooth' : 'auto'});
       return;
     }
+    if ((a === 'slot' || a === 'return-pick') && b.dataset.file !== returnTarget) returnAwait = null;
     if (a === 'slot') { S.slot = b.dataset.file; if (returnFile) returnTarget = S.slot; S.saveAsk = null; S.reviewOpen = false; S.copyOpen = false; S.copyTo = {}; S.mainKey = ''; decryptSlot(S.slot); renderMain(); renderPending(); return; }
     // the Send your edited file card's own list of saves (sendpick-160): as the save row, the save it replaces opens with it
     if (a === 'return-pick' && returnFile) { S.slot = returnTarget = b.dataset.file; S.saveAsk = null; S.reviewOpen = false; S.copyOpen = false; S.copyTo = {}; S.mainKey = ''; decryptSlot(S.slot); renderMain(); renderPending(); return; }

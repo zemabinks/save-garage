@@ -168,7 +168,7 @@ const st = dec => ({selectionId: 'sel1', hasSession: true, paired: true, localEd
 const out = {};
 // the download is done, the save the file goes into still waits: decrypted first, nothing put in yet
 S.state = st('waiting');
-out.packed = autoPackReturn(S.state); out.afterDownload = log.slice(); out.await = returnAwait; out.target = returnTarget;
+out.packed = autoPackReturn(S.state); out.afterDownload = log.slice(); out.await = returnAwait.file; out.target = returnTarget;
 out.panel = returnPanel(slotOf('sdimg_SAVEDATASARC0001'));
 // it is being decrypted: still waiting
 S.state = st('running'); returnAwaited(S.state); out.whileRunning = log.slice();
@@ -179,9 +179,21 @@ setTimeout(() => { out.done = log.slice(); out.awaitAfter = returnAwait; returnA
     // a decrypted save goes in at once, as before
     log.length = 0; S.state = st(null); out.direct = autoPackReturn(S.state); out.directLog = log.slice();
     // a save that can't be read (state.skipped) or a cancel forgets the wait
-    returnAwait = 'sdimg_SAVEDATASARC0001'; S.state = {...st(null), slots: [{file: 'sdimg_sce_sdmemory', inner: 'memory.dat'}]};
+    returnWait('sdimg_SAVEDATASARC0001'); S.state = {...st(null), slots: [{file: 'sdimg_sce_sdmemory', inner: 'memory.dat'}]};
     returnAwaited(S.state); out.gone = returnAwait;
-    console.log(JSON.stringify(out)); }, 5); }, 5);
+    // A changed target, a reopened download and a cancel just before confirmation must all stop the handoff.
+    log.length = 0;
+    for (const change of ['target', 'session', 'cancel']) {
+      S.state = st('running'); autoPackReturn(S.state);
+      S.state = st(null);
+      if (change === 'target') returnTarget = 'sdimg_sce_sdmemory';
+      if (change === 'session') S.state.selectionId = 'sel2';
+      returnAwaited(S.state);
+      if (change === 'cancel') returnFile = null;
+      if (returnAwait) throw Error('old wait remained armed');
+    }
+    setTimeout(() => { out.stale = log.filter(x => x[0] === 'recover'); console.log(JSON.stringify(out)); }, 5);
+  }, 5); }, 5);
 '''
         r = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -199,6 +211,7 @@ setTimeout(() => { out.done = log.slice(); out.awaitAfter = returnAwait; returnA
         self.assertTrue(o['direct'])
         self.assertEqual(o['directLog'], [['recover', 'SARC0001', 'sdimg_SAVEDATASARC0001', 'sel1']])
         self.assertIsNone(o['gone'])
+        self.assertEqual(o['stale'], [])
 
     def test_choosing_a_save_not_decrypted_yet_decrypts_it_first(self):
         attach = between(JS, "if (a === 'attach-local' && returnFile) {", "if (a === 'download')")

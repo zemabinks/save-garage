@@ -158,7 +158,7 @@ api_.click('attach-local', btn()); out.log = log.slice();
         o = run_cases(r'''
 out.first = open([save('sdimg_SAVEDATASARC0000', {decrypt: 'waiting'})], 'SARC0001');
 api_.click('attach-local', btn({file: 'sdimg_SAVEDATASARC0000'}));
-out.log = log.slice(); out.await = env.returnAwait; out.target = env.returnTarget;
+out.log = log.slice(); out.await = env.returnAwait.file; out.target = env.returnTarget;
 ''')
         self.assertIn('Replace Manual save 1 with your file?', o['first']['panel'])
         self.assertEqual(o['log'], [['decrypt', M0]])                       # no confirm yet, nothing replaced yet
