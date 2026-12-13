@@ -1,9 +1,11 @@
 """The isolated fork channel cannot authorize official or unsigned package installation."""
+import hashlib
 import io
 import json
 from pathlib import Path
 import secrets
 import stat
+import subprocess
 import sys
 import threading
 from types import SimpleNamespace
@@ -192,6 +194,71 @@ def test_prepare_and_verify_owner_release(signed, tmp_path, monkeypatch):
     signature.write_bytes(bytes(64))
     with pytest.raises(up.UpdateError):
         signer.process(tmp_path, NEW, commit, 'Reviewed notes', verify=True)
+
+
+def test_one_prompt_release_retry_and_verify(signed, tmp_path, monkeypatch):
+    _, payload, seed = signed
+    commit = 'a' * 40
+    record = dict(source='https://github.com/' + channel.REPO, version=NEW, sourceCommit=commit,
+                  official=False, packages=json.loads(payload[channel.INDEX])['packages'])
+    (tmp_path / 'BUILD-INFO.json').write_text(json.dumps(record))
+    monkeypatch.setattr(channel, 'TARGETS', {SYSTEM: channel.TARGETS[SYSTEM]})
+    request = Mock(side_effect=subprocess.CalledProcessError(2, 'SignUpdate'))
+    monkeypatch.setattr(signer, 'request_approval', request)
+    app = tmp_path / 'Sign Update.app'
+    target, sig = tmp_path / channel.INDEX, tmp_path / channel.SIGNATURE
+
+    def sign():
+        signer.process(tmp_path, NEW, commit, 'Reviewed notes', owner_app=app)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        sign()
+    original = target.read_bytes()
+    request.assert_called_once_with(app, target, NEW, original)
+    assert not sig.exists()
+    target.write_bytes(original + b' ')
+    with pytest.raises(ValueError, match='does not match'):
+        sign()
+    assert request.call_count == 1
+    target.write_bytes(original)
+    request.side_effect = lambda *args: sig.write_bytes(up.ed25519.sign(seed, args[-1]))
+    sign()
+    with pytest.raises(ValueError, match='Already signed'):
+        sign()
+    assert request.call_count == 2
+    sig.unlink()
+    request.side_effect = lambda *args: sig.write_bytes(bytes(64))
+    with pytest.raises(up.UpdateError):
+        sign()
+    sig.unlink()
+
+    def changed_during_approval(*args):
+        sig.write_bytes(up.ed25519.sign(seed, args[-1]))
+        target.write_bytes(original + b' ')
+
+    request.side_effect = changed_during_approval
+    with pytest.raises(ValueError, match='does not match'):
+        sign()
+
+
+@pytest.mark.skipif(sys.platform != 'darwin', reason='Mac release owner only')
+def test_owner_command_passes_only_the_reviewed_request(tmp_path):
+    app = tmp_path / 'Sign Update.app'
+    exe = app / 'Contents/MacOS/SignUpdate'
+    exe.parent.mkdir(parents=True)
+    exe.touch()
+    target = tmp_path / 'Release Å' / channel.INDEX
+    data = b'fixture'
+    with patch.object(signer.subprocess, 'run') as run:
+        signer.request_approval(app, target, NEW, data)
+        assert run.call_count == 2
+        run.assert_called_with([exe.resolve(), '--sign-reviewed', target.absolute(), NEW,
+                                hashlib.sha256(data).hexdigest(), channel.PIN.hex()], check=True)
+        run.reset_mock()
+        run.side_effect = subprocess.CalledProcessError(1, 'codesign')
+        with pytest.raises(subprocess.CalledProcessError):
+            signer.request_approval(app, target, NEW, data)
+        assert run.call_count == 1
 
 
 def test_job_and_mutation_barriers(tmp_path):

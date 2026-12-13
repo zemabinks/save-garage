@@ -2,6 +2,10 @@
 
 Maintain this page in place. Keep local evidence private.
 
+## Release signing · 13 December 2026
+
+Use the [direct signing command](desktop/UPDATES.md#release-owner) for the next authorized release. The owner approves the version in macOS without choosing a file. The previous setup tool remains available. All 37 fork tests passed. The new helper checked copies of the four dev.3 archives without requesting the real key. An isolated Swift key exercised signing and refusal of changed inputs. Live approval with this companion awaits the next authorized release.
+
 ## Unified plates · 13 December 2026
 
 [def28dd2](https://github.com/zemabinks/save-garage/commit/def28dd282944996251fbc262bc7b0d2decce1cd) unifies [bulk plates](README.md#change-plates-on-many-cars) on top of a2ce16f0. Live text works on 87 of 94 designs. Seven dealer graphics remain artwork only. Twenty byte-level cases passed, including every split length. The browser saved two of three vehicles, preserving the unchecked car and the original file. Chrome and Mac WebKit exercised the gallery.

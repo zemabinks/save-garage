@@ -1,7 +1,9 @@
-"""Prepare the owner’s update list or verify it after approval. No private key access."""
+"""Prepare, request Mac approval for, or verify a development release. No private key access."""
 import argparse
+import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -32,7 +34,26 @@ def manifest(version, packages, notes):
     return (json.dumps(body, sort_keys=True, indent=2) + '\n').encode()
 
 
-def process(folder, version, commit, notes, *, verify=False):
+def request_approval(app, target, version, index):
+    if sys.platform != 'darwin':
+        raise ValueError('Release approval requires the owner’s Mac')
+    executable = app / 'Contents/MacOS/SignUpdate'
+    if app.is_symlink() or executable.is_symlink() or not executable.is_file():
+        raise ValueError('Select the installed Sign Update app')
+    subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', app], check=True)
+    subprocess.run([executable.resolve(), '--sign-reviewed', target.absolute(), version,
+                    hashlib.sha256(index).hexdigest(), channel.PIN.hex()], check=True)
+
+
+def process(folder, version, commit, notes, *, verify=False, owner_app=None):
+    if owner_app is not None and verify:
+        raise ValueError('Verification never requests signing')
+    target = folder / channel.INDEX
+    signature_path = folder / channel.SIGNATURE
+    if target.is_symlink() or signature_path.is_symlink():
+        raise ValueError('Expected regular update files')
+    if not verify and signature_path.exists():
+        raise ValueError('Already signed. Use verify to check the existing release')
     if not channel.version_key(version) or not channel.PIN or channel.PIN == up.PUBLIC_KEY:
         raise ValueError('Expected an explicit development version and an independent fork pin')
     if not re.fullmatch('[0-9a-f]{40}', commit):
@@ -49,17 +70,22 @@ def process(folder, version, commit, notes, *, verify=False):
             raise ValueError('Build record mismatch for ' + name)
         packages[name] = entry
     index = manifest(version, packages, notes)
-    target = folder / channel.INDEX
-    if not verify:
-        if (folder / channel.SIGNATURE).exists() or len(index) > up.SUMS_LIMIT:
-            raise ValueError('Expected an unsigned release folder and bounded notes')
+    if len(index) > up.SUMS_LIMIT:
+        raise ValueError('Update list exceeds the size limit')
+    if not verify and (owner_app is None or not target.exists()):
+        # A cancelled sign request may reuse the identical reviewed list on retry.
         with target.open('xb') as f:
             f.write(index)
-        print('Prepared', version, commit, 'for approval in Update Setup')
-        return
-    if target.read_bytes() != index:
+        if owner_app is None:
+            print('Prepared', version, commit, 'for approval in Update Setup')
+            return
+    if not target.is_file() or target.read_bytes() != index:
         raise ValueError('Update list does not match the reviewed release')
-    signature = (folder / channel.SIGNATURE).read_bytes()
+    if owner_app is not None:
+        request_approval(owner_app, target, version, index)
+        # Re-read the actual packages after the owner has finished authenticating.
+        return process(folder, version, commit, notes, verify=True)
+    signature = signature_path.read_bytes()
     for system in channel.TARGETS:
         channel.verify(index, signature, version, system)
     print('Verified', version, commit, sign_release.fingerprint(channel.PIN))
@@ -67,10 +93,17 @@ def process(folder, version, commit, notes, *, verify=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['prepare', 'verify'])
+    parser.add_argument('action', choices=['prepare', 'sign', 'verify'])
     parser.add_argument('folder', type=Path)
     parser.add_argument('--version', required=True)
     parser.add_argument('--commit', required=True)
     parser.add_argument('--notes', type=Path, required=True)
+    parser.add_argument('--owner-app', type=Path, help='Local Sign Update.app for the sign action only')
     args = parser.parse_args()
-    process(args.folder, args.version, args.commit, args.notes.read_text(encoding='utf-8'), verify=args.action == 'verify')
+    if (args.action == 'sign') != (args.owner_app is not None):
+        parser.error('Only sign requires --owner-app')
+    try:
+        process(args.folder, args.version, args.commit, args.notes.read_text(encoding='utf-8'),
+                verify=args.action == 'verify', owner_app=args.owner_app)
+    except subprocess.CalledProcessError as error:
+        sys.exit(f'Release approval did not complete (exit {error.returncode}). Do not publish.')

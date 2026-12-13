@@ -89,8 +89,9 @@ struct Release: Decodable {
 }
 
 func review(_ index: URL) throws -> (Release, Data) {
-    guard index.lastPathComponent == indexName,
-          let size = try index.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 65536 else {
+    let attributes = try index.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+    guard index.lastPathComponent == indexName, attributes.isRegularFile == true,
+          attributes.isSymbolicLink != true, let size = attributes.fileSize, (1...65536).contains(size) else {
         throw Refusal("Select the prepared update list.")
     }
     let data = try Data(contentsOf: index)
@@ -114,6 +115,56 @@ func review(_ index: URL) throws -> (Release, Data) {
     return (release, data)
 }
 
+// Bind the native prompt to the exact release checked by sign_updates.py.
+// No folder scanning, auto-selection by date or signing based on a URL event.
+struct ReviewedRequest {
+    let file: URL
+    let version: String
+    let data: Data
+    let pin: String
+
+    init(_ args: [String]) throws {
+        guard args.count == 6, ["--sign-reviewed", "--check-reviewed"].contains(args[1]),
+              args[2].hasPrefix("/"), args[5].range(of: #"^[a-f0-9]{64}\z"#, options: .regularExpression) != nil else {
+            throw Refusal("Start signing from the release preparation command.")
+        }
+        file = URL(fileURLWithPath: args[2])
+        version = args[3]
+        pin = args[5]
+        let (release, bytes) = try review(file)
+        guard release.version == version, hex(SHA256.hash(data: bytes)) == args[4],
+              try Data(contentsOf: pinFile) == Data((pin + "\n").utf8) else {
+            throw Refusal("The reviewed release or signing identity changed.")
+        }
+        data = bytes
+        try requireUnsigned()
+    }
+
+    func requireUnsigned() throws {
+        let path = file.appendingPathExtension("sig").path
+        if FileManager.default.fileExists(atPath: path) ||
+           (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil {
+            throw Refusal("There is already a signature at this location.")
+        }
+    }
+
+    func finish(using key: Key) throws {
+        try requireUnsigned()
+        guard hex(key.publicKey.rawRepresentation) == pin, try review(file).1 == data else {
+            throw Refusal("The signing key or release changed during approval.")
+        }
+        try writeSignature(key, data, file)
+    }
+}
+
+func writeSignature(_ key: Key, _ data: Data, _ file: URL) throws {
+    let signature = try key.signature(for: data)
+    guard key.publicKey.isValidSignature(signature, for: data), try Data(contentsOf: file) == data else {
+        throw Refusal("The update list changed. Nothing was written.")
+    }
+    try signature.write(to: file.appendingPathExtension("sig"), options: .withoutOverwriting)
+}
+
 func signRelease() throws {
     let panel = NSOpenPanel()
     panel.message = "Choose the reviewed update list beside the four release packages."
@@ -131,11 +182,7 @@ func signRelease() throws {
             do {
                 let key = try ownerKey(create: false)
                 try recordPublicKey(key)
-                let signature = try key.signature(for: data)
-                guard key.publicKey.isValidSignature(signature, for: data), try Data(contentsOf: file) == data else {
-                    throw Refusal("The update list changed. Nothing was written.")
-                }
-                try signature.write(to: file.appendingPathExtension("sig"), options: .withoutOverwriting)
+                try writeSignature(key, data, file)
                 _ = message("Release signed", "The signature is beside the update list. Nothing was uploaded.")
             } catch { _ = message("Couldn’t sign", error.localizedDescription) }
         }
@@ -143,7 +190,38 @@ func signRelease() throws {
     NSApp.run()
 }
 
-#if OWNER_FIXTURE
+#if DIRECT_SIGNING
+// This companion has no setup flow. It can only use an already enrolled key.
+do {
+    let request = try ReviewedRequest(CommandLine.arguments)
+    if CommandLine.arguments[1] == "--check-reviewed" { exit(0) }
+    let app = NSApplication.shared
+    app.setActivationPolicy(.regular)
+    app.activate(ignoringOtherApps: true)
+    let context = LAContext()
+    let reason = "Sign Garage Development Build \(request.version) for Windows, Mac and Linux."
+    context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
+        DispatchQueue.main.async {
+            guard ok else {
+                fputs("Signing cancelled or authentication failed.\n", stderr)
+                exit(2)
+            }
+            do {
+                try request.finish(using: ownerKey(create: false))
+                exit(0)
+            } catch {
+                fputs("Could not sign: \(error.localizedDescription)\n", stderr)
+                exit(1)
+            }
+        }
+    }
+    app.run()
+    exit(2)
+} catch {
+    fputs("Could not prepare signing: \(error.localizedDescription)\n", stderr)
+    exit(1)
+}
+#elseif OWNER_FIXTURE
 // In-memory only. This target never contacts the user's Keychain or writes production files.
 let key = Key()
 let (release, index) = try review(URL(fileURLWithPath: CommandLine.arguments[1]))
