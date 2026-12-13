@@ -53,6 +53,8 @@ async function newPage({ theme, size, cv, lang, width = 1280, height = 900, sche
   await ctx.addInitScript(() => localStorage.setItem('sg-car-models-offered', '1'));
   await ctx.addInitScript(([k, v]) => { for (let i = 0; i < k.length; i++) if (v[i] != null) localStorage.setItem(k[i], v[i]); },
     [[TKEY, SKEY, CVKEY, LKEY], raw || [theme, size, cv, lang]]);
+  // Layout tests use local fixtures. Exercise the offline state without contacting the live model service.
+  await ctx.route('https://savegarage.dev/assets3d/**', r => r.abort('internetdisconnected'));
   if (synthetic) await ctx.route('**/api/state', r => r.fulfill({ json: STATE }));
   const pg = await ctx.newPage();
   watch(pg);

@@ -88,7 +88,7 @@ def run(root):
         archive.writestr(Api.NAME, result)
     package=Path(sys.argv[1]).resolve()
     info=json.loads((package/'_internal'/'fork-build.json').read_text())
-    assert info['sourceCommit']=='f9b51f24c11df6a139fc93008b9370c530ad6eba' and info['version']=='1.60.1-dev.1'
+    assert info['sourceCommit']=='4f839c3a976050d6f70041e9724d102aadb3c49e' and info['version']=='1.60.1-dev.1'
     assert b'GarageEngine.exe" --open' in (package/'Start in browser.cmd').read_bytes()
     import windows_recovery_probe
     windows_recovery_probe.check(package)

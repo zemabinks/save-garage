@@ -11,8 +11,8 @@ import time
 import zipfile
 
 REPO = 'zemabinks/save-garage'
-RUN = 49059711892
-APP = 'f9b51f24c11df6a139fc93008b9370c530ad6eba'
+RUN = 49062354882
+APP = '4f839c3a976050d6f70041e9724d102aadb3c49e'
 CONTROL = APP
 VERSION = '1.60.1-dev.1'
 BUNDLE = 'Garage Development Build.app'
@@ -102,7 +102,7 @@ def main():
     EVIDENCE.mkdir()
     run = github(f'actions/runs/{RUN}')
     assert (run['id'],run['head_sha'],run['event'],run['head_branch'],run['path']) == (
-        RUN,CONTROL,'workflow_dispatch','integration/quality-1.60','.github/workflows/development-downloads.yml')
+        RUN,CONTROL,'workflow_dispatch','release/1.60.1-dev.1','.github/workflows/development-downloads.yml')
     assert run['repository']['full_name'] == run['head_repository']['full_name'] == REPO
     save('producer.json',{k:run[k] for k in ('id','head_sha','event','head_branch','path','run_attempt')})
     deadline = time.monotonic() + 45 * 60

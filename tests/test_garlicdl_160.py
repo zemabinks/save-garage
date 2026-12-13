@@ -193,6 +193,13 @@ class Curl(Download, unittest.TestCase):
 class Shim(Download, unittest.TestCase):
     subprocess = curlshim.Subprocess()
 
+    def setUp(self):
+        super().setUp()
+        # As in SAVEGARAGE_HTTP=python, only the real Windows curl needs paths relative to its working folder.
+        paths = patch.object(garlic, 'CURL_RELATIVE', False)
+        paths.start()
+        self.addCleanup(paths.stop)
+
 
 class Limits(unittest.TestCase):
     def test_the_limits(self):
