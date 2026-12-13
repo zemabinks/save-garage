@@ -22,6 +22,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -262,7 +263,9 @@ class FakeCurl:
     def __init__(self, body=b'{"job_id": "j1"}'):
         self.body, self.calls, self.names, self.cwds = body, 0, [], []
 
-    def __call__(self, cmd, input=None, capture_output=True, timeout=None, env=None, creationflags=0, cwd=None):
+    def __call__(self, cmd, input=None, capture_output=True, timeout=None, env=None, creationflags=0, cwd=None, stdin=None):
+        if cmd[1:] == ['--version']:      # a Windows capability check, not another transfer attempt
+            return subprocess.CompletedProcess(cmd, 0, b'curl 8.0.0 (Windows) Schannel\n', b'')
         self.calls += 1
         self.cwds.append(cwd)
         res = type('R', (), {})()
@@ -295,7 +298,7 @@ class Curl(Tmp):
         self.g = garlic.Garlic('https://garlic.invalid', 'k' * 32, '')
         self.g.DOWN_WAITS = (0, 0, 0)
         self.curl = FakeCurl()
-        self.start([patch.object(garlic.subprocess, 'run', self.curl)])
+        self.start([patch.object(garlic, '_REVOKE', {}), patch.object(garlic.subprocess, 'run', self.curl)])
 
     def test_the_folder_curl_writes_the_answer_in_is_made_first(self):
         out = self.root / 'not' / 'made' / 'yet' / 'image.zip'
