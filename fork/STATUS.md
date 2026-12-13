@@ -4,7 +4,9 @@ Maintain this page in place. Keep local evidence private.
 
 ## Unified plates · 13 December 2026
 
-`feature/unified-plates-1601` builds on a2ce16f0. One [bulk editor](README.md#change-plates-on-many-cars) now covers split and continuous plates, live designs, frames, filters and Undo. Disposable tests checked all nine split lengths, 20 byte-level cases and a real browser save with one car excluded. Seven of the 94 designs remain artwork only. No personal saves, installed apps or releases changed. [Physical PS5 verification](PS5-PRO-TEST.md) is pending.
+[def28dd2](https://github.com/zemabinks/save-garage/commit/def28dd282944996251fbc262bc7b0d2decce1cd) unifies [bulk plates](README.md#change-plates-on-many-cars) on top of a2ce16f0. Live text works on 87 of 94 designs. Seven dealer graphics remain artwork only. Twenty byte-level cases passed, including every split length. The browser saved two of three vehicles, preserving the unchecked car and the original file. Chrome and Mac WebKit exercised the gallery.
+
+[Source and package checks](https://github.com/zemabinks/save-garage/actions/runs/49143237626) passed on Windows, Linux and Intel Mac. Linux passed on retry after a timing-sensitive send-back simulation. GitHub cancelled the queued Apple Silicon job due to runner capacity. The [alternate ARM64 job](https://github.com/zemabinks/save-garage/actions/runs/49156782050) checked out the identical source and passed the browser, packaging and local import checks. The QA workflow remains separate. Live model downloads and updater upgrade trials were outside this change. [Physical PS5 verification](PS5-PRO-TEST.md) remains open.
 
 ## Verified · 13 December 2026
 
