@@ -49,6 +49,8 @@ const watch = pg => {
 // a new browser profile with these choices kept, and optionally the synthetic Edit step
 async function newPage({ theme, size, cv, lang, width = 1280, height = 900, scheme = 'dark', synthetic = false, raw = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: scheme });
+  // A returning user can reach Display directly. First-run model setup has its own modal and keyboard tests.
+  await ctx.addInitScript(() => localStorage.setItem('sg-car-models-offered', '1'));
   await ctx.addInitScript(([k, v]) => { for (let i = 0; i < k.length; i++) if (v[i] != null) localStorage.setItem(k[i], v[i]); },
     [[TKEY, SKEY, CVKEY, LKEY], raw || [theme, size, cv, lang]]);
   if (synthetic) await ctx.route('**/api/state', r => r.fulfill({ json: STATE }));

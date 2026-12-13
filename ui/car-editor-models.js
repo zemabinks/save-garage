@@ -298,7 +298,9 @@
     poll().then(j => {
       if (!j || dialog) return;
       let offered = false; try { offered = localStorage.getItem('sg-car-models-offered') === '1'; } catch { offered = true; }
-      if ((!j.have?.cars && !offered) || new URLSearchParams(location.search).get('model-setup') === '1') {
+      // A slow library check must not interrupt typing or cover another dialog.
+      const explicit = new URLSearchParams(location.search).get('model-setup') === '1';
+      if (explicit || (!j.have?.cars && !offered && document.activeElement === document.body && !document.querySelector('dialog[open]'))) {
         try { localStorage.setItem('sg-car-models-offered', '1'); } catch { /* setup remains available in the header */ }
         open(false);
       }
