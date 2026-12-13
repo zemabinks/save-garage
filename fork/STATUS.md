@@ -8,4 +8,6 @@ Maintain this page in place. Record the last verified revision, decisions, open 
 
 ## Active work
 
-Adapt the upstream updater for the fork. Released builds only notify. Preserve manual downloads until a separate signing identity is provisioned and actual upgrade and rollback tests pass. Start with the packaging overrides and native launchers. Keep PR #391 independent.
+The [updater branch](https://github.com/zemabinks/save-garage/tree/fork/signed-updates-1601) reuses the upstream dialog, verifier and transport. The owner enrolled a separate Keychain identity. Only its public key is pinned. Keep [release approval](desktop/UPDATES.md) separate from building. No production release has been signed or published with this channel.
+
+[Disposable upgrade tests](https://github.com/zemabinks/save-garage/actions/runs/49119442046) exercised browser restart and failed-launch recovery on Windows, Linux and both Mac architectures, plus the native Windows and Mac windows. Intel completed the test but the screenshot upload hit a DNS error. Re-run the gates on the final candidate with the pinned key, localized labels and small-screen fixes. Preserve PR #391 independently.

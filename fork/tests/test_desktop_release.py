@@ -30,6 +30,18 @@ class DesktopDistribution(unittest.TestCase):
         self.assertIn("RULE_TCP = 'Garage Development Build",(self.stage/'engine/winfirewall.py').read_text(encoding='utf-8'))
         self.assertNotIn('bootstrap.run(BASE)',(self.stage/'engine/main.py').read_text(encoding='utf-8'))
 
+    def test_staged_update_labels_match_each_locale(self):
+        labels = json.loads((ROOT/'fork/desktop/update-labels.json').read_text(encoding='utf-8'))
+        translations = list((self.stage/'ui/i18n').glob('*.json'))
+        self.assertEqual({p.stem for p in translations}, set(labels))
+        for path in translations:
+            words = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual(labels[path.stem].keys(), labels['fr'].keys())
+            for phrase in labels[path.stem]:
+                self.assertEqual(words[phrase].count('{0}'), phrase.count('{0}'))
+            if path.stem == 'ar':
+                self.assertIn('\u2066{0}\u2069', words['You have version {0}.'])
+
     def test_notices_credits_models_and_private_files(self):
         for p in ['LICENSE','NOTICE','CREDITS.md']:
             self.assertEqual((self.stage/p).read_bytes(),(ROOT/p).read_bytes())

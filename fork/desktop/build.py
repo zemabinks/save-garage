@@ -129,12 +129,14 @@ UPDATER = fork_release.create({version!r}, DATA, CFG, G.proxy, sys.modules[__nam
     s = change(s, 'This version needs a newer Python than the one this copy came with, so it has to be downloaded by hand. Download it from the release page.',
                'This update also changes the desktop launcher. Download the full build to continue.')
     s = change(s, 'S.restarting.down || st.version !== S.restarting.from', "S.restarting.down || st.version !== S.restarting.from || st.update?.error === 'start_failed'")
-    s = change(s, 'Save Garage couldn’t reach GitHub. It keeps working on the version you have.', 'Couldn’t check for a verified update. Your current build still works.')
+    s = change(s, 'Save Garage couldn’t reach GitHub. It keeps working on the version you have.', 'Couldn’t check for updates')
     s = change(s, 'Every update is signed by the maintainer and checked before it installs. Your saves, backups and sign-in are never touched.',
                'Unofficial development builds. Only verified updates can install here.')
-    s = change(s, '  const UPD_WHY_NOT = {', """  const UPD_WHY_NOT = {
-    fork_manual: 'This installation uses manual updates. Download the build for your computer.',""")
-    s = change(s, '    const busy = running();\n    const later =', "    const busy = running() || (mode === 'ready' && !u.canRestart);\n    const later =")
+    s = change(s, '    const busy = running();\n    const later =', """    const pending = mode === 'ready' && S.state?.slots?.some(x => dirty(x));
+    const busy = running() || (mode === 'ready' && (!u.canRestart || pending));
+    const later =""")
+    s = change(s, "+ (busy ? `<p class=\"note\">${want ?",
+               "+ (pending ? '<p class=\"note\" role=\"status\">Save or discard your edits before restarting.</p>' : busy ? `<p class=\"note\">${want ?")
     s = change(s, "actions = (want ? '' : go('Update and restart')) + later + skip;",
                """actions = (verify ? '' : '<button class="btn" type="button" data-act="update-cancel">Cancel</button>') + later;""")
     s = change(s, """    } else if (mode === 'available') {
@@ -143,8 +145,6 @@ UPDATER = fork_release.create({version!r}, DATA, CFG, G.proxy, sys.modules[__nam
     s = change(s, "actions = go('Update and restart') + later + skip;", "actions = go('Restart') + later + skip;")
     s = s.replace('Downloaded and checked. It installs when Save Garage starts again.', 'Download verified. Restart when ready.')
     s = s.replace('${u.latest} will install next time you start Save Garage.', '${u.latest} is ready. Restart when ready.')
-    s = change(s, """      status = `<p class="upd-why">${UPD_WHY_NOT[why]}</p>`;""",
-               """      status = `<p class="upd-why">${u.error === 'start_failed' ? 'The new build failed to start. Your previous version is running.' : UPD_WHY_NOT[why]}</p>`;""")
     s = change(s, "if (a === 'update-go') { updGo(); return; }", """if (a === 'update-go') { updGo(); return; }
     if (a === 'update-cancel') { api('/api/update/install', {cancel: true}).catch(problemToast); return; }""")
     s = js_function(s, 'updGo', """    const u = S.state?.update;
@@ -162,6 +162,18 @@ UPDATER = fork_release.create({version!r}, DATA, CFG, G.proxy, sys.modules[__nam
     s = change(s, """      if (unsaved && !confirm(T('Restart Save Garage now? Edits you haven’t saved here are lost.'))) return;""",
                """      if (unsaved) { toast('Save or discard your edits before restarting.'); return; }""")
     p.write_text(s, encoding='utf-8', newline='\n')
+    # Extend only the staged translation files. Keep upstream's language switching and RTL handling.
+    labels = json.loads((ROOT / 'fork/desktop/update-labels.json').read_text(encoding='utf-8'))
+    for lang, additions in labels.items():
+        path = target / 'ui/i18n' / (lang + '.json')
+        words = json.loads(path.read_text(encoding='utf-8'))
+        words.update(additions)
+        if lang == 'ar':
+            # Surround development versions with Unicode direction isolates in RTL text.
+            for key in (*additions, 'You have version {0}.', 'Update available: Save Garage {0}'):
+                if '{0}' in key:
+                    words[key] = words[key].replace('{0}', '\u2066{0}\u2069')
+        path.write_text(json.dumps(words, ensure_ascii=False), encoding='utf-8')
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     metadata = dict(name=DISPLAY, version=version, upstreamVersion=upstream, sourceCommit=commit,
                     source='https://github.com/zemabinks/save-garage', official=False,

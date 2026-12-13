@@ -161,6 +161,11 @@ def engine(root, app):
             wait(lambda: api()['update'])
             yield base, api
         except Exception:
+            try:
+                status = api()['update']
+                print({k: status.get(k) for k in ('current', 'latest', 'status', 'phase', 'error', 'progress')})
+            except (OSError, ValueError):
+                pass
             print((root / 'browser.log').read_text(encoding='utf-8', errors='replace')[-1800:])
             raise
         finally:
@@ -183,7 +188,7 @@ def browser(root, app, home):
         wait(lambda: api()['update']['action'] == 'install')
         assert Feed.downloads == start
         subprocess.run(['node', ROOT / 'fork/desktop/gui/upgrade.cjs', base, OLD, NEW, OUTPUT],
-                       check=True, timeout=200)
+                       check=True, timeout=300)
         u = api()['update']
         assert u['current'] == NEW and u['installed'] == NEW
         assert up.read_json(home / 'active.json')['active'] == NEW

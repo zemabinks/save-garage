@@ -3,5 +3,6 @@
 .development-notice { font-size: var(--sg-text-small); color: var(--sg-text-2); overflow-wrap: anywhere; }
 .development-notice a { display: inline-block; max-width: 100%; }
 @media (max-width: 600px) {
-  .mast-pill[data-cm-open] { position: relative; inset: auto; }
+  /* Keep the longer development title clear. Each button owns only its own touch area. */
+  .mast-pill[data-cm-open], #help-pill, #support-pill, #find-pill { position: relative; inset: auto; }
 }

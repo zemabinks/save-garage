@@ -1,0 +1,156 @@
+{
+  "de": {
+    "Development build {0} is available": "Entwicklungsversion {0} ist verfügbar",
+    "Check automatically": "Automatisch prüfen",
+    "Download and install": "Herunterladen und installieren",
+    "Restart": "Neu starten",
+    "Download verified. Restart when ready.": "Download geprüft. Du kannst jetzt neu starten.",
+    "Unofficial development builds. Only verified updates can install here.": "Inoffizielle Entwicklungsversion. Nur geprüfte Updates können installiert werden.",
+    "Save or discard your edits before restarting.": "Speichere oder verwirf deine Änderungen vor dem Neustart.",
+    "Installing development build {0}": "Entwicklungsversion {0} wird installiert",
+    "This development build is up to date": "Diese Entwicklungsversion ist aktuell"
+  },
+  "nl": {
+    "Development build {0} is available": "Ontwikkelversie {0} is beschikbaar",
+    "Check automatically": "Automatisch controleren",
+    "Download and install": "Downloaden en installeren",
+    "Restart": "Opnieuw starten",
+    "Download verified. Restart when ready.": "Download gecontroleerd. Start opnieuw als je klaar bent.",
+    "Unofficial development builds. Only verified updates can install here.": "Onofficiële ontwikkelversie. Alleen geverifieerde updates kunnen worden geïnstalleerd.",
+    "Save or discard your edits before restarting.": "Sla je wijzigingen op of verwerp ze voordat je opnieuw start.",
+    "Installing development build {0}": "Ontwikkelversie {0} wordt geïnstalleerd",
+    "This development build is up to date": "Deze ontwikkelversie is up-to-date"
+  },
+  "fr": {
+    "Development build {0} is available": "La version de développement {0} est disponible",
+    "Check automatically": "Vérifier automatiquement",
+    "Download and install": "Télécharger et installer",
+    "Restart": "Redémarrer",
+    "Download verified. Restart when ready.": "Téléchargement vérifié. Redémarre quand tu veux.",
+    "Unofficial development builds. Only verified updates can install here.": "Version de développement non officielle. Seules les mises à jour vérifiées peuvent être installées ici.",
+    "Save or discard your edits before restarting.": "Enregistre ou annule tes modifications avant de redémarrer.",
+    "Installing development build {0}": "Installation de la version de développement {0}",
+    "This development build is up to date": "Cette version de développement est à jour"
+  },
+  "es": {
+    "Development build {0} is available": "Ya está disponible la versión de desarrollo {0}",
+    "Check automatically": "Buscar automáticamente",
+    "Download and install": "Descargar e instalar",
+    "Restart": "Reiniciar",
+    "Download verified. Restart when ready.": "Descarga verificada. Reinicia cuando quieras.",
+    "Unofficial development builds. Only verified updates can install here.": "Versión de desarrollo no oficial. Solo se pueden instalar actualizaciones verificadas.",
+    "Save or discard your edits before restarting.": "Guarda o descarta los cambios antes de reiniciar.",
+    "Installing development build {0}": "Instalando la versión de desarrollo {0}",
+    "This development build is up to date": "Esta versión de desarrollo está al día"
+  },
+  "pt-BR": {
+    "Development build {0} is available": "Versão de desenvolvimento {0} disponível",
+    "Check automatically": "Verificar automaticamente",
+    "Download and install": "Baixar e instalar",
+    "Restart": "Reiniciar",
+    "Download verified. Restart when ready.": "Download verificado. Reinicie quando quiser.",
+    "Unofficial development builds. Only verified updates can install here.": "Versão de desenvolvimento não oficial. Somente atualizações verificadas podem ser instaladas aqui.",
+    "Save or discard your edits before restarting.": "Salve ou descarte suas alterações antes de reiniciar.",
+    "Installing development build {0}": "Instalando a versão de desenvolvimento {0}",
+    "This development build is up to date": "Esta versão de desenvolvimento está atualizada"
+  },
+  "it": {
+    "Development build {0} is available": "È disponibile la versione di sviluppo {0}",
+    "Check automatically": "Controlla automaticamente",
+    "Download and install": "Scarica e installa",
+    "Restart": "Riavvia",
+    "Download verified. Restart when ready.": "Download verificato. Riavvia quando vuoi.",
+    "Unofficial development builds. Only verified updates can install here.": "Versione di sviluppo non ufficiale. Si possono installare solo aggiornamenti verificati.",
+    "Save or discard your edits before restarting.": "Salva o scarta le modifiche prima di riavviare.",
+    "Installing development build {0}": "Installazione della versione di sviluppo {0}",
+    "This development build is up to date": "Questa versione di sviluppo è aggiornata"
+  },
+  "pl": {
+    "Development build {0} is available": "Dostępna jest wersja rozwojowa {0}",
+    "Check automatically": "Sprawdzaj automatycznie",
+    "Download and install": "Pobierz i zainstaluj",
+    "Restart": "Uruchom ponownie",
+    "Download verified. Restart when ready.": "Pobrany plik został zweryfikowany. Uruchom ponownie w dogodnej chwili.",
+    "Unofficial development builds. Only verified updates can install here.": "Nieoficjalna wersja rozwojowa. Można instalować tylko zweryfikowane aktualizacje.",
+    "Save or discard your edits before restarting.": "Przed ponownym uruchomieniem zapisz lub odrzuć zmiany.",
+    "Installing development build {0}": "Instalowanie wersji rozwojowej {0}",
+    "This development build is up to date": "Ta wersja rozwojowa jest aktualna"
+  },
+  "ru": {
+    "Development build {0} is available": "Доступна тестовая версия {0}",
+    "Check automatically": "Проверять автоматически",
+    "Download and install": "Скачать и установить",
+    "Restart": "Перезапустить",
+    "Download verified. Restart when ready.": "Загрузка проверена. Перезапустите, когда будете готовы.",
+    "Unofficial development builds. Only verified updates can install here.": "Неофициальная тестовая версия. Устанавливаются только проверенные обновления.",
+    "Save or discard your edits before restarting.": "Сохраните или отмените изменения перед перезапуском.",
+    "Installing development build {0}": "Установка тестовой версии {0}",
+    "This development build is up to date": "Установлена последняя тестовая версия"
+  },
+  "ar": {
+    "Development build {0} is available": "يتوفر الإصدار التجريبي {0}",
+    "Check automatically": "التحقق تلقائيًا",
+    "Download and install": "تنزيل وتثبيت",
+    "Restart": "إعادة التشغيل",
+    "Download verified. Restart when ready.": "تم التحقق من التنزيل. أعد التشغيل عندما تكون جاهزًا.",
+    "Unofficial development builds. Only verified updates can install here.": "إصدار تجريبي غير رسمي. لا يمكن تثبيت سوى التحديثات التي تم التحقق منها.",
+    "Save or discard your edits before restarting.": "احفظ تعديلاتك أو تجاهلها قبل إعادة التشغيل.",
+    "Installing development build {0}": "جارٍ تثبيت الإصدار التجريبي {0}",
+    "This development build is up to date": "هذا الإصدار التجريبي محدّث"
+  },
+  "ja": {
+    "Development build {0} is available": "開発版 {0} が利用可能です",
+    "Check automatically": "自動で確認",
+    "Download and install": "ダウンロードしてインストール",
+    "Restart": "再起動",
+    "Download verified. Restart when ready.": "ダウンロードを検証しました。準備ができたら再起動してください。",
+    "Unofficial development builds. Only verified updates can install here.": "非公式の開発版です。検証済みの更新のみインストールできます。",
+    "Save or discard your edits before restarting.": "再起動する前に編集内容を保存または破棄してください。",
+    "Installing development build {0}": "開発版 {0} をインストール中",
+    "This development build is up to date": "この開発版は最新です"
+  },
+  "ko": {
+    "Development build {0} is available": "개발 버전 {0} 사용 가능",
+    "Check automatically": "자동으로 확인",
+    "Download and install": "다운로드 및 설치",
+    "Restart": "다시 시작",
+    "Download verified. Restart when ready.": "다운로드 검증이 완료되었습니다. 준비되면 다시 시작하세요.",
+    "Unofficial development builds. Only verified updates can install here.": "비공식 개발 버전입니다. 검증된 업데이트만 설치할 수 있습니다.",
+    "Save or discard your edits before restarting.": "다시 시작하기 전에 변경 사항을 저장하거나 취소하세요.",
+    "Installing development build {0}": "개발 버전 {0} 설치 중",
+    "This development build is up to date": "이 개발 버전은 최신 상태입니다"
+  },
+  "zh-CN": {
+    "Development build {0} is available": "开发版 {0} 已推出",
+    "Check automatically": "自动检查",
+    "Download and install": "下载并安装",
+    "Restart": "重启",
+    "Download verified. Restart when ready.": "下载已验证。准备好后请重启。",
+    "Unofficial development builds. Only verified updates can install here.": "这是非官方开发版，只能安装通过验证的更新。",
+    "Save or discard your edits before restarting.": "重启前请保存或放弃更改。",
+    "Installing development build {0}": "正在安装开发版 {0}",
+    "This development build is up to date": "此开发版已是最新版本"
+  },
+  "zh-TW": {
+    "Development build {0} is available": "開發版 {0} 已推出",
+    "Check automatically": "自動檢查",
+    "Download and install": "下載並安裝",
+    "Restart": "重新啟動",
+    "Download verified. Restart when ready.": "下載已驗證。準備好後請重新啟動。",
+    "Unofficial development builds. Only verified updates can install here.": "這是非官方開發版，僅能安裝通過驗證的更新。",
+    "Save or discard your edits before restarting.": "重新啟動前請儲存或捨棄變更。",
+    "Installing development build {0}": "正在安裝開發版 {0}",
+    "This development build is up to date": "此開發版已是最新版本"
+  },
+  "tr": {
+    "Development build {0} is available": "Geliştirme sürümü {0} kullanıma hazır",
+    "Check automatically": "Otomatik olarak denetle",
+    "Download and install": "İndir ve yükle",
+    "Restart": "Yeniden başlat",
+    "Download verified. Restart when ready.": "İndirme doğrulandı. Hazır olduğunda yeniden başlat.",
+    "Unofficial development builds. Only verified updates can install here.": "Resmî olmayan geliştirme sürümü. Yalnızca doğrulanmış güncellemeler yüklenebilir.",
+    "Save or discard your edits before restarting.": "Yeniden başlatmadan önce değişikliklerini kaydet veya iptal et.",
+    "Installing development build {0}": "Geliştirme sürümü {0} yükleniyor",
+    "This development build is up to date": "Bu geliştirme sürümü güncel"
+  }
+}

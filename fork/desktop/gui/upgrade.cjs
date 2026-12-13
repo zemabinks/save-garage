@@ -24,10 +24,21 @@ assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
     assert((await scope.innerText()).includes(oldVersion));
     assert(await scope.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await page.screenshot({path: path.join(output, 'offer.png')});
+    await scope.getByRole('button', {name: 'Later', exact: true}).click();
+    await page.setViewportSize({width: 390, height: 760});
+    await page.locator('#update-pill').click();
+    await install.waitFor();
+    assert(await scope.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await install.focus();
     await page.keyboard.press('Enter');
     const restart = scope.getByRole('button', {name: 'Restart', exact: true});
-    await restart.waitFor();
+    try {
+      await restart.waitFor({timeout: 140000});
+    } catch (error) {
+      console.error('Download status', await scope.innerText().catch(() => 'closed'));
+      await page.screenshot({path: path.join(output, 'failure.png')});
+      throw error;
+    }
     await page.screenshot({path: path.join(output, 'ready.png')});
     await restart.click();
     await page.waitForFunction(v => document.querySelector('#update-pill')?.textContent.includes(v), newVersion);
