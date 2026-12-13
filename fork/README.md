@@ -39,7 +39,29 @@ GitHub Actions runs in GitHub and does not change a running local app. Conflict 
 
 ## Current contributions
 
-Bulk plates use `gaPlateField`, upstream validation and individual `{key, from, to}` draft edits. The engine is unchanged. Scope covers all garages or one chosen garage. New picks are deliberately left alone. Unsupported cars and vehicles being removed or replaced are skipped. Placeholder and street-form records retain the existing warning. Undo restores only the latest unsaved bulk operation, preserving later individual edits; saving ends its undo history.
+### Change plates on many cars
+
+Open **Garage → Your garages → Change plates on many cars**. The two boxes represent the left and right sides of the emblem. Use 1–3 letters or numbers per side. The editor adds the spaces. Type in the two boxes or paste a complete plate into either one.
+
+| Input | Result |
+| --- | --- |
+| Paste `ab123` or `AB 123` | AB ◉ 123 |
+| Paste `A1`, `AB` or `2F` into empty boxes | A ◉ 1, A ◉ B or 2 ◉ F |
+| Type `AB` on the left | Both letters stay together. Enter the right side or choose **Use A ◉ B**. |
+| Paste `2F2F` | 2 ◉ F2F. Choose **Use 2F ◉ 2F** for equal halves, or paste `2F 2F`. |
+| Paste `PARTYGRL` | One row across the emblem. Seven characters also work in the editor and remain unverified on PS5. |
+
+**Clear text** keeps each vehicle’s own registration. The gallery examples are never copied into a save. Text edits work with Experimental off. Turn it on to change the design or frame independently. Use the keep options to leave either part alone.
+
+Filter designs by name or group. Garage and class select which cars are in scope. Use **Select all**, **Select none** or individual checkboxes within that scope. Check the change count and expand the skipped list before applying. Cars being removed or replaced are excluded. The game may reset placeholder and street plates.
+
+Applying stages ordinary per-car changes. **Undo** backs out one unsaved batch at a time and respects later individual edits. **Save edits** writes the staged changes and ends the Undo history. Keep a backup before trying experimental parts.
+
+The catalogue currently has 94 designs. 87 support live comparisons. The seven dealer graphics show **Artwork only** because the pictures lack a reliable area for registration text. This label describes a preview limitation. It makes no claim about what the game will display. New unreviewed graphics use the same fallback.
+
+The preview uses the existing thumbnails with their sample characters masked. When available, the optional local model library supplies clean backgrounds. No model download is required. Lettering and masked areas are approximations. The engine still uses [upstream’s plate format](https://github.com/NotHGM/save-garage/issues/161). The upstream [plate notes](https://github.com/NotHGM/save-garage/blob/4232e85db6fc4a2ecd35e8611f61f68902dd7c8b/docs/API.md#L2166-L2181) record PS5 Pro tests of `2F 2F` and `PARTYGRL`. This fork’s [console checklist](PS5-PRO-TEST.md) remains open.
+
+### Other contributions
 
 Save-free Editor Preview opens the actual Edit application against a deterministic, built-in example generated entirely in memory. It reuses the original pages, categories, controls and pictures. Example edits remain isolated in memory; save, export and transfer are disabled. No sign-in, pairing, download or personal save is needed. Its contribution branch contains no bulk-plate or fork-only branding changes.
 

@@ -202,6 +202,7 @@
   function paint() {
     const j = current || {}, running = j.state === 'running';
     const update = j.packState === 'update';
+    document.documentElement.toggleAttribute('data-mm-installed', !!j.have?.cars);
     const label = update ? '3D models · update available' : j.ready || j.packState === 'local' ? '3D models · installed' : '3D models';
     document.querySelectorAll('[data-cm-open]').forEach(button => button.textContent = label);
     if (!dialog) return;

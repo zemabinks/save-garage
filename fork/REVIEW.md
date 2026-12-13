@@ -2,7 +2,13 @@
 
 Human review: **pending**. Console verification: **Not tested on a console**. Upstream submission: blocked by the current PR pause and awaiting the owner’s final approval after applicable review/testing. No PR has been submitted.
 
-## What changed
+## Unified editor on the development fork
+
+The original review below documents the earlier, standalone contribution. The current [development workflow](README.md#change-plates-on-many-cars) uses HGM’s bulk tool in **Your garages**. Review `gbPaste` and `gbValue` against `gaParsePlate`, then follow `gbReview`, `gbApply`, `gbTouch` and `gbUndo`. Preview rendering in `ui/plate-preview.js` reads local images and never writes a draft. The save writer is unchanged.
+
+Codex implemented the integration, translations and automated checks. The Node and Python tests in `tests/test_garage_bulk_plates.py` compare preview values to synthetic vehicle records. The browser journey in `fork/desktop/export-gui.cjs` checks the built-in example. Human and physical PS5 review remain pending.
+
+## Earlier standalone contribution
 
 - `ui/app.js`: a compact bulk panel near parked-car upgrades, using the existing plate boxes, preview and validation. It calculates eligibility from engine data, stages the same individual plate edits the old UI creates, and tracks reversible unsaved bulk actions separately from saved data.
 - `ui/styles.css`: seven rules using existing design tokens for the panel, scope selector and counts.

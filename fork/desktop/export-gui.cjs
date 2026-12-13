@@ -89,6 +89,44 @@ const action = '[data-act="local-export"]';
       assert.equal(await p.locator(action).count(), 0);
       // Exercise the real menus against the built-in slot, including their async catalogues.
       await p.locator('#task-cars').click();
+      // One bulk panel. Pasting a whole plate previews the saved eight cells even with Experimental off.
+      const panel = p.locator('[data-gb-d]');
+      assert.equal(await p.locator('.ga-bulk-plates').count(), 0);
+      await panel.locator('summary').first().click();
+      const left = panel.locator('[data-gb-text=l]'), right = panel.locator('[data-gb-text=r]');
+      const paste = (field, text) => field.evaluate((el, value) => {
+        const data = new DataTransfer();
+        data.setData('text/plain', value);
+        el.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+      }, text);
+      const gallery = panel.locator('.ge-pl-grid [data-gb-art]');
+      const clear = panel.locator('[data-gb=clear]'), apply = panel.locator('[data-gb=apply]');
+      assert.equal(await gallery.count(), 94);
+      assert(await apply.isDisabled());
+      assert(await panel.locator('[data-gb=design]').first().isDisabled());
+      await paste(right, 'A1');
+      assert.deepEqual([await left.inputValue(), await right.inputValue()], ['A', '1']);
+      await clear.click();
+      await left.pressSequentially('ab');
+      assert.equal(await left.inputValue(), 'AB');
+      assert(await apply.isDisabled());
+      await right.pressSequentially('123');
+      assert(await right.evaluate(el => el === document.activeElement));
+      const live = panel.locator('.ge-pl-grid [data-gb-art][data-text]');
+      assert.equal(await live.count(), 87);
+      assert(await live.evaluateAll(tiles => tiles.every(el => el.dataset.text === 'AB   123')));
+      await panel.locator('[data-gb-q]').fill('Leonida');
+      const filtered = await panel.locator('[data-gb=design]:visible').count();
+      assert(filtered > 0 && filtered < 94);
+      await clear.click();
+      assert.equal(await live.count(), 0);
+      await paste(left, 'ab123');
+      assert.equal(await panel.locator('[data-gb-q]').inputValue(), 'Leonida');
+      await panel.locator('[data-gb-car]').last().uncheck();
+      await apply.click();
+      assert.equal(await panel.locator('.ga-mini-plate.is-edited').count(), 1);
+      await panel.locator('[data-gb=undo]').click();
+      assert.equal(await panel.locator('.ga-mini-plate.is-edited').count(), 0);
       await p.locator('#ga-tab-special').click();
       await p.locator('.ga-specials').waitFor();
       assert.deepEqual(await p.locator('.ga-subtabs .ga-tab-lbl').allTextContents(),

@@ -83,7 +83,8 @@ def smoke(command, version, models=False, gui=None, evidence=None):
             js=get('/app.js').decode()
             assert 'https://github.com/zemabinks/save-garage/releases' in js
             assert 'Download and install' in js and 'Open the download page' in js and 'Check automatically' in js
-            assert 'Car Editor Studio' in js and 'Change all plates' in js
+            assert 'Car Editor Studio' in js and 'Change plates on many cars' in js and 'gaBulkPlateBar' not in js
+            assert 'PlateGallery' in get('/plate-preview.js').decode()
             if sys.platform == 'win32' and len(command) == 1:
                 # Check that the packaged discovery module loads and returns within
                 # its deadline. Only contact loopback, without broadcasting or pairing.
