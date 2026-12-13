@@ -51,7 +51,7 @@ def test_private_network_is_distinct_from_missing_private_rules():
 
 
 def test_packaged_windows_uses_same_discovery_without_child(tmp_path, monkeypatch):
-    console = dict(host='192.168.1.50', name='PS5', hostId='abcdef', firmware='test')
+    console = dict(host='192.168.1.50', name='PS5', hostId='ABCDEF123456', firmware='0A000001')
     monkeypatch.setattr(app, 'DATA', tmp_path)
     monkeypatch.setattr(app, 'FROZEN', True)
     monkeypatch.setattr(app, 'local_ipv4s', lambda: [('192.168.1.40', '192.168.1.255')])
@@ -61,6 +61,9 @@ def test_packaged_windows_uses_same_discovery_without_child(tmp_path, monkeypatc
         discover.assert_called_once_with([('', '255.255.255.255'), ('192.168.1.40', '192.168.1.255')], 3)
         assert app.probe_host(console['host']) == console
         discover.assert_called_with([('', console['host'])], 3)
+        discover.return_value = [dict(console, hostId='abcdef')]
+        assert app.discover() == []
+        assert app.probe_host(console['host']) is None
         discover.return_value = []
         assert app.probe_host(console['host']) is None
         with patch.object(app, 'sweep', return_value=[console]) as sweep:

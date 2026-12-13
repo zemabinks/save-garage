@@ -64,7 +64,7 @@ async function handoff(hasSession) {
     onState:s=>{ctx.S.state=s;},window:{scrollTo(){}},
     mustSignIn:s=>!s.garlic?.signedIn,otherPlatform:x=>!!x&&x!=='ps5',
     recoverIntoSlot:(file,slot,id)=>imports.push({file,slot,id}),
-    T:x=>x,esc:String,journey:()=>'',URLSearchParams,Blob,File:require('buffer').File};
+    pendingDec:()=>false,slotLabel:String,T:x=>x,esc:String,journey:()=>'',URLSearchParams,Blob,File:require('buffer').File};
   vm.runInNewContext('let returnFile=null,returnFrom=null,returnTarget=null,pendingReturnAfterSave=false;'+
     auto+local+note+'\nthis.run=()=>localFileAction("local-return");this.note=()=>returnNote();',ctx);
   await ctx.run();
@@ -79,8 +79,8 @@ async function handoff(hasSession) {
     assert.strictEqual(imports.length,0);
     const text=ctx.note();
     assert(text.includes('SARC0013'));
-    assert(text.includes('complete download from your PS5'));
-    assert(text.includes('account and transfer files'));
+    assert(text.includes('one download from your PS5'));
+    assert(text.includes('inside its own copy of your saves'));
     assert(text.includes('Choose an earlier PS5 download'));
     assert(text.includes('other saves back too'));
   }

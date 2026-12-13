@@ -36,7 +36,7 @@ class AnnouncementErrors(unittest.TestCase):
         self.run_pair(error)
 
     def test_other_socket_errors_still_propagate(self):
-        for error in (ConnectionResetError('other reset'), PermissionError('socket permission denied')):
+        for error in (ConnectionRefusedError('connection refused'), PermissionError('socket permission denied')):
             with self.subTest(error=type(error).__name__), self.assertRaises(type(error)) as caught:
                 self.run_pair(error)
             self.assertIs(caught.exception, error)
