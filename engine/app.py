@@ -5,6 +5,7 @@ import atexit, errno, json, os, sys, subprocess, threading, time, shutil, struct
 from contextlib import closing
 from functools import lru_cache
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from socketserver import TCPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, quote, unquote
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -9597,6 +9598,11 @@ def same_origin(origin, port=None):
 class LocalThreadingHTTPServer(ThreadingHTTPServer):
     # The main page and the embedded editor can request their scripts at the same time.
     request_queue_size = 128
+
+    def server_bind(self):
+        # The editor uses the bound address. HTTPServer's reverse DNS lookup can stall startup offline.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class H(BaseHTTPRequestHandler):

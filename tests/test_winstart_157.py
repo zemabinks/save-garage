@@ -25,6 +25,7 @@ import threading
 import time
 import unittest
 from contextlib import redirect_stdout
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +54,12 @@ def free_port():
 
 
 class StartDump(unittest.TestCase):
+    def test_local_start_uses_the_bound_address_without_reverse_dns(self):
+        with patch.object(socket, 'getfqdn', side_effect=AssertionError('unexpected DNS lookup')):
+            with app.LocalThreadingHTTPServer(('127.0.0.1', 0), app.H) as server:
+                self.assertEqual((server.server_name, server.server_port), server.socket.getsockname())
+                self.assertGreater(server.server_port, 0)
+
     def test_armed_before_the_update_step_and_called_off_once_listening(self):
         start = MAIN[MAIN.index("if __name__ == '__main__':"):]
         normal = start[start.index('else:'):]
@@ -83,7 +90,6 @@ class StartDump(unittest.TestCase):
         port = free_port()
         code = ('import sys, threading, time, os, socket; sys.path.insert(0, %r)\n'
                 'import main, app, car_models\n'  # preload modules: this checks cancellation at bind, not disk import speed
-                'socket.getfqdn = lambda host: host\n'  # bind cancellation does not depend on host reverse DNS
                 'app.already_running = lambda: False\n'  # unused local port: avoid Windows connect-refusal delay
                 'main.stack_dump_later(1.5)\n'
                 'threading.Thread(target=app.main, daemon=True).start()\n'
