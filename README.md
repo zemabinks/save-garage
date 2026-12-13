@@ -2,22 +2,22 @@
   <img src="assets/banner.png" alt="Save Garage: a free GTA 6 save editor for PS5 and Xbox story saves. No jailbreak." width="100%">
 </h1>
 
-**[Garage Development Build v1.60.1-dev.1](https://github.com/zemabinks/save-garage/releases/tag/v1.60.1-dev.1)** is an unofficial development build based on Save Garage 1.60.1 by NotHGM. This fork is for developing and testing contributions, including bulk license plate editing and optional 3D model installation. [Fork model setup](docs/CAR-EDITOR-STUDIO.md) · [Development builds](fork/desktop/README.md)
+**[Garage Development Build v1.60.1-dev.2](https://github.com/zemabinks/save-garage/releases/tag/v1.60.1-dev.2)** is an unofficial development build based on Save Garage 1.60.1 by NotHGM. This fork is for developing and testing contributions, including bulk license plate editing and optional 3D model installation. [Fork model setup](docs/CAR-EDITOR-STUDIO.md) · [Development builds](fork/desktop/README.md)
 
 ## Downloads
 
 | Platform | Desktop app | Web browser |
 | --- | --- | --- |
-| **Windows x64** | [Installer](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-windows-x64-setup.exe) · [Portable ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-windows-x64.zip) | [Download ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-windows-x64.zip) → Extract all → open `Start in browser.cmd` |
-| **Intel Mac** | [DMG](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-macos-x64.dmg) · [ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-macos-x64.zip) | [Download DMG](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-macos-x64.dmg) → open the app → **View → Open in Browser** |
-| **Apple Silicon Mac** | [ARM64 DMG](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-macos-arm64.dmg) · [ARM64 ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-macos-arm64.zip) | [Download ARM64 DMG](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-macos-arm64.dmg) → open the app → **View → Open in Browser** |
-| **Linux x64** | Browser only | [Portable tar.gz](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-linux-x64.tar.gz) → extract → open `GarageDevBuild` |
+| **Windows x64** | [Installer](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-windows-x64-setup.exe) · [Portable ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-windows-x64.zip) | [Download ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-windows-x64.zip) → Extract all → open `Start in browser.cmd` |
+| **Intel Mac** | [DMG](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-macos-x64.dmg) · [ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-macos-x64.zip) | [Download DMG](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-macos-x64.dmg) → open the app → **View → Open in Browser** |
+| **Apple Silicon Mac** | [ARM64 DMG](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-macos-arm64.dmg) · [ARM64 ZIP](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-macos-arm64.zip) | [Download ARM64 DMG](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-macos-arm64.dmg) → open the app → **View → Open in Browser** |
+| **Linux x64** | Browser only | [Portable tar.gz](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-linux-x64.tar.gz) → extract → open `GarageDevBuild` |
 
 **Already installed on Windows?** For browser mode without the desktop window, save your edits, wait for any active job to finish and quit the app. In File Explorer, open `%LOCALAPPDATA%\Programs\GarageDevBuild` (the default install folder) and double-click `Start in browser.cmd`. Keep the command window open while you work.
 
 **Already using the Windows or Mac app?** Choose **View → Open in Browser** to open the current session in your default browser. Keep the app open for this option. Both modes use the same local installation and saved data.
 
-[Matching source](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/GarageDevBuild-1.60.1-dev.1-source.tar.gz) · [Build information](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/BUILD-INFO.json) · [SHA-256 checksums](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.1/SHA256SUMS.txt)
+[Matching source](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/GarageDevBuild-1.60.1-dev.2-source.tar.gz) · [Build information](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/BUILD-INFO.json) · [SHA-256 checksums](https://github.com/zemabinks/save-garage/releases/download/v1.60.1-dev.2/SHA256SUMS.txt)
 
 Windows builds are unsigned. Mac builds are ad hoc signed and have no Apple notarization.
 
