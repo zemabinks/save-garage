@@ -2393,7 +2393,7 @@ button.w3e-wpic { cursor: pointer; }
 .ga-count { font-size: var(--sg-text-label); font-weight: 600; color: var(--sg-text-3); font-variant-numeric: tabular-nums; }
 .ga-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr)); gap: var(--sg-space-3); }
 .ga-card {
-  display: grid; grid-template-rows: auto 1fr auto; min-width: 0; border-radius: var(--sg-radius-md); overflow: hidden;
+  display: flex; flex-direction: column; min-width: 0; border-radius: var(--sg-radius-md); overflow: hidden;
   background: var(--sg-surface-1); border: 1px solid var(--sg-line-1); box-shadow: var(--sg-elev-1);
   transition: border-color var(--sg-dur-fast) var(--sg-ease-out), transform var(--sg-dur-fast) var(--sg-ease-out), box-shadow var(--sg-dur-base) var(--sg-ease-out);
 }
@@ -2410,7 +2410,7 @@ button.w3e-wpic { cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .ga-card:hover .ga-card-pic img { transform: scale(1.045); } }
 .ga-card-badges { position: absolute; top: .45rem; inset-inline-end: .45rem; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .25rem; pointer-events: none; }
 .ga-card-badges .wd-tag { background: rgb(16 15 39 / .86); backdrop-filter: blur(4px); }
-.ga-card-body { display: grid; align-content: start; gap: .15rem; padding: .6rem .75rem .45rem; min-width: 0; }
+.ga-card-body { flex-grow: 1; display: grid; align-content: start; gap: .15rem; padding: .6rem .75rem .45rem; min-width: 0; }
 .ga-card-body .nm { font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
 .ga-card-body .sub { color: var(--sg-text-3); font-size: var(--sg-text-label); overflow-wrap: anywhere; }
 .ga-card-tags { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .35rem; }
@@ -3659,7 +3659,7 @@ a.mast-pill { text-decoration: none; }
 .gp-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: var(--sg-space-4); }
 .gp-bulk-note { font-size: var(--sg-text-small); color: var(--sg-text-2); }
 .gp-target-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem .9rem; padding: .7rem .85rem; margin-bottom: var(--sg-space-3); border-radius: var(--sg-radius-sm, 8px); background: var(--sg-surface-2, rgb(255 255 255 / .04)); border: 1px solid var(--sg-border, rgb(255 255 255 / .12)); }
-.gp-target-field { display: grid; gap: .2rem; font-size: var(--sg-text-small); color: var(--sg-text-2); min-width: 11rem; }
+.gp-target-field { display: grid; gap: .2rem; font-size: var(--sg-text-small); color: var(--sg-text-2); min-width: min(11rem, 100%); max-width: 100%; }
 .gp-target-field select { min-width: 0; width: 100%; }
 .gp-inject-btn { align-self: flex-end; }
 .ga-owner-row { max-width: 18rem; }
