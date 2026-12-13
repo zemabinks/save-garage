@@ -15597,6 +15597,7 @@
     const al = c.already.length ? `<p class="ge-fine">${esc(T('Already on this car'))}: <span data-no-i18n>${esc(c.already.map(bpPart).join(', '))}</span></p>` : '';
     return `<li><details class="ga-bulk-skipd"><summary>${head}</summary>${c.why ? `<p class="ge-fine">${esc(T(BP_WHY[c.why] || BP_WHY.layout))}</p>` : ''}${ap}${sk}${al}</details></li>`;
   }
+  const bpCanSave = P => P.from && P.name.trim() && !P.saving && !P.preview;
   function gaBuildPresets(s) {
     const file = s.file, G = S.garage[file], P = BPS();
     if (!G?.vehicles?.length) return '';
@@ -15622,7 +15623,7 @@
         <h5 class="ge-pl-h">${esc(T('Save as build preset'))}</h5>
         <div class="ga-bulk-bar"><label class="ga-sel"><span>From car</span><select data-bp-sel="from"><option value="">${esc(T('Pick a car'))}</option>${from.map(v => `<option value="${esc(v.key)}"${v.key === P.from ? ' selected' : ''} data-no-i18n>${esc(nm(v) + (v.plate ? ' · ' + v.plate : ''))}</option>`).join('')}</select></label>
           <label class="ga-sel"><span>Preset name</span><input type="text" class="in" data-bp-name value="${esc(P.name)}" maxlength="40" autocomplete="off" spellcheck="false"></label>
-          <button type="button" class="btn small primary" data-bp="save"${P.from && P.name.trim() && !busy ? '' : ' disabled'}>${ic('plus')}${esc(T('Save as build preset'))}</button></div>
+          <button type="button" class="btn small primary" data-bp="save"${bpCanSave(P) ? '' : ' disabled'}>${ic('plus')}${esc(T('Save as build preset'))}</button></div>
         ${saved}
         <h5 class="ge-pl-h">${esc(T('Apply a preset to several cars'))}</h5>
         ${presets}
@@ -15708,9 +15709,9 @@
   document.addEventListener('input', e => {
     const el = e.target, s = slotOf(S.slot);
     if (!s || !S.garage[s.file] || !el.matches?.('[data-bp-name]')) return;
-    const pos = el.selectionStart;
-    BPS().name = el.value;
-    gbRefocus('[data-bp-name]', pos);
+    const P = BPS();
+    P.name = el.value;
+    el.closest('[data-bp-d]').querySelector('[data-bp="save"]').disabled = !bpCanSave(P);
   });
   document.addEventListener('change', e => {
     const el = e.target, s = slotOf(S.slot);
