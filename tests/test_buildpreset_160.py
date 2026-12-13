@@ -487,7 +487,13 @@ class Page(unittest.TestCase):
         const api = () => new Promise(resolve => { reply = resolve; });
         """ + js + """
         (async () => {
-          GB().text = 'ABC 123';
+          const plates = () => {
+            const {l, r, row, single, undo} = GB();
+            return [l, r, row, single, undo];
+          };
+          const clean = ['', '', '', false, null];
+          const batch = {edits: [], previous: null};
+          Object.assign(GB(), {l:'ABC', r:'123', undo:batch});
           BPS().on.car = true;
           BPS().undo = {mods:{car:null}};
           const pending = bpAct('a', 'preview');
@@ -497,13 +503,16 @@ class Page(unittest.TestCase):
           assert.equal(BPS().plan, null);
           S.slot = 'b';
           assert.equal(BPS().undo, null);
-          assert.equal(GB().text, '');
+          assert.deepEqual(plates(), clean);
+          Object.assign(GB(), {single:true, row:'PARTYGRL'});
           S.slot = 'a';
-          assert.equal(GB().text, 'ABC 123');
+          assert.deepEqual(plates(), ['ABC', '123', '', false, batch]);
           assert(BPS().undo);
           drafts.a = {};
           assert.equal(BPS().undo, null);
-          assert.equal(GB().text, '');
+          assert.deepEqual(plates(), clean);
+          S.slot = 'b';
+          assert.deepEqual(plates(), ['', '', 'PARTYGRL', true, null]);
         })().catch(e => { console.error(e); process.exitCode = 1; });
         """
         result = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=30)
