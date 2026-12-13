@@ -402,11 +402,13 @@ def response(app, path, query):
     """The real editor's read models for the built-in example only. Never resolves a user slot or file."""
     slot, b = example_slot(), example_bytes()
     if path == 'state':
-        return {'version': app.VERSION, 'hasSession': True, 'session': 'editor-example', 'draftSession': 'editor-example',
+        # Match the app.js cache key in packaged builds. The example has no persistent reload guard.
+        version = app.UPDATER.version
+        return {'version': version, 'hasSession': True, 'session': 'editor-example', 'draftSession': 'editor-example',
                 'localEdit': True, 'selectionId': 'editor-example', 'console': None, 'paired': False,
                 'slots': [{k: v for k, v in slot.items() if not k.startswith('_')}], 'skipped': [], 'users': [],
                 'readyToUpload': False, 'platform': {'source': 'ps5'}, 'job': {'id': 0, 'kind': None, 'status': 'idle', 'progress': None},
-                'xboxCloud': {'supported': False}, 'update': {'state': 'idle', 'current': app.VERSION}, 'editorExample': True}
+                'xboxCloud': {'supported': False}, 'update': {'state': 'idle', 'current': version}, 'editorExample': True}
     if path == 'slot': return app.slot_detail(slot)
     if path == 'items': return app.slot_items(slot)
     if path == 'garage': return json.loads(app.slot_garage(slot))

@@ -2,6 +2,12 @@
 
 Maintain this page in place. Keep local evidence private.
 
+## Save-free Edit · 13 December 2026
+
+Packaged dev.3 kept reloading the example editor because the example reported the upstream version. The preview now reports the running build version and keeps its isolated, read-only session. In a disposable Mac profile, the original package navigated eight times in under two seconds. With the fix, both Edit and Preview the editor reached Garage once per click. Chrome and WebKit passed, including closing and reopening the preview.
+
+All 50 preview and fork tests, JavaScript syntax checks, the Mac package smoke test and a synthetic model import passed. Package checks now compare the example state with the shipped script version and exercise both entry points. Public dev.3 assets are unchanged.
+
 ## Release signing · 13 December 2026
 
 Use the [direct signing command](desktop/UPDATES.md#release-owner) for the next authorized release. The owner approves the version in macOS without choosing a file. The previous setup tool remains available. All 37 fork tests passed. The new helper checked copies of the four dev.3 archives without requesting the real key. An isolated Swift key exercised signing and refusal of changed inputs. Live approval with this companion awaits the next authorized release.

@@ -18,6 +18,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ExampleModels(unittest.TestCase):
+    def test_preview_uses_the_running_build_even_when_the_upstream_version_differs(self):
+        version = app.VERSION + '-dev.3'
+        with patch.object(app.UPDATER, 'version', version):
+            state = E.response(app, 'state', {})
+        self.assertEqual(state['version'], version)
+        self.assertEqual(state['update'], {'state': 'idle', 'current': version})
+        self.assertTrue(state['editorExample'])
+
     def test_example_opens_as_a_normal_save_and_has_both_characters_and_real_garage_models(self):
         data = E.example_bytes()
         app.validate_recovery(data)

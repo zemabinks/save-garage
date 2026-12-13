@@ -103,6 +103,9 @@ def smoke(command, version, models=False, gui=None, evidence=None):
             model_status=json.loads(get('/api/mymods/hq'))
             assert model_status.get('state')!='running' and model_status.get('have',{}).get('cars',0)==0
             example=json.loads(get('/api/editor-example/state')); assert example['hasSession'] and len(example['slots'])>=1
+            # The sandbox resets sessionStorage on navigation, so even one version mismatch loops forever.
+            assert example['version'] == example['update']['current'] == version
+            assert f'src="app.js?v={version}"' in get('/?editor-example=1').decode()
             garage=json.loads(get('/api/editor-example/garage')); assert isinstance(garage,dict) and 'error' not in garage
             try: post('/api/editor-example/patch')
             except urllib.error.HTTPError as error: assert error.code in (403,405)

@@ -169,7 +169,24 @@ async function run() {
     if (Number(cars)===184) {
       for (const key of ['rim_offset','rim_offset_f','rim_offset_r']) assert.equal(index.fitment[key].n,6);
     }
-    const report = {status:'passed',modelTest:'local fixture import',controlledProxyHttp:407,outboundModelBytes:0,nativePickerRepliesSimulated:native,chooserCancelled:true,customLocationRemembered:true,
+    // A packaged version mismatch can reload the example forever even if its API returns 200.
+    const preview = await browser.newPage();
+    let previewLoads = 0;
+    preview.on('request', request => {
+      if (request.isNavigationRequest() && new URL(request.url()).searchParams.get('editor-example')==='1') previewLoads++;
+    });
+    await preview.goto(base);
+    for (const opener of ['.step[data-view="edit"]','[data-editor-preview]']) {
+      await preview.locator(opener).click();
+      const dialog = preview.locator('.ep-frame');
+      const editor = dialog.frameLocator('iframe');
+      await editor.locator('#task-cars').click();
+      await editor.locator('[data-gb-d]').first().waitFor();
+      await dialog.locator('[data-example-close]').click();
+      await dialog.waitFor({state:'detached'});
+    }
+    assert.equal(previewLoads,2,'Each entry to the example editor should load it once');
+    const report = {status:'passed',previewLoads,modelTest:'local fixture import',controlledProxyHttp:407,outboundModelBytes:0,nativePickerRepliesSimulated:native,chooserCancelled:true,customLocationRemembered:true,
       graphicalImport:true,nativePickerRequests:nativeRequests,importedCars:status.have.cars,importedFiles:status.have.files,servedFromSelectedFolder:true};
     await fs.writeFile(evidence,JSON.stringify(report,null,2)+'\n');
     console.log(report);
