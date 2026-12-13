@@ -1,2 +1,4 @@
-cryptography>=41.0.0,<45.0.0
+# The last Intel Mac wheels are universal2. Newer macOS wheels require Apple silicon.
+cryptography>=48.0.1,<49; sys_platform == "darwin" and platform_machine == "x86_64"
+cryptography>=51.0.1,<52; sys_platform != "darwin" or platform_machine != "x86_64"
 psutil>=7.0.0,<8.0.0
