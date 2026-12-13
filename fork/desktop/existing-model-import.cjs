@@ -78,6 +78,13 @@ async function run() {
     }
     await openChooser();
     assert((await chooser.locator('input').inputValue()).endsWith('car-editor'));
+    const viewport = page.viewportSize();
+    await page.setViewportSize({width:390, height:844});
+    await page.evaluate(() => SGAppearance.chooseSize('200'));
+    assert(await chooser.locator('input').evaluate(input => input.clientWidth > 150),
+      'The folder path should remain readable with large text');
+    await page.evaluate(() => SGAppearance.chooseSize('100'));
+    await page.setViewportSize(viewport);
     await chooser.getByRole('button',{name:'Cancel'}).click();
     assert.equal((await (await fetch(base+'/api/mymods/hq')).json()).state,'idle');
     await openChooser();
@@ -125,6 +132,12 @@ async function run() {
     console.log('Selected archive',result.found?.cars,result.found?.files,'dialogs',await page.locator('dialog[open]').evaluateAll(nodes=>nodes.map(el=>[el.className,el.innerText.slice(-340)])));
     assert.equal(result.found.cars,Number(cars));
     const importButton=dialog.getByRole('button',{name:'Import this zip'});
+    await importButton.waitFor();
+    await source.fill(folder);
+    assert.equal(await importButton.count(),0,'An edited path must invalidate the old archive');
+    await source.fill(archive);
+    await source.press('Enter');
+    await importButton.waitFor();
     console.log('Preview of selected ZIP:',await dialog.locator('.cm-picker p').innerText());
     console.log('Import button enabled:',await importButton.isEnabled());
     const [post] = await Promise.all([
