@@ -32,6 +32,8 @@ const watch = pg => {
 };
 async function newPage(opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', ...opts });
+  // Start the keyboard walkthrough after first-run model setup.
+  await ctx.addInitScript(() => localStorage.setItem('sg-car-models-offered', '1'));
   const pg = await ctx.newPage();
   watch(pg);
   return { ctx, pg };
