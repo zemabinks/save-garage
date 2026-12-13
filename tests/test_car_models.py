@@ -220,6 +220,8 @@ car_models._install(sys.argv[3],sys.argv[4])
         mmhq._run(str(self.zip), store)
         (store / 'mm-hq/blista.glb').unlink()
         self.assertFalse(car_models.status(self.root)['ready'])
+        with self.assertRaisesRegex(mmhq.ImportError_, 'incomplete'):
+            mmhq._inventory(store / 'mm-hq')
 
     def test_status_checks_each_installed_file_once_and_rechecks_after_changes(self):
         store = car_models.store(self.root)
@@ -548,6 +550,28 @@ class Routes(ModelSetup):
             app.H.do_GET(handler)
         self.assertEqual(handler._send.call_args.args[0], 200)
         self.assertEqual(handler._send.call_args.kwargs['raw'], b'local model')
+
+    def test_large_models_are_streamed_with_the_same_length_and_headers(self):
+        import app
+        folder = car_models.store(self.root) / 'mm-hq'
+        folder.mkdir(parents=True)
+        payload = bytes(range(256)) * 4096 + b'last chunk'
+        (folder / 'blista.glb').write_bytes(payload)
+        handler = self.handler('/mm-hq/blista.glb')
+        handler.send_response = mock.Mock()
+        handler.send_header = mock.Mock()
+        handler.end_headers = mock.Mock()
+        handler.wfile = mock.Mock()
+        with mock.patch.object(app, 'DATA', self.root):
+            app.H.do_GET(handler)
+        handler.send_response.assert_called_once_with(200)
+        headers = dict(c.args for c in handler.send_header.call_args_list)
+        self.assertEqual(headers['Content-Length'], str(len(payload)))
+        self.assertEqual(headers['Cache-Control'], 'no-cache')
+        self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
+        chunks = [c.args[0] for c in handler.wfile.write.call_args_list]
+        self.assertLessEqual(max(map(len, chunks)), 256 * 1024)
+        self.assertEqual(b''.join(chunks), payload)
 
     def test_library_selection_survives_restart_and_serves_models(self):
         import app

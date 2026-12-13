@@ -619,7 +619,10 @@ def _inventory(folder, deep=False, progress=None, *, recorded=None):
     for i, name in enumerate(files):
         path = folder / name
         # One non-following lookup checks the file type and the committed size together.
-        info = os.stat(path, follow_symlinks=False)
+        try:
+            info = os.stat(path, follow_symlinks=False)
+        except FileNotFoundError as exc:
+            raise ImportError_('incomplete') from exc
         if not stat.S_ISREG(info.st_mode):
             raise ImportError_('incomplete')
         if recorded is not None:
