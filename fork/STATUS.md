@@ -14,8 +14,10 @@ Maintain this page in place. Keep local evidence private.
 
 [Windows](https://github.com/zemabinks/save-garage/actions/runs/49132191803) passed installed and portable encryption and decryption in the browser and desktop window with a simulated service. [Both Mac disk images](https://github.com/zemabinks/save-garage/actions/runs/49131891902) matched their respective ZIPs. On one Intel Mac, four warm starts to first state took 892 ms median on dev.2 and 1,079 ms on the candidate. Keep rollback protection when investigating startup cost.
 
-## Next release
+## Published · 13 December 2026
 
-[1.60.1-dev.2](https://github.com/zemabinks/save-garage/releases/tag/v1.60.1-dev.2) at d7200d64 remains public. Keep the dev.1 recovery point. The production key is enrolled in the owner’s Mac Keychain. Only the public key is pinned. No production update has been signed or published. Follow the [owner procedure](desktop/UPDATES.md) after release authorization. Existing users need a first manual install to establish trust. The updater replaces the engine and interface while keeping the launcher.
+[1.60.1-dev.3](https://github.com/zemabinks/save-garage/releases/tag/v1.60.1-dev.3) is public as an unofficial prerelease at [def28dd2](https://github.com/zemabinks/save-garage/commit/def28dd282944996251fbc262bc7b0d2decce1cd). The download table covers Windows x64, Intel Mac, Apple Silicon Mac and Linux x64. Users of dev.2 and earlier need one manual install. The published update manifest and signature passed verification for all four targets. Follow the [owner procedure](desktop/UPDATES.md) for future releases. Keep the dev.1 recovery point.
+
+The [Windows check](https://github.com/zemabinks/save-garage/actions/runs/49159457509) passed encryption and decryption with a simulated service in both app and browser modes for the installer and portable ZIP. [Both Mac disk images](https://github.com/zemabinks/save-garage/actions/runs/49159719575) matched the release ZIPs. No real console transfer, live GarlicSaves job or fresh model pack download was part of this verification.
 
 Keep [PR #391](https://github.com/NotHGM/save-garage/pull/391) independent. Clean main matches upstream 4232e85d. Live console transfers, Xbox and the [PS5 Pro check](PS5-PRO-TEST.md) remain unverified.
