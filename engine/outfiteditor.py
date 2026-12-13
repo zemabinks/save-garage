@@ -525,10 +525,12 @@ class _Evidence:
                 out.append(_hex(g))
         return sorted(out)
 
-    def guesses(self):
+    def guesses(self, untested=None):
         """{garment: StateName}, hex, for each untested() piece: the state the page writes for it when the character's
         allowUntested is on (guess)."""
-        return {h: _hex(self.guess(int(h, 16))) for h in self.untested()}
+        if untested is None:
+            untested = self.untested()
+        return {h: _hex(self.guess(int(h, 16))) for h in untested}
 
     def model_states(self):
         """{garment: StateName}, hex, for this character's catalogue wardrobe items never worn here whose model's other
@@ -680,7 +682,7 @@ def read(b):
         c['wholeOutfits'] = sorted(sorted(_hex(g) for g in w) for w in ev.whole_kits if w)
         c['untested'] = ev.untested()
         c['modelStates'] = ev.model_states()
-        c['guessStates'] = ev.guesses()
+        c['guessStates'] = ev.guesses(c['untested'])
         c['barePreset'] = BARE.get(who)             # "Remove all clothing": the game's Nudist look for this character (BARE)
         c['noShow'] = tryonpieces.NO_SHOW_IDS[who]  # 1.57.0: refused as not_shown (NOT SHOWN, GitHub #297)
         chars.append(c)
