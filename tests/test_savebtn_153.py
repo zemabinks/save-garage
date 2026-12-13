@@ -21,6 +21,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
@@ -67,6 +68,33 @@ class Store(unittest.TestCase):
                          ('sdimg_SAVEDATASARC0005', 1, ['3:4'], {'money': {'1:2': {'newValue': 5}}}))
         self.store.drop(k)
         self.assertEqual(self.store.get([k]), {})
+
+    def test_overlapping_requests_keep_a_complete_draft(self):
+        key = 'a' * 32
+        start = threading.Barrier(6)
+
+        def write(n):
+            store = drafts.Store(self.store.dir)  # a fresh Store for each request
+            start.wait(timeout=10)
+            store.put(key, 'f', {'value': n, 'text': str(n) * 10000})
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(write, range(6)))
+        draft = self.store.get([key])[key]['draft']
+        self.assertIn(draft['value'], range(6))
+        self.assertEqual(draft['text'], str(draft['value']) * 10000)
+
+    def test_damaged_timestamp_does_not_break_other_saves(self):
+        key, other = 'a' * 32, 'b' * 32
+        self.store.put(key, 'f', {'value': 1})
+        path = self.store.dir / (key + '.json')
+        record = json.loads(path.read_text('utf-8'))
+        record['at'] = None
+        path.write_text(json.dumps(record), 'utf-8')
+        self.store.put(other, 'g', {'value': 2})
+        kept = self.store.get([key, other])
+        self.assertEqual(kept[key]['draft'], {'value': 1})
+        self.assertEqual(kept[other]['draft'], {'value': 2})
 
     def test_the_key_is_the_save(self):
         a = drafts.key_for('sdimg_SAVEDATASARC0005', b'abc')

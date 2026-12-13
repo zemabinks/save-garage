@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -18,6 +19,7 @@ MAX_DRAFT = 1 << 20            # one save's draft, as JSON
 MAX_FILES = 40                 # drafts kept at most (the newest)
 MAX_TOTAL = 16 << 20           # bytes kept at most, all drafts together
 MAX_AGE = 30 * 86400           # a draft not touched for 30 days goes
+_WRITE_LOCK = threading.Lock()  # the threaded server makes a new Store for each request
 SECRETISH = re.compile(r'token|password|passwd|secret|cookie|auth|credential|apikey', re.I)
 
 
@@ -77,14 +79,16 @@ class Store:
         if len(text.encode('utf-8')) > MAX_DRAFT:
             raise DraftError('draft too big')
         self.dir.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + '.tmp')
-        tmp.write_text(text, 'utf-8')
-        os.replace(tmp, path)
-        self.prune(now, keep=key)
+        tmp = path.with_name(f'{os.getpid()}.{path.name}.tmp')
+        with _WRITE_LOCK:
+            tmp.write_text(text, 'utf-8')
+            os.replace(tmp, path)
+            self.prune(now, keep=key)
         return rec
 
     def drop(self, key):
-        self._path(key).unlink(missing_ok=True)
+        with _WRITE_LOCK:
+            self._path(key).unlink(missing_ok=True)
 
     def prune(self, now=None, keep=None):
         """Old drafts go: older than MAX_AGE, then the oldest past MAX_FILES or MAX_TOTAL (never the one just kept)."""
@@ -103,7 +107,9 @@ class Store:
         for p, st in files:
             at = st.st_mtime
             try:
-                at = json.loads(p.read_text('utf-8')).get('at', at)
+                stamp = json.loads(p.read_text('utf-8')).get('at')
+                if type(stamp) is int and 0 <= stamp < 2 ** 63:
+                    at = stamp
             except (OSError, ValueError, AttributeError):
                 pass
             if now - at > MAX_AGE and p.stem != keep:
