@@ -1872,6 +1872,8 @@
       S.copyOpen = false; S.copyTo = {}; S.deleted = false;
       const recovered = st.recoveredFrom && st.recoveredFrom === S.state?.draftSession;   // a recovery made from what was open
       const keepDrafts = recovered ? Object.fromEntries(Object.entries(S.drafts).filter(([file]) => file !== st.recoveredSlot)) : {};
+      // A replacement can have the same slot name and URLs. Do not join reads for the previous revision.
+      GETS.clear(); S.worldBusy = {}; S.mainKey = '';
       S.sig = sig; S.detail = {}; S.stats = {}; S.comp = {}; S.trophies = {}; S.world = {}; S.sd = {}; S.stuntSel = {}; S.stuntTick = {}; S.stuntKeys = {}; S.stuntPick = {}; S.drafts = keepDrafts; S.items = {}; S.garage = {}; S.preview = {};
       // 1.57.0 (pendslot-157): the bar's question and its last refusal were the old download's.
       // A question kept from it (S.saveAsk names a save by its file, and the next download has the same files) would
@@ -2465,7 +2467,10 @@
     const job = st.job || {};
     const s = slotOf(S.slot);
     const key = view === 'help' ? 'help' : [view, view === 'credits' ? flowView(st) : '', st.console?.host, st.paired, st.pairingStatus, st.rememberPairing, st.hasSession, S.sig, st.readyToUpload,   // Help never changes, so its open answers stay open
-      view === 'edit' ? [S.slot, S.tab, job.kind === 'recover' && job.status === 'done', st.reuseSummary?.localGroup && st.reuseSummary.sourceDate, S.detail[S.slot] ? 1 : 0, S.stats[S.slot] ? 1 : 0, S.items[S.slot] ? 1 : 0, S.catalog ? 1 : 0, S.garage[S.slot] ? 1 : 0, s?.modified, JSON.stringify(s?.applied || null), s?.decrypt || '', s?.decryptError?.code || '', s?.decryptStale ? 1 : 0,
+      view === 'edit' ? [S.slot, S.tab, job.kind === 'recover' && job.status === 'done', st.reuseSummary?.localGroup && st.reuseSummary.sourceDate,
+        needsDetail(S.tab) && S.detail[S.slot] ? 1 : 0, S.tab === 'all' && S.stats[S.slot] ? 1 : 0,
+        (S.tab === 'wardrobe' || S.tab === 'npcswap') && S.items[S.slot] ? 1 : 0,
+        S.tab === 'wardrobe' && S.catalog ? 1 : 0, S.tab === 'garage' && S.garage[S.slot] ? 1 : 0, s?.modified, JSON.stringify(s?.applied || null), s?.decrypt || '', s?.decryptError?.code || '', s?.decryptStale ? 1 : 0,
         (st.slots || []).map(x => x.decrypt || '').join('')].join(',') : '',
       view === 'connect' ? [S.searching, JSON.stringify(S.consoles)].join(',') : '',
       ['connect', 'download'].includes(view) ? [st.savesHere, st.savesFolder].join(',') : '',
@@ -26620,27 +26625,39 @@
   }
 
   // ---- after the edit view renders: load what it needs
+  const needsDetail = tab => !['overview', 'money', 'trophies', 'wardrobe', 'npcswap', 'garage', 'teleport'].includes(tab);
   async function afterEdit() {
     const s = slotOf(S.slot);
     if (!s || pendingDec(s)) return;            // nothing to read until it is decrypted (1.56.0)
-    const file = s.file;
-    if (!SECTIONS.some(([id]) => id === S.tab) || S.tab === 'overview') {   // the overview's rings come from World, read in the background
+    const file = s.file, {detail, tab} = S;
+    // The per-save maps are replaced together on a revision change. A late read must never touch a new draft.
+    const current = () => S.detail === detail && S.slot === file && !S.editorPreview && viewFor(S.state) === 'edit';
+    const refresh = () => { if (current() && S.tab === tab) { S.mainKey = ''; renderMain(); } };
+    const read = async (target, path) => {
+      try { target[file] = await api('/api/' + path + '?file=' + encodeURIComponent(file)); }
+      catch (e) { target[file] = {failed: e.code || 'request_failed'}; }
+    };
+    const overview = !SECTIONS.some(([id]) => id === tab) || tab === 'overview';
+    if (overview || tab === 'teleport' || (tab === 'world' && detail[file] && !detail[file].failed)) {
       if (!S.world[file] && !S.worldBusy?.[file]) {
-        (S.worldBusy ??= {})[file] = true;
-        try { S.world[file] = await api('/api/world?file=' + encodeURIComponent(file)); } catch (e) { S.world[file] = {failed: e.code || 'request_failed'}; }
-        delete S.worldBusy[file];
+        const busy = S.worldBusy ??= {};
+        busy[file] = true;
+        await read(S.world, 'world');
+        delete busy[file];
+        if (!current()) return;
         const panelEl = $('#panel');
-        if (S.slot === file && viewFor(S.state) === 'edit') {
-          if (S.tab === 'world' || S.tab === 'teleport') { S.mainKey = ''; renderMain(); }
-          else if (panelEl && S.tab === 'overview') panelEl.innerHTML = panelOverview(slotOf(file));   // only the cards: the page keeps its focus
-        }
+        if (S.tab === 'world' || S.tab === 'teleport') { S.mainKey = ''; renderMain(); }
+        else if (panelEl && S.tab === 'overview') panelEl.innerHTML = panelOverview(slotOf(file));
       }
       renderCounts();
       return;
     }
-    if (S.tab === 'trophies') {                                       // the Completion data its picks go through, then each trophy's state
-      if (!S.comp[file]) { try { S.comp[file] = await api('/api/completion?file=' + encodeURIComponent(file)); } catch (e) { S.comp[file] = {failed: e.code || 'request_failed'}; } S.mainKey = ''; renderMain(); }
-      if (!S.trophies[file]) { try { S.trophies[file] = await api('/api/trophies?file=' + encodeURIComponent(file)); } catch (e) { S.trophies[file] = {failed: e.code || 'request_failed'}; } S.mainKey = ''; renderMain(); }
+    if (S.tab === 'trophies') {
+      if (!S.comp[file]) {
+        await read(S.comp, 'completion');
+        if (!current() || S.tab !== tab) return;
+      }
+      if (!S.trophies[file]) { await read(S.trophies, 'trophies'); refresh(); }
       return;
     }
     if (S.tab === 'wardrobe') {
@@ -26649,57 +26666,49 @@
       m3dLoad();
       if (!S.catalog || !S.items[file]) {      // the catalogue once, then what this save has
         if (!S.catalog) { try { S.catalog = await api('/api/items/catalog'); } catch (e) { S.catalog = {failed: e.code || 'request_failed'}; } }
-        if (!S.items[file]) { try { S.items[file] = await itemsGet(file); } catch (e) { S.items[file] = {failed: e.code || 'request_failed'}; }
-          if (!S.items[file].failed) ofPrune(file); }
-        S.mainKey = ''; renderMain(); return;
+        if (!current() || S.tab !== tab) return;
+        if (!S.items[file]) { try { S.items[file] = await itemsGet(file); } catch (e) { if (detail === S.detail) S.items[file] = {failed: e.code || 'request_failed'}; }
+          if (detail === S.detail && !S.items[file].failed) ofPrune(file); }
+        refresh(); return;
       }
     }
     if (S.tab === 'npcswap' && !S.items[file]) {                   // the looks, as the Wardrobe reads them (GET /api/items, itemsGet)
-      try { S.items[file] = await itemsGet(file); } catch (e) { S.items[file] = {failed: e.code || 'request_failed'}; }
-      if (!S.items[file].failed) ofPrune(file);
-      if (S.slot === file && S.tab === 'npcswap') { S.mainKey = ''; renderMain(); }
+      try { S.items[file] = await itemsGet(file); } catch (e) { if (detail === S.detail) S.items[file] = {failed: e.code || 'request_failed'}; }
+      if (detail === S.detail && !S.items[file].failed) ofPrune(file);
+      refresh();
       return;
     }
     if (S.tab === 'garage') m3dLoad();
     if (S.tab === 'garage' && !S.garage[file]) {                   // what this save has, and the model catalogue
-      try { S.garage[file] = await api('/api/garage?file=' + encodeURIComponent(file)); } catch (e) { S.garage[file] = {failed: e.code || 'request_failed'}; }
+      await read(S.garage, 'garage');
+      if (detail !== S.detail) return;
       if (!S.garage[file].failed && !S.garage[file].problem) gaTidy(file);
-      S.mainKey = ''; renderMain(); renderPending(); return;
+      refresh(); renderPending(); return;
     }
-    if (S.tab === 'teleport' && !S.world[file]) {                 // the position and the map come with World (read once: it takes seconds)
-      if (S.worldBusy?.[file]) return;
-      (S.worldBusy ??= {})[file] = true;
-      try { S.world[file] = await api('/api/world?file=' + encodeURIComponent(file)); } catch (e) { S.world[file] = {failed: e.code || 'request_failed'}; }
-      delete S.worldBusy[file];
-      if (S.slot === file && S.tab === 'teleport') { S.mainKey = ''; renderMain(); }
-      return;
-    }
-    if (S.tab !== 'money' && S.tab !== 'trophies' && S.tab !== 'wardrobe' && S.tab !== 'garage' && S.tab !== 'teleport' && !S.detail[file]) {
-      try { S.detail[file] = await api('/api/slot?file=' + encodeURIComponent(file)); } catch (e) { S.detail[file] = {failed: e.code || 'request_failed', featured: [], ammo: []}; }
-      S.mainKey = ''; renderMain(); return;
+    if (needsDetail(tab) && !detail[file]) {
+      await read(detail, 'slot');
+      if (detail[file].failed) Object.assign(detail[file], {featured: [], ammo: []});
+      refresh(); return;
     }
     if (S.tab === 'all' && !S.stats[file]) {
-      try { S.stats[file] = await api('/api/stats?file=' + encodeURIComponent(file)); } catch (e) { S.stats[file] = {failed: e.code || 'request_failed'}; }
-      S.mainKey = ''; renderMain(); return;
+      await read(S.stats, 'stats');
+      refresh(); return;
     }
     if (S.tab === 'data' && !S.sd[file]) {
-      try { S.sd[file] = {sections: (await api('/api/savedata?file=' + encodeURIComponent(file))).sections, cur: null, node: null}; }
-      catch (e) { S.sd[file] = {failed: e.code || 'request_failed'}; }
-      S.mainKey = ''; renderMain(); return;
-    }
-    if (S.tab === 'world' && !S.world[file]) {
-      try { S.world[file] = await api('/api/world?file=' + encodeURIComponent(file)); } catch (e) { S.world[file] = {failed: e.code || 'request_failed'}; }
-      S.mainKey = ''; renderMain(); return;
+      const sd = S.sd;
+      try { sd[file] = {sections: (await api('/api/savedata?file=' + encodeURIComponent(file))).sections, cur: null, node: null}; }
+      catch (e) { sd[file] = {failed: e.code || 'request_failed'}; }
+      refresh(); return;
     }
     if (S.tab === 'completion' && !S.comp[file]) {
-      try { S.comp[file] = await api('/api/completion?file=' + encodeURIComponent(file)); } catch (e) { S.comp[file] = {failed: e.code || 'request_failed'}; }
-      S.mainKey = ''; renderMain(); return;
+      await read(S.comp, 'completion');
+      refresh(); return;
     }
     if (S.tab === 'completion' && !S.comp[file].failed && !S.comp[file].again) {   // then the done lines a pick would still change (reapply.py)
       const C = S.comp[file];
       C.again = {};
       try { C.again = (await api('/api/completion/reapply?file=' + encodeURIComponent(file))).lines || {}; } catch (e) { C.again = {}; }
-      if (S.slot === file && S.tab === 'completion' && Object.keys(C.again).length) { S.mainKey = ''; renderMain(); }
+      if (Object.keys(C.again).length) refresh();
       return;
     }
     renderCounts();

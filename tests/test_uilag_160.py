@@ -80,6 +80,40 @@ class IdlePollChangesNothing(unittest.TestCase):
         self.assertIn("if (x && el.decSrc !== html)", fn(APP, 'decPatch'))
 
 
+class LateEditorReads(unittest.TestCase):
+    def test_returning_to_the_same_slot_name_never_reuses_the_old_read(self):
+        api = APP[APP.index('  const GETS ='):APP.index('  async function act(')]
+        reset = APP[APP.index('      GETS.clear();'):APP.index('      S.sig = sig;')]
+        editor = APP[APP.index('  const needsDetail ='):APP.index('  function renderCounts()')]
+        script = """
+const assert = require('node:assert/strict');
+const S = {detail:{}, garage:{}, slot:'slot', tab:'garage'}, SECTIONS = [['garage'],['money']];
+const slotOf = file => ({file}), viewFor = () => 'edit', pendingDec = () => false;
+const requests = [], fetch = () => new Promise(resolve => requests.push(resolve));
+const renderPending = () => {}, m3dLoad = () => {};
+let draws = 0, tidied = 0;
+const renderMain = () => draws++, gaTidy = () => tidied++;
+""" + api + editor + """
+(async () => {
+  const old = afterEdit();
+""" + reset + """
+  S.detail = {}; S.garage = {};
+  const next = afterEdit();
+  assert.equal(requests.length, 2);
+  S.tab = 'money';
+  requests[1]({ok:true, text:async ()=>'{"id":2}'});
+  await next;
+  requests[0]({ok:false, text:async ()=>'{"error":"no_slot"}'});
+  await old;
+  assert.deepEqual(S.garage.slot, {id:2});
+  assert.equal(draws, 0);
+  assert.equal(tidied, 1);
+})().catch(err => { console.error(err); process.exitCode = 1; });
+"""
+        r = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
 class HiddenPageAsksLess(unittest.TestCase):
     def test_poll_interval(self):
         self.assertIn("const POLL_MS = 1000, POLL_HIDDEN_MS = 5000;", APP)
