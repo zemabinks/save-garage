@@ -40,7 +40,11 @@ class DesktopDistribution(unittest.TestCase):
         self.assertTrue((self.stage/'engine/car_models.py').is_file())
         self.assertTrue((self.stage/'engine/editor_example.py').is_file())
         meta=json.loads((self.stage/'fork-build.json').read_text(encoding='utf-8'))
-        self.assertFalse(meta['official']); self.assertEqual(meta['updates'],'manual')
+        self.assertFalse(meta['official'])
+        pin = re.search(r"^PIN = bytes.fromhex\('([0-9a-f]{64})'\)$",
+                        (self.stage/'engine/fork_channel.py').read_text(encoding='utf-8'), re.M)
+        self.assertEqual(meta['updates'], 'signed-v1' if pin else 'manual')
+        self.assertEqual(meta['updateKey'], pin[1] if pin else None)
         page=(self.stage/'ui/index.html').read_text(encoding='utf-8')
         self.assertNotIn(b'\r', (self.stage/'ui/index.html').read_bytes())
         self.assertIn('Garage Development Build',page)

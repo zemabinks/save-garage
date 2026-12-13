@@ -1,5 +1,5 @@
 """Build two real disposable packages with an ephemeral pin and a loopback-only release feed."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -89,7 +89,10 @@ def packages(tmp, base, native_port):
         f.write("""
 if (location.port === '%s') {
   const timer = setInterval(() => {
-    const button = document.querySelector('dialog[open] [data-act="update-go"]:enabled');
+    // A brand new profile can offer optional model setup before the update check returns.
+    const close = document.querySelector('dialog[open] [data-cm-close]');
+    if (close) { close.click(); return; }
+    const button = document.querySelector('#update-dlg[open] [data-act="update-go"]:enabled');
     if (!button) return;
     if (button.textContent.trim() === 'Restart') clearInterval(timer);
     button.click();
@@ -210,11 +213,20 @@ def native(root, app, home, number):
     with (root / 'native.log').open('wb') as log:
         proc = subprocess.Popen([exe], env=environment(root, number), stdout=log, stderr=subprocess.STDOUT)
         try:
-            wait(lambda: (up.read_json(home / 'active.json') or {}).get('active') == NEW, 150)
+            def committed():
+                state = up.read_json(home / 'active.json') or {}
+                if proc.poll() is not None or state.get('failed'):
+                    raise RuntimeError('Native startup or health check failed')
+                return state.get('active') == NEW
+            wait(committed, 210)
             time.sleep(3)
             assert proc.poll() is None
             if not windows:
-                assert (root / 'native.log').read_bytes().count(b'Native editor loaded in WebKit') >= 2
+                wait(lambda: (root / 'native.log').read_bytes().count(b'Native editor loaded in WebKit') >= 2, 35)
+        except Exception:
+            print('Native window exit', proc.poll(), 'downloads', Feed.downloads,
+                  'files', [x.name for x in home.iterdir()] if home.is_dir() else [])
+            raise
         finally:
             if proc.poll() is None:
                 if windows:
@@ -230,9 +242,11 @@ def run():
     assert SYSTEM in channel.TARGETS
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / 'build_out', prefix='up-') as name, \
-            ThreadingHTTPServer(('127.0.0.1', 0), Feed) as server:
+            ThreadingHTTPServer(('127.0.0.1', 0), Feed) as server, ExitStack() as cleanup:
         server.daemon_threads = True
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        cleanup.callback(server.shutdown)
         tmp = Path(name)
         number = port()
         out = packages(tmp, 'http://127.0.0.1:%s' % server.server_port, number)
@@ -260,7 +274,6 @@ def run():
             finally:
                 if installed:
                     subprocess.run([app / 'unins000.exe', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], check=True)
-        server.shutdown()
         print('PASS', SYSTEM, cases, 'profile bytes preserved', flush=True)
 
 

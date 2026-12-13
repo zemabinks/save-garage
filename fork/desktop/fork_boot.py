@@ -35,8 +35,7 @@ def checked_slot(home, version, system):
         if channel.tree_digest(root, system) != entry['tree']:
             return None
         if system.startswith('macos-'):
-            subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', root],
-                           timeout=40, check=True, capture_output=True)
+            channel.check_bundle(root)
         return root / channel.TARGETS[system][2]
     except (OSError, up.UpdateError, subprocess.SubprocessError, ValueError):
         return None
@@ -158,6 +157,9 @@ def run(base_version):
     except OSError:
         return  # read-only media and protected locations retain manual downloads
     try:
+        # Only the serving child should have the engine startup watchdog.
+        import faulthandler
+        faulthandler.cancel_dump_traceback_later()
         raise SystemExit(supervise(home, system, base_version, exe))
     finally:
         lock.release()

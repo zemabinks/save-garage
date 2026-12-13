@@ -1,6 +1,7 @@
 """The isolated fork channel cannot authorize official or unsigned package installation."""
 import io
 import json
+import os
 from pathlib import Path
 import secrets
 import stat
@@ -149,7 +150,7 @@ def test_failed_download_preserves_existing_files(signed, tmp_path, bad, monkeyp
 
 
 @pytest.mark.parametrize('member,target', [
-    ('../escaped', None), ('Contents/file', '/absolute'), ('Contents/file', '../../outside'),
+    ('../escaped', None), ('Contents/._metadata', None), ('Contents/file', '/absolute'), ('Contents/file', '../../outside'),
     ('Contents/link', 'dir'), ('Contents/a', '../missing')])
 def test_reject_unsafe_mac_members(tmp_path, member, target):
     top = channel.bundle('macos-x64')
@@ -168,6 +169,26 @@ def test_reject_unsafe_mac_members(tmp_path, member, target):
     with pytest.raises(up.UpdateError):
         channel.extract(buf, tmp_path, NEW, 'macos-x64')
     assert not (tmp_path / 'escaped').exists()
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='Signing is only supported on the offline POSIX host')
+def test_encrypted_owner_key_roundtrip(tmp_path, monkeypatch, capsys):
+    key = tmp_path / 'fixture.pem'
+    secret = secrets.token_hex(28).encode()
+    monkeypatch.setattr(signer, 'password', lambda prompt: secret)
+    monkeypatch.setattr(signer, 'ROOT', tmp_path / 'source')
+    signer.generate(key)
+    public = signer.unlock(key).public_key().public_bytes_raw()
+    text = capsys.readouterr().out
+    assert public.hex() in text and secret.decode() not in text and 'PRIVATE' not in text
+    assert key.read_bytes().startswith(b'-----BEGIN ENCRYPTED PRIVATE KEY-----')
+    with pytest.raises(FileExistsError):
+        signer.generate(key)
+    monkeypatch.setattr(signer, 'password', lambda prompt: b'wrong')
+    with pytest.raises(ValueError):
+        signer.unlock(key)
+    with pytest.raises(ValueError):
+        signer.generate(signer.ROOT / 'never.pem')
 
 
 def test_job_and_mutation_barriers(tmp_path):

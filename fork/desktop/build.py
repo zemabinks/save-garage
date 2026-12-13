@@ -123,6 +123,11 @@ UPDATER = fork_release.create({version!r}, DATA, CFG, G.proxy, sys.modules[__nam
     s = s[:start] + """para('Check automatically looks for new development builds at startup and every 6 hours. You can also check manually.',
           'Download and install verifies the selected build. Finish your edits, then choose Restart. If installation is unavailable, open the download page.',""" + s[end:]
     s = s.replace('Update automatically', 'Check automatically')
+    s = s.replace('Save Garage is up to date', 'This development build is up to date')
+    s = s.replace('Save Garage ${u.latest} is out', 'Development build ${u.latest} is available')
+    s = s.replace('Installing Save Garage ${u.latest', 'Installing development build ${u.latest')
+    s = change(s, 'This version needs a newer Python than the one this copy came with, so it has to be downloaded by hand. Download it from the release page.',
+               'This update also changes the desktop launcher. Download the full build to continue.')
     s = change(s, 'S.restarting.down || st.version !== S.restarting.from', "S.restarting.down || st.version !== S.restarting.from || st.update?.error === 'start_failed'")
     s = change(s, 'Save Garage couldn’t reach GitHub. It keeps working on the version you have.', 'Couldn’t check for a verified update. Your current build still works.')
     s = change(s, 'Every update is signed by the maintainer and checked before it installs. Your saves, backups and sign-in are never touched.',
@@ -282,7 +287,8 @@ def build(version, model_gui=False):
         smoke(renamed/'Contents/MacOS'/NAME, 'mac', 'preview')
         zipout=OUT/(stem+'.zip')
         if zipout.exists(): zipout.unlink()
-        run('ditto','-c','-k','--keepParent',renamed,zipout)
+        # Resource sidecars from the build drive would become extra files in the signed bundle.
+        run('ditto','-c','-k','--norsrc','--noextattr','--keepParent',renamed,zipout)
         dmgstage=BUILD/'dmg'; dmgstage.mkdir(exist_ok=True)
         link=dmgstage/renamed.name
         if link.exists(): shutil.rmtree(link)

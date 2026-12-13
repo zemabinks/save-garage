@@ -5,6 +5,7 @@ import os
 import platform
 import re
 import stat
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -119,6 +120,8 @@ def _mac_zip(archive, dest, top):
             raise up.UpdateError('too_large')
         for member in z.infolist():
             parts = up.safe_parts(member.filename, top)
+            if any(part.startswith('._') for part in parts):
+                raise up.UpdateError('bad_archive', 'unexpected Mac resource sidecar')
             mode = member.external_attr >> 16
             kind = stat.S_IFMT(mode)
             if member.flag_bits & 1 or member.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
@@ -152,12 +155,22 @@ def _mac_zip(archive, dest, top):
             raise up.UpdateError('bad_archive')
 
 
+def check_bundle(root):
+    try:
+        subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', root],
+                       timeout=60, check=True, capture_output=True)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise up.UpdateError('bad_archive', 'bundle integrity check failed') from e
+
+
 def extract(archive, dest, version, system):
     top = bundle(system)
     root = dest / top
     try:
         if system.startswith('macos-'):
             _mac_zip(archive, dest, top)
+            if os.sys.platform == 'darwin':
+                check_bundle(root)
             meta = root / 'Contents/Resources/fork-build.json'
         else:
             up.unpack(archive, dest, 'tar' if system == 'linux-x64' else 'zip', top=top)
