@@ -179,6 +179,7 @@ function disposeGeometry(g) {
   if (!g.userData?.sgCached) g.dispose();
 }
 export const disposeTree = root => root?.traverse(o => {
+  if (o.isSkinnedMesh) o.skeleton?.dispose();   // the rig's bone texture belongs to the copy, outside its materials
   if (o.geometry) disposeGeometry(o.geometry);
   for (const m of [].concat(o.material || [])) {
     for (const v of Object.values(m)) if (v && v.isTexture && !v.userData?.sgCached) v.dispose();

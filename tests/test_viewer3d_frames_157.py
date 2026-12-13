@@ -118,6 +118,11 @@ const w = new V.Viewer(host(), {quality: 'web', onDemand: true, onTick: () => { 
 const rw = r(); settle();
 turns = 3; w.render();
 out.onDemand = frames(rw, 5);
+out.freed = [];
+const cached = {userData:{sgCached:true}, dispose:()=>out.freed.push('shared')};
+V.disposeTree({traverse:visit => visit({isSkinnedMesh:true, geometry:cached,
+  skeleton:{dispose:()=>out.freed.push('skeleton')},
+  material:{map:{...cached, isTexture:true}, dispose:()=>out.freed.push('material')}})});
 console.log(JSON.stringify(out));
 process.exit(0);
 """
@@ -142,6 +147,9 @@ class OneDrawAFrame(unittest.TestCase):
             if r.returncode:
                 raise AssertionError(r.stderr or r.stdout)
             cls.out = json.loads(r.stdout.strip().splitlines()[-1])
+
+    def test_dispose_releases_bone_textures_and_keeps_shared_assets(self):
+        self.assertCountEqual(self.out['freed'], ['skeleton', 'material'])
 
     def test_the_turntable_draws_once_a_frame(self):
         self.assertEqual(self.out['turntable']['draws'], [1] * 5)       # was 2: the 'change' listener and the loop
