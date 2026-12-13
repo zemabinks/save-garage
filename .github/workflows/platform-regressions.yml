@@ -24,9 +24,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $sha = gh run view 49126974521 -R zemabinks/save-garage --json headSha --jq .headSha
-          if ($sha -ne '7ab339711c1132e96cf26e7c9aaff1e9a75509c7') { exit 1 }
-          gh run download 49126974521 -R zemabinks/save-garage -n development-windows-x64 --dir artifacts
+          $sha = gh run view 49143237626 -R zemabinks/save-garage --json headSha --jq .headSha
+          if ($sha -ne 'def28dd282944996251fbc262bc7b0d2decce1cd') { exit 1 }
+          gh run download 49143237626 -R zemabinks/save-garage -n development-windows-x64 --dir artifacts
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-FileHash artifacts/* | ForEach-Object { Write-Output "$($_.Hash) $(Split-Path $_.Path -Leaf)" }
           python -m zipfile -e artifacts/GarageDevBuild-1.60.1-dev.3-windows-x64.zip build
