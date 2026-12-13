@@ -261,7 +261,9 @@ class StudioFixWiring(unittest.TestCase):
     def test_css(self):
         for sel in ('.st-tips {', '.st-nudge {', '.st-opt-sub {', '.st-list.st-list-1 {', '.st-list > .st-trunk-go {'):
             self.assertIn(sel, self.css)
-        self.assertIn('grid-template-columns: repeat(6, minmax(0, 1fr))', self.css)   # 11 sections in two rows
+        self.assertIn('grid-template-columns: repeat(4, minmax(0, 1fr))', self.css)   # room for names and counts
+        self.assertIn('.st .st-impb {', self.css)   # the compact button must outrank .st button
+        self.assertIn('.st .st-save {', self.css)
         # Save Garage's tokens only, no colour of the studio's own
         tail = self.css[self.css.index('/* 1.57.1'):]
         self.assertEqual(re.findall(r'#[0-9a-fA-F]{3,8}\b', tail), [])

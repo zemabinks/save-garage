@@ -15,7 +15,7 @@
 body.st-open { overflow: hidden; }
 .st {
   --st-cars: 15rem;
-  --st-side: clamp(26rem, 33vw, 42rem);
+  --st-side: min(46vw, clamp(26rem, 33vw, 42rem));
   --st-gap: var(--sg-space-3);
   --st-row-h: 2.5rem;
   position: fixed; inset: 0; z-index: 900; margin: 0 !important; max-width: none !important;
@@ -34,17 +34,17 @@ body.st-open { overflow: hidden; }
 .st-top, .st-strip, .st-panel { background: var(--sg-surface-1); border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-lg); box-shadow: var(--sg-elev-1); }
 
 /* top bar: the studio's name, the car, the counts, Undo and Redo, Done */
-.st-top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sg-space-3); min-width: 0; padding: var(--sg-space-2) var(--sg-space-3); }
+.st-top { grid-column: 1 / -1; overflow-x: auto; display: flex; align-items: center; gap: var(--sg-space-3); min-width: 0; padding: var(--sg-space-2) var(--sg-space-3); }
 .st-icon { width: var(--sg-control-h-sm); height: var(--sg-control-h-sm); flex: none; display: grid; place-items: center; padding: 0; border: 1px solid transparent;
   border-radius: var(--sg-radius-pill); background: transparent; color: var(--sg-text-2);
   transition: background-color var(--sg-dur-fast) var(--sg-ease-out), color var(--sg-dur-fast) var(--sg-ease-out); }
 .st-icon:hover:not(:disabled) { background: rgb(255 255 255 / .07); color: var(--sg-text-1); }
-.st-brand { font: var(--sg-display-weight) calc(var(--sg-display-scale) * 1.375rem)/1 var(--sg-font-display); font-stretch: var(--sg-display-stretch);
+.st-brand { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--sg-display-weight) calc(var(--sg-display-scale) * 1.375rem)/1 var(--sg-font-display); font-stretch: var(--sg-display-stretch);
   letter-spacing: var(--sg-tracking-display); white-space: nowrap; }
 .st-top .risk, .st-top .pm-badge { white-space: nowrap; flex: none; }
 .st-title { display: flex; align-items: baseline; gap: var(--sg-space-2); min-width: 0; margin-inline-start: var(--sg-space-2); padding-inline-start: var(--sg-space-3);
   border-inline-start: 1px solid var(--sg-line-2); overflow: hidden; }
-.st-title b { font: 700 var(--sg-text-body)/1.2 var(--sg-font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.st-title b { flex-shrink: 0; max-width: 100%; font: 700 var(--sg-text-body)/1.2 var(--sg-font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .st-kicker { color: var(--sg-text-3); font-size: var(--sg-text-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-pill { display: inline-flex; align-items: center; min-height: 1.35rem; padding: .05rem .55rem; border-radius: var(--sg-radius-pill); border: 1px solid var(--sg-line-2);
   font-size: .75rem; font-weight: 650; color: var(--sg-text-2); white-space: nowrap; align-self: center; }
@@ -119,9 +119,9 @@ body.st-open { overflow: hidden; }
 
 /* the parts panel on the right: the sections as the Garage's segmented tabs, then the list */
 .st-panel { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.st-rail { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; margin: var(--sg-space-2); padding: .25rem;
+.st-rail { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 45%; overflow-y: auto; gap: .25rem; margin: var(--sg-space-2); padding: .25rem;
   border-radius: var(--sg-radius-md); background: var(--sg-surface-sunken); border: 1px solid var(--sg-line-1); }
-.st-rail-b { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 0; min-height: 2.25rem; padding: .3rem .35rem;
+.st-rail-b { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .25rem; min-width: 0; min-height: 2.25rem; padding: .3rem .18rem;
   border: 1px solid transparent; border-radius: calc(var(--sg-radius-md) - 3px); background: transparent; color: var(--sg-text-2); white-space: nowrap;
   transition: background-color var(--sg-dur-fast) var(--sg-ease-out), border-color var(--sg-dur-fast) var(--sg-ease-out), color var(--sg-dur-fast) var(--sg-ease-out); }
 .st-rail-ic { display: inline-grid; }
@@ -328,7 +328,7 @@ body.st-open #toast { z-index: 960; }
 /* SEARCH EVERY VEHICLE and the explanations toggle (?), under the section tabs; its results: a part, its list and
    vehicle on one line, the count opens the vehicles that have it, the arrow opens its list */
 .st-gbar { display: flex; align-items: center; gap: var(--sg-space-2); margin: 0 var(--sg-space-3) var(--sg-space-2); flex: none; }
-.st-gbar .st-search.st-gsearch { flex: 1 1 auto; margin: 0; }
+.st-gbar .st-search.st-gsearch { min-width: 0; flex: 1 1 auto; margin: 0; }
 .st-search.st-gsearch.is-on { border-color: var(--sg-input-border-focus); }
 .st-helpb { width: var(--sg-control-h-sm); height: var(--sg-control-h-sm); flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--sg-line-control);
   border-radius: var(--sg-radius-pill); background: transparent; color: var(--sg-text-2); font-weight: 750; }
@@ -435,19 +435,34 @@ body.st-open #toast { z-index: 960; }
   .st-car { grid-template-columns: 1fr; justify-items: center; padding: .35rem; }
   .st-car-t, .st-strip-h span, .st-allb span, .st-kicker { display: none; }
   .st-strip-h b { font-size: .8rem; }
-  .st-allb { justify-content: center; padding: .35rem; font-size: 0; }
+  .st .st-allb { justify-content: center; padding: .35rem; font-size: 0; }
   .st-allb .icon { width: 1.1rem; height: 1.1rem; }
 }
-@media (max-width: 1500px) { .st-rail-ic { display: none; } }   /* the section names whole before their icons */
+@media (max-width: 1600px) { .st-rail-ic { display: none; } }   /* the section names whole before their icons */
 @media (max-width: 1100px) { .st-count { display: none; } }
-@media (max-width: 1250px) { .st-impb { padding: .3rem .6rem; font-size: 0; gap: 0; } }   /* Import 3D models as its icon */
-@media (max-width: 900px) { .st-save { padding: .3rem .6rem; font-size: 0; gap: 0; } }
-@media (max-width: 900px) { .st { --st-side: 46vw; } .st-title { display: none; } }
+@media (max-width: 1370px) { .st .st-impb { padding: .3rem .6rem; font-size: 0; gap: 0; } }   /* Import 3D models as its icon */
+@media (max-width: 900px) { .st .st-save { padding: .3rem .6rem; font-size: 0; gap: 0; } }
+@media (max-width: 900px) {
+  .st-title { display: none; }
+  .st-rail { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.25rem), 1fr)); }
+}
+/* With larger text, use the narrow car strip and keep the camera controls off the car. */
+[data-text-size] .st-cams { flex-wrap: nowrap; overflow-x: auto; }
+[data-text-size] .st .st-impb, [data-text-size] .st .st-save { padding: .3rem .6rem; font-size: 0; gap: 0; }
+[data-text-size] .st-rail-ic, [data-text-size] .st-count { display: none; }
+[data-text-size] .st-rail { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr)); }
+@media (min-width: 1251px) {
+  [data-text-size] .st { --st-cars: 5rem; }
+  [data-text-size] .st-car { grid-template-columns: 1fr; justify-items: center; padding: .35rem; }
+  [data-text-size] .st-car-t, [data-text-size] .st-strip-h span, [data-text-size] .st-allb span, [data-text-size] .st-kicker { display: none; }
+  [data-text-size] .st .st-allb { justify-content: center; padding: .35rem; font-size: 0; }
+}
 /* a phone: the top bar, the cars as a row, the 3D view, then the parts, one under the other */
 @media (max-width: 700px) {
-  .st { --st-gap: var(--sg-space-2); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(12rem, 36vh) minmax(0, 1fr); }
-  .st-top { grid-column: 1; flex-wrap: nowrap; gap: var(--sg-space-2); padding: .35rem .5rem; }
-  .st-brand { font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .st { --st-gap: var(--sg-space-2); grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content 36vh minmax(18rem, 1fr); overflow-y: auto; }
+  .st-top { grid-column: 1; flex-wrap: nowrap; gap: .25rem; padding: .35rem .5rem; }
+  .st-brand { font-size: 1.05rem; }
+  .st-done { padding-inline: .5rem; }
   .st-top .risk, .st-top .pm-badge { display: none; }
   .st-strip { grid-column: 1; grid-row: 2; flex-direction: row; align-items: center; padding: .35rem; gap: .35rem; }
   .st-strip-h { display: none; }
@@ -464,7 +479,8 @@ body.st-open #toast { z-index: 960; }
   .st-cams button { min-width: 2.75rem; min-height: 2.75rem; }
   .st-cams { inset-inline-end: var(--sg-space-2); inset-inline-start: var(--sg-space-2); bottom: var(--sg-space-2); }
   .st .bd3-toggle { display: none; }
-  .st-rail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  [data-text-size] .st-rail { display: flex; overflow: auto; }
+  [data-text-size] .st-rail-b { flex: none; padding-inline: .45rem; }
   .st-impb, .st-save { min-height: 2.75rem; min-width: 2.75rem; justify-content: center; }
   .st-gbar { margin-inline: var(--sg-space-2); }
   .st-helpb { width: 2.75rem; height: 2.75rem; }
