@@ -184,10 +184,9 @@
     picker.append(list);
     const take = document.createElement('button'); take.type = 'button'; take.className = 'btn primary'; take.textContent = result.zip ? 'Import this zip' : 'Import this folder'; take.disabled = !result.found?.cars;
     take.addEventListener('click', async () => {
-      take.disabled = true; failure = '';
-      try { current = await request('import', {path: result.path}); picker.hidden = true; }
-      catch (error) { failure = error.message; }
-      paint(); if (current?.state === 'running') { clearTimeout(timer); timer = setTimeout(poll, 500); }
+      take.disabled = true;
+      if (await act('import', {path: result.path})) picker.hidden = true;
+      else take.disabled = false;
     });
     picker.append(take);
   }
@@ -244,26 +243,35 @@
     dialog.querySelector('[data-cm-diagnostics]').hidden = !(failure || j.state === 'error');
     if (j.storage?.requiredBytes) { const storage = document.createElement('p'); storage.className = 'note'; storage.textContent = `Storage required now: ${bytes(j.storage.requiredBytes)} · Available: ${bytes(j.storage.freeBytes)}`; message.append(storage); }
   }
-  async function poll() {
+  // Startup and the dialog share one library check. A new action supersedes any
+  // outstanding status response so a slow scan cannot undo a cancel or import.
+  let pending = null;
+  function poll() {
+    return pending || act();
+  }
+  function act(action, data = {}) {
     clearTimeout(timer);
     const wasRunning = current?.state === 'running';
-    try { current = await request(); failure = ''; }
-    catch (error) { failure = error.message; }
-    paint();
-    if (wasRunning && current?.state === 'done' && current.ready) globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed'));
-    if (current?.state === 'running') timer = setTimeout(poll, 700);
+    const task = request(action, data).then(j => {
+      if (pending !== task) return;
+      current = j;
+      failure = '';
+      if ((wasRunning || action === 'download' || action === 'import') && j.state === 'done' && j.ready) {
+        globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed'));
+      }
+      return j;
+    }, error => {
+      if (pending === task) failure = error.message;
+    }).finally(() => {
+      if (pending !== task) return;
+      pending = null;
+      paint();
+      if (current?.state === 'running') timer = setTimeout(poll, action ? 500 : 700);
+    });
+    pending = task;
+    return task;
   }
-  async function act(action, data = {}) {
-    failure = '';
-    try {
-      current = await request(action, data);
-      if (action === 'download' && current.state === 'done' && current.ready) globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed'));
-    }
-    catch (error) { failure = error.message; }
-    paint();
-    if (current?.state === 'running') { clearTimeout(timer); timer = setTimeout(poll, 500); }
-  }
-  async function open() {
+  async function open(refresh = true) {
     if (example) {
       if (parent !== window) parent.postMessage({type: 'sg-model-installer-open'}, location.origin);
       else window.open(location.origin + '/?model-setup=1', '_blank', 'noopener');
@@ -272,7 +280,7 @@
     makeDialog();
     if (!dialog.open) dialog.showModal();
     paint();
-    if (!example) await poll();
+    if (refresh) await poll();
   }
   globalThis.SG_CAR_MODELS = {open};
   const mast = document.querySelector('.mast-side');
@@ -287,13 +295,12 @@
   // Offer setup once per browser, without requiring a save, sign-in or console connection.
   const offerSetup = () => {
     if (document.documentElement.dataset.editorLoadFailed) return;
-    request().then(j => {
-      current = j; paint();
-      if (j.state === 'running') timer = setTimeout(poll, 700);
+    poll().then(j => {
+      if (!j || dialog) return;
       let offered = false; try { offered = localStorage.getItem('sg-car-models-offered') === '1'; } catch { offered = true; }
       if ((!j.have?.cars && !offered) || new URLSearchParams(location.search).get('model-setup') === '1') {
         try { localStorage.setItem('sg-car-models-offered', '1'); } catch { /* setup remains available in the header */ }
-        open();
+        open(false);
       }
     }).catch(() => { /* the 3D models button remains available to retry */ });
   };

@@ -9381,6 +9381,36 @@ class H(BaseHTTPRequestHandler):
         self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
         self.end_headers(); self.wfile.write(body)
 
+    def _send_studio_file(self, model, ctype):
+        """Stream large local models without buffering every part in the engine at once."""
+        headers = {'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache'}
+        try:
+            stream = model.open('rb')
+        except OSError:  # the selected library may have moved during a refresh
+            return self._send(404, {'error': 'not_found'})
+        with stream:
+            remaining = os.fstat(stream.fileno()).st_size
+            chunk_size = 256 * 1024
+            if remaining <= chunk_size:
+                return self._send(200, raw=stream.read(remaining), ctype=ctype, headers=headers)
+            self.send_response(200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(remaining))
+            for key, value in headers.items():
+                self.send_header(key, value)
+            self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+            self.end_headers()
+            try:
+                while remaining:
+                    chunk = stream.read(min(chunk_size, remaining))
+                    if not chunk:
+                        self.close_connection = True
+                        return
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+            except ConnectionError:  # the viewer cancelled a load
+                self.close_connection = True
+
     def _octets(self, n, limit=xboxsave.MAX_FILE, empty=False):
         """The request body as raw bytes: application/octet-stream, at most limit bytes."""
         if self.headers.get_content_type() != 'application/octet-stream' or not (0 if empty else 1) <= n <= limit:
@@ -9837,8 +9867,7 @@ class H(BaseHTTPRequestHandler):
             if model is None or not model.is_file():
                 return self._send(404, {'error': 'not_found'})
             ctype = mimetypes.guess_type(name)[0] or 'application/octet-stream'
-            return self._send(200, raw=model.read_bytes(), ctype=ctype,
-                              headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache'})
+            return self._send_studio_file(model, ctype)
         if path == '/api/models3d':                    # 3D: where the Save Garage 3D models are, under the grant (1.57.0)
             grant = ASSET_GRANTS.get(force=parse_qs(url.query).get('renew') == ['1']) if models3d.needs_grant(CFG) else None
             out = models3d.index(CFG, grant)

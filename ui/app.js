@@ -6262,11 +6262,7 @@
   const Q3 = window.SGQuality3D || null;
   // a page that ended while the studio's HD models loaded (1.60.0): HD models off from then on, as High goes to Simple
   try { if (Q3?.recover()?.kind === 'studio-hd') localStorage.setItem('sg.studio.hd', '0'); } catch { /* storage off */ }
-  // EXPCODES' FORK: in Car Editor Studio, a car drawn from the imported high-quality files starts on High until the player
-  // picks a 3D quality (m3dHqHigh, set where the studio's 3D is mounted). A pick wins, and so does Save Garage's own
-  // switch to Simple after a load that didn't finish (it counts as a pick); never on a phone or a PC with little memory
-  let m3dHqHigh = () => false;
-  const m3dQuality = () => (Q3 ? (!Q3.picked() && m3dHqHigh() ? 'hd' : Q3.current()) : 'web');
+  const m3dQuality = () => Q3 ? Q3.current() : 'web';
   const m3dTier = t => (t ? (m3dQuality() === 'hd' && t.hd) || t.web : null);
   const M3D_QS = [['simple', 'Simple'], ['web', 'Normal'], ['hd', 'High']];
   // the 3D quality menu, the same beside every 3D view and in Help. Never disabled: a quality can be picked while a
@@ -17512,8 +17508,12 @@
     E.want = true;
     // EXPCODES' FORK: a car with high-quality 3D files, a search over every vehicle, Discover and Import 3D models are the
     // high-quality studio's (stEditorHq, below geEditor)
-    if (typeof stHqWay === 'function' && stHqWay(s, cars.find(c => c.id === E.sel))) return stEditorHq(s, plan);
-    const car = cars.find(c => c.id === E.sel), info = stInfo(s, car), vw = GE.viewer, src = geSource(car);
+    const car = cars.find(c => c.id === E.sel);
+    if (typeof stHqWay === 'function') {
+      const hq = mmHqSpec(s.file, car);
+      if (stHqWay(car, hq)) return stEditorHq(s, cars, X, car, hq);
+    }
+    const info = stInfo(s, car), vw = GE.viewer, src = geSource(car);
     const loaded = !!vw && GE.key.startsWith(car.id + '|');
     const canWrite = car.kind === 'car' ? !!car.v.modEdit : car.kind === 'add' ? car.a.record === 'donor' && !car.a.edition && !car.a.standout : false;
     const expOn = gaExpOn(s.file), live = (canWrite && expOn) || car.kind === 'model';
@@ -17608,7 +17608,7 @@
         const sls = (byCat[k] || []).filter(([x]) => x === g).map(([, sl]) => sl), allNew = sls.length && sls.every(sl => sl.new && !sl.extra);
         return sls.length ? `<h4 class="st-gh">${esc(T(h))}${allNew ? ` ${riskTag('experimental')}` : ''}</h4>${allNew && S.garage[s.file]?.mods?.newNote ? `<p class="st-note">${esc(T(S.garage[s.file].mods.newNote))}</p>` : ''}${rows(sls, !!allNew)}` : '';
       }).join('');
-      const sw = src.gv && G3D_MOD_SYNC ? G3D_MOD_SYNC.swatches(src.gv, src.cfg) : [];
+      const sw = k === 'paint' && src.gv && G3D_MOD_SYNC ? G3D_MOD_SYNC.swatches(src.gv, src.cfg) : [];
       const paint = E.paint[car.id] || (src.gv ? src.gv.configs[src.cfg]?.paint : null);
       const n = stCount(s, car);
       // 1.57.0 (studiomerge): what the Mod shop showed besides its slots is here now: why a car's parts can't be written
@@ -17619,8 +17619,9 @@
       const cfgs = src.gv ? Object.keys(src.gv.configs) : [];
       const host = (() => { try { return new URL(S.models3d?.assets?.base || '').host; } catch { return ''; } })();
       const trunk = car.kind === 'car' && (car.v.trunk?.size || 0) > 0;
+      // Only build the open section. Hidden panels can scan presets and request the entire parts catalogue.
       const extra = ({
-        car: `${car.kind !== 'model' && !expOn && canWrite ? `<div class="st-exp">${ga3Problem(esc(T('Parts and liveries you fit from another car are saved even with Experimental off. Only changes to this car’s own parts need Experimental.')), esc(T(ST_EXP_FIX)))}
+        car: () => `${car.kind !== 'model' && !expOn && canWrite ? `<div class="st-exp">${ga3Problem(esc(T('Parts and liveries you fit from another car are saved even with Experimental off. Only changes to this car’s own parts need Experimental.')), esc(T(ST_EXP_FIX)))}
             <label class="toggle exp-switch"><input type="checkbox" role="switch" data-ga-exp><span class="track" aria-hidden="true"></span> ${sign('caution')}<strong>Experimental</strong></label></div>` : ''}
           ${why ? ga3Problem(esc(T(why)), fix ? esc(T(fix)) : '') : ''}
           <div class="st-card"><div class="st-card-k">${esc(T('Car'))}</div><div class="st-card-v" data-no-i18n>${esc(car.label)}</div><div class="st-card-s">${esc(car.where)}</div></div>
@@ -17641,13 +17642,13 @@
           ${stHmvUi(s, car, X)}
           <p class="st-note">${esc(T(GE_EXP))} ${esc(T('Save edits, at the bottom of the page, writes them.'))}</p>
           <p class="st-note">${PM_BADGE} ${esc(T(ST_MINE))}</p>`,
-        paint: (sw.length ? `<h4 class="st-gh">${esc(T('Paint'))} <span class="st-only">${esc(T('Shown only, not written'))}</span></h4><div class="st-sw">${sw.map(c => `<button type="button" class="st-swb${c === paint ? ' is-on' : ''}" data-act="ge-paint" data-rgb="${c}" style="--sw:${c}" aria-label="${esc(`${T('Paint colour')} ${c}`)}" title="${c}"></button>`).join('')}</div>` : '') + geFinishUi(s.file, car, true),
-        presets: stPreUi(s, car, live, X) + stPresetUi(s, car),
-        lights: `${car.kind === 'add' && canWrite ? `<div class="st-siren">${gaSirenCtl(s.file, null, car.key, car.a)}</div>` : ''}<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only, not written'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`,
-        plate: stPlateUi(s, car),
-        trunk: k === 'trunk' ? stTrunkUi(s, car) : '',
-        more: `${stStatsUi(s, car)}<h4 class="st-gh">${PM_BADGE} ${esc(T('More tools'))}</h4><button type="button" class="st-row" data-act="st-exit" data-to="merge"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>${stDetails(s, car)}`,
-      }[k] || '');
+        paint: () => (sw.length ? `<h4 class="st-gh">${esc(T('Paint'))} <span class="st-only">${esc(T('Shown only, not written'))}</span></h4><div class="st-sw">${sw.map(c => `<button type="button" class="st-swb${c === paint ? ' is-on' : ''}" data-act="ge-paint" data-rgb="${c}" style="--sw:${c}" aria-label="${esc(`${T('Paint colour')} ${c}`)}" title="${c}"></button>`).join('')}</div>` : '') + geFinishUi(s.file, car, true),
+        presets: () => stPreUi(s, car, live, X) + stPresetUi(s, car),
+        lights: () => `${car.kind === 'add' && canWrite ? `<div class="st-siren">${gaSirenCtl(s.file, null, car.key, car.a)}</div>` : ''}<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only, not written'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`,
+        plate: () => stPlateUi(s, car),
+        trunk: () => stTrunkUi(s, car),
+        more: () => `${stStatsUi(s, car)}<h4 class="st-gh">${PM_BADGE} ${esc(T('More tools'))}</h4><button type="button" class="st-row" data-act="st-exit" data-to="merge"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>${stDetails(s, car)}`,
+      }[k]?.() || '');
       const empty = !groups && !extra ? `<p class="st-note">${esc(T(info.slots.length || geSlots(s.file, car.model) ? 'Nothing to change here on this car.' : 'Looking up this car’s parts…'))}</p>` : '';
       const tail = k === 'paint' ? stCarbonUi(s, car, live) : k === 'wheels' ? stFitMove(s, car, X) : '';     // EXPCODES' FORK: FULL CARBON, after the part finishes; 1.57.0 FITMENT FROM OTHER CARS after the wheels
       panel = `<div class="st-list">${k === 'paint' || k === 'lights' || k === 'plate' ? extra + groups : groups + extra}${tail}${empty}</div>`;
@@ -18696,10 +18697,13 @@
   const mmHqOn = () => { try { return localStorage.getItem('mm-hq') !== '0'; } catch { return true; } };
   function mmHqIndex() {
     if (MMHQ.state !== 'idle') return MMHQ.state === 'ok';
+    const library = MMHQ.data;   // stImpLoaded replaces this object, even for an import at the same path
     MMHQ.state = 'wait';
     // EXPCODES' FORK: game.json = facts read straight from the game's files (scripts/gamedata.py): the wheel fitment records
     fetch('mm-hq/index.json?installed=1', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(async j => {
+      if (library !== MMHQ.data) return;
       const game = j?.files?.includes('game.json') ? await fetch('mm-hq/game.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null) : null;
+      if (library !== MMHQ.data) return;
       MMHQ.game = game && typeof game === 'object' ? game : null;
       // One library labels the rear Blue word as a second Yellow. Correct only that entry in memory.
       const rear = MMHQ.game?.tint?.[0x33003d0a], front = MMHQ.game?.tint?.[0x7cbe8f76];
@@ -18716,7 +18720,7 @@
         }).catch(() => { /* the installed index still supports the model viewer */ });
       }
       geRefresh();
-    }).catch(() => { MMHQ.state = 'none'; });
+    }).catch(() => { if (library === MMHQ.data) { MMHQ.state = 'none'; geRefresh(); } });
     return false;
   }
   const mmHqCar = model => (mmHqIndex() && MMHQ.cars[model]) || null;
@@ -19015,10 +19019,11 @@
     if (P.state === 'idle') {
       if (!MMHQ.files.has(f)) P.state = 'none';
       else {
+        const files = MMHQ.files;
         P.state = 'wait';
         fetch('mm-hq/' + f, {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject(r.status))
-          .then(j => { if (P.of !== MMHQ.files) return; P.j = j; P.state = 'ok'; geRefresh(); })
-          .catch(() => { if (P.of === MMHQ.files) { P.state = 'none'; geRefresh(); } });
+          .then(j => { if (files !== MMHQ.files) return; P.j = j; P.state = 'ok'; geRefresh(); })
+          .catch(() => { if (files === MMHQ.files) { P.state = 'none'; geRefresh(); } });
       }
     }
     return P.state === 'ok' ? P.j : null;
@@ -19445,8 +19450,10 @@
   const STS = {state: 'idle', res: null};
   function stsLoad() {
     if (STS.state !== 'idle') return STS.state === 'ok';
+    const library = MMHQ.data;
     STS.state = 'wait';
     fetch('mm-hq/search.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => {
+      if (library !== MMHQ.data) return;
       if (!j || !Array.isArray(j.words) || !Array.isArray(j.lists) || !Array.isArray(j.has)) throw new Error('search.json');
       STS.cars = j.cars; STS.lists = j.lists; STS.has = j.has;
       STS.cats = j.cats.map(c => ({id: c[0] >>> 0, label: stChTxt(c[1]), group: c[2] || ''}));
@@ -19462,7 +19469,7 @@
       STS.liv = Array.isArray(j.liv) ? j.liv : []; STS.livz = Array.isArray(j.livz) ? j.livz : [];   // EXPCODES' FORK: the livery pictures (stLivUi)
       STS.state = 'ok'; STS.res = null; STS.nm = null; STS.mine = null;
       geRefresh();
-    }).catch(() => { STS.state = 'none'; geRefresh(); });
+    }).catch(() => { if (library === MMHQ.data) { STS.state = 'none'; geRefresh(); } });
     return false;
   }
   // every word one car lists (the car on screen), as indexes into STS.words
@@ -19582,19 +19589,16 @@
       ${rows || (lookRows ? '' : `<p class="st-note">${esc(T(nNo3d && !ST.gNo3d ? 'No part with 3D has that name. Turn on Show parts with no 3D to see the others.' : ownOnly ? 'This car has no part with that name. Try Every vehicle.' : 'No part of any vehicle has that name. Try another word or a shorter one.'))}</p>`)}
       ${total > shownN ? `<button type="button" class="st-chip st-g-more" data-act="st-gall">${esc(`${T('Show all')} ${nf.format(total)}`)}</button>` : ''}</div>`;
   }
-  function stEditorHq(s, plan) {
-    const E = S.ga.ge, cars = geCars(s, plan), X = gaIndex(S.garage[s.file]);
-    if (!cars.length) { ST.on = false; return geEditor(s, plan); }
+  function stEditorHq(s, cars, X, car, hq) {
+    const E = S.ga.ge;
     if (ST.help == null) { try { ST.help = localStorage.getItem('sg-st-help') === '1'; ST.swList = localStorage.getItem('sg-st-swlist') === '1'; } catch { ST.help = false; } }
-    if (!cars.some(c => c.id === E.sel)) E.sel = cars[0].id;
-    E.want = true;
-    const car = cars.find(c => c.id === E.sel), info = stInfoHq(s, car), vw = GE.viewer;
+    const info = stInfoHq(s, car), vw = GE.viewer;
     const loaded = !!vw && GE.key.startsWith(car.id + '|');
     const canWrite = car.kind === 'car' ? !!car.v.modEdit : car.kind === 'add' ? car.a.record === 'donor' && !car.a.edition && !car.a.standout : false;
     const live = (canWrite && gaExpOn(s.file)) || car.kind === 'model';
     const total = cars.reduce((n, c) => n + (c.kind === 'model' ? 0 : stCountHq(s, c)), 0);
     const edited = cars.filter(c => c.kind !== 'model' && stCountHq(s, c)).length;
-    const hq = mmHqSpec(s.file, car), src = geSource(car);
+    const src = geSource(car);
     const CH = hq && hq !== 'wait' ? stChModel(s, car) : null;   // EXPCODES' FORK: EVERY CATEGORY
     const byCat = {};
     for (const sl of info.slots) { const g = stSlotGroupHq(sl); (byCat[stCatOfHq(g)] ||= []).push([g, sl]); }
@@ -19687,24 +19691,25 @@
         const sls = (byCat[k] || []).filter(([x]) => x === g).map(([, sl]) => sl);
         return sls.length ? `<h4 class="st-gh">${esc(T(h))}</h4>${sls.map(row).join('')}` : '';
       }).join('');
-      const allSw = mmHqIndex() && MMHQ.colours?.length > 0;   // EXPCODES' FORK: the game's whole paint list on every vehicle
-      const sw = allSw ? MMHQ.colours.map(c => '#' + c.srgb) : src.gv && G3D_MOD_SYNC ? G3D_MOD_SYNC.swatches(src.gv, src.cfg) : [];
+      const allSw = k === 'paint' && mmHqIndex() && MMHQ.colours?.length > 0;   // EXPCODES' FORK: the game's whole paint list on every vehicle
+      const sw = allSw ? MMHQ.colours.map(c => '#' + c.srgb) : k === 'paint' && src.gv && G3D_MOD_SYNC ? G3D_MOD_SYNC.swatches(src.gv, src.cfg) : [];
       const paint = E.paint[car.id] || (src.gv ? src.gv.configs[src.cfg]?.paint : null);
+      // Only build the open section. Hidden panels can scan presets and request the entire parts catalogue.
       const extra = ({
-        car: `<div class="st-card"><div class="st-card-k">${esc(T('Car'))}</div><div class="st-card-v" data-no-i18n>${esc(car.label)}</div><div class="st-card-s">${esc(car.where)}</div></div>
+        car: () => `<div class="st-card"><div class="st-card-k">${esc(T('Car'))}</div><div class="st-card-v" data-no-i18n>${esc(car.label)}</div><div class="st-card-s">${esc(car.where)}</div></div>
           <div class="st-card"><div class="st-card-k">${esc(T('3D model'))}</div><div class="st-card-v">${hq && hq !== 'wait' ? esc(T('High quality')) : hq === 'wait' ? esc(T('Loading…')) : esc(T('Save Garage model'))}</div>
             <div class="st-card-s">${hq && hq !== 'wait' ? esc(`${nf.format(hq.pieces.length)} parts drawn${hq.missing.length ? `, ${nf.format(hq.missing.length)} not on this PC yet (Import 3D models, at the top)` : ''}`) : esc(T('No high-quality model of this car on this PC yet. Import 3D models, at the top, brings them in.'))}</div>
             <label class="st-switch"><input type="checkbox" data-st-hq ${mmHqOn() ? 'checked' : ''}><span>${esc(T('Use high-quality models'))}</span></label></div>
           <div class="st-card"><div class="st-card-k">${esc(T('Changes on this car'))}</div><div class="st-card-v">${nf.format(stCountHq(s, car))}</div>
             ${stCountHq(s, car) ? `<button type="button" class="st-chip" data-act="ge-reset">${ic('restore')}${esc(T('Undo all on this car'))}</button>` : ''}
             ${CH && (CH.cats.some(x => x.mod) || hq.merged?.length || CH.words.some(w => stLightKind(w)) || Object.values(pmStore(s.file, car, false)).some(m => m?.saved)) ? `<button type="button" class="st-chip" data-act="st-fresh" title="${esc(T('Every option back to the factory one and every part of another car off, on this car only. Written when you save edits.'))}">${ic('restore')}${esc(T('Back to factory'))}</button>` : ''}</div>`,
-        paint: CH && MMHQ.game?.paint ? stPaintUi(s, car, CH) + stDoorUi(s, car, CH) + stLivUi(s, car, hq, X) : (sw.length ? `<h4 class="st-gh">${esc(T('Body paint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4>${CH ? `<p class="st-note">${esc(T('Where the save keeps the body colour isn’t known yet, so this colours the 3D only. The car starts in its factory colours.'))}</p>` : ''}<div class="st-sw">${sw.map((c, i) => `<button type="button" class="st-swb${c === paint ? ' is-on' : ''}" data-act="ge-paint" data-rgb="${c}" style="--sw:${c}" aria-label="${esc(allSw ? MMHQ.colours[i]?.name || c : c)}" title="${esc(allSw ? MMHQ.colours[i]?.name || c : c)}"></button>`).join('')}</div>` : ''),
-        wheels: CH ? stFitUiHq(s, car, CH, X) : '',
-        presets: stPreUiHq(s, car, hq, CH, X),
-        lights: (CH ? stLightUi(s, car, CH, row) : '') + (CH && MMHQ.game?.tint ? '' : `<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`),
-        plate: car.kind === 'car' && car.v.plateEdit && car.v.key ? `<h4 class="st-gh">${esc(T('Plate text'))}</h4><div class="st-plate">${gaPlateCtl(s.file, car.v, 'st-car')}</div>` : '',
-        more: `<h4 class="st-gh">${PM_BADGE} ${esc(T('More tools'))}</h4><button type="button" class="st-row" data-act="st-exit" data-to="merge"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>`,
-      }[k] || '') + (k === 'car' && CH ? stHandUiHq(s, car, CH, X) : '');
+        paint: () => CH && MMHQ.game?.paint ? stPaintUi(s, car, CH) + stDoorUi(s, car, CH) + stLivUi(s, car, hq, X) : (sw.length ? `<h4 class="st-gh">${esc(T('Body paint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4>${CH ? `<p class="st-note">${esc(T('Where the save keeps the body colour isn’t known yet, so this colours the 3D only. The car starts in its factory colours.'))}</p>` : ''}<div class="st-sw">${sw.map((c, i) => `<button type="button" class="st-swb${c === paint ? ' is-on' : ''}" data-act="ge-paint" data-rgb="${c}" style="--sw:${c}" aria-label="${esc(allSw ? MMHQ.colours[i]?.name || c : c)}" title="${esc(allSw ? MMHQ.colours[i]?.name || c : c)}"></button>`).join('')}</div>` : ''),
+        wheels: () => CH ? stFitUiHq(s, car, CH, X) : '',
+        presets: () => stPreUiHq(s, car, hq, CH, X),
+        lights: () => (CH ? stLightUi(s, car, CH, row) : '') + (CH && MMHQ.game?.tint ? '' : `<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`),
+        plate: () => car.kind === 'car' && car.v.plateEdit && car.v.key ? `<h4 class="st-gh">${esc(T('Plate text'))}</h4><div class="st-plate">${gaPlateCtl(s.file, car.v, 'st-car')}</div>` : '',
+        more: () => `<h4 class="st-gh">${PM_BADGE} ${esc(T('More tools'))}</h4><button type="button" class="st-row" data-act="st-exit" data-to="merge"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>`,
+      }[k]?.() || '') + (k === 'car' && CH ? stHandUiHq(s, car, CH, X) : '');
       panel = `<div class="st-list">${k === 'paint' || k === 'lights' || k === 'plate' || k === 'wheels' ? extra + groups : groups + extra}${!groups && !extra ? `<p class="st-note">${esc(T(info.slots.length ? 'Nothing to change here on this car.' : 'Looking up this car’s parts…'))}</p>` : ''}</div>`;
     }
     const strip = cars.map(c => { const n = c.kind === 'model' ? 0 : stCountHq(s, c);
@@ -19824,8 +19829,10 @@
   }
   // the studio reads the new files: the index again, each car's lists again, and the 3D view built again
   function stImpLoaded() {
-    Object.assign(MMHQ, {state: 'idle', cars: {}, files: new Set(), data: {}, wait: {}});
-    Object.assign(STS, {state: 'idle', res: null, nm: null, mine: null});   // EXPCODES' FORK: SEARCH EVERY VEHICLE
+    Object.assign(MMHQ, {state: 'idle', cars: {}, files: new Set(), data: {}, wait: {}, game: null});
+    Object.assign(STS, {state: 'idle', res: null, nm: null, mine: null, byWord: null});
+    if (RZ.viewer || RZ.busy) rzDrop();
+    M3D_MOD?.then(m => m.forgetStudio?.(), () => {});
     try { localStorage.setItem('mm-hq', '1'); } catch { /* private mode */ }
     GE.ctl?.abort(); GE.ctl = null; GE.busy = false;
     GE.viewer?.dispose(); GE.viewer = null; GE.el?.remove(); GE.el = null; GE.key = ''; GE.fail = ''; GE.msg = ''; GE.err = false;
@@ -21684,10 +21691,10 @@
   // EXPCODES' FORK: which studio draws the car: the high-quality one (stEditorHq) for a car with high-quality 3D files (and
   // Use high-quality models on), a search over every vehicle, Discover and Import 3D models; Save Garage's studio
   // (stEditor) for every other car. Each keeps its own Undo history
-  function stHqWay(s, car) {
+  function stHqWay(car, hq) {
     const was = ST.hqWay;
     ST.hqHas = !!car && !!mmHqCar(car.model);
-    ST.hqWay = !!car && !!(mmHqSpec(s.file, car) || ST.g || ST.imp || ST.cat === 'discover');
+    ST.hqWay = !!car && !!(hq || ST.g || ST.imp || ST.cat === 'discover');
     if (ST.hqWay && ST.cat !== 'view' && !ST_CATS_HQ.some(([k]) => k === ST.cat)) ST.cat = 'body';
     if (was != null && was !== ST.hqWay) {
       (ST.hk ||= {})[was ? 'hq' : 'std'] = [ST.hist, ST.fut];
@@ -22858,7 +22865,7 @@
     // the files: in the studio the HD models switch picks them (1.60.0), elsewhere the 3D quality; a car whose HD files
     // failed this session gets the normal ones
     const q = m3dQuality(), tier = (stOn ? stHdOn() : q === 'hd') && !GE.hdMiss.has(car.model) ? 'hd' : 'web';
-    const key = `${car.id}|${src.cfg}:${JSON.stringify(view)}:${mm ? 'mm:' + JSON.stringify(pmList(s.file, car)) + (ST.on ? ':' + JSON.stringify(foreign) : '') : JSON.stringify(foreign)}|${q}|${tier}|${stOn ? 'studio' : 'inline'}`;
+    const key = `${car.id}|${src.cfg}:${JSON.stringify(view)}:${mm ? 'mm:' + JSON.stringify(pmList(s.file, car)) + (ST.on ? ':' + JSON.stringify(foreign) : '') : JSON.stringify(foreign)}|${stOn ? 'studio' : 'inline'}|${q}|${tier}`;
     if (key === GE.key || key === GE.fail || GE.busy) return;   // a failed load waits for Load or another car: no retry loop
     geLoad(car, src, view, key, q, foreign, tier);
   }
@@ -22868,9 +22875,10 @@
     GE.busy = true; GE.err = false; GE.msg = 'Loading the 3D model…';
     const stY = () => { const l = main.querySelector('.st .st-list'); if (l) ST.y = l.scrollTop; };   // EXPCODES' FORK: the list stays where it is scrolled to
     stY(); geRefresh();
-    let done = () => {}, drawn = false;
+    let done = () => {}, drawn = false, progressFrame = 0;
     try {
       const mod = await m3dModule();
+      if (ctl.signal.aborted) return;
       if (GE.viewer && (GE.q === 'simple') !== (q === 'simple')) geDrop();    // Simple's view is made without smoothing: a new one
       if (!GE.viewer) {
         GE.el = document.createElement('div'); GE.el.className = 'm3d-canvas gp-canvas';
@@ -22884,7 +22892,19 @@
       // HD files on a Simple view are marked as a High load would be (a page that ends during it turns HD models off)
       done = await m3dGuard(tier === 'hd' && !src.hq ? 'studio-hd' : 'mod-shop', tier === 'hd' && !src.hq && GE.viewer.quality === 'simple' ? 'hd' : GE.viewer.quality);
       if (ctl.signal.aborted) return;
-      const progress = (got, total) => { GE.msg = total ? `Loading the 3D model: ${M3D_MB(got)} of ${M3D_MB(total)} MB` : `Loading the 3D model: ${M3D_MB(got)} MB`; const m = main.querySelector('.ge-msg'); if (m) m.textContent = GE.msg; };
+      // Several parts can stream at once. Paint the latest progress at most once per frame.
+      let received = 0;
+      const progress = (got, total) => {
+        received = got;
+        if (progressFrame || GE.ctl !== ctl) return;
+        progressFrame = requestAnimationFrame(() => {
+          progressFrame = 0;
+          if (GE.ctl !== ctl || ctl.signal.aborted) return;
+          GE.msg = total ? `Loading the 3D model: ${M3D_MB(received)} of ${M3D_MB(total)} MB` : `Loading the 3D model: ${M3D_MB(received)} MB`;
+          const m = main.querySelector('.ge-msg, .st-msg');
+          if (m && m.textContent !== GE.msg) m.textContent = GE.msg;
+        });
+      };
       if (src.hq) await GE.viewer.loadHQ({...src.hq}, {signal: ctl.signal, onProgress: progress, keepView: same, wide: !!main.querySelector('.st')});   // EXPCODES' FORK: HIGH-QUALITY CARS
       else if (src.gv) { GE.tier = tier; GE.hdBody = false;
         const asm = key.includes(':mm:') ? pmAsm(slotOf(S.slot)?.file, car, src, tier, view, ST.on ? foreign : null) : geAsm(src, view, foreign, tier);
@@ -22908,6 +22928,7 @@
         if (e?.code === 'webgl' || e?.code === 'module') geDrop();
       }
     } finally {
+      if (progressFrame) cancelAnimationFrame(progressFrame);
       if (!drawn) done();
       if (GE.ctl === ctl) { GE.busy = false; GE.ctl = null; }
     }

@@ -85,7 +85,7 @@ const MMHQ = {state:'wait'};
 let setupPrompt = false;
 const E = {want:true,sel:'car'};
 const S = {slot:0,ga:{sub:'merge',ge:E},garage:{save:{}}};
-const GE = {viewer:null,el:null,key:'',fail:'',busy:false};
+const GE = {viewer:null,el:null,key:'',fail:'',busy:false,hdMiss:new Set()};
 const host = {}, car = {id:'car',kind:'model',model:'test'};
 const main = {querySelector:s => s === '[data-ge3d-host]' ? host
   : (s === '.st' && ST.on || s === '[data-st-ask]' && setupPrompt) ? {} : null};
@@ -95,7 +95,7 @@ const rzMount = () => {}, pmPin = () => {}, pmApply = () => {}, pmThumbs = () =>
 const G3D_MOD_SYNC = {}, gpAuto = () => false, slotOf = () => ({file:'save'});
 const gaPlan = () => ({}), geCars = () => [car], mmHqSpec = () => null, pmStore = () => ({});
 const geSource = () => ({gv:true,cfg:'base'}), geSlots = () => [], geView = () => ({}), geForeign = () => ({});
-const pmList = () => [], m3dQuality = () => 'web', loads = [];
+const pmList = () => [], m3dQuality = () => 'web', stHdOn = () => false, loads = [];
 const geLoad = (car,src,view,key) => { loads.push({studio:ST.on,key}); GE.key=key; };
 """ + cut('  async function geMount(', '  async function geLoad(') + r"""
 (async () => {
@@ -123,6 +123,17 @@ class StudioModelEffects(unittest.TestCase):
         run = subprocess.run([NODE, '-e', "const assert = require('node:assert/strict');\n" + source + check],
                              text=True, capture_output=True, timeout=15)
         self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_only_the_visible_panel_is_built_in_both_studio_layouts(self):
+        # No paint, car, light or wheel data should be needed to draw Presets.
+        for start in ('  function stEditor(', '  function stEditorHq('):
+            with self.subTest(layout=start):
+                begin = APP.index('      const extra = (', APP.index(start))
+                panel = APP[begin:APP.index(';\n', begin) + 1]
+                self.exercise("""
+const k = 'presets', s = {}, car = {}, X = {}, hq = {}, CH = {}, live = true;
+const stPreUiHq = () => 'saved', stPreUi = () => 'sav', stPresetUi = () => 'ed';
+""" + panel, "assert.equal(extra, 'saved');")
 
     def test_fitment_combines_record_units_and_per_car_ride_height(self):
         self.exercise(cut('  function mmHqWheelFx(', '  // EXPCODES\' FORK: FITMENT OPTIONS BY'), """
@@ -182,6 +193,105 @@ async function load(blue) {
 (async () => {
   assert.deepEqual(await load(['lr','ffff00','Yellow']),['lr','8fc4ff','Blue']);
   assert.deepEqual(await load(['lr','87cefa','Blue']),['lr','87cefa','Blue']);
+})().catch(err => {console.error(err); process.exitCode = 1;});
+""")
+
+    def test_a_replaced_library_cannot_publish_late_metadata(self):
+        source = (cut('  const MMHQ = ', '  const mmHqCar =') +
+                  cut('  const MM_TYRE_DECAL = ', '  const mmPrTint =') +
+                  cut('  const STS = ', '  function stsMine(') +
+                  cut('  function stImpLoaded()', '  globalThis.addEventListener'))
+        self.exercise(source, """
+const pending = [], fetch = () => new Promise(resolve => pending.push(resolve));
+const geRefresh = () => {}, GE = {}, RZ = {}, rzDrop = () => {}, M3D_MOD = null;
+const tick = () => new Promise(resolve => setImmediate(resolve));
+function respond(i, json) { pending[i]({ok:true, json:async () => json}); }
+function load() {
+  mmHqIndex();
+  MMHQ.files.add(MM_PR_TYRE);
+  stsLoad();
+  mmPrData('t');
+}
+(async () => {
+  load();
+  STS.byWord = new Map([[42, [0]]]);
+  stImpLoaded();
+  load();
+  respond(3, {cars:{current:'car'},studioIndex:2,files:[MM_PR_TYRE]});
+  respond(4, {cars:['current'],words:[],lists:[],cats:[],has:[]});
+  await tick();
+  mmPrData('t');
+  respond(6, {newPack:true});
+  await tick();
+  respond(0, {cars:{old:'car'},studioIndex:2,files:[]});
+  pending[1]({ok:false,status:404});
+  respond(2, {oldPack:true});
+  respond(5, {oldPack:true});
+  await tick();
+  assert.deepEqual(MMHQ.cars, {current:'car'});
+  assert.equal(STS.state,'ok');
+  assert.equal(STS.byWord?.has(42) || false,false);
+  assert.deepEqual(mmPrData('t'), {newPack:true});
+})().catch(err => {console.error(err); process.exitCode = 1;});
+""")
+
+    def test_local_model_stream_and_cache_on_reimport(self):
+        viewer = (Path(__file__).resolve().parents[1] / 'ui/viewer3d.js').read_text(encoding='utf-8')
+        source = viewer[viewer.index('export const MAX_BYTES'):viewer.index('export function copyScene')].replace('export ', '')
+        self.exercise(source, """
+const location = new URL('http://localhost:7283/');
+const car = {url:'mm-hq/car.glb'}, other = {url:'wardrobe.glb'};
+let length = 3, first = 1, disposed = 0;
+const fetch = async () => {
+  const chunks = [Uint8Array.of(first, 2), Uint8Array.of(3)];
+  return {ok:true, headers:{get:k => k === 'Content-Length' ? length : null},
+    body:{getReader:() => ({read: async () => chunks.length ? {value:chunks.shift()} : {done:true},
+                            cancel:async () => {}})}};
+};
+(async () => {
+  const progress = [], opts = {onProgress:n => progress.push(n)};
+  const read = async src => Array.from(new Uint8Array(await fetchModel(src,opts)));
+  assert.deepEqual(await read(car),[1,2,3]);
+  assert.deepEqual(progress,[2,3]);
+  await read(other);
+  const key = new URL(car.url,location).href;
+  keepScene(key, {traverse:f => f({geometry:{userData:{},dispose:() => disposed++}})});
+  first = 9;
+  forgetStudio();
+  assert.equal(disposed,1);
+  assert.equal(sceneCache.has(key), false);
+  assert.deepEqual(await read(other),[1,2,3]);
+  assert.deepEqual(await read(car),[9,2,3]);
+  forgetStudio();
+  for (length of [2, 4, MAX_BYTES+1]) await assert.rejects(read(car), e => e.code === (length > MAX_BYTES ? 'large' : 'bad'));
+  length = null;
+  assert.deepEqual(await read(car),[9,2,3]);
+})().catch(err => {console.error(err); process.exitCode = 1;});
+""")
+
+    def test_setup_shares_status_checks_and_ignores_a_stale_response_after_cancel(self):
+        manager = (Path(__file__).resolve().parents[1] / 'ui/car-editor-models.js').read_text(encoding='utf-8')
+        source = manager[manager.index('  let pending ='):manager.index('  async function open(')]
+        self.exercise(source, """
+let timer, current = {state:'running'}, failure, events = 0;
+const requests = [], paint = () => {}, request = () => new Promise(resolve => requests.push(resolve));
+globalThis.CustomEvent = class {};
+globalThis.dispatchEvent = () => events++;
+(async () => {
+  const first = poll();
+  assert.equal(poll(), first);
+  assert.equal(requests.length, 1);
+  const cancel = act('cancel');
+  requests[1]({state:'cancelled'});
+  await cancel;
+  requests[0]({state:'done', ready:true});
+  await first;
+  assert.equal(current.state, 'cancelled');
+  assert.equal(events, 0);
+  const imported = act('import');
+  requests[2]({state:'done', ready:true});
+  await imported;
+  assert.equal(events, 1);
 })().catch(err => {console.error(err); process.exitCode = 1;});
 """)
 

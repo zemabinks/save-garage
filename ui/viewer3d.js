@@ -122,6 +122,7 @@ export async function fetchModel(src, opts = {}) {
   const key = new URL(src.url, location.href).href, hit = cache.get(key);
   if (hit) { cache.delete(key); cache.set(key, hit); opts.onProgress?.(hit.byteLength, hit.byteLength); return hit; }
   const buf = await download(src, opts);
+  if (opts.signal?.aborted) throw new DOMException('aborted', 'AbortError');
   remember(key, buf);
   return buf;
 }
@@ -141,9 +142,13 @@ async function download(src, {onProgress, signal} = {}) {
     throw new ModelError(code === 'models3d_off' ? 'off' : r.status === 404 || code === 'models3d_unknown' ? 'none'
       : code === 'models3d_bad' ? 'bad' : code === 'models3d_too_large' ? 'large' : 'offline', `HTTP ${r.status}`);
   }
-  const total = Number(r.headers.get('Content-Length')) || src.size || 0;
+  const length = Number(r.headers.get('Content-Length')), total = length || src.size || 0;
   if (total > MAX_BYTES) throw new ModelError('large');
   if (!r.body || !onProgress) return r.arrayBuffer();
+  // Local Studio files have an exact byte count. Fill the final buffer as chunks arrive
+  // instead of retaining a second model's worth of chunks until the last byte.
+  const direct = same && url.pathname.startsWith('/mm-hq/') && !r.headers.get('Content-Encoding')
+    && Number.isSafeInteger(length) && length > 0 ? new Uint8Array(length) : null;
   const reader = r.body.getReader(), parts = [];
   let got = 0;
   for (;;) {
@@ -151,8 +156,15 @@ async function download(src, {onProgress, signal} = {}) {
     if (done) break;
     got += value.byteLength;
     if (got > MAX_BYTES) { reader.cancel(); throw new ModelError('large'); }
-    parts.push(value);
+    if (direct) {
+      if (got > length) { reader.cancel(); throw new ModelError('bad'); }
+      direct.set(value, got - value.byteLength);
+    } else parts.push(value);
     onProgress(got, total);
+  }
+  if (direct) {
+    if (got !== length) throw new ModelError('bad');
+    return direct.buffer;
   }
   const out = new Uint8Array(got);
   let at = 0;
@@ -201,17 +213,27 @@ export function shareGeometry(root) {
 // its shapes and pictures (own materials), so putting a part on or off no longer re-reads every file of the car
 const sceneCache = new Map(), SCENE_MAX = 160;
 const boxCache = new Map();
+function releaseScene(key) {
+  const old = sceneCache.get(key);
+  sceneCache.delete(key);
+  old.traverse(o => {
+    if (o.geometry) { delete o.geometry.userData.sgCached; o.geometry.dispose(); }
+    for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v && v.isTexture) { delete v.userData.sgCached; v.dispose(); }
+  });
+}
+// Imports reuse file names. Keep the Wardrobe and other independent viewers warm.
+export function forgetStudio() {
+  const prefix = new URL('mm-hq/', location.href).href;
+  for (const [key, buf] of cache) if (key.startsWith(prefix)) { cache.delete(key); cached -= buf.byteLength; }
+  for (const key of sceneCache.keys()) if (key.startsWith(prefix)) releaseScene(key);
+}
 function keepScene(key, obj) {
   obj.traverse(o => {
     if (o.geometry) { o.geometry.userData.sgCached = true; }
     for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v && v.isTexture) v.userData.sgCached = true;
   });
   sceneCache.set(key, obj);
-  while (sceneCache.size > SCENE_MAX) {
-    const [k, old] = sceneCache.entries().next().value;
-    sceneCache.delete(k);
-    old.traverse(o => { if (o.geometry) { delete o.geometry.userData.sgCached; o.geometry.dispose(); } for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v && v.isTexture) { delete v.userData.sgCached; v.dispose(); } });
-  }
+  while (sceneCache.size > SCENE_MAX) releaseScene(sceneCache.keys().next().value);
 }
 export function copyScene(obj) {
   const c = obj.clone(true);
@@ -473,7 +495,13 @@ export class Viewer {
     if (t) { sceneCache.delete(key); sceneCache.set(key, t); opts.onProgress?.(src.size || 1, src.size || 1); }
     else {
       let p = this.sgPending?.get(key);
-      if (!p) { (this.sgPending ||= new Map()).set(key, p = this.open(src, opts).finally(() => this.sgPending.delete(key))); }
+      if (!p) {
+        p = this.open(src, opts).then(obj => {
+          if (opts.signal?.aborted) { disposeTree(obj); throw new DOMException('aborted', 'AbortError'); }
+          return obj;
+        }).finally(() => this.sgPending.delete(key));
+        (this.sgPending ||= new Map()).set(key, p);
+      }
       t = await p;
       if (!sceneCache.has(key)) keepScene(key, t);
       t = sceneCache.get(key) || t;
