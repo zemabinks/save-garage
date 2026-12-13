@@ -26,6 +26,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import string
 import threading
 import time
@@ -597,9 +598,11 @@ def _json_of(z, where):
         return None
 
 
-def _inventory(folder, deep=False, progress=None):
+def _inventory(folder, deep=False, progress=None, *, recorded=None):
     folder = Path(folder)
     index = _load(str(folder / 'index.json'))
+    if not isinstance(index, dict):
+        raise ImportError_('incomplete')
     files = index.get('files')
     cars = index.get('cars')
     if not isinstance(files, list) or not isinstance(cars, dict) or not cars or len(files) > MAX_FILES:
@@ -607,14 +610,22 @@ def _inventory(folder, deep=False, progress=None):
     names = set(files)
     if len(names) != len(files) or any(not isinstance(n, str) or not NAME.fullmatch(n) or n in MADE for n in files):
         raise ImportError_('incomplete')
+    if recorded is not None and recorded.keys() != names:
+        raise ImportError_('incomplete')
     for asset in cars.values():
         if not isinstance(asset, str) or not {asset + '.glb', asset + '.opts.json', asset + '_parts.opts.json'} <= names:
             raise ImportError_('incomplete')
     manifest = {}
     for i, name in enumerate(files):
         path = folder / name
-        if not path.is_file() or path.is_symlink():
+        # One non-following lookup checks the file type and the committed size together.
+        info = os.stat(path, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode):
             raise ImportError_('incomplete')
+        if recorded is not None:
+            value = recorded[name]
+            if not isinstance(value, list) or len(value) != 2 or info.st_size != value[0]:
+                raise ImportError_('incomplete')
         if deep:
             if CANCEL.is_set():
                 raise ImportError_('cancelled')
@@ -635,13 +646,10 @@ def installed(ui, deep=False, progress=None):
     dst = Path(ui) / 'mm-hq'
     try:
         manifest = _load(str(dst / '.installation.json'))
-        index, checked = _inventory(dst, deep, progress)
         recorded = manifest['files']
-        if set(recorded) != set(index['files']):
+        if not isinstance(recorded, dict):
             return None
-        for name, value in recorded.items():
-            if not isinstance(value, list) or len(value) != 2 or (dst / name).stat().st_size != value[0]:
-                return None
+        index, checked = _inventory(dst, deep, progress, recorded=recorded)
         if deep and checked != recorded:
             return None
         digest = hashlib.sha256((dst / 'index.json').read_bytes()).hexdigest()
@@ -811,20 +819,35 @@ def start(folder, ui):
     return status(ui)
 
 
+def job_status():
+    """Snapshot import progress without touching the model drive."""
+    with LOCK:
+        return {k: JOB.get(k) for k in ('state', 'stage', 'done', 'total', 'error', 'detail', 'source', 'result')}
+
+
+def library_counts(ui):
+    """Count a legacy library from one directory listing. This never certifies an installation."""
+    folder = Path(ui) / 'mm-hq'
+    try:
+        idx = _load(str(folder / 'index.json'))
+        files = idx.get('files')
+        if isinstance(files, list) and 0 < len(files) <= MAX_FILES and all(isinstance(n, str) and NAME.fullmatch(n) for n in files):
+            missing = set(files)
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    if entry.name in missing and entry.is_file(follow_symlinks=False):
+                        missing.remove(entry.name)
+                        if not missing:
+                            return {'cars': len(idx.get('cars') or {}), 'files': len(files)}
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return {'cars': 0, 'files': 0}
+
+
 def status(ui):
     """The import now (state idle / running / done / error) and what <ui>/mm-hq holds."""
-    with LOCK:
-        out = {k: JOB.get(k) for k in ('state', 'stage', 'done', 'total', 'error', 'detail', 'source', 'result')}
-    have = {'cars': 0, 'files': 0}
-    if out['state'] != 'running':
-        try:
-            idx = _load(os.path.join(str(ui), 'mm-hq', 'index.json'))
-            files = idx.get('files') or []
-            if isinstance(files, list) and all(isinstance(n, str) and NAME.fullmatch(n) and os.path.isfile(os.path.join(str(ui), 'mm-hq', n)) for n in files):
-                have = {'cars': len(idx.get('cars') or {}), 'files': len(files)}
-        except (OSError, ValueError, AttributeError):
-            pass
-    out['have'] = have
+    out = job_status()
+    out['have'] = library_counts(ui) if out['state'] != 'running' else {'cars': 0, 'files': 0}
     return out
 
 

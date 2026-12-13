@@ -152,7 +152,7 @@ def status(data):
         active = store(data, active=True)
         speed = RATE['speed']
         storage = dict(DIAGNOSTIC.get('storage') or {})
-    out = mmhq.status(active)
+    out = mmhq.job_status()
     out.pop('source', None)
     out.pop('detail', None)
     if downloading['state'] in ('running', 'error', 'cancelled'):
@@ -167,7 +167,13 @@ def status(data):
         out.update(state='cancelled', stage='download', done=out['resumeBytes'], total=PACK['bytes'], error='paused')
     committed = mmhq.installed(active) if out['state'] != 'running' else None
     out['ready'] = bool(committed)
-    have = out['have']
+    if committed:
+        have = {key: committed[key] for key in ('cars', 'files')}
+    elif out['state'] == 'running':
+        have = {'cars': 0, 'files': 0}
+    else:
+        have = mmhq.library_counts(active)
+    out['have'] = have
     installed_sha = (committed or {}).get('packSha256')
     if installed_sha:
         out['packState'] = 'current' if installed_sha == PACK['sha256'] else 'update'
@@ -301,7 +307,7 @@ def _install(path, data, expected=None):
         mmhq.JOB.update(state='running', stage='scan', done=0, total=0, error='', result=None)
     _update(state='installing', stage='scan')
     mmhq._run(str(path), store(data), expected, known_pack=PACK if expected is None else None)
-    result = mmhq.status(store(data))
+    result = mmhq.job_status()
     with LOCK:
         DIAGNOSTIC.update(stage=result.get('stage'), installationVerified=result['state'] == 'done')
     if result['state'] != 'done':
@@ -355,7 +361,7 @@ def _download(data, proxy='', setup_lock=None):
 
 def start_download(data, proxy='', destination=None):
     with LOCK:
-        if DOWNLOAD['state'] in ('running', 'installing') or mmhq.status(store(data))['state'] == 'running':
+        if DOWNLOAD['state'] in ('running', 'installing') or mmhq.job_status()['state'] == 'running':
             raise mmhq.ImportError_('busy')
         lock = _acquire(data, destination)
         CANCEL.clear()
@@ -370,7 +376,7 @@ def start_download(data, proxy='', destination=None):
 
 def start_import(path, data):
     with LOCK:
-        if DOWNLOAD['state'] in ('running', 'installing') or mmhq.status(store(data))['state'] == 'running':
+        if DOWNLOAD['state'] in ('running', 'installing') or mmhq.job_status()['state'] == 'running':
             raise mmhq.ImportError_('busy')
         lock = _acquire(data)
         CANCEL.clear()

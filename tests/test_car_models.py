@@ -221,6 +221,51 @@ car_models._install(sys.argv[3],sys.argv[4])
         (store / 'mm-hq/blista.glb').unlink()
         self.assertFalse(car_models.status(self.root)['ready'])
 
+    def test_status_checks_each_installed_file_once_and_rechecks_after_changes(self):
+        store = car_models.store(self.root)
+        mmhq._run(str(self.zip), store)
+        model = store / 'mm-hq/blista.glb'
+        stat = mmhq.os.stat
+        seen = []
+
+        def count(path, *args, **kwargs):
+            if path == model or path == str(model):
+                seen.append(path)
+            return stat(path, *args, **kwargs)
+
+        with mock.patch.object(mmhq.os, 'stat', count):
+            result = car_models.status(self.root)
+        self.assertTrue(result['ready'])
+        self.assertEqual(result['have'], {'cars': 1, 'files': len(self.files)})
+        self.assertEqual(len(seen), 1)
+        model.write_bytes(b'short')
+        self.assertFalse(car_models.status(self.root)['ready'])
+        model.write_bytes(b'x' * len(self.files['blista.glb']))
+        self.assertIsNone(mmhq.installed(store, deep=True))
+
+    def test_progress_does_not_scan_the_previous_library(self):
+        store = car_models.store(self.root)
+        mmhq._run(str(self.zip), store)
+        with mock.patch.dict(car_models.DOWNLOAD, state='running', stage='download'), \
+                mock.patch.object(mmhq, '_load', side_effect=AssertionError('unexpected library scan')):
+            result = car_models.status(self.root)
+            self.assertEqual(result['state'], 'running')
+            self.assertFalse(result['ready'])
+
+    def test_symlink_cannot_replace_a_model_in_a_current_or_legacy_library(self):
+        store = car_models.store(self.root)
+        mmhq._run(str(self.zip), store)
+        model = store / 'mm-hq/blista.glb'
+        other = self.root / 'same-size.glb'
+        model.rename(other)
+        try:
+            model.symlink_to(other)
+        except OSError:
+            self.skipTest('Creating symlinks requires permission on this system')
+        self.assertFalse(car_models.status(self.root)['ready'])
+        (model.parent / '.installation.json').unlink()
+        self.assertEqual(car_models.status(self.root)['have']['cars'], 0)
+
 
 class Download(ModelSetup):
     def test_rainbox_is_the_automatic_source_for_the_updated_archive(self):
