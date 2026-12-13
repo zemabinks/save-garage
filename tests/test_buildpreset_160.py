@@ -17,7 +17,9 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -371,6 +373,25 @@ class StoreTest(unittest.TestCase):
         d = json.loads((pathlib.Path(self.tmp) / bp.FILE_NAME).read_text('utf-8'))
         self.assertEqual((d['format'], d['version']), (bp.FORMAT, bp.VERSION))
         self.assertFalse(list(pathlib.Path(self.tmp).glob('*.tmp')))
+
+    def test_parallel_edits_to_separate_presets_survive_reload(self):
+        ids = ['bp-%012x' % i for i in range(6)]
+        for pid in ids:
+            self.store.put(preset(id=pid, finish='a6efcf0a'))
+        start = threading.Barrier(len(ids))
+
+        def edit(pid):
+            store = bp.Store(self.tmp)
+            start.wait(timeout=10)
+            if pid == ids[0]:
+                store.drop(pid)
+            else:
+                store.rename(pid, 'New ' + pid)
+
+        with ThreadPoolExecutor(max_workers=len(ids)) as pool:
+            list(pool.map(edit, ids))
+        self.assertEqual({p['id']: p['name'] for p in bp.Store(self.tmp).all()},
+                         {pid: 'New ' + pid for pid in ids[1:]})
 
     def test_cap_and_bad_files(self):
         for i in range(bp.MAX_PRESETS + 5):
