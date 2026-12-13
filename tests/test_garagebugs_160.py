@@ -290,7 +290,7 @@ class Page(unittest.TestCase):
         for s in (st['notParkedOn'], st['edition'], st['standout'], st['bare']):
             self.assertNotIn('Turn on Experimental', s)
         self.assertNotIn('Turn on Experimental, or pick a car parked in a garage.', APP)
-        self.assertIn("car: `${car.kind !== 'model' && !expOn && canWrite ? `<div class=\"st-exp\">", APP)
+        self.assertIn("car: () => `${car.kind !== 'model' && !expOn && canWrite ? `<div class=\"st-exp\">", APP)
 
     # 6
     def test_studio_edits_on_an_added_car_and_a_finish_count(self):
