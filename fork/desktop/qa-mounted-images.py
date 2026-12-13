@@ -11,9 +11,7 @@ import time
 import zipfile
 
 REPO = 'zemabinks/save-garage'
-RUN = 49126974521
-APP = '7ab339711c1132e96cf26e7c9aaff1e9a75509c7'
-CONTROL = APP
+APP = 'def28dd282944996251fbc262bc7b0d2decce1cd'
 VERSION = '1.60.1-dev.3'
 BUNDLE = 'Garage Development Build.app'
 EVIDENCE = Path('mounted-image-evidence')
@@ -58,9 +56,9 @@ def mounted_entries(bundle):
             assert path.is_dir(), name
     return result
 
-def verify(arch, artifact, folder):
+def verify(arch, artifact, folder, run_id, control):
     name = 'development-macos-' + arch
-    subprocess.run(['gh','run','download',str(RUN),'--repo',REPO,'--name',name,'--dir',str(folder)],check=True)
+    subprocess.run(['gh','run','download',str(run_id),'--repo',REPO,'--name',name,'--dir',str(folder)],check=True)
     stem = f'GarageDevBuild-{VERSION}-macos-{arch}'
     zip_path, dmg = folder / (stem + '.zip'), folder / (stem + '.dmg')
     assert set(folder.iterdir()) == {zip_path, dmg}
@@ -90,7 +88,7 @@ def verify(arch, artifact, folder):
         for binary in ('GarageDesktop', 'GarageDevBuild'):
             architectures[binary] = subprocess.check_output(['lipo',str(bundle/'Contents/MacOS'/binary),'-archs'],text=True).split()
             assert architectures[binary] == ['x86_64' if arch == 'x64' else 'arm64']
-        return {'producerRun':RUN, 'producerControl':CONTROL, 'artifactId':artifact['id'],
+        return {'producerRun':run_id, 'producerControl':control, 'artifactId':artifact['id'],
                 'artifactDigest':artifact.get('digest'), 'sourceCommit':APP, 'version':VERSION,
                 'zipSHA256':sha(zip_path), 'dmgSHA256':sha(dmg), 'comparedEntries':len(actual),
                 'symlinks':sum('link' in entry for entry in actual.values()), 'architectures':architectures,
@@ -100,28 +98,23 @@ def verify(arch, artifact, folder):
 
 def main():
     EVIDENCE.mkdir()
-    run = github(f'actions/runs/{RUN}')
-    assert (run['id'],run['head_sha'],run['event'],run['head_branch'],run['path']) == (
-        RUN,CONTROL,'workflow_dispatch','fork/signed-updates-1601','.github/workflows/development-downloads.yml')
-    assert run['repository']['full_name'] == run['head_repository']['full_name'] == REPO
-    save('producer.json',{k:run[k] for k in ('id','head_sha','event','head_branch','path','run_attempt')})
-    deadline = time.monotonic() + 45 * 60
     result = {}
-    for arch in ('x64','arm64'):
+    producers = [
+        ('x64', 49143237626, APP, 'feature/unified-plates-1601', 'development-downloads.yml'),
+        ('arm64', 49156782050, 'b61552c9ed193ae085d29c3a0650fa2452d1721a', 'qa/mac-arm64-plates-1601', 'mac-development-fallback.yml'),
+    ]
+    for arch, run_id, control, branch, workflow in producers:
+        run = github(f'actions/runs/{run_id}')
+        assert (run['id'],run['head_sha'],run['event'],run['head_branch'],run['path']) == (
+            run_id,control,'workflow_dispatch',branch,'.github/workflows/'+workflow)
+        assert run['repository']['full_name'] == run['head_repository']['full_name'] == REPO
+        save('producer-'+arch+'.json',{k:run[k] for k in ('id','head_sha','event','head_branch','path','run_attempt')})
         name = 'development-macos-' + arch
-        while True:
-            artifacts = github(f'actions/runs/{RUN}/artifacts?per_page=100')['artifacts']
-            matched = [a for a in artifacts if a['name'] == name and not a['expired']]
-            if matched:
-                artifact, = matched
-                assert artifact['workflow_run']['id'] == RUN and artifact['workflow_run']['head_sha'] == CONTROL
-                break
-            if time.monotonic() >= deadline:
-                raise TimeoutError('Timed out waiting for '+name)
-            print('Waiting for',name,'from run',RUN,flush=True)
-            time.sleep(30)
+        artifacts = github(f'actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
+        artifact, = [a for a in artifacts if a['name'] == name and not a['expired']]
+        assert artifact['workflow_run']['id'] == run_id and artifact['workflow_run']['head_sha'] == control
         with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as scratch:
-            result[arch] = verify(arch, artifact, Path(scratch))
+            result[arch] = verify(arch, artifact, Path(scratch), run_id, control)
         save('mounted-' + arch + '.json', result[arch])
         print(json.dumps(result[arch]),flush=True)
     save('mounted-images.json',result)
