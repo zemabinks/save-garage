@@ -112,7 +112,7 @@ class SendReadyMark(unittest.TestCase):
         import inspect
         src = inspect.getsource(app.job_upload)
         self.assertLess(src.index('encrypt_for_send(sess)'), src.index('mark_send_ready(sess)'))
-        self.assertLess(src.index('mark_send_ready(sess)'), src.index('prepare_transfer_metadata(lib, up, user, entry_id)'))
+        self.assertLess(src.index('mark_send_ready(sess)'), src.index('prepare_transfer_metadata(lib, up, user, entry_id, assets)'))
 
 
 class KeptSend(unittest.TestCase):

@@ -13,6 +13,7 @@ from pathlib import Path
 import app
 
 OWNER, TITLE = '138c0dbf', 'PPSA01289'
+EXTRA = "sdimg_SAVEDATASARC0011"
 DIRECTORY = f'/user/home/{OWNER}/savedata_prospero/{TITLE}/'
 
 
@@ -38,7 +39,7 @@ def session(root, recovery):
     for folder in (meta / str(entry), live, sess / 'orig', sess / 'enc'):
         folder.mkdir(parents=True)
     rows = []
-    for filename in (name, 'sdimg_sce_sdmemory'):
+    for filename in (name, 'sdimg_sce_sdmemory', EXTRA):
         data = filename.encode() * 64
         (live / filename).write_bytes(data)
         (sess / 'orig' / filename).write_bytes(data)
@@ -89,12 +90,17 @@ def exercise(root, recovery):
     assert (live / 'sdimg_sce_sdmemory').read_bytes() == other
     assert (sess / 'orig' / name).read_bytes() == original
     up = sess / 'upload'
-    app.prepare_transfer_metadata(sess / 'lib', up, app.STATE['user'], entry)
+    app.removedsaves.remove(sess, EXTRA, {name, EXTRA})
+    assets = app.send_assets(sess, sess / 'lib', entry, up)
+    app.prepare_transfer_metadata(sess / 'lib', up, app.STATE['user'], entry, assets)
     for manifest in (meta / 'manifest.json', meta / str(entry) / 'manifest.json',
                      up / 'generated-upload-manifest.json'):
         rows = json.loads(manifest.read_text())[str(entry)]['files']
         assert rows[0]['sha256'] == hashlib.sha256(data).hexdigest() and rows[0]['size'] == len(data)
         assert rows[1]['sha256'] == hashlib.sha256(other).hexdigest()
+        assert (EXTRA in {r['file'] for r in rows}) == (manifest.parent != up)
+    assert (live / EXTRA).read_bytes() == (sess / 'orig' / EXTRA).read_bytes()
+    app.removedsaves.put_back(sess, EXTRA)
     assert (up / 'generated-metadata.db').is_file()
     app.job_restore(name)
     assert (live / name).read_bytes() == original and (live / 'sdimg_sce_sdmemory').read_bytes() == other
