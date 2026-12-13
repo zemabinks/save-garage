@@ -543,7 +543,7 @@ PS5_SCENARIOS = {
 def ps5_run(name, scale=20, dir=None):
     """Run one of PS5_SCENARIOS: {'outcome': 'done' | 'stalled' | 'ended' | an error, 'seconds' (the player's),
     'answers', 'data_targets', 'files', 'closed_by_save_garage', 'lines' (what dt_source printed)}."""
-    import contextlib, socket, shutil
+    import contextlib, errno, socket, shutil
     from unittest.mock import patch
     vendor = str(Path(__file__).resolve().parents[1] / 'vendor')
     if vendor not in sys.path:
@@ -577,22 +577,18 @@ def ps5_run(name, scale=20, dir=None):
         dt.V4_FALLBACK.update(on=False, since=None, address=None)
 
     reset()
-    with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as probe:
-        probe.bind(('::1', 0))
-        data_port = probe.getsockname()[1]
     fam = socket.AF_INET6 if policy.get('ctl') == 'ipv6' else socket.AF_INET
     command = socket.socket(fam, socket.SOCK_STREAM)
     command.bind(('::1' if fam == socket.AF_INET6 else '127.0.0.1', 0))
     command.listen(1)
-    listeners = [command]
     args = SimpleNamespace(oracle_host='oracle', oracle_port=0)
     out = io.StringIO()
     ipv6 = []
 
     def prepare_ipv6():                                     # main()'s, bound to the loopback only
         if not ipv6:
-            ipv6.append(dt.open_data_listener(socket.AF_INET6, '::1', args))
-            listeners.append(ipv6[0])
+            probe.close()
+            ipv6.append(stack.enter_context(dt.open_data_listener(socket.AF_INET6, '::1', args)))
             print('[compat] IPv6 data listener ready', flush=True)
         dt.DATA_REACHED['listener'] = ipv6[0]
 
@@ -616,11 +612,12 @@ def ps5_run(name, scale=20, dir=None):
                if k not in ('DT_ADVERTISE', 'DT_FORCE_LEGACY', 'DT_NO_V4_FALLBACK', 'DT_NO_AUTO_GLOBAL', 'DT_PAIRING_PREFIX')}
     environ.update({'DT_AUTO_POWER': '1', 'DT_ASSETS': str(tmp / 'lib'), 'DT_MANIFEST': str(manifest),
                     'DT_METADATA': str(metadata), 'DT_UPLOAD_KIND': 'save', **env})
-    ps5 = SimPS5(dt, command.getsockname()[1], data_port, policy, scale)
     t0 = time.monotonic()
     with contextlib.ExitStack() as stack:
+        stack.callback(shutil.rmtree, tmp, ignore_errors=True)
+        stack.enter_context(command)
         stack.enter_context(patch.dict(os.environ, environ, clear=True))
-        stack.enter_context(patch.object(dt, 'DATA_PORT', data_port))
+        stack.enter_context(patch.object(dt, 'DATA_PORT', 0))
         stack.enter_context(patch.object(dt, 'METADATA_PATH', str(metadata)))
         stack.enter_context(patch.object(dt, 'V4_FALLBACK_SECONDS', 20 / scale))
         stack.enter_context(patch.object(dt, 'derive_session', return_value=PS5_KEYS))
@@ -629,8 +626,20 @@ def ps5_run(name, scale=20, dir=None):
         # 1.57.0: and the adapter's own global IPv6 (note_no_global_ipv6), so no "no global IPv6" line
         stack.enter_context(patch.object(dt, 'adapter_global_ipv6', return_value=('lo', ['::1'])))
         stack.enter_context(contextlib.redirect_stdout(out))
-        if policy.get('ctl') != 'ipv6':                     # main()'s IPv4 data listener, open from the start
-            listeners.append(dt.open_data_listener(socket.AF_INET, '127.0.0.1', args))
+        # Both listeners use the same port. Reserve it on ::1 until the command asks for IPv6.
+        for attempt in range(5):
+            probe = stack.enter_context(socket.socket(socket.AF_INET6, socket.SOCK_STREAM))
+            probe.bind(('::1', 0))
+            dt.DATA_PORT = probe.getsockname()[1]
+            if fam == socket.AF_INET6:                       # no IPv4 path
+                break
+            try:
+                stack.enter_context(dt.open_data_listener(socket.AF_INET, '127.0.0.1', args))
+                break
+            except OSError as exc:
+                if exc.errno != errno.EADDRINUSE or attempt == 4:
+                    raise
+        ps5 = SimPS5(dt, command.getsockname()[1], dt.DATA_PORT, policy, scale)
         threading.Thread(target=command_loop, daemon=True).start()
         try:
             outcome = ps5.run()
@@ -640,13 +649,10 @@ def ps5_run(name, scale=20, dir=None):
             outcome = '%s: %s' % (type(e).__name__, e)
         seconds = (time.monotonic() - t0) * scale
         time.sleep(0.1)
-        for listener in listeners:
-            listener.close()
     reset()
     whole = {n: bytes([0x41 + i]) * s for i, (n, s) in enumerate(PS5_FILES.items())}
     if outcome == 'done' and ps5.files != whole:
         outcome = 'files differ'
-    shutil.rmtree(tmp, ignore_errors=True)
     return {'outcome': outcome, 'seconds': round(seconds, 1), 'answers': ps5.answers, 'data_targets': ps5.data_targets,
             'files': sorted(ps5.files), 'closed_by_save_garage': ps5.closed_by_save_garage,
             'lines': out.getvalue().splitlines()}
