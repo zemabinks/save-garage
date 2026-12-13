@@ -80,10 +80,11 @@ class CowWait(gd.Folder):
         return gs, r
 
     def test_a_busy_backup_after_enc_cow_failed_is_waited_for(self):
-        backup = fw.BusyBackup(frees=0.6)
+        # Two busy answers even if setup or scheduling takes longer than a retry interval.
+        backup = fw.BusyBackup(succeed_on=3)
         gs, r = self.setup_race(backup)
         self.assertEqual(self.run_encrypt(r), gd.B_IMAGE)
-        self.assertGreaterEqual(len(backup.calls), 3)                       # asked again at its rhythm
+        self.assertEqual(len(backup.calls), 3)
         self.assertEqual(backup.most, 1)
         gaps = [b - a for a, b in zip(backup.calls, backup.calls[1:])]
         self.assertTrue(all(x >= garlic.FailoverGarlic.BACKUP_EVERY / fw.K * 0.9 for x in gaps), backup.calls)
