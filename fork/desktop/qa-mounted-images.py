@@ -100,7 +100,7 @@ def main():
     EVIDENCE.mkdir()
     result = {}
     producers = [
-        ('x64', 49356817546, '4aa49954ecc7ad99ac0ab536e6de816c6c8e88ba', 'qa/remaining-1620', 'development-downloads.yml'),
+        ('x64', 49370470469, '6b940bc3f6dcb20c172720a82965a681c05bbfa3', 'qa/intel-package-1620', 'development-downloads.yml'),
         ('arm64', 49349642870, 'eb7712e6bb92dffa30d3ff94369fbc484405ea8d', 'qa/arm64-1620-2', 'mac-development-fallback.yml'),
     ]
     for arch, run_id, control, branch, workflow in producers:
