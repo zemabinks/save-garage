@@ -27,7 +27,8 @@ const geSelect = x => calls.push(x), pmDropEmpty = () => {}, gaTidy = () => {}, 
 let M;
 const stChModel = () => M;
 const car = {kind: 'car', id: 'car', v: {key: 'car', mods: {words: ['00000001']}}};
-""" + cut('  function stChPick(', '  // ---- EXPCODES\' FORK: SEARCH EVERY VEHICLE.') + cut('  function stSnapHq(', '  function stActHq(')
+""" + cut('  function stChPick(', '  // ---- EXPCODES\' FORK: SEARCH EVERY VEHICLE.') + \
+            cut('  const stBpSnap =', '  const stSame =') + cut('  function stSnapHq(', '  function stActHq(')
         result = subprocess.run([NODE, '-e', code + '\n' + body], text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -55,10 +56,15 @@ console.log(JSON.stringify({store,calls}));
 
     def test_undo_car_tune_preserves_later_plate_and_upgrade_edits(self):
         out = self.run_js("""
+g.bulletproof = {car:true}; g.add.newCar = {bulletproof:false}; g.add.noOption = {};
 const before = stSnapHq('save');
+g.bulletproof.car = false; g.add.newCar.bulletproof = true; g.add.noOption.bulletproof = true;
 g.mods.car.old_slot = '00000002'; g.mm.car.fit = {put:['00000002']};
 g.plates.car = 'ZE MAN'; g.upgrades.car.push('nitrous');
 stRestoreHq(before);
+const assert = require('node:assert/strict');
+assert.deepEqual(g.bulletproof, {car:true});
+assert.deepEqual(g.add, {newCar:{bulletproof:false},noOption:{}});
 console.log(JSON.stringify({mods:g.mods, mm:g.mm, plates:g.plates, upgrades:g.upgrades}));
 """)
         self.assertEqual(out['mods'], {'car': {'old_slot': '00000009'}})
