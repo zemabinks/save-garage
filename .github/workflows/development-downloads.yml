@@ -1,4 +1,4 @@
-name: Development downloads
+name: Verify remaining 1.62.0 packages on alternate Mac images
 on:
   workflow_dispatch:
     inputs:
@@ -9,11 +9,11 @@ on:
       live_models:
         description: Verify the full model download when the publisher archive is available
         type: boolean
-        default: true
+        default: false
       test_upgrades:
         description: Test signed upgrades and rollback with two disposable builds per platform
         type: boolean
-        default: false
+        default: true
       compatibility_only:
         description: Run the source checks on all platforms and skip native builds
         type: boolean
@@ -29,14 +29,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15-intel, windows-2022]
+        os: [macos-26-intel]
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: '1'
     # Intel runners can take close to an hour for pytest alone.
-    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 90 || 60 }}
+    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 90 || 60 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: e1e523910e115d7612edea678f888ca8a21cfe4f
+          persist-credentials: false
+      - name: Confirm the approved commit and processor before testing
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = 'e1e523910e115d7612edea678f888ca8a21cfe4f'
+          case '${{ matrix.os }}' in
+            macos-26-intel) test "$(uname -m)" = x86_64 ;;
+            macos-15) test "$(uname -m)" = arm64 ;;
+          esac
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
@@ -60,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-15-intel, macos-26, ubuntu-22.04]
+        os: [macos-26-intel, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -68,7 +79,16 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          ref: e1e523910e115d7612edea678f888ca8a21cfe4f
           persist-credentials: false
+      - name: Confirm the approved commit and processor before testing
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = 'e1e523910e115d7612edea678f888ca8a21cfe4f'
+          case '${{ matrix.os }}' in
+            macos-26-intel) test "$(uname -m)" = x86_64 ;;
+            macos-15) test "$(uname -m)" = arm64 ;;
+          esac
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
@@ -84,7 +104,7 @@ jobs:
           retention-days: 7
 
   native:
-    needs: compatibility
+    # Independent package checks. Publication still requires all three full suites.
     if: github.repository == 'zemabinks/save-garage' && !inputs.compatibility_only
     strategy:
       fail-fast: false
@@ -92,9 +112,9 @@ jobs:
         include:
           - os: windows-2022
             name: windows-x64
-          - os: macos-15-intel
+          - os: macos-26-intel
             name: macos-x64
-          - os: macos-26
+          - os: macos-15
             name: macos-arm64
           - os: ubuntu-22.04
             name: linux-x64
@@ -102,6 +122,17 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: e1e523910e115d7612edea678f888ca8a21cfe4f
+          persist-credentials: false
+      - name: Confirm the approved commit and processor before testing
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = 'e1e523910e115d7612edea678f888ca8a21cfe4f'
+          case '${{ matrix.os }}' in
+            macos-26-intel) test "$(uname -m)" = x86_64 ;;
+            macos-15) test "$(uname -m)" = arm64 ;;
+          esac
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
