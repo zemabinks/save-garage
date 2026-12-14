@@ -33,7 +33,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: '1'
-    timeout-minutes: 60
+    # Intel runners can take close to an hour for pytest alone.
+    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 90 || 60 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
