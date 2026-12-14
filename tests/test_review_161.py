@@ -49,7 +49,7 @@ class HardLinks(unittest.TestCase):
         self.calls = []
 
     def chown(self, path, uid, gid, follow_symlinks=True):
-        self.calls.append(os.path.relpath(path, str(self.data)))
+        self.calls.append(Path(os.path.relpath(path, str(self.data))).as_posix())
 
     def test_a_link_to_a_file_outside_stays_roots(self):
         P.give_back(self.data, owner=(501, 20), chown=self.chown)

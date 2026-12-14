@@ -106,7 +106,7 @@ class GiveBack(unittest.TestCase):
 
     def chown(self, path, uid, gid, follow_symlinks=True):
         self.assertFalse(follow_symlinks)
-        self.calls.append((os.path.relpath(path, str(self.data)), uid, gid))
+        self.calls.append((Path(os.path.relpath(path, str(self.data))).as_posix(), uid, gid))
 
     def changed(self):
         return sorted(c[0] for c in self.calls)
@@ -123,13 +123,14 @@ class GiveBack(unittest.TestCase):
             self.assertFalse(path.startswith('..'))
             self.assertNotEqual(path, 'other-user.txt')
 
+    @patch.object(P.sys, 'platform', 'linux')
     def test_only_with_sudo(self):
-        with patch.object(P.os, 'geteuid', lambda: 501), patch.dict(P.os.environ, {'SUDO_UID': '501', 'SUDO_GID': '20'}):
+        with patch.object(P.os, 'geteuid', lambda: 501, create=True), patch.dict(P.os.environ, {'SUDO_UID': '501', 'SUDO_GID': '20'}):
             self.assertEqual(P.give_back(self.data, chown=self.chown), 0)
-        with patch.object(P.os, 'geteuid', lambda: 0), patch.dict(P.os.environ, {'SUDO_UID': '0'}):
+        with patch.object(P.os, 'geteuid', lambda: 0, create=True), patch.dict(P.os.environ, {'SUDO_UID': '0'}):
             self.assertEqual(P.give_back(self.data, chown=self.chown), 0)
         self.assertEqual(self.calls, [])
-        with patch.object(P.os, 'geteuid', lambda: 0), patch.object(P.sys, 'platform', 'linux'), \
+        with patch.object(P.os, 'geteuid', lambda: 0, create=True), \
                 patch.dict(P.os.environ, {'SUDO_UID': '1000', 'SUDO_GID': '1000'}):
             self.assertGreater(P.give_back(self.data, chown=self.chown), 0)
         self.assertTrue(all(c[1:] == (1000, 1000) for c in self.calls))
@@ -223,6 +224,7 @@ class Card(unittest.TestCase):
                     self.assertNotIn('—', d.get(k) or '', (code, k))
 
 
+@unittest.skipUnless(ml.pty is not None and Path('/bin/bash').is_file(), 'requires a POSIX terminal and Bash')
 class Launcher(unittest.TestCase):
     """The macOS launcher on macOS 10.12.6 (sw_vers, sudo and id stubbed), and on a newer one."""
     setUp = ml.MacLauncherTests.setUp
@@ -233,7 +235,6 @@ class Launcher(unittest.TestCase):
         (self.bin / name).chmod(0o755)
 
     def run_old(self, version, answer, sudo_ok=True):
-        import pty
         import subprocess
         self.installed_venv(psutil=True)
         self.stub('sw_vers', 'echo %s\n' % version)
@@ -241,7 +242,7 @@ class Launcher(unittest.TestCase):
         self.stub('sudo', 'echo "sudo $*" >> "$STUB_LOG"\n[ "$1" = -v ] && exit %d\nexit 0\n' % (0 if sudo_ok else 1))
         env = {'HOME': str(self.home), 'PATH': str(self.bin), 'STUB_LOG': str(self.log), 'STUB_DIR': str(self.stubs),
                'STUB_PIP': 'ok', 'STUB_READ': '', 'STUB_VENV': '', 'STUB_APP': str(self.app)}
-        master, slave = pty.openpty()
+        master, slave = ml.pty.openpty()
         try:
             os.write(master, answer.encode() + b'\n')
             r = subprocess.run(['/bin/bash', str(self.launcher)], cwd=str(self.td), env=env, stdin=slave,

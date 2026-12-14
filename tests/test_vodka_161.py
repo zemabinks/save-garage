@@ -71,10 +71,10 @@ def snapshot(root):
     out = {}
     for dirpath, dirs, files in os.walk(root):
         for d in dirs:
-            out[os.path.relpath(os.path.join(dirpath, d), root) + '/'] = None
+            out[(pathlib.Path(dirpath) / d).relative_to(root).as_posix() + '/'] = None
         for f in files:
             p = os.path.join(dirpath, f)
-            out[os.path.relpath(p, root)] = pathlib.Path(p).read_bytes()
+            out[pathlib.Path(p).relative_to(root).as_posix()] = pathlib.Path(p).read_bytes()
     return out
 
 
@@ -104,6 +104,7 @@ class Detect(unittest.TestCase):
                              [(str(pathlib.Path(t, 'x', 'app.skuza.vodka', 'data')), 'launcher'),
                               (str(local / 'larp' / 'data'), 'runtime')])
 
+    @patch.object(V, 'Path', pathlib.PurePosixPath)
     def test_linux_places_from_the_wrapper(self):
         self.assertEqual(V.candidates({'HOME': '/home/p'}, 'linux'), [('/home/p/.local/share/vodka/data', 'linux')])
         self.assertEqual(V.candidates({'HOME': '/home/p', 'XDG_DATA_HOME': '/xdg', 'LARP_LINUX_DATA': '/games/saves',
