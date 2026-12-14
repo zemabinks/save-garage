@@ -101,7 +101,7 @@ def main():
     result = {}
     producers = [
         ('x64', 49356817546, '4aa49954ecc7ad99ac0ab536e6de816c6c8e88ba', 'qa/remaining-1620', 'development-downloads.yml'),
-        ('arm64', 49356817546, '4aa49954ecc7ad99ac0ab536e6de816c6c8e88ba', 'qa/remaining-1620', 'development-downloads.yml'),
+        ('arm64', 49349642870, 'eb7712e6bb92dffa30d3ff94369fbc484405ea8d', 'qa/arm64-1620-2', 'mac-development-fallback.yml'),
     ]
     for arch, run_id, control, branch, workflow in producers:
         run = github(f'actions/runs/{run_id}')
