@@ -149,15 +149,61 @@ class FreeWaitRace(gd.Folder):
     def phases(self):
         return [p for p, e in self.events]
 
+    def test_completed_retry_is_read_before_launching_another(self):
+        # The second attempt succeeds just after the coordinator collects completed
+        # jobs. It must take that result before consulting the old retry deadline.
+        ready, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        worker = []
+        armed = False
+        caller = threading.current_thread()
+
+        class Backup(BusyBackup):
+            def encrypt(self, *args, **kwargs):
+                if len(self.calls) == 1:
+                    worker.append(threading.current_thread())
+                    ready.set()
+                    if not release.wait(5):
+                        raise AssertionError('The test did not release the second attempt')
+                return super().encrypt(*args, **kwargs)
+
+        def progress(info):
+            nonlocal armed
+            if info.get('wait') and info['backup'] and not release.is_set():
+                armed = True
+
+        def now():
+            nonlocal armed
+            if armed and threading.current_thread() is caller:
+                armed = False
+                self.assertTrue(ready.wait(3))
+                release.set()
+                worker[0].join(3)
+                self.assertFalse(worker[0].is_alive())
+            return time.monotonic()
+
+        gs, backup = FreeQueue(opens=math.inf, answer=503), Backup(delay=0, succeed_on=2)
+        r = self.router(self.garlic(gs), backup, gs.stats)
+        with patch.object(garlic, 'time', wraps=time) as clock:
+            clock.monotonic.side_effect = now
+            result = r.encrypt(str(self.ws), 'aa' * 8, str(self.dir / 'out.img'), on_progress=progress)
+        self.assertEqual(Path(result).read_bytes(), gd.B_IMAGE)
+        self.assertTrue(release.is_set())
+        self.assertEqual(len(worker), 1)
+        self.assertFalse(worker[0].is_alive())
+        self.assertEqual(self.phases().count('start'), 2)
+        self.assertEqual(len(backup.calls), 2)
+
     def test_the_live_case_waits_and_then_succeeds_through_garlicsaves(self):
         # GarlicSaves answers 503 while its free queue is closed (its try ends), the backup is busy: before 1.59.4 the
         # job failed here; now it waits, trying both, and GarlicSaves takes it once its stats say the queue is open
-        gs = FreeQueue(opens=1.2, answer=503)
+        # Allow for 1.62's two growing waits (0.3 + 0.6 s), jitter and worker scheduling.
+        gs = FreeQueue(opens=1.8, answer=503)
         backup = BusyBackup()
         r = self.router(self.garlic(gs), backup, gs.stats)
         t0 = time.monotonic()
         self.assertEqual(self.run_encrypt(r), IMAGE)
-        self.assertGreaterEqual(time.monotonic() - t0, 1.2)
+        self.assertGreaterEqual(time.monotonic() - t0, gs.opens)
         self.assertIn('wait', self.phases())
         self.assertIn('again', self.phases())
         self.assertNotIn('waitover', self.phases())

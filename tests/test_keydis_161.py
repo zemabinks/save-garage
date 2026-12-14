@@ -73,7 +73,7 @@ class KeyRefusedWait(gd.Folder):
         self.assertIn('done', self.phases())
 
     def test_a_busy_backup_is_waited_for_and_garlicsaves_is_not_asked_again(self):
-        backup = fw.BusyBackup(frees=0.6)
+        backup = fw.BusyBackup(succeed_on=3)  # two busy replies regardless of scheduling delays
         gs, r = self.setup_race(backup)
         self.assertEqual(self.run_encrypt(r), gd.B_IMAGE)
         self.assertGreaterEqual(len(backup.calls), 3)

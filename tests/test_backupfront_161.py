@@ -148,25 +148,26 @@ class FrontAnswers(bs.Base):
 
 
 class FrontBackup(fw.BusyBackup):
-    """The backup service whose web server answers with its own error (BackupFrontError, HTTP `status`) until `frees`
-    seconds have gone, then does the job; busy (503) instead from `busy_after` seconds, when given."""
+    """The backup service whose web server answers with its own error (BackupFrontError, HTTP `status`) until
+    attempt `succeed_on`, then does the job; busy (503) instead from `busy_after` seconds, when given."""
 
-    def __init__(self, status=500, frees=math.inf, busy_after=math.inf, delay=0.02):
-        super().__init__(delay=delay, frees=frees)
-        self.status, self.busy_after = status, busy_after
+    def __init__(self, status=500, succeed_on=None, busy_after=math.inf, delay=0.02):
+        super().__init__(delay=delay, succeed_on=succeed_on)
+        self.front_status, self.busy_after = status, busy_after  # keep BusyBackup.status() callable
 
     def encrypt(self, ws, account, out, on_status=None, *, busy_tries=None, stop=None):
         with self.lock:
             self.calls.append(time.monotonic() - self.t0)
+            attempt = len(self.calls)
         if stop.wait(self.delay):
             raise garlic.Cancelled()
         t = time.monotonic() - self.t0
-        if t >= self.frees:
+        if attempt == self.succeed_on:
             Path(out).write_bytes(fw.gd.B_IMAGE)
             return out
         if t >= self.busy_after:
             raise relayworker.BackupUnavailable(503, 'busy')
-        raise relayworker.BackupFrontError(self.status)
+        raise relayworker.BackupFrontError(self.front_status)
 
 
 class FreeWaitFront(fw.gd.Folder):
@@ -215,7 +216,7 @@ class FreeWaitFront(fw.gd.Folder):
 
     def test_a_520_then_the_backup_answering_wins(self):
         gs = fw.FreeQueue(opens=math.inf, answer=503)
-        backup = FrontBackup(status=520, frees=0.6)
+        backup = FrontBackup(status=520, succeed_on=3)  # two errors even on a slow runner
         r = self.router(self.garlic(gs, wait=5.0), backup, gs.stats)
         self.assertEqual(self.run_encrypt(r), fw.gd.B_IMAGE)
         self.assertIn('unreachable', self.phases())

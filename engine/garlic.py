@@ -4461,9 +4461,13 @@ class FailoverGarlic:
                 backup, primary = runners.get('backup'), runners.get('primary')
                 wait = race['wait']
                 if wait is not None:
-                    p_on = primary is not None and primary.outcome is None
-                    b_on = backup is not None and backup.outcome is None
+                    # A result can arrive just after the snapshot of ended tries.
+                    # Consume it before reusing a retry deadline or timing out the job.
                     with lock:
+                        if any(r is not None and r.outcome is not None and not r.handled for r in (primary, backup)):
+                            continue
+                        p_on = primary is not None and primary.outcome is None
+                        b_on = backup is not None and backup.outcome is None
                         st = race['progress'].get('status')
                     fq = self.free_queue() if wait['why'] != 'worker' else None
                     if fq is not None:
