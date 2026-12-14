@@ -182,6 +182,8 @@ async function run() {
       const editor = dialog.frameLocator('iframe');
       await editor.locator('#task-cars').click();
       await editor.locator('[data-gb-d]').first().waitFor();
+      await editor.locator('#tab-missions').click();
+      await editor.locator('#ms-ch .ms-card').first().waitFor();
       await dialog.locator('[data-example-close]').click();
       await dialog.waitFor({state:'detached'});
     }

@@ -47,7 +47,7 @@ class ExampleModels(unittest.TestCase):
         self.assertTrue({'mandy', 'vicki'} <= {p['id'] for p in looks['presets']['lucia']})
 
     def test_every_editor_read_model_is_available_without_layout_errors(self):
-        for path in ('slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'outfit-editor', 'mymods/char'):
+        for path in ('slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'missions', 'outfit-editor', 'mymods/char'):
             with self.subTest(path=path):
                 result = E.response(app, path, {})
                 self.assertFalse(result.get('errors'), result.get('errors'))
@@ -73,7 +73,7 @@ class ExampleModels(unittest.TestCase):
              patch.object(app, 'CACHE_BUILDING', {}), \
              patch.object(app, 'slot_by_file', side_effect=AssertionError('live slot lookup')), \
              patch.object(app, 'ready_slots', side_effect=AssertionError('live save enumeration')):
-            for path in ('state', 'slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'outfit-editor', 'mymods/char'):
+            for path in ('state', 'slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'missions', 'outfit-editor', 'mymods/char'):
                 with self.subTest(path=path):
                     result = E.response(app, path, {'file': ['../../private-save']})
                     self.assertIsInstance(result, dict)

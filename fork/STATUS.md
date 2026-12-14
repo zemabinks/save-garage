@@ -2,6 +2,10 @@
 
 Maintain this page in place. Keep local evidence private.
 
+## HGM 1.61.0 integration · 14 December 2026
+
+The candidate includes HGM’s Missions view, PC save support, transfer safeguards and Studio fixes. The read-only example supports Missions. The bulk plate gallery now uses the new confirmation step, exact eight-position layouts, experimental blank plates and pending donor cars. A model library without lamp colours can use the car’s Mod shop lists. Existing fork checks cover the gallery, selective undo, lamp swatches and save-free entry points. Package and release status must be verified separately.
+
 ## Save-free Edit · 13 December 2026
 
 Packaged dev.3 kept reloading the example editor because the example reported the upstream version. The preview now reports the running build version and keeps its isolated, read-only session. In a disposable Mac profile, the original package navigated eight times in under two seconds. With the fix, both Edit and Preview the editor reached Garage once per click. Chrome and WebKit passed, including closing and reopening the preview.

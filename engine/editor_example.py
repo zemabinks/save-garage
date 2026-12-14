@@ -431,6 +431,9 @@ def response(app, path, query):
         out['errors'] = errors
         return out
     if path == 'completion/reapply': return {'lines': {}}
+    if path == 'missions':
+        import missions
+        return missions.read(b)
     if path == 'trophies':
         import trophydata
         return trophydata.read(b)

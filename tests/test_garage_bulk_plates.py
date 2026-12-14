@@ -28,6 +28,8 @@ const gaIndex = G => ({byId: new Map(G.catalogue.map(m => [m.model, m]))});
 const T = s => s;
 let experimental = false;
 const gaExpOn = () => experimental;
+const gaExpSaved = () => experimental;
+const ERR = {save_bad_plate:'Invalid plate', save_plate_ends_blank:'Last space'};
 const geSlots = (file, model) => G.mods.models[model];
 const geName = (file, part) => G.mods.names[part];
 const gaPropGroups = () => [];
@@ -144,10 +146,47 @@ class BulkPlates(unittest.TestCase):
           assert(gbPaste(b,'BOBRU')); assert.equal(info().value.text,'BO   BRU');
           assert(gbPaste(b,'bob ru')); assert.match(info().value.error,/reserved/);
           assert.equal(apply(),0);
-          for (const raw of ['AB-CD', 'ABCD 123','AB CDEF','ß1234','123456789']) {
+          for (const raw of ['AB-CD', 'ABCD123 4','AB CDEF','ß1234','123456789']) {
             set('',''); assert.equal(gbPaste(b,raw),false,raw);
             b.l=gbUpper(raw); assert(info().value.error); assert.equal(apply(),0);
           }
+        """)
+
+    def test_exact_row_and_blank_plates_are_guarded_and_round_trip(self):
+        for text in ('ABCD 123', ' A B  CD', '        '):
+            request = self.run_ui("""
+              const exact = %s;
+              assert(gbPaste(b,exact)); assert(b.single);
+              gbMode(b,false); assert(b.single);
+              if (!exact.trim()) {
+                assert(info().value.error); assert.equal(apply(),0);
+                experimental = true;
+              }
+              assert.equal(info().value.text,exact);
+              assert.equal(apply(),3);
+              console.log(JSON.stringify(gaEdit(g)));
+              assert.equal(undo(),3);
+              for (const bad of ['ABC 123 ', '         ', 'BOB   RU']) {
+                assert(gbPaste(b,bad)); assert(info().value.error); assert.equal(apply(),0);
+              }
+            """ % json.dumps(text))
+            out, _ = garage.apply(self.data, request)
+            self.assertEqual([v['plate'] for v in garage.read(out)['vehicles']], [text] * 3)
+
+    def test_batch_includes_new_donors_and_undo_preserves_later_changes(self):
+        self.run_ui("""
+          const donor = g.add.x = {model:G.vehicles[0].model,record:'donor',uid:1};
+          g.add.y = {model:G.vehicles[1].model,record:'stock',uid:2};
+          plan.spots.set('new',{garage:{pid:'new'},car:{pick:donor}});
+          set('ZE','MAN','new'); assert.equal(apply(),1);
+          assert.equal(donor.plate,'ZE   MAN'); assert.equal(undo(),1);
+          assert(!('plate' in donor)); assert(!('plate' in g.add.y));
+          set('ZE','MAN'); assert.equal(apply(),4);
+          donor.plate='MY   CAR'; assert.equal(undo(),3);
+          assert.equal(donor.plate,'MY   CAR');
+          set('AB','123'); assert.equal(apply(),4);
+          g.add.x = {...donor}; assert.equal(undo(),3);
+          assert.equal(g.add.x.plate,'AB   123');
         """)
 
     def test_design_and_frame_only_respect_selection_and_experimental(self):
@@ -261,6 +300,7 @@ class BulkPlates(unittest.TestCase):
           g.add.x = {model:'12345678',record:'donor',plate:'NEW  ONE',uid:1};
           S.drafts.save.stats = [{id:'unrelated',value:7}];
           const before = JSON.stringify(S.drafts.save);
+          b.off['add:x'] = true;
           set('ZE','MAN'); assert.equal(apply(),3); assert.equal(g.add.x.plate,'NEW  ONE');
           assert.equal(undo(),3); assert.equal(JSON.stringify(S.drafts.save),before);
         """)

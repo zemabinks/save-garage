@@ -29,7 +29,7 @@ It fetches upstream main, fast-forwards the clean mirror only when history allow
 
 A conflict, test failure, diverged mirror or concurrent push preserves the working enhanced references. The Actions summary and downloadable compatibility artifact retain the reason, commit IDs, release metadata and check output. GitHub’s workflow status shows failure when intervention is needed. The workflow never resolves a conflict by discarding either side, bypasses a test, or publishes an unofficial release.
 
-A separate Codex check runs every twelve hours and reads the private development record, NotHGM/save-garage and expcodes/save-garage commits and releases. It follows guideline changes, PR reopening, CI failures and local compatibility, and prepares isolated candidates when updates need integration. It does not publish releases or submit upstream PRs automatically. Its registration and verification are recorded privately; this document alone is not evidence that scheduling is enabled.
+A separate Codex check runs hourly while the Mac is available and reads the private development record, NotHGM/save-garage and expcodes/save-garage commits and releases. It follows guideline changes, PR reopening, CI failures and local compatibility, and prepares isolated candidates when updates need integration. It does not publish releases or submit upstream PRs automatically. Its registration and verification are recorded privately; this document alone is not evidence that scheduling is enabled.
 
 ## Local use and active-session work
 
