@@ -23,7 +23,7 @@ import updater as up
 
 SYSTEM = channel.target()
 OUTPUT = ROOT / 'build_out/fork/upgrade-check'
-OLD, NEW = '1.61.0-dev.9', '1.61.0-dev.10'
+OLD, NEW = '1.62.0-dev.9', '1.62.0-dev.10'
 
 
 def port():

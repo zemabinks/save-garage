@@ -196,6 +196,12 @@ await window.fetch('/api/charlooks/presets');assert.equal(calls[3],'/api/charloo
 await window.fetch('/api/mymods/char?file=private&cat=1');assert.equal(calls[4],'http://localhost/api/editor-example/mymods/char?file=private&cat=1');
 assert.equal((await window.fetch('/api/mymods/char',{method:'POST'})).status,403);
 assert.equal((await window.fetch('/api/garlic/stats')).status,403);
+const check='/api/charlooks/hash?who=lucia&part=head&hash=12345678';
+assert.equal((await window.fetch(check)).status,200);
+assert.equal(calls[5],check);
+assert.equal((await window.fetch(check,{method:'POST'})).status,403);
+assert.equal((await window.fetch('/api/charlooks/hash/extra')).status,403);
+assert.equal(calls.length,6);
 window.localStorage.setItem('sentinel','example');assert.equal(originalStorage.sentinel,'personal');
 assert.equal(window.localStorage.getItem('sentinel'),'example');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -22,7 +22,7 @@
   const reads = new Set(['state', 'slot', 'stats', 'items', 'garage', 'world', 'completion', 'completion/reapply',
     'trophies', 'missions', 'savedata', 'outfit-editor', 'mymods/char', 'story-hair', 'tattoos', 'outfit-art', 'drafts']);
   const shared = new Set(['items/catalog', 'garage/catalog', 'garage/mods', 'garage/partswap', 'garments', 'garment-names',
-    'models3d', 'modded-looks', 'charlooks/presets', 'barber/catalog', 'mymods/hq']);
+    'models3d', 'modded-looks', 'charlooks/presets', 'charlooks/hash', 'barber/catalog', 'mymods/hq']);
   const originalFetch = window.fetch.bind(window);
   const refused = () => new Response(JSON.stringify({error: 'preview_read_only', detail: 'Built-in example. Nothing can be saved or sent.'}), {status: 403, headers: {'Content-Type': 'application/json'}});
   window.fetch = (input, options) => {
@@ -45,6 +45,14 @@
     for (const el of document.querySelectorAll('[data-editor-preview]')) el.hidden = true;
   };
   document.addEventListener('click', e => {
+    // Sandboxed frames block native form submissions before the editor sees them.
+    // Forward only the local catalogue check to its existing handler, without navigating.
+    const check = e.target.closest('[data-ah-form] button[type="submit"]');
+    if (check && !check.disabled) {
+      e.preventDefault();
+      check.form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+      return;
+    }
     const link = e.target.closest('a[href]');
     if (link && new URL(link.href, location.href).pathname.startsWith('/api/')) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);

@@ -259,6 +259,20 @@ class BulkPlates(unittest.TestCase):
           assert.deepEqual(g.plates, {}); assert.equal(depth(), 0);
         """)
 
+    def test_call_only_vehicle_has_the_same_skip_reason_as_the_single_plate_editor(self):
+        from test_garage_oceanbeach_162 import BANSHEE, LAZER, base_save
+        base = base_save()
+        spot = next(o['id'] for o in garage.read(base)['spots'] if o['free'] and not o['experimental'])
+        data, _ = garage.apply(base, {'experimental': True, 'add': [
+            {'model': fl.hexid(LAZER), 'slotModel': fl.hexid(BANSHEE), 'spot': spot}]})
+        self.run_ui("""
+          set('ZE','MAN');
+          assert.equal(info().skipped.length, 1);
+          assert.deepEqual(info().skipped[0].p.why, [GA_PLATE_WHY.called]);
+          assert.equal(apply(), 0);
+          assert.deepEqual(g.plates, {});
+        """, data)
+
     def test_read_only_missing_and_shared_records_are_skipped(self):
         for specs, count in [
             ([{'model':'chavosxs','spot':0,'key':0x1001}, {'model':'comet7','spot':1,'key':0}], 1),

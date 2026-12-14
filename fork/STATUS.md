@@ -2,6 +2,10 @@
 
 Maintain this page in place. Keep local evidence private.
 
+## HGM 1.62.0 integration · 14 December 2026
+
+The candidate combines HGM’s queue checks, Send back recovery, PC save safeguards, Wardrobe and Garage updates with the fork’s existing features. The isolated example supports Body sliders and local custom hash checks. Bulk plates explain why a vehicle parked through ScooterBrothers is skipped. The [1.61.0 development release](https://github.com/zemabinks/save-garage/releases/tag/v1.61.0-dev.1) remains separate from this source integration.
+
 ## HGM 1.61.0 integration · 14 December 2026
 
 The candidate includes HGM’s Missions view, PC save support, transfer safeguards and Studio fixes. The read-only example supports Missions. The bulk plate gallery now uses the new confirmation step, exact eight-position layouts, experimental blank plates and pending donor cars. A model library without lamp colours can use the car’s Mod shop lists. Existing fork checks cover the gallery, selective undo, lamp swatches and save-free entry points. Package and release status must be verified separately.

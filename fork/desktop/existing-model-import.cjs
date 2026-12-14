@@ -175,6 +175,7 @@ async function run() {
     preview.on('request', request => {
       if (request.isNavigationRequest() && new URL(request.url()).searchParams.get('editor-example')==='1') previewLoads++;
     });
+    await preview.addInitScript(() => localStorage.setItem('sg-wardrobe-experimental','1'));
     await preview.goto(base);
     for (const opener of ['.step[data-view="edit"]','[data-editor-preview]']) {
       await preview.locator(opener).click();
@@ -184,6 +185,18 @@ async function run() {
       await editor.locator('[data-gb-d]').first().waitFor();
       await editor.locator('#tab-missions').click();
       await editor.locator('#ms-ch .ms-card').first().waitFor();
+      if (opener === '[data-editor-preview]') {
+        await editor.locator('#tab-body').click();
+        await editor.locator('.bs-view input[data-cl-slider]').first().waitFor();
+        await editor.locator('#tab-npcswap').click();
+        const hash = editor.locator('[data-ah-hash]');
+        await hash.fill('0xabcdef12');
+        await editor.locator('[data-ah-form] button[type="submit"]').click();
+        await editor.locator('.ah-res-h code').filter({hasText:'0xABCDEF12'}).waitFor();
+        await hash.fill('0xabcdef13');
+        await hash.press('Enter');
+        await editor.locator('.ah-res-h code').filter({hasText:'0xABCDEF13'}).waitFor();
+      }
       await dialog.locator('[data-example-close]').click();
       await dialog.waitFor({state:'detached'});
     }

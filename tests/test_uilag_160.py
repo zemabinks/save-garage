@@ -81,6 +81,39 @@ class IdlePollChangesNothing(unittest.TestCase):
 
 
 class LateEditorReads(unittest.TestCase):
+    def test_body_sliders_reuse_the_looks_read_and_ignore_a_late_error(self):
+        editor = APP[APP.index('  const needsDetail ='):APP.index('  function renderCounts()')]
+        script = """
+const assert = require('node:assert/strict');
+const S = {detail:{}, items:{}, slot:'slot', tab:'body'}, SECTIONS = [['body'], ['npcswap']];
+const slotOf = file => ({file}), viewFor = () => 'edit', pendingDec = () => false;
+const requests = [], itemsGet = () => new Promise((resolve, reject) => requests.push({resolve, reject}));
+let draws = 0, prunes = 0;
+const renderMain = () => draws++, ofPrune = () => prunes++, renderCounts = () => {};
+""" + editor + """
+(async () => {
+  const old = afterEdit();
+  S.detail = {}; S.items = {};
+  const next = afterEdit();
+  requests[1].resolve({id:2});
+  await next;
+  requests[0].reject(new Error('old revision'));
+  await old;
+  await afterEdit();
+  S.tab = 'npcswap';
+  await afterEdit();
+  assert.equal(requests.length, 2);
+  assert.deepEqual(S.items.slot, {id:2});
+  assert.deepEqual(S.detail, {});
+  assert.equal(draws, 1);
+  assert.equal(prunes, 1);
+  console.log("loaded");
+})().catch(err => { console.error(err); process.exitCode = 1; });
+"""
+        r = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "loaded")
+
     def test_returning_to_the_same_slot_name_never_reuses_the_old_read(self):
         api = APP[APP.index('  const GETS ='):APP.index('  async function act(')]
         reset = APP[APP.index('      GETS.clear();'):APP.index('      S.sig = sig;')]
