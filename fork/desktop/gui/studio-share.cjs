@@ -1,0 +1,146 @@
+// Run with node fork/desktop/gui/studio-share.cjs after npm ci in that directory.
+// Use the real Garage markup and event handlers without a profile, model pack or system clipboard.
+const {chromium} = require('playwright-core');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ui = path.resolve(__dirname, '../../../ui');
+const source = fs.readFileSync(path.join(ui, 'app.js'), 'utf8');
+const boot = source.lastIndexOf('  takeCarry();');
+assert(boot > 0, 'Expected application startup after the event handlers');
+
+function fixture() {
+  const s = {file: 'synthetic'};
+  S.state = {slots: [s]};
+  S.slot = s.file;
+  S.ga.sub = 'merge';
+  S.tab = 'garage';
+  S.ga.exp = true;
+  const cars = Array.from({length: 32}, (_, i) => ({
+    key: (4097 + i).toString(16).padStart(8, '0'), spotId: 'S' + i, where: 'garage',
+    model: '440851d8', modEdit: true, shareable: true, mods: {words: [], slots: {}}
+  }));
+  const stored = {...cars[0], where: 'storage', storage: 'personal', tracked: true, key: '00002001', spotId: null};
+  S.garage[s.file] = {
+    properties: [], catalogue: [{model: cars[0].model, label: 'Comet', name: 'comet7', class: 'Sports'}],
+    vehicles: [stored, ...cars], spots: cars.map((c, index) => ({id: c.spotId, index, property: 'home'})), mods: {}
+  };
+  Object.assign(ST, {on: true, cat: 'lights', tips: false});
+  S.ga.ge.sel = 'v:' + cars[0].key;
+  Object.assign(MMHQ, {state: 'none'});
+  G3D_MOD_SYNC = {};
+  M3D_MOD = Promise.resolve({Showroom: class {
+    setQuality() {} setWindowTint() {} resize() {} dispose() {}
+    loadVehicle() { return new Promise((ok, fail) => window.pending = {ok, fail}); }
+  }});
+  geSource = () => ({one: {}});
+  window.studio = () => {
+    main.innerHTML = stEditor(s, gaPlan(s.file));
+    geMount();
+  };
+  window.busy = () => GE.busy;
+  window.refreshStudio = geRefresh;
+  main.innerHTML = vshTab(s, gaPlan(s.file));
+}
+const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
+
+(async () => {
+  const options = process.env.SG_CHROMIUM ? {executablePath: process.env.SG_CHROMIUM} : {channel: 'chrome'};
+  const browser = await chromium.launch({headless: true, ...options});
+  try {
+    const page = await browser.newPage({viewport: {width: 1250, height: 730}, reducedMotion: 'reduce'});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const requests = [];
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== 'http://127.0.0.1:8123') return route.abort();
+      if (url.pathname === '/app.js') return route.fulfill({contentType: 'text/javascript', body: app});
+      if (url.pathname === '/api/garage/share') {
+        const {key} = route.request().postDataJSON();
+        requests.push(key);
+        // Return after the user gesture, as on a slow save.
+        await new Promise(resolve => setTimeout(resolve, 100));
+        return route.fulfill({json: {cars: [{code: 'SGV2-' + key}]}});
+      }
+      if (url.pathname.startsWith('/api/')) return route.fulfill({json: {}});
+      const file = path.join(ui, url.pathname === '/' ? 'index.html' : url.pathname);
+      if (!file.startsWith(ui + path.sep) || !fs.statSync(file, {throwIfNoEntry: false})?.isFile())
+        return route.fulfill({status: 404, body: ''});
+      return route.fulfill({path: file});
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem('sg-car-models-offered', '1');
+      localStorage.setItem('sg-garage-experimental', '1');
+      let gesture = false;
+      addEventListener('click', () => {
+        gesture = true;
+        setTimeout(() => gesture = false, 0);
+      }, true);
+      window.copied = [];
+      Object.defineProperty(navigator, 'clipboard', {value: {
+        async write(items) {
+          if (!gesture || window.blocked) throw new Error('denied');
+          copied.push(await (await items[0].getType('text/plain')).text());
+        },
+        async writeText(text) {
+          if (!gesture || window.blocked) throw new Error('denied');
+          copied.push(text);
+        }
+      }});
+      document.execCommand = () => false;
+    });
+    await page.goto('http://127.0.0.1:8123/');
+    const copy = async key => {
+      const button = page.locator('[data-act="vsh-copy"][data-key="' + key + '"]');
+      await page.locator('.vsh-menu').filter({has: button}).locator('summary').click();
+      await button.click();
+    };
+    await copy('00002001');
+    await page.waitForFunction(() => copied.length || document.querySelector('dialog[open]'));
+    assert.deepEqual(await page.evaluate(() => copied), ['SGV2-00002001']);
+    await page.evaluate(() => window.blocked = true);
+    await page.locator('#vsh-code').fill('keep this import');
+    await copy('00001001');
+    const modal = page.locator('dialog[open]');
+    const selected = await modal.locator('textarea').evaluate(e =>
+      [e.readOnly, document.activeElement === e, e.value.slice(e.selectionStart, e.selectionEnd)]);
+    assert.deepEqual(selected, [true, true, 'SGV2-00001001']);
+    await page.evaluate(() => window.blocked = false);
+    await modal.locator('button.primary').click();
+    await modal.waitFor({state: 'detached'});
+    assert.deepEqual(requests, ['00002001', '00001001']);
+    assert.deepEqual(await page.evaluate(() => copied), ['SGV2-00002001', 'SGV2-00001001']);
+    assert.equal(await page.locator('#vsh-code').inputValue(), 'keep this import');
+
+    await page.evaluate(() => studio());
+    await page.waitForFunction(() => !!window.pending);
+    const list = page.locator('.st-cars');
+    const car = page.locator('.st-car').nth(19);
+    await car.focus();
+    await list.evaluate(el => { window.liveList = el; el.scrollTop = 805; });
+    const position = () => list.evaluate(el => [el === window.liveList, el.scrollTop, el.scrollLeft, document.activeElement.dataset.car]);
+    const start = await position();
+    assert.equal(start[1], 805);
+    assert(start[3]);
+    await page.evaluate(() => { pending.ok(); window.pending = null; });
+    await page.waitForFunction(() => !busy());
+    assert.deepEqual(await position(), start);
+    await page.locator('.st-car').nth(15).click();
+    await page.waitForFunction(() => !!window.pending);
+    await list.evaluate(el => el.scrollTop = 992);
+    const picked = await position();
+    assert.equal(picked[1], 992);
+    await page.evaluate(() => pending.fail(new Error('simulated unavailable model')));
+    await page.waitForFunction(() => !busy());
+    assert.deepEqual(await position(), picked);
+    await page.setViewportSize({width: 540, height: 740});
+    await list.evaluate(el => el.scrollLeft = 630);
+    const narrow = await position();
+    assert.equal(narrow[2], 630);
+    await page.evaluate(() => refreshStudio());
+    assert.deepEqual(await position(), narrow);
+    assert.deepEqual(errors, []);
+    console.log('Stored vehicle, delayed copy, permission fallback, retry and Studio list checks passed.');
+  } finally { await browser.close(); }
+})().catch(err => { console.error(err); process.exitCode = 1; });

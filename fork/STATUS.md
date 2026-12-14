@@ -2,6 +2,12 @@
 
 Maintain this page in place. Keep local evidence private.
 
+## Vehicle sharing and Studio navigation · 15 December 2026
+
+Copy code starts the clipboard request during the click. When clipboard access fails, the code stays selected for manual copying or a retry. Share also reads eligible personal and phone-list vehicles from their saved parts records. It leaves out tracking, identities and cargo. Studio keeps the car list and keyboard focus when a model loads or fails.
+
+The focused suite passed 195 checks and skipped four requiring optional saves. Synthetic codes round-tripped into a separate save. Chromium and Mac WebKit exercised delayed responses, denied clipboard access and scrolling with simulated model loads. Run `node fork/desktop/gui/studio-share.cjs` after installing the existing GUI test dependencies. Sharing outside a garage still needs console testing.
+
 ## HGM 1.62.0 integration · 14 December 2026
 
 The candidate combines HGM’s queue checks, Send back recovery, PC save safeguards, Wardrobe and Garage updates with the fork’s existing features. The isolated example supports Body sliders and local custom hash checks. Bulk plates explain why a vehicle parked through ScooterBrothers is skipped. The [1.61.0 development release](https://github.com/zemabinks/save-garage/releases/tag/v1.61.0-dev.1) remains separate from this source integration.
