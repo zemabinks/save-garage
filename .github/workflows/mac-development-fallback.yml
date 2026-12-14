@@ -1,59 +1,61 @@
-name: Mac development fallback
-on:
-  workflow_dispatch:
-    inputs:
-      source_ref:
-        description: Exact validated source commit to package
-        required: true
-      version:
-        description: Unofficial development version
-        required: true
-        default: 1.59.0-dev.1
+name: Apple Silicon release checks on Xcode 27
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  mac:
+  upgrade:
     if: github.repository == 'zemabinks/save-garage'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-26-intel
-            name: macos-x64
-          - os: xcode-27
-            name: macos-arm64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 80
+    runs-on: xcode-27
+    timeout-minutes: 100
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: e1e523910e115d7612edea678f888ca8a21cfe4f
           persist-credentials: false
+      - name: Confirm the release commit and native Apple Silicon host
+        run: |
+          test "$(git rev-parse HEAD)" = "e1e523910e115d7612edea678f888ca8a21cfe4f"
+          test "$(uname -m)" = arm64
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - name: Verify the exact source and install build dependencies
-        env:
-          SOURCE_REF: ${{ inputs.source_ref }}
+      - run: python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt
+      - run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
+      - name: Verify the packaged update, restart and failed first launch
+        run: python -u fork/desktop/check-upgrade.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: upgrade-ui-xcode-27
+          path: build_out/fork/upgrade-check/*.png
+          retention-days: 7
+      - name: Confirm unmodified source and native build dependencies
         run: |
-          test "$(git rev-parse HEAD)" = "$SOURCE_REF"
-          python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt
-      - name: Install browser test driver for the image's existing Chrome
-        run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
-      - name: Build and exercise the real graphical model installer
+          test "$(git rev-parse HEAD)" = "e1e523910e115d7612edea678f888ca8a21cfe4f"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt pytest
+      - name: Verify raw save downloads and reimport with synthetic slots in Chrome
+        run: python fork/desktop/export-gui.py
+      - name: Native model download and import regressions
+        run: python -m pytest tests/test_folder_picker.py tests/test_model_download.py tests/test_car_models.py -q
+      - name: Build and test native downloads
         env:
-          BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/build.py --model-gui --version "$BUILD_VERSION"
+          BUILD_VERSION: 1.62.0-dev.1
+        run: python fork/desktop/build.py --version "$BUILD_VERSION"
+      - name: Verify the packaged destination chooser and local import
+        run: python fork/desktop/check-existing-package.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: development-${{ matrix.name }}
+          name: development-macos-arm64
           path: build_out/fork/release/*
           if-no-files-found: error
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
-          name: fallback-check-${{ matrix.name }}
+          name: native-check-macos-arm64
           path: |
-            build_out/fork/model-gui-*.json
+            build_out/fork/existing-model-*.json
             build_out/fork/smoke-result*.json
             build_out/fork/stage/fork-build.json
