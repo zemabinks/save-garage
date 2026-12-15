@@ -641,3 +641,25 @@ class Routes(ModelSetup):
             app.H.do_POST(handler)
         start.assert_called_once_with(self.root, proxy=app.G.proxy, destination=None)
         self.assertEqual(handler._send.call_args.args[0], 200)
+
+    def test_import_picker_is_local_and_never_starts_an_import(self):
+        import app
+        endpoint = '/api/mymods/hq/pick-folder'
+        with mock.patch.object(app, 'DATA', self.root), mock.patch('folder_picker.choose', return_value=None) as pick, \
+                mock.patch.object(car_models, 'start_import') as start:
+            for body, client, error in [({'kind': 'zip'}, '192.168.1.12', 'forbidden'),
+                                        ({'kind': 'unknown'}, '127.0.0.1', 'bad_request'),
+                                        ({'path': 'bad\0path'}, '127.0.0.1', 'bad_request')]:
+                handler = self.handler(endpoint, body, client=client)
+                app.H.do_POST(handler)
+                self.assertEqual(handler._send.call_args.args[1]['error'], error)
+                pick.assert_not_called()
+            for kind in ('zip', 'folder'):
+                handler = self.handler(endpoint, {'kind': kind})
+                app.H.do_POST(handler)
+                pick.assert_called_with(str(Path.home() / 'Downloads'), kind)
+                handler._send.assert_called_once_with(200, {'path': None})
+            handler = self.handler(endpoint, {'path': str(self.root)})
+            app.H.do_POST(handler)
+            pick.assert_called_with(str(self.root), 'destination')
+            start.assert_not_called()

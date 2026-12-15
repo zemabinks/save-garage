@@ -2,6 +2,10 @@
 
 Maintain this page in place. Keep local evidence private.
 
+## Model import and download choices · 15 December 2026
+
+Windows and Mac users can choose a ZIP or folder in a system dialog. The path field and local file list also work without a native picker. New installs offer automatic installation from Ra1nbox or a MEGA download for manual import. Existing libraries keep their repair and cache controls. Run `node fork/desktop/gui/model-chooser.cjs` with the GUI test dependencies to check the choices, fallback and narrow layouts with simulated responses.
+
 ## Vehicle sharing and Studio navigation · 15 December 2026
 
 Copy code starts the clipboard request during the click. When clipboard access fails, the code stays selected for manual copying or a retry. Share also reads eligible personal and phone-list vehicles from their saved parts records. It leaves out tracking, identities and cargo. Studio keeps the car list and keyboard focus when a model loads or fails.

@@ -1,6 +1,7 @@
 // Unofficial contribution build. GPL-3.0 with the additional terms in NOTICE.
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 
 final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply {
     private let title = "Garage Development Build"
@@ -241,19 +242,27 @@ final class GarageWindow: NSObject, NSApplicationDelegate, WKNavigationDelegate,
               let url = message.frameInfo.request.url,
               url.scheme == base.scheme, url.host == base.host, url.port == base.port,
               let body = message.body as? [String: String], let path = body["path"],
-              path.hasPrefix("/") else {
-            replyHandler(nil, "The folder chooser requires the local editor.")
+              (path.hasPrefix("/") || path.isEmpty) else {
+            replyHandler(nil, "The model chooser requires the local editor.")
             return
         }
+        let kind = body["kind"] ?? "destination"
+        guard ["zip", "folder", "destination"].contains(kind) else {
+            replyHandler(nil, "Unknown model selection.")
+            return
+        }
+        let zip = kind == "zip", install = kind == "destination"
         let panel = NSOpenPanel()
-        panel.title = "Choose model storage"
-        panel.message = "Choose where to store Car Editor Studio models."
-        panel.prompt = "Choose folder"
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
+        panel.title = install ? "Choose model storage" : "Import models"
+        panel.message = install ? "Choose where to store Car Editor Studio models." : "Choose the downloaded ZIP or extracted model folder."
+        panel.prompt = zip ? "Choose ZIP" : "Choose folder"
+        panel.canChooseDirectories = !zip
+        panel.canChooseFiles = zip
+        if zip { panel.allowedContentTypes = [.zip] }
+        panel.canCreateDirectories = install
         panel.allowsMultipleSelection = false
-        var directory = URL(fileURLWithPath: path, isDirectory: true)
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        var directory = path.isEmpty ? (downloads ?? FileManager.default.homeDirectoryForCurrentUser) : URL(fileURLWithPath: path, isDirectory: true)
         while !FileManager.default.fileExists(atPath: directory.path) && directory.path != "/" {
             directory.deleteLastPathComponent()
         }

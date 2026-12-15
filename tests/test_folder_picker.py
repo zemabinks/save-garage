@@ -57,3 +57,37 @@ class FolderPickerTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs['env']['SAVEGARAGE_PICKER_FOLDER'], str(initial))
         self.assertNotIn(str(self.root), run.call_args.args[0][-1])
         self.assertIn('-STA', run.call_args.args[0])
+
+    def test_windows_zip_accepts_only_existing_archives_and_keeps_paths_as_data(self):
+        archive = self.root / "Tester Å ' $ (1).ZIP"
+        archive.touch()
+        with mock.patch.object(folder_picker.sys, 'platform', 'win32'), mock.patch(
+                'xbox_cloud.native_bridge.powershell', return_value='system-powershell'), mock.patch.object(
+                folder_picker.subprocess, 'run', return_value=mock.Mock(returncode=0, stdout=str(archive))) as run:
+            self.assertEqual(folder_picker.choose(self.root, 'zip'), str(archive))
+            self.assertIn('OpenFileDialog', run.call_args.args[0][-1])
+            self.assertIn('-STA', run.call_args.args[0])
+            self.assertEqual(run.call_args.kwargs['env']['SAVEGARAGE_PICKER_KIND'], 'zip')
+            self.assertNotIn(str(archive), run.call_args.args[0][-1])
+            run.return_value.stdout = ''
+            self.assertIsNone(folder_picker.choose(self.root, 'zip'))
+            for invalid in (self.root, self.root / 'missing.zip', self.root / 'text.txt'):
+                run.return_value.stdout = str(invalid)
+                with self.assertRaisesRegex(folder_picker.PickerError, 'bad_zip'):
+                    folder_picker.choose(self.root, 'zip')
+
+    def test_import_folder_and_zip_have_distinct_modes(self):
+        folder = self.root / 'models'
+        folder.mkdir()
+        archive = folder / 'm.zip'
+        archive.touch()
+        with mock.patch.object(folder_picker.sys, 'platform', 'darwin'), mock.patch.object(
+                folder_picker.subprocess, 'run', return_value=mock.Mock(returncode=0, stdout=str(folder)+'\n')) as run:
+            self.assertEqual(folder_picker.choose(self.root, 'folder'), str(folder))
+            self.assertEqual(run.call_args.kwargs['env']['SAVEGARAGE_PICKER_KIND'], 'folder')
+            run.return_value.stdout = str(archive)+'\n'
+            self.assertEqual(folder_picker.choose(self.root, 'zip'), str(archive))
+            with self.assertRaisesRegex(folder_picker.PickerError, 'no_folder'):
+                folder_picker.choose(self.root, 'folder')
+            with self.assertRaisesRegex(folder_picker.PickerError, 'bad_request'):
+                folder_picker.choose(self.root, 'anything_else')

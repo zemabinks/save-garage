@@ -11134,11 +11134,15 @@ class H(BaseHTTPRequestHandler):
                         result = car_models.start_download(DATA, proxy=G.proxy, destination=body.get('destination'))
                     elif path.endswith('/pick-folder'):
                         import folder_picker
-                        initial = body.get('path') or str(car_models.store(DATA))
-                        if not isinstance(initial, str):
+                        kind = body.get('kind', 'destination')
+                        if kind not in ('destination', 'zip', 'folder'):
+                            raise Fail('bad_request')
+                        default = car_models.store(DATA) if kind == 'destination' else Path.home() / 'Downloads'
+                        initial = body.get('path') or str(default)
+                        if not isinstance(initial, str) or '\0' in initial:
                             raise Fail('bad_request')
                         try:
-                            result = {'path': folder_picker.choose(initial)}
+                            result = {'path': folder_picker.choose(initial, kind)}
                         except folder_picker.PickerError as exc:
                             raise Fail(str(exc))
                     elif path.endswith('/locations'):

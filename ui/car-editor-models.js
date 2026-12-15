@@ -4,15 +4,15 @@
   const example = !!globalThis.SG_EDITOR_EXAMPLE;
   const errors = {
     checksum: 'The downloaded ZIP did not match the expected SHA-256 checksum. Please retry.',
-    download_failed: 'The model download could not finish. Check your connection and try again.',
-    download_tls: 'The secure connection to the model server could not be verified. Check your computer’s date, time and system updates, or download the zip in your browser and import it below.',
-    download_proxy: 'The configured network proxy could not be reached. Check the proxy connection, or download the zip in your browser and import it below.',
-    download_dns: 'The model server’s address could not be found. Check your internet connection, or download the zip in your browser and import it below.',
-    download_timeout: 'The model server did not respond in time after retrying. Try again, or download the zip in your browser and import it below.',
-    download_http: 'The model server refused the download or is temporarily unavailable. Try again later, or download the zip in your browser and import it below.',
-    model_source_unavailable: 'The model host returned a web page instead of the model ZIP. The download link may be temporarily disabled. Try again after the host restores access, or import a ZIP you already have. Existing models and valid download checkpoints are kept.',
-    download_client: 'The system download client could not be started. Download the zip in your browser and import it below.',
-    storage_permission: 'The app could not write to its model storage folder. Check the folder’s write permissions and any security-software notification, then retry.',
+    download_failed: 'Download interrupted. Try MEGA.nz or resume later.',
+    download_tls: 'The secure connection to the model server could not be verified. Check your computer’s date, time and system updates, or try MEGA.nz.',
+    download_proxy: 'The configured network proxy could not be reached. Check the proxy connection, or try MEGA.nz.',
+    download_dns: 'The model server’s address could not be found. Check your internet connection, or try MEGA.nz.',
+    download_timeout: 'The model server did not respond in time after retrying. Try again, or try MEGA.nz.',
+    download_http: 'The model server refused the download or is temporarily unavailable. Try again later, or try MEGA.nz.',
+    model_source_unavailable: 'Ra1nbox did not return a ZIP. Try MEGA.nz or import a local ZIP. Existing models and valid download checkpoints are kept.',
+    download_client: 'The system download client could not be started. Try MEGA.nz.',
+    storage_permission: 'Cannot write here. Check permissions or choose another folder.',
     storage_failed: 'The app could not write the model files. Check that the storage drive is connected and writable, then retry.',
     disk_space: 'There is not enough free space for this model pack. Free some space and try again.',
     too_large: 'This archive is larger than the supported model pack limits.',
@@ -23,10 +23,10 @@
     failed: 'The models could not be imported. You can retry or choose another archive.'
   };
   Object.assign(errors, {
-    picker_unavailable: 'The system folder picker is unavailable. Use the folders or path field below.',
-    picker_failed: 'The system folder picker could not open. Use the folders or path field below.',
-    picker_busy: 'A folder picker is already open. Finish choosing a folder in that window.',
-    no_folder: 'Choose an existing folder on this computer.',
+    picker_unavailable: 'System picker unavailable. Use the path or folder list.',
+    picker_failed: 'Could not open the system picker. Use the path or folder list.',
+    picker_busy: 'Finish choosing in the open window first.',
+    no_folder: 'Choose an existing folder or model ZIP.',
     cant_read: 'This folder could not be opened. Choose a readable folder.',
     folder_in_use: 'This folder contains another library. Choose another location.',
     location_missing: 'Reconnect the drive containing your model library or choose another folder.',
@@ -54,40 +54,127 @@
   function makeDialog() {
     if (dialog) return dialog;
     dialog = document.createElement('dialog');
-    dialog.className = 'cm-dialog';
+    dialog.className = 'cm-dialog cm-models';
     dialog.setAttribute('aria-labelledby', 'cm-title');
-    dialog.innerHTML = `<div class="cm-head"><h2 id="cm-title">Car Editor Studio models</h2><button type="button" class="btn small quiet" data-cm-close aria-label="Close model setup">Close</button></div>
-      <p data-cm-pack></p>
-      <p class="note" data-cm-space></p>
-      <div class="cm-progress" role="status" aria-live="polite"></div>
-      <div class="cm-actions"><button type="button" class="btn primary" data-cm-download>Download and install models</button><button type="button" class="btn quiet" data-cm-cache hidden>Remove cached zip</button><button type="button" class="btn quiet" data-cm-import>Import an existing zip or folder</button><button type="button" class="btn quiet" data-cm-cancel hidden>Pause setup</button><button type="button" class="btn quiet" data-cm-discard hidden>Discard partial download</button><button type="button" class="btn quiet" data-cm-diagnostics hidden>Copy diagnostic information</button></div><p class="note cm-copy" role="status"></p>
-      <p class="note" data-cm-source hidden>You can also <a data-cm-rainbox target="_blank" rel="noopener">download the model ZIP from Rainbox</a><span data-cm-alternative hidden> or <a target="_blank" rel="noopener">MEGA</a></span> and choose Import an existing zip or folder.</p>
-      <p class="note">Car Editor Studio by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. Game models and artwork remain the property of their respective owners.</p>`;
+    dialog.innerHTML = `<div class="cm-head"><h2 id="cm-title">Studio 3D models</h2><button type="button" class="btn small quiet" data-cm-close aria-label="Close model setup">Close</button><button type="button" class="btn small quiet" data-cm-back hidden>Back</button></div>
+      <div data-cm-home>
+        <div class="cm-progress" role="status" aria-live="polite"></div>
+        <p class="note" data-cm-space hidden></p>
+        <div class="cm-actions">
+          <button type="button" class="btn primary" data-cm-download disabled>Download models</button>
+          <button type="button" class="btn" data-cm-zip hidden>Download ZIP</button>
+          <button type="button" class="btn quiet" data-cm-import>Import models</button>
+          <button type="button" class="btn quiet" data-cm-cancel hidden>Pause setup</button>
+          <button type="button" class="btn small quiet" data-cm-diagnostics hidden>Copy diagnostic information</button>
+        </div>
+        <div class="note cm-copy" role="status"></div>
+        <details class="cm-details">
+          <summary>Storage and credits</summary>
+          <p class="note" data-cm-pack></p>
+          <button type="button" class="btn small quiet" data-cm-cache hidden>Remove cached ZIP</button>
+          <button type="button" class="btn small quiet" data-cm-discard hidden>Discard partial download</button>
+          <p class="note">Car Editor Studio by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. Game models and artwork remain the property of their respective owners.</p>
+        </details>
+      </div>
+      <div data-cm-source hidden>
+        <p class="note" data-cm-size></p>
+        <div class="cm-choices">
+          <a data-cm-alternative target="_blank" rel="noopener noreferrer"><strong>MEGA.nz</strong><span>Often faster</span><small>Download in your browser, then import the ZIP.</small></a>
+          <button type="button" data-cm-auto><strong>Ra1nbox</strong><span>Automatic</span><small>Choose a folder. The app downloads and installs the models.</small></button>
+          <a data-cm-rainbox target="_blank" rel="noopener noreferrer"><strong>Ra1nbox</strong><span>Direct ZIP</span><small>Download directly from the model server.</small></a>
+        </div>
+        <div class="cm-actions"><button type="button" class="btn" data-cm-browse>Import models</button>
+          <a class="btn quiet" data-cm-direct target="_blank" rel="noopener noreferrer">Direct ZIP ↗</a></div>
+      </div>
+      <div class="cm-picker" hidden></div>`;
     document.body.append(dialog);
-    dialog.querySelector('[data-cm-close]').addEventListener('click', () => dialog.close());
-    dialog.querySelector('[data-cm-download]').addEventListener('click', chooseDestination);
-    dialog.querySelector('[data-cm-cache]').addEventListener('click', () => {
-      if (confirm('Remove the cached model zip? Your installed models will stay available.')) act('clear-archive');
-    });
-    dialog.querySelector('[data-cm-cancel]').addEventListener('click', () => act('cancel'));
-    dialog.querySelector('[data-cm-discard]').addEventListener('click', () => act('discard'));
-    dialog.querySelector('[data-cm-diagnostics]').addEventListener('click', async () => {
+    dialog.querySelector('[data-cm-close]').onclick = () => dialog.close();
+    dialog.querySelector('[data-cm-back]').onclick = () => home(true);
+    dialog.querySelector('[data-cm-download]').onclick = () => {
+      if (current.resumeBytes || current.packState === 'current') chooseDestination();
+      else sources(false);
+    };
+    dialog.querySelector('[data-cm-zip]').onclick = () => sources(true);
+    dialog.querySelector('[data-cm-auto]').onclick = () => { home(true); chooseDestination(); };
+    dialog.querySelector('[data-cm-cache]').onclick = () => {
+      if (confirm('Remove the cached model ZIP? Your installed models will stay available.')) act('clear-archive');
+    };
+    dialog.querySelector('[data-cm-cancel]').onclick = () => act('cancel');
+    dialog.querySelector('[data-cm-discard]').onclick = () => {
+      if (confirm('Discard the partial download? You will need to download it again.')) act('discard');
+    };
+    dialog.querySelector('[data-cm-diagnostics]').onclick = async () => {
       const note = dialog.querySelector('.cm-copy');
-      try { const data = await fetch('/api/mymods/hq/diagnostics', {cache: 'no-store'}).then(r => r.json()); await navigator.clipboard.writeText(JSON.stringify(data, null, 2)); note.textContent = 'Diagnostic information copied. It contains no save data, account details, private paths or credentials.'; }
-      catch { note.textContent = 'Could not copy automatically. Select and copy the diagnostic text below.'; const pre = document.createElement('pre'); try { pre.textContent = JSON.stringify(await fetch('/api/mymods/hq/diagnostics').then(r => r.json()), null, 2); note.after(pre); } catch { note.textContent = 'Could not read diagnostics. Check that the application is still running.'; } }
+      try {
+        const response = await fetch('/api/mymods/hq/diagnostics', {cache: 'no-store'});
+        if (!response.ok) throw new Error();
+        const text = JSON.stringify(await response.json(), null, 2);
+        try { await navigator.clipboard.writeText(text); note.textContent = 'Diagnostics copied.'; }
+        catch {
+          const pre = document.createElement('pre'); pre.textContent = text;
+          note.replaceChildren('Select and copy the diagnostics below.', pre);
+        }
+      } catch { note.textContent = 'Could not read diagnostics. Check that the app is running.'; }
+    };
+    for (const button of dialog.querySelectorAll('[data-cm-import], [data-cm-browse]')) button.onclick = () => showPicker();
+    dialog.addEventListener('cancel', event => {
+      if (!dialog.querySelector('[data-cm-home]').hidden) return;
+      event.preventDefault(); home(true);
     });
-    dialog.querySelector('[data-cm-import]').addEventListener('click', () => {
-      showPicker();
+    dialog.addEventListener('close', () => {
+      home(false);
+      dialog.querySelector('.cm-details').open = false;
+      if (current?.state !== 'running') { clearTimeout(timer); timer = null; }
     });
-    dialog.addEventListener('close', () => { if (current?.state !== 'running') { clearTimeout(timer); timer = null; } });
     return dialog;
   }
+  let returnTo, pickingImport = false;
+  function home(focus) {
+    dialog.querySelector('[data-cm-home]').hidden = false;
+    dialog.querySelector('[data-cm-source]').hidden = true;
+    dialog.querySelector('[data-cm-back]').hidden = true;
+    dialog.querySelector('[data-cm-close]').hidden = false;
+    const picker = dialog.querySelector('.cm-picker');
+    picker.hidden = true; picker.replaceChildren();
+    dialog.querySelector('#cm-title').textContent = 'Studio 3D models';
+    dialog.querySelector('.cm-copy').replaceChildren();
+    dialog.scrollTop = 0;
+    if (focus && dialog.open) returnTo?.focus();
+  }
+  function page(element, title, trigger) {
+    if (!dialog.querySelector('[data-cm-home]').hidden) returnTo = trigger;
+    dialog.querySelector('[data-cm-home]').hidden = true;
+    dialog.querySelector('[data-cm-source]').hidden = true;
+    dialog.querySelector('[data-cm-back]').hidden = false;
+    dialog.querySelector('[data-cm-close]').hidden = true;
+    dialog.querySelector('#cm-title').textContent = title;
+    element.hidden = false;
+    dialog.scrollTop = 0;
+  }
+  function sources(manual) {
+    const source = dialog.querySelector('[data-cm-source]'), pack = current.pack;
+    page(source, 'Choose download source', dialog.querySelector(manual ? '[data-cm-zip]' : '[data-cm-download]'));
+    source.querySelector('[data-cm-size]').textContent = `${pack.cars} vehicles · ${bytes(pack.bytes)} ZIP`;
+    const mega = source.querySelector('[data-cm-alternative]');
+    if (manual) source.querySelector('[data-cm-size]').textContent = `Download the ${bytes(pack.bytes)} ZIP in your browser, then import it here.`;
+    mega.querySelector('small').hidden = manual;
+    source.querySelector('[data-cm-rainbox] small').hidden = manual;
+    mega.hidden = !pack.manualUrl;
+    if (pack.manualUrl) mega.href = pack.manualUrl;
+    source.querySelector('[data-cm-auto]').hidden = manual;
+    for (const link of source.querySelectorAll('[data-cm-rainbox], [data-cm-direct]')) {
+      link.href = pack.url;
+      link.hidden = link.hasAttribute('data-cm-direct') ? manual : !manual;
+    }
+    source.querySelector('.cm-choices > :not([hidden])').focus();
+  }
+
   async function chooseDestination() {
     const picker = document.createElement('dialog');
     picker.className = 'cm-dialog cm-destination';
     picker.setAttribute('aria-label', 'Choose model storage');
-    picker.innerHTML = `<h2>Choose model storage</h2><p>The downloaded ZIP and installed models will stay in this folder on the computer running the app.</p>
-      <p data-existing-library hidden>Installing in your current library replaces its model files after verification. Choose another folder to keep both libraries. Your Studio presets are available in either location.</p>
+    picker.innerHTML = `<h2>Choose model storage</h2><p>Choose a folder for the ZIP and models.</p>
+      <p data-existing-library hidden>Choose another folder to keep both libraries. This library is only replaced after verification.</p>
       <form class="cm-path"><label>Folder <input type="text" autocomplete="off" spellcheck="false"></label><button class="btn small quiet">Go</button><button type="button" class="btn small quiet" data-native hidden>Browse…</button></form>
       <div class="cm-actions"><button type="button" class="btn small quiet" data-places>Drives and places</button><button type="button" class="btn small quiet" data-up>Parent folder</button><button type="button" class="btn small quiet" data-default>Use default</button></div>
       <div class="cm-folder-list" aria-label="Folders"></div><p class="note" role="status"></p><div class="cm-actions"><button class="btn primary" data-cm-confirm disabled>Install here</button><button class="btn quiet" data-back>Cancel</button></div>`;
@@ -155,50 +242,94 @@
     await browse();
     if (picker.open && folder?.nativePicker) await pickFolder();
   }
-  async function showPicker(path = '') {
-    makeDialog();
-    let picker = dialog.querySelector('.cm-picker');
-    if (!picker) { picker = document.createElement('section'); picker.className = 'cm-picker'; dialog.querySelector('.cm-actions').after(picker); }
-    picker.hidden = false;
-    picker.replaceChildren();
-    const form = document.createElement('form'), label = document.createElement('label'), input = document.createElement('input'), go = document.createElement('button');
-    label.textContent = 'Folder or zip file on this computer';
-    input.type = 'text'; input.value = path; input.setAttribute('aria-label', 'Folder or zip file on this computer');
-    input.autocomplete = 'off'; input.spellcheck = false;
-    go.type = 'submit'; go.className = 'btn small quiet'; go.textContent = 'Open';
-    label.append(input); form.append(label, go); picker.append(form);
-    form.addEventListener('submit', event => { event.preventDefault(); showPicker(input.value); });
-    const note = document.createElement('p'), results = document.createElement('div');
-    note.setAttribute('role', 'status');
-    note.textContent = 'Looking for folders and model archives…';
-    picker.append(note, results);
-    input.addEventListener('input', () => {
-      results.replaceChildren();
-      note.textContent = 'Choose Open to check this folder or zip.';
-    });
-    input.focus();
-    let result;
-    try { result = await request('ls', {path}); }
-    catch (error) {
-      if (input.value === path) note.textContent = errors[error.message] || 'That folder or archive could not be opened.';
-      return;
+  function showPicker() {
+    const picker = dialog.querySelector('.cm-picker');
+    page(picker, 'Import models', dialog.querySelector('[data-cm-import]'));
+    picker.innerHTML = `<div class="cm-actions" data-cm-native hidden>
+        <button type="button" class="btn primary" data-cm-file>Choose ZIP</button>
+        <button type="button" class="btn" data-cm-folder>Choose folder</button>
+      </div>
+      <form><label>Folder or ZIP path<input type="text" aria-label="Folder or ZIP file on this computer" autocomplete="off" spellcheck="false" dir="ltr"></label>
+        <button class="btn small quiet" type="submit">Open</button></form>
+      <p class="note" role="status"></p><div data-cm-results></div>`;
+    const input = picker.querySelector('input'), note = picker.querySelector('[role=status]');
+    const native = picker.querySelector('[data-cm-native]'), results = picker.querySelector('[data-cm-results]');
+    const bridge = globalThis.webkit?.messageHandlers?.modelFolder;
+    native.hidden = !(current?.nativePicker || bridge);
+    let serial = 0;
+    const valid = turn => input.isConnected && turn === serial;
+    input.oninput = () => {
+      ++serial; results.replaceChildren();
+      note.textContent = 'Press Enter to check this path.';
+    };
+    picker.querySelector('form').onsubmit = event => {
+      event.preventDefault();
+      browse(input.value.trim());
+    };
+    async function select(kind) {
+      if (pickingImport) { note.textContent = errors.picker_busy; return; }
+      pickingImport = true;
+      const turn = ++serial;
+      for (const button of native.children) button.disabled = true;
+      note.textContent = kind === 'zip' ? 'Choose a ZIP in the file window.' : 'Choose a folder in the file window.';
+      try {
+        const chosen = bridge ? await bridge.postMessage({kind, path: ''}) : await request('pick-folder', {kind});
+        if (!valid(turn)) return;
+        if (chosen.path) await browse(chosen.path);
+        else if (!results.childElementCount) await browse(input.value);
+        else note.textContent = 'Selection cancelled.';
+      } catch (error) {
+        if (valid(turn)) { note.textContent = errors[error.message] || errors.picker_failed; input.focus(); }
+      } finally {
+        pickingImport = false;
+        for (const button of native.children) button.disabled = false;
+      }
     }
-    if (!input.isConnected || input.value !== path) return;
-    input.value = result.path;
-    note.textContent = result.found?.cars ? `${result.found.cars} complete cars · ${result.found.files} model and metadata files found.` : 'Choose the folder or zip that contains the car models.';
-    const list = document.createElement('div'); list.className = 'cm-folder-list';
-    const add = (name, value) => { const button = document.createElement('button'); button.type = 'button'; button.className = 'btn small quiet'; button.textContent = name; button.addEventListener('click', () => showPicker(value)); list.append(button); };
-    if (result.parent !== null) add('Parent folder', result.parent || '');
-    for (const entry of [...(result.folders || []), ...(result.zips || [])]) add(entry.name, entry.path);
-    const take = document.createElement('button'); take.type = 'button'; take.className = 'btn primary'; take.textContent = result.zip ? 'Import this zip' : 'Import this folder'; take.disabled = !result.found?.cars;
-    take.addEventListener('click', async () => {
-      if (input.value !== result.path) return;
-      take.disabled = true;
-      if (await act('import', {path: result.path})) picker.hidden = true;
-      else take.disabled = false;
-    });
-    results.append(list, take);
+    const file = picker.querySelector('[data-cm-file]');
+    file.onclick = () => select('zip');
+    picker.querySelector('[data-cm-folder]').onclick = () => select('folder');
+    async function browse(path) {
+      const turn = ++serial;
+      input.value = path;
+      results.replaceChildren();
+      note.textContent = 'Checking folders and model files…';
+      let result;
+      try { result = await request('ls', {path}); }
+      catch (error) {
+        if (valid(turn)) note.textContent = errors[error.message] || 'Could not open this folder or ZIP.';
+        return;
+      }
+      if (!valid(turn)) return;
+      input.value = result.path;
+      const found = result.found?.cars;
+      note.textContent = found ? `${found} vehicles found` : result.zip ? 'No complete vehicles in this ZIP.' : 'Select a model ZIP or folder.';
+      const take = document.createElement('button');
+      take.type = 'button'; take.className = 'btn primary';
+      take.textContent = result.zip ? 'Import this ZIP' : 'Import this folder'; take.disabled = !found;
+      take.hidden = !found && !result.zip;
+      take.onclick = async () => {
+        // Cancelling a second picker leaves the previous preview valid.
+        if (!take.isConnected || input.value !== result.path || pickingImport) return;
+        take.disabled = true;
+        home(false);
+        dialog.querySelector('[data-cm-close]').focus();
+        await act('import', {path: result.path});
+      };
+      const list = document.createElement('div'); list.className = 'cm-folder-list';
+      const add = (name, value) => {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'btn small quiet'; button.textContent = name;
+        button.onclick = () => browse(value); list.append(button);
+      };
+      if (result.parent !== null) add('Parent folder', result.parent || '');
+      for (const entry of [...(result.zips || []), ...(result.folders || [])]) add(entry.name, entry.path);
+      results.append(take, list);
+      if (found) take.focus();
+    }
+    (native.hidden ? input : file).focus();
+    browse('');
   }
+
   function paint() {
     const j = current || {}, running = j.state === 'running';
     const update = j.packState === 'update';
@@ -206,15 +337,14 @@
     const label = update ? '3D models · update available' : j.ready || j.packState === 'local' ? '3D models · installed' : '3D models';
     document.querySelectorAll('[data-cm-open]').forEach(button => button.textContent = label);
     if (!dialog) return;
+    const idle = !failure && !running && !['error', 'cancelled'].includes(j.state);
+    const installed = j.packState === 'current' && j.ready;
+    const space = dialog.querySelector('[data-cm-space]');
+    space.hidden = !idle || installed || !j.pack;
     if (j.pack) {
-      dialog.querySelector('[data-cm-pack]').textContent = `Optional models, parts, rims, tyres and textures for ${j.pack.cars} vehicles.`;
-      dialog.querySelector('[data-cm-space]').textContent = `${bytes(j.pack.bytes)} download and ${bytes(j.pack.expanded)} extracted. A fresh installation requires ${bytes(j.pack.requiredBytes)} free. Choose a folder to see the estimate for your drive.`;
-      const source = dialog.querySelector('[data-cm-source]');
-      source.querySelector('[data-cm-rainbox]').href = j.pack.url;
-      const alternative = source.querySelector('[data-cm-alternative]');
-      if (j.pack.manualUrl) alternative.querySelector('a').href = j.pack.manualUrl;
-      alternative.hidden = !j.pack.manualUrl;
-      source.hidden = false;
+      space.textContent = `${bytes(j.pack.bytes)} download · ${bytes(j.pack.requiredBytes)} free for a new install`;
+      const counts = j.have?.cars ? `${j.have.files.toLocaleString()} files installed. ` : '';
+      dialog.querySelector('[data-cm-pack]').textContent = counts + `${bytes(j.pack.bytes)} ZIP · ${bytes(j.pack.expanded)} extracted`;
     }
     const message = dialog.querySelector('.cm-progress');
     message.replaceChildren();
@@ -236,22 +366,30 @@
       const progress = document.createElement('progress'); progress.max = Math.max(1, j.total || 1); progress.value = j.done || 0;
       progress.setAttribute('aria-label', stages[j.stage] || 'Model setup'); message.append(progress);
     } else if (j.state === 'error' || j.state === 'cancelled') line.textContent = errors[j.error] || errors.failed;
-    else if (update) line.textContent = `An updated model pack is available. You can use the ${j.have.cars} cars in your current library while it downloads.`;
-    else if (j.packState === 'local') line.textContent = `Your local library contains ${j.have.cars} cars and ${j.have.files} model and metadata files. You can also install the verified pack.`;
-    else if (j.ready) line.textContent = `Installation complete. ${j.have.cars} cars ready · ${j.have.files} model and metadata files installed. Car Editor Studio is ready to use.`;
-    else line.textContent = 'Models are optional. You can keep using Save Garage and install them later.';
+    else if (!current) line.textContent = 'Checking your model library…';
+    else if (update) line.textContent = `Update available · ${j.have.cars} vehicles installed`;
+    else if (j.packState === 'local') line.textContent = `Local library · ${j.have.cars} vehicles`;
+    else if (j.ready) line.textContent = `Installed · ${j.have.cars} vehicles ready`;
+    else line.textContent = `Models, rims and parts for ${j.pack.cars} vehicles`;
+    message.classList.toggle('cm-ready', !!(idle && installed));
     message.prepend(line);
     const code = failure || (j.state === 'error' ? j.error : '');
     if (errors[code]) { const detail = document.createElement('p'); detail.className = 'note'; detail.textContent = `Error code: ${code}`; message.append(detail); }
     const download = dialog.querySelector('[data-cm-download]');
     dialog.querySelector('[data-cm-cache]').hidden = running || !j.cachedArchive;
-    download.disabled = running || !current || failure === 'outdated';
-    download.textContent = j.resumeBytes ? 'Resume download and install models' : update ? 'Update model pack' : j.packState === 'current' ? 'Check and repair model pack' : 'Download and install models';
-    dialog.querySelector('[data-cm-import]').disabled = running;
+    download.hidden = running;
+    download.disabled = running || !j.pack || failure === 'outdated';
+    download.textContent = j.resumeBytes ? 'Resume download' : update ? 'Update models' : installed ? 'Check and repair' : 'Download models';
+    const zip = dialog.querySelector('[data-cm-zip]');
+    zip.hidden = running || !j.pack || !(installed || j.resumeBytes || j.state === 'error');
+    const imports = dialog.querySelector('[data-cm-import]');
+    imports.hidden = running;
+    imports.disabled = !current || failure === 'outdated';
+    if (running && dialog.querySelector('[data-cm-home]').hidden) home(false);
     dialog.querySelector('[data-cm-cancel]').hidden = !running;
     dialog.querySelector('[data-cm-discard]').hidden = running || !j.resumeBytes;
     dialog.querySelector('[data-cm-diagnostics]').hidden = !(failure || j.state === 'error');
-    if (j.storage?.requiredBytes) { const storage = document.createElement('p'); storage.className = 'note'; storage.textContent = `Storage required now: ${bytes(j.storage.requiredBytes)} · Available: ${bytes(j.storage.freeBytes)}`; message.append(storage); }
+    if (j.storage?.requiredBytes && (code || j.stage === 'preflight')) { const storage = document.createElement('p'); storage.className = 'note'; storage.textContent = `Storage required now: ${bytes(j.storage.requiredBytes)} · Available: ${bytes(j.storage.freeBytes)}`; message.append(storage); }
   }
   // Startup and the dialog share one library check. A new action supersedes any
   // outstanding status response so a slow scan cannot undo a cancel or import.

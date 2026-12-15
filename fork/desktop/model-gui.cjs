@@ -129,12 +129,13 @@ async function run() {
       await dialog.waitFor();
       assert(await page.locator('.ep-frame[open]').isVisible());
     }
-    const pink = dialog.getByRole('button', {name:'Download and install models', exact:true});
+    const pink = dialog.getByRole('button', {name:'Download models', exact:true});
     const choose = page.getByRole('dialog', {name:'Choose model storage'});
     async function openChooser(button) {
       const native=process.platform==='darwin' || process.platform==='win32';
       const picked=native ? page.waitForResponse(base+'/api/mymods/hq/pick-folder') : Promise.resolve();
       await button.click();
+      if (button === pink) await dialog.locator('[data-cm-auto]').click();
       await picked;
       await page.waitForFunction(() => {
         const modal=document.querySelector('.cm-destination[open]');
@@ -184,7 +185,7 @@ async function run() {
           reopened = true;
           if (entry === 'main') {
             await dialog.locator('[data-cm-cancel]').click();
-            const resume = dialog.getByRole('button', {name:'Resume download and install models'});
+            const resume = dialog.getByRole('button', {name:'Resume download'});
             await resume.waitFor();
             await page.waitForFunction(() => !document.querySelector('[data-cm-download]').disabled);
             const paused = await read('/api/mymods/hq');
@@ -204,8 +205,8 @@ async function run() {
     assert.equal(sawProgress && reopened, true);
     assert.equal(final.packState, 'current');
     assert.deepEqual(final.have, {cars:184, files:13521});
-    await dialog.getByText(/Installation complete.*184 cars ready/).waitFor();
-    await openChooser(dialog.getByRole('button', {name:'Check and repair model pack'}));
+    await dialog.getByText(/Installed.*184 vehicles ready/).waitFor();
+    await openChooser(dialog.getByRole('button', {name:'Check and repair'}));
     await choose.getByRole('status').filter({hasText:'Checking the installed pack needs no extra model storage'}).waitFor();
     assert(await choose.getByRole('button', {name:'Check and use this library'}).isEnabled());
     await choose.getByRole('button', {name:'Cancel'}).click();

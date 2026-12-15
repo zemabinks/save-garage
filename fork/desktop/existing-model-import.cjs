@@ -63,12 +63,13 @@ async function run() {
     page.on('request', r=>{const u=new URL(r.url());if(r.method()==='POST' && u.pathname.includes('mymods/hq')) console.log('Model action',u.pathname);});
     await page.goto(base);
     const dialog = page.locator('.cm-dialog[open]').first();
-    const pink = dialog.getByRole('button',{name:'Download and install models',exact:true});
+    const pink = dialog.getByRole('button',{name:'Download models',exact:true});
     const chooser = page.getByRole('dialog',{name:'Choose model storage'});
     const native = process.platform==='darwin' || process.platform==='win32';
     async function openChooser() {
       const picked = native ? page.waitForResponse(base+'/api/mymods/hq/pick-folder') : Promise.resolve();
       await pink.click();
+      await dialog.locator('[data-cm-auto]').click();
       await picked;
       await page.waitForFunction(() => {
         const modal=document.querySelector('.cm-destination[open]');
@@ -120,9 +121,13 @@ async function run() {
     assert.equal(process.platform==='darwin' ? record.folder.normalize('NFC') : record.folder,
                  process.platform==='darwin' ? installed.normalize('NFC') : installed);
     if (process.platform==='darwin' || process.platform==='win32') assert(nativeRequests>=2);
-    await dialog.getByRole('button',{name:'Import an existing zip or folder'}).click();
-    const source = dialog.getByRole('textbox',{name:'Folder or zip file on this computer'});
-    await dialog.locator('.cm-picker').getByRole('button',{name:'Import this folder'}).waitFor();
+    await dialog.getByRole('button',{name:'Import models'}).click();
+    const source = dialog.getByRole('textbox',{name:'Folder or ZIP file on this computer'});
+    await dialog.locator('.cm-picker .cm-folder-list').waitFor();
+    if (native) {
+      assert(await dialog.getByRole('button', {name:'Choose ZIP'}).isVisible());
+      assert(await dialog.getByRole('button', {name:'Choose folder'}).isVisible());
+    }
     await source.fill(archive);
     const [listed] = await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).pathname==='/api/mymods/hq/ls' && r.request().postDataJSON().path===archive),
@@ -131,7 +136,7 @@ async function run() {
     const result = await listed.json();
     console.log('Selected archive',result.found?.cars,result.found?.files,'dialogs',await page.locator('dialog[open]').evaluateAll(nodes=>nodes.map(el=>[el.className,el.innerText.slice(-340)])));
     assert.equal(result.found.cars,Number(cars));
-    const importButton=dialog.getByRole('button',{name:'Import this zip'});
+    const importButton=dialog.getByRole('button',{name:'Import this ZIP'});
     await importButton.waitFor();
     await source.fill(folder);
     assert.equal(await importButton.count(),0,'An edited path must invalidate the old archive');

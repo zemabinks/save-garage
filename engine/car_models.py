@@ -185,6 +185,7 @@ def status(data):
     out['cachedArchive'] = (store(data) / 'cache' / PACK['name']).is_file()
     out['pack'] = {**PACK, 'requiredBytes': _required_space(0, True)}
     out['installerProtocol'] = 4
+    out['nativePicker'] = folder_picker.available()
     out['storage'] = storage
     return out
 
