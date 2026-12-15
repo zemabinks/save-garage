@@ -45,7 +45,8 @@ class BackupDialog(TX.CloudRoundTrips):
         with run, ps:
             self.c.choose_backup()
         self.assertIsNotNone(self.c.exported)
-        self.assertEqual(self.c.exported.parent, self.data / 'dest')
+        # Windows TEMP can use an 8.3 alias even though the picker returns the long path.
+        self.assertTrue(self.c.exported.parent.samefile(self.data / 'dest'))
         self.assertTrue((self.c.exported / 'backup.json').exists())
         self.assertEqual(app.JOB.get('stage'), 'xbox_backup_saved')
 
