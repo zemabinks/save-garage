@@ -79,8 +79,6 @@ jobs:
       - name: Confirm the exact source checkout
         shell: bash
         run: test "$(git rev-parse HEAD)" = c1960193176e23af50af95f3ae00079150e35d34
-        with:
-          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
