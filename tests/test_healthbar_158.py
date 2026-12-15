@@ -23,7 +23,7 @@ import growth                                                                   
 import nodescript                                                                  # noqa: E402
 
 UI = ROOT / 'ui' / 'app.js'
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN', 'zh-TW')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'vi', 'zh-CN', 'zh-TW')
 OWNERS = {'lucia': 1, 'jason': 2}
 
 
@@ -332,7 +332,7 @@ class Page(unittest.TestCase):
         self.assertIn("if (a === 'world-fill' && !(Number.isInteger(v) && v >= 0 && v <= w.growth.max)) { inp?.setAttribute('aria-invalid', 'true'); inp?.focus(); return; }", js)
         self.assertIn('.caps-step {', (ROOT / 'ui' / 'styles.css').read_text('utf-8'))
 
-    def test_thirteen_languages(self):
+    def test_every_language(self):
         self.assertEqual(sorted(p.stem for p in (ROOT / 'ui' / 'i18n').glob('*.json')), sorted(LANGS))
 
 
