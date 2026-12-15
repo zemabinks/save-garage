@@ -10489,5 +10489,6 @@
 "Placeholder or street plates may not stay after loading the game.": "仮のナンバーや路上の車のナンバーはゲーム読み込み時に変わる場合があります。",
 "This car is being removed or replaced.": "この車は削除または交換されます。",
 "Artwork only": "絵柄のみ",
-"Paste a whole plate into either box.": "どちらの欄にもナンバー全体を貼り付けられます。"
+"Paste a whole plate into either box.": "どちらの欄にもナンバー全体を貼り付けられます。",
+"Try NPC-only clothes (experimental, may not show in game)": "Try NPC-only clothes (experimental, may not show in game)"
 }

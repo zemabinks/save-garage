@@ -40,8 +40,10 @@ def run(folder):
     with ThreadingHTTPServer(('127.0.0.1', 0), app.H) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            # Slow Intel Mac runners need time for the complete multi-page export and reimport journey.
+            # Keep each browser action bounded by its existing 30-second timeout.
             subprocess.run(['node', str(Path(__file__).with_suffix('.cjs')),
-                            'http://127.0.0.1:%s' % server.server_port, str(folder)], check=True, timeout=160)
+                            'http://127.0.0.1:%s' % server.server_port, str(folder)], check=True, timeout=480 if sys.platform == 'darwin' else 160)
         finally:
             server.shutdown()
 

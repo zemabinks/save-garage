@@ -1,5 +1,9 @@
 # Development checkpoint
 
+## Save Garage 1.63.1
+
+Includes the Vicki body correction and experimental NPC clothing controls from NotHGM. Keep the existing model library and user data. The Mac export test allows a longer overall run on busy hosts while keeping the same per-action limits and checks.
+
 Maintain this page in place. Keep local evidence private.
 
 ## HGM 1.63.0 integration · 15 December 2026
