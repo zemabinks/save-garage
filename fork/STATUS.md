@@ -2,6 +2,12 @@
 
 Maintain this page in place. Keep local evidence private.
 
+## HGM 1.63.0 integration · 15 December 2026
+
+The release includes the Body preview, Vicki changes and Vietnamese. HGM merged the independent Copy code and Studio list fixes in [#477](https://github.com/NotHGM/save-garage/pull/477) and [#478](https://github.com/NotHGM/save-garage/pull/478). Keep the upstream tests for both. Sharing eligible vehicles outside a garage remains a separate experimental feature. The fork’s extra plate, sharing and update labels also support Vietnamese.
+
+Upgrade fixtures now follow the checked-out app version. Apple Silicon checks use the Xcode 27 runner that completed both previous release jobs. The scheduled sync has more time for the full suite. Check the release page separately for published packages.
+
 ## Model import and download choices · 15 December 2026
 
 Windows and Mac users can choose a ZIP or folder in a system dialog. The path field and local file list also work without a native picker. New installs offer automatic installation from Ra1nbox or a MEGA download for manual import. Existing libraries keep their repair and cache controls. Run `node fork/desktop/gui/model-chooser.cjs` with the GUI test dependencies to check the choices, fallback and narrow layouts with simulated responses.

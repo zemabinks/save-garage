@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import signal
@@ -23,7 +24,9 @@ import updater as up
 
 SYSTEM = channel.target()
 OUTPUT = ROOT / 'build_out/fork/upgrade-check'
-OLD, NEW = '1.62.0-dev.9', '1.62.0-dev.10'
+# Both disposable builds must use the upstream version in this checkout.
+UPSTREAM = re.search(r"^VERSION = '([0-9]+\.[0-9]+\.[0-9]+)'", (ROOT / 'engine/app.py').read_text(encoding='utf-8'), re.M).group(1)
+OLD, NEW = UPSTREAM + '-dev.9', UPSTREAM + '-dev.10'
 
 
 def port():

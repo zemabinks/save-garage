@@ -152,5 +152,16 @@
     "Save or discard your edits before restarting.": "Yeniden başlatmadan önce değişikliklerini kaydet veya iptal et.",
     "Installing development build {0}": "Geliştirme sürümü {0} yükleniyor",
     "This development build is up to date": "Bu geliştirme sürümü güncel"
+  },
+  "vi": {
+    "Development build {0} is available": "Đã có bản phát triển {0}",
+    "Check automatically": "Tự động kiểm tra",
+    "Download and install": "Tải xuống và cài đặt",
+    "Restart": "Khởi động lại",
+    "Download verified. Restart when ready.": "Đã xác minh bản tải xuống. Hãy khởi động lại khi bạn sẵn sàng.",
+    "Unofficial development builds. Only verified updates can install here.": "Đây là bản phát triển không chính thức. Chỉ có thể cài đặt các bản cập nhật đã được xác minh.",
+    "Save or discard your edits before restarting.": "Lưu hoặc hủy thay đổi trước khi khởi động lại.",
+    "Installing development build {0}": "Đang cài đặt bản phát triển {0}",
+    "This development build is up to date": "Đây là bản phát triển mới nhất"
   }
 }

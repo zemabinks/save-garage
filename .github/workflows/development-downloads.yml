@@ -5,7 +5,7 @@ on:
       version:
         description: Unofficial build version (upstream version followed by -dev.N)
         required: true
-        default: 1.62.0-dev.1
+        default: 1.63.0-dev.1
       live_models:
         description: Verify the full model download when the publisher archive is available
         type: boolean
@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-15-intel, macos-26, ubuntu-22.04]
+        os: [windows-2022, macos-15-intel, xcode-27, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -94,7 +94,7 @@ jobs:
             name: windows-x64
           - os: macos-15-intel
             name: macos-x64
-          - os: macos-26
+          - os: xcode-27
             name: macos-arm64
           - os: ubuntu-22.04
             name: linux-x64
