@@ -29,12 +29,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15-intel, windows-2022]
+        os: [ubuntu-24.04, macos-26-intel, windows-2022]
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: '1'
     # Intel runners can take close to an hour for pytest alone.
-    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 90 || 60 }}
+    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 90 || 60 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-15-intel, xcode-27, ubuntu-22.04]
+        os: [windows-2022, macos-26-intel, xcode-27, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -92,7 +92,7 @@ jobs:
         include:
           - os: windows-2022
             name: windows-x64
-          - os: macos-15-intel
+          - os: macos-26-intel
             name: macos-x64
           - os: xcode-27
             name: macos-arm64
