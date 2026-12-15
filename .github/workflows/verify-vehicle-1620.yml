@@ -1,0 +1,93 @@
+name: Verify three independent Garage changes on Save Garage 1.62.0
+on:
+  push:
+    branches: [ci/vehicle-review-1620-portable]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'zemabinks/save-garage'
+    name: Verify ${{ matrix.topic }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - topic: copy
+            head: 5ed9a74319cac0840067e4c07374769acd8c87ea
+            test: test_copy_vehicle_click.py
+          - topic: scroll
+            head: b27ca67a0c3e7f410c81ec509f8f3197a3171ea6
+            test: test_studio_list_refresh.py
+          - topic: storage
+            head: dea78b3541ec7f6e51692525e90375f8712c8935
+            test: test_vehicle_share_storage.py
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install -r requirements.txt pytest numpy Pillow==11.3.0
+      - name: Confirm the clean upstream parent and check the UI
+        run: |
+          test "$(git rev-parse HEAD^)" = d0767100bb1b1a8817f36f81c9ddcfd7abe74407
+          git diff --check HEAD^ HEAD
+          node --check ui/app.js
+      - name: Check that the regression occurs before the fix
+        shell: bash
+        env:
+          TEST: ${{ matrix.test }}
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          git archive HEAD^ | tar -xf - -C "$RUNNER_TEMP/base"
+          cp "tests/$TEST" "$RUNNER_TEMP/base/tests/$TEST"
+          cd "$RUNNER_TEMP/base"
+          result=0
+          python3 -m pytest "tests/$TEST" -q --tb=short > "$RUNNER_TEMP/before.txt" 2>&1 || result=$?
+          tail -20 "$RUNNER_TEMP/before.txt"
+          test "$result" = 1
+          grep -q '^FAILED tests/' "$RUNNER_TEMP/before.txt"
+      - name: Supply upstream test inputs from public history without editing tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          outer=/home/helm/projects/gta-6-save
+          test ! -e /home/helm
+          sudo install -d -o "$(id -u)" -g "$(id -g)" "$outer"
+          git clone --shared --bare . "$outer/save-garage"
+          if ! git -C "$outer/save-garage" rev-parse --verify --quiet refs/heads/main; then
+            git -C "$outer/save-garage" branch main "$(git rev-parse HEAD^)"
+          fi
+          test "$(git -C "$outer/save-garage" rev-parse main)" = "$(git rev-parse HEAD^)"
+          python3 - <<'PY'
+          import json,subprocess,pathlib
+          def keys(rev):
+              return set(json.loads(subprocess.check_output(['git','show',rev+':ui/i18n/de.json'])))
+          for sub,rev,n in [('smartline_157','4e70ded103b912f8ef5168636439d2d00cb299b1',36),
+                            ('research_157','5ee52ae86f44a443a3ed7bcdf581c21f88e2df40',9)]:
+              values=sorted(keys(rev)-keys(rev+'^'))
+              assert len(values)==n
+              folder=pathlib.Path('/home/helm/projects/gta-6-save/dev_scratch/i18n')/sub
+              folder.mkdir(parents=True)
+              (folder/'keys.json').write_text(json.dumps(values))
+          PY
+          test -z "$(git status --porcelain --untracked-files=no)"
+          python3 -m pytest tests/test_mapbuildings_157.py::Raster tests/test_saveline.py::Page tests/ui/wardrobe3d/test_wardrobe3d_qa.py::Reports -q
+          git diff --exit-code
+      - name: Full upstream suite
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -m pytest tests -q | tee suite.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: verification-${{ matrix.topic }}
+          path: |
+            suite.txt
+            ${{ runner.temp }}/before.txt
