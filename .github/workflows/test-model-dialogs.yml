@@ -1,0 +1,86 @@
+name: Windows model dialog regression
+on:
+  push:
+    branches: [qa/windows-picker-1620-dev3]
+permissions:
+  contents: read
+jobs:
+  picker:
+    if: github.repository == 'zemabinks/save-garage'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 833a3817e7e33964280b7e1d16836c3a08143e6a
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pywin32==311
+      - name: Confirm commit and test actual dialogs with a disposable ZIP
+        shell: python
+        run: |
+          import subprocess
+          assert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()=='833a3817e7e33964280b7e1d16836c3a08143e6a'
+          """Windows-only interaction check for the release's real system dialogs, on a disposable runner."""
+          import os, subprocess, sys, tempfile, time, threading, zipfile
+          from pathlib import Path
+          from unittest.mock import patch
+          assert os.environ.get('GITHUB_ACTIONS') == 'true' and sys.platform == 'win32'
+          import win32gui as gui, win32process as process, win32con as control
+          sys.path.insert(0,str(Path.cwd()/'engine'))
+          import folder_picker
+          def windows(pid):
+              found=[]
+              def visit(hwnd,_):
+                  if gui.IsWindowVisible(hwnd) and process.GetWindowThreadProcessId(hwnd)[1]==pid and gui.GetClassName(hwnd)=='#32770':
+                      found.append(hwnd)
+                  return True
+              gui.EnumWindows(visit,None)
+              return found
+          def pick(folder,kind,approve):
+              selected = None
+              opened=[]
+              def launch(cmd, **kwargs):
+                  assert kwargs.pop('capture_output') and kwargs.pop('timeout') == 300
+                  with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,**kwargs) as p:
+                      try:
+                          for tick in range(160):
+                              dialogs=windows(p.pid)
+                              if dialogs or p.poll() is not None:break
+                              time.sleep(.2)
+                          if dialogs:
+                              dlg=dialogs[0]
+                              opened.append(gui.GetWindowText(dlg))
+                              print(kind,'opened',opened,'accept' if approve else 'cancel',flush=True)
+                              time.sleep(.8)
+                              if approve:
+                                  if kind=='zip':
+                                      assert opened==['Choose a model ZIP']
+                                      controls=[]
+                                      gui.EnumChildWindows(dlg,lambda child,_: controls.append(child) or True,None)
+                                      edits=[child for child in controls if gui.GetClassName(child)=='Edit' and gui.IsWindowVisible(child)]
+                                      assert len(edits)==1, len(edits)
+                                      gui.SendMessage(edits[0],control.WM_SETTEXT,0,str(folder / 'Model Å 1.ZIP'))
+                                  gui.PostMessage(dlg,control.WM_COMMAND,control.IDOK,0)
+                              else:gui.PostMessage(dlg,control.WM_CLOSE,0,0)
+                          stdout,stderr=p.communicate(timeout=18)
+                          assert p.returncode==0,stderr
+                          assert len(opened)==1
+                          return subprocess.CompletedProcess(cmd,p.returncode,stdout,stderr)
+                      finally:
+                          if p.poll() is None:p.kill()
+              with patch.object(folder_picker.subprocess,'run',side_effect=launch):
+                  selected=folder_picker.choose(str(folder),kind)
+              if not approve:assert selected is None
+              else:assert Path(selected).samefile(folder/'Model Å 1.ZIP' if kind=='zip' else folder),selected
+          with tempfile.TemporaryDirectory() as work:
+              folder=Path(work)/'Sample Å'
+              folder.mkdir()
+              with zipfile.ZipFile(folder/'Model Å 1.ZIP','w') as z:z.writestr('sample.txt','local test')
+              for kind in ['zip','folder','destination']:pick(folder,kind,False)
+              for kind in ['zip','folder','destination']:pick(folder,kind,True)
+          print('Windows dialogs opened and cancelled, then returned the expected ZIP and folders.')
