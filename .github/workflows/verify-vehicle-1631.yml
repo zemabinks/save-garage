@@ -15,7 +15,7 @@ jobs:
       matrix:
         include:
           - topic: storage
-            head: 9d388843b00e2327bbc09341b130158ab069fc90
+            head: 4ad0d0c6ea8fd3a3949dca3ebef9ab3d4274b48c
             test: test_vehicle_share_storage.py
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -29,8 +29,8 @@ jobs:
       - run: python3 -m pip install -r requirements.txt pytest numpy Pillow==11.3.0
       - name: Confirm the clean upstream parent and check the UI
         run: |
-          test "$(git rev-parse HEAD^)" = bdf5ee11473de15ad15945500dda6b21f650323a
-          git diff --check HEAD^ HEAD
+          test "$(git rev-parse HEAD~2)" = bdf5ee11473de15ad15945500dda6b21f650323a
+          git diff --check HEAD~2 HEAD
           node --check ui/app.js
           python3 -c 'import json,pathlib; [json.loads(f.read_text()) for f in pathlib.Path("ui/i18n").glob("*.json")]'
       - name: Check that the regression occurs before the fix
@@ -39,7 +39,7 @@ jobs:
           TEST: ${{ matrix.test }}
         run: |
           mkdir "$RUNNER_TEMP/base"
-          git archive HEAD^ | tar -xf - -C "$RUNNER_TEMP/base"
+          git archive HEAD~2 | tar -xf - -C "$RUNNER_TEMP/base"
           cp "tests/$TEST" "$RUNNER_TEMP/base/tests/$TEST"
           cd "$RUNNER_TEMP/base"
           result=0
@@ -56,9 +56,9 @@ jobs:
           sudo install -d -o "$(id -u)" -g "$(id -g)" "$outer"
           git clone --shared --bare . "$outer/save-garage"
           if ! git -C "$outer/save-garage" rev-parse --verify --quiet refs/heads/main; then
-            git -C "$outer/save-garage" branch main "$(git rev-parse HEAD^)"
+            git -C "$outer/save-garage" branch main "$(git rev-parse HEAD~2)"
           fi
-          test "$(git -C "$outer/save-garage" rev-parse main)" = "$(git rev-parse HEAD^)"
+          test "$(git -C "$outer/save-garage" rev-parse main)" = "$(git rev-parse HEAD~2)"
           python3 - <<'PY'
           import json,subprocess,pathlib
           def keys(rev):
@@ -79,10 +79,24 @@ jobs:
         run: |
           set -o pipefail
           python3 -m pytest tests -q | tee suite.txt
+      - name: Compare failing cases on the original upstream tree
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f suite.txt
+          awk '/^(FAILED|ERROR) tests\// {print $2}' suite.txt | sort -u > "$RUNNER_TEMP/cases.txt"
+          mapfile -t cases < "$RUNNER_TEMP/cases.txt"
+          test "${#cases[@]}" -gt 0
+          mkdir "$RUNNER_TEMP/original"
+          git archive HEAD~2 | tar -xf - -C "$RUNNER_TEMP/original"
+          cd "$RUNNER_TEMP/original"
+          python3 -m pytest -q --tb=short "${cases[@]}" | tee "$RUNNER_TEMP/original.txt"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
           name: verification-${{ matrix.topic }}
           path: |
             suite.txt
+            ${{ runner.temp }}/original.txt
             ${{ runner.temp }}/before.txt
