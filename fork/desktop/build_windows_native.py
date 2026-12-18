@@ -100,7 +100,7 @@ def build(folder, source, icon, version, cache):
     assembly = cache / 'WindowsAssemblyInfo.cs'
     assembly.write_text('using System.Reflection;\n' + '\n'.join([
         '[assembly:AssemblyTitle("Garage Development Build")]',
-        '[assembly:AssemblyCompany("zemabinks/save-garage contributors (unofficial)")]',
+        '[assembly:AssemblyCompany("zema and contributors (unofficial)")]',
         f'[assembly:AssemblyVersion("{numeric}")]', f'[assembly:AssemblyFileVersion("{numeric}")]',
         f'[assembly:AssemblyInformationalVersion("{version}")]',
     ]) + '\n', encoding='utf-8')

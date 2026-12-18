@@ -1,6 +1,6 @@
 # Development build updates
 
-This is the update channel for [zemabinks/save-garage](https://github.com/zemabinks/save-garage/releases). The upstream editor and the [lamp tint contribution](https://github.com/NotHGM/save-garage/pull/391) are independent.
+This is the update channel for zema’s [Save Garage fork](https://github.com/zemabinks/save-garage/releases). The upstream editor and the [lamp tint contribution](https://github.com/NotHGM/save-garage/pull/391) are independent.
 
 ## What users need to know
 
