@@ -40,6 +40,31 @@ def js_function(text, name, body):
     return text
 
 
+def legacy_cleanup(version, releases):
+    """Include the historical sweep only in the first five published builds after the audit."""
+    anchor = 'v1.63.1-dev.1'
+    published = {tag: date for tag, date in releases
+                 if date and re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+', tag)}
+    if anchor not in published:
+        return False
+    tag = 'v' + version
+    date = published.get(tag)
+    if date and date <= published[anchor]:
+        return False
+    return sum(1 for when in published.values()
+               if published[anchor] < when and (not date or when < date)) < 5
+
+
+def release_cleanup(version):
+    # Release jobs supply GitHub's full publication history. Local and QA builds stay offline.
+    history = os.environ.get('GARAGEDEV_RELEASE_HISTORY')
+    if not history:
+        return False
+    pages = json.loads(Path(history).read_bytes())
+    return legacy_cleanup(version, [(r['tag_name'], r['published_at']) for page in pages
+                                    for r in page if r['draft'] is False])
+
+
 def stage(version):
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+', version):
         raise ValueError('Use an explicit development version, e.g. 1.56.0-dev.1')
@@ -64,6 +89,11 @@ def stage(version):
             if p.suffix == '.html': dst.write_bytes(dst.read_bytes().replace(b'\r\n',b'\n'))
     for module in ('fork_boot.py', 'fork_channel.py', 'fork_release.py'):
         shutil.copyfile(ROOT / 'fork/desktop' / module, target / 'engine' / module)
+    cleanup = release_cleanup(version)
+    if cleanup:
+        release = target / 'engine/fork_release.py'
+        release.write_text(change(release.read_text(encoding='utf-8'), 'LEGACY_CLEANUP = False',
+                                  'LEGACY_CLEANUP = True'), encoding='utf-8', newline='\n')
     channel = (target / 'engine/fork_channel.py').read_text(encoding='utf-8')
     pin = re.search(r"^PIN = bytes.fromhex\('([0-9a-f]{64})'\)$", channel, re.M)
     if not pin and '\nPIN = None\n' not in channel:
@@ -178,6 +208,7 @@ UPDATER = fork_release.create({version!r}, DATA, CFG, G.proxy, sys.modules[__nam
     metadata = dict(name=DISPLAY, version=version, upstreamVersion=upstream, sourceCommit=commit,
                     source='https://github.com/zemabinks/save-garage', official=False,
                     updates='signed-v1' if pin else 'manual', updateKey=pin[1] if pin else None,
+                    legacyCleanup=cleanup,
                     platform=sys.platform, architecture=platform.machine(), python=platform.python_version())
     (target / 'fork-build.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8', newline='\n')
     (target / 'START-HERE.txt').write_text(f'''{DISPLAY} {version} — UNOFFICIAL DEVELOPMENT BUILD

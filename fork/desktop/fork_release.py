@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import shutil
+import stat
+import sys
 import tempfile
 import threading
 import time
@@ -15,6 +17,54 @@ import fork_boot
 
 import fork_channel as channel
 import updater as up
+
+# Set in the signed package at build time, never from an unsigned client feed.
+LEGACY_CLEANUP = False
+
+
+def _redirect(path):
+    info = path.lstat()
+    attrs = getattr(info, 'st_file_attributes', 0)
+    return stat.S_ISLNK(info.st_mode) or bool(attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _owned_slot(home, version, system):
+    """Only retire intact, signed installs. Leave other files, mounts and nested installs alone."""
+    slot = home / version
+    expected = {channel.bundle(system), channel.INDEX, channel.SIGNATURE}
+    if _redirect(slot) or not slot.is_dir() or slot.is_mount():
+        return False
+    items = list(slot.iterdir())
+    if {p.name for p in items} != expected or any(_redirect(p) for p in items):
+        return False
+    # Windows junctions must be rejected before the digest walk. Mac framework
+    # symlinks are signed and rmtree unlinks the link itself.
+    pending = [slot / channel.bundle(system)]
+    while pending:
+        root = pending.pop()
+        if root.is_mount():
+            return False
+        for path in root.iterdir():
+            if _redirect(path):
+                if not system.startswith('macos-') or not path.is_symlink():
+                    return False
+            elif path.is_dir():
+                pending.append(path)
+    return fork_boot.checked_slot(home, version, system) is not None
+
+
+def _downloads(home):
+    """Names only. Even a recorded download must pass signature and content checks."""
+    path = home / 'downloads.json'
+    if not os.path.lexists(path):
+        return set()
+    if _redirect(path) or not path.is_file() or path.stat().st_size > up.SUMS_LIMIT:
+        return None  # Do not replace an unrecognized file.
+    data = up.read_json(path) or {}
+    versions = data.get('versions')
+    if set(data) != {'versions'} or not isinstance(versions, list):
+        return None
+    return {v for v in versions if channel.version_key(v)}
 
 
 def create(version, data, config, proxy, app):
@@ -57,6 +107,77 @@ class ForkUpdater(up.Updater):
     def listening(self):
         if self.trial:
             (self.dir / ('listening-' + os.environ[fork_boot.PROBE])).touch(exist_ok=False)
+
+    def _loop(self):
+        # Already shipped supervisors only commit active.json. Do this in the
+        # new engine's existing worker, including when automatic checks are off.
+        try:
+            if self.layout.mode == 'install' and up.FROZEN:
+                deadline = time.monotonic() + fork_boot.bootstrap.HEALTH_TIMEOUT
+                while self.trial and fork_boot.active(self.dir).get('active') != self.version:
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(.2)
+                self._cleanup()
+        except Exception:
+            up.log(self.dir, 'Update cleanup skipped')
+        super()._loop()
+
+    def _cleanup(self):
+        home, system, version = self.dir, self.system, self.version
+        state = fork_boot.active(home)
+        current = channel.version_key(version)
+        if (not up.FROZEN or not current or state.get('active') != version
+                or state.get('failed') or _redirect(home) or _redirect(home / 'active.json')):
+            return
+        # Bind the directory to the running engine. A standalone/manual launch,
+        # a fallback engine or a forged environment cannot select a cleanup root.
+        mac = system.startswith('macos-')
+        mac_home = home.name.startswith('.') and home.name.endswith('.app.updates')
+        if (mac and not mac_home) or (not mac and home.name != '.garage-updates'):
+            return
+        bundle = home / version / channel.bundle(system)
+        exe = bundle / channel.TARGETS[system][2]
+        if exe != Path(sys.executable).resolve() or exe.resolve(strict=True) != exe:
+            return
+        if mac and sys.platform == 'darwin':
+            # Keep Finder focused on the one desktop launcher, even inside the cache.
+            try:
+                flags = bundle.stat().st_flags
+                if not flags & stat.UF_HIDDEN:
+                    os.chflags(bundle, flags | stat.UF_HIDDEN)
+            except OSError:
+                pass
+        previous = state.get('previous')
+        downloads = _downloads(home) or set()
+        candidates = set(downloads)
+        if channel.version_key(previous):
+            candidates.add(previous)
+        if LEGACY_CLEANUP:
+            candidates.update(p.name for p in home.iterdir())
+        for old in candidates:
+            key = channel.version_key(old)
+            if not key or key >= current:
+                continue
+            try:
+                slot = home / old
+                before = slot.lstat()
+                if not _owned_slot(home, old, system):
+                    continue
+                if fork_boot.active(home) != state or not os.path.samestat(before, slot.lstat()):
+                    return
+                shutil.rmtree(slot)
+                if old == previous and fork_boot.active(home) == state:
+                    # The immutable launcher's bundled engine remains the fallback.
+                    state.pop('previous')
+                    up.write_json(home / 'active.json', state)
+            except FileNotFoundError:
+                continue  # First update from the bundled engine has no prior slot.
+            except (OSError, ValueError, RuntimeError):
+                up.log(home, 'Could not retire development build ' + old)
+        remaining = {v for v in downloads if v != version and (home / v).exists()}
+        if remaining != downloads:
+            up.write_json(home / 'downloads.json', {'versions': sorted(remaining)})
 
     def starting(self):
         if self.trial and fork_boot.active(self.dir).get('active') == self.version:
@@ -211,6 +332,14 @@ class ForkUpdater(up.Updater):
             else:
                 self._set(status='failed', error=code, phase=None, progress=None)
             return
+        # A user can close the app or skip a staged download before Restart.
+        # Remember these too, without a permanent scan of the installation.
+        try:
+            downloads = _downloads(self.dir)
+            if downloads is not None:
+                up.write_json(self.dir / 'downloads.json', {'versions': sorted(downloads | {slot})})
+        except OSError:
+            up.log(self.dir, 'Could not record a staged download for cleanup')
         with self.lock:
             if self.cancelled.is_set():
                 self.st.update(status='available', progress=None, phase=None)

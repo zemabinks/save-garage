@@ -120,7 +120,12 @@ if (location.port === '%s') {
         assets.append(dict(name=filename, state='uploaded', size=data.stat().st_size if isinstance(data, Path) else len(data)))
         Feed.files['/download/v' + NEW + '/' + filename] = data
     Feed.files['/feed'] = json.dumps([dict(tag_name='v'+NEW, prerelease=True, draft=False, assets=assets)]).encode()
-    return out
+    # A previous signed cache entry must survive a failed upgrade and disappear
+    # on success. Use the same old package without building another release.
+    old_name = channel.package(OLD, SYSTEM)
+    old_entry = signer.inspect_package(out / old_name, OLD, SYSTEM, commit)
+    old_index = signer.manifest(OLD, {old_name: old_entry}, 'Previous engine')
+    return out, old_index, up.ed25519.sign(seed, old_index)
 
 
 def environment(root, number):
@@ -195,6 +200,7 @@ def browser(root, app, home):
         u = api()['update']
         assert u['current'] == NEW and u['installed'] == NEW
         assert up.read_json(home / 'active.json')['active'] == NEW
+        wait(lambda: not (home / OLD).exists())
     with engine(root, app) as (_, api):
         assert api()['update']['current'] == NEW
     assert Feed.downloads == start + 1
@@ -212,6 +218,7 @@ def rollback(root, app, home):
         u = api()['update']
         assert u['current'] == OLD and not u['installed'] and u['action'] == 'download'
         assert not up.read_json(home / 'active.json').get('active')
+        assert (home / OLD / channel.bundle(SYSTEM) / channel.TARGETS[SYSTEM][2]).is_file()
     print('Unhealthy first start recovered to', OLD, SYSTEM, flush=True)
 
 
@@ -227,6 +234,7 @@ def native(root, app, home, number):
                     raise RuntimeError('Native startup or health check failed')
                 return state.get('active') == NEW
             wait(committed, 210)
+            wait(lambda: not (home / OLD).exists())
             time.sleep(3)
             assert proc.poll() is None
             if not windows:
@@ -257,7 +265,7 @@ def run():
         cleanup.callback(server.shutdown)
         tmp = Path(name)
         number = port()
-        out = packages(tmp, 'http://127.0.0.1:%s' % server.server_port, number)
+        out, old_index, old_signature = packages(tmp, 'http://127.0.0.1:%s' % server.server_port, number)
         cases = ['browser', 'rollback']
         if sys.platform in ('win32', 'darwin'):
             cases.append('native')
@@ -272,6 +280,12 @@ def run():
             else:
                 app = channel.extract(out / channel.package(OLD, SYSTEM), root, OLD, SYSTEM)
             home = root / ('.' + app.name + '.updates') if sys.platform == 'darwin' else app / '.garage-updates'
+            home.mkdir(mode=0o700, exist_ok=True)
+            slot = home / OLD
+            slot.mkdir()
+            channel.extract(out / channel.package(OLD, SYSTEM), slot, OLD, SYSTEM)
+            (slot / channel.INDEX).write_bytes(old_index)
+            (slot / channel.SIGNATURE).write_bytes(old_signature)
             files = sentinels(root)
             try:
                 if case == 'native':

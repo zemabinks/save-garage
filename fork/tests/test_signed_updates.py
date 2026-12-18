@@ -94,6 +94,7 @@ def test_consent_cache_restart_and_tamper(signed, tmp_path):
     assert not app.prepare_restart(OLD)
     app.set_skip(NEW)
     assert not app.ready() and app.public()['skip'] == NEW
+    assert release._downloads(tmp_path) == {NEW}
     app.set_skip(None)
     assert app.install_now(NEW) is None
     app.check()
@@ -303,3 +304,139 @@ def test_interrupted_or_failed_trial_keeps_original(signed, tmp_path, monkeypatc
     assert boot.supervise(tmp_path, SYSTEM, OLD, original) == 0
     assert len(calls) == 3 and calls[-1] == (original, NEW)
     assert boot.active(tmp_path).get('failed') == NEW and not boot.active(tmp_path).get('active')
+
+
+def test_cleanup_preserves_unrecognized_download_record(signed, tmp_path):
+    app, _, _ = signed
+    path = tmp_path / 'downloads.json'
+    path.write_bytes(b'other content')
+    app.check()
+    app.install_now(NEW)
+    app.check()
+    assert app.ready() and path.read_bytes() == b'other content'
+
+
+def test_cleanup_window_counts_published_releases_not_installs():
+    import build as packager
+    rows = [('v1.63.1-dev.1', '2026-12-15T22:48:30Z'), ('v1.62.0-dev.1', '2026-12-14T20:36:11Z'),
+            ('v1.64.0-dev.7', None), ('v1.64.0', '2026-12-16T00:00:00Z')]
+    for i, version in enumerate(('1.64.0-dev.1', '1.64.0-dev.4', '1.64.1-dev.1', '1.65.0-dev.1',
+                                 '1.67.0-dev.2', '1.67.0-dev.3', '1.68.0-dev.1')):
+        assert packager.legacy_cleanup(version, rows) is (i < 5)
+        rows.append(('v' + version, f'2026-12-{16+i}T00:00:00Z'))
+        assert packager.legacy_cleanup(version, rows[::-1]) is (i < 5)
+    assert packager.legacy_cleanup('1.67.0-dev.2', rows + rows)
+    assert not packager.legacy_cleanup('1.63.1-dev.1', rows)
+    assert not packager.legacy_cleanup('1.69.0-dev.1', [])
+
+
+def test_cleanup_release_history_pages(tmp_path, monkeypatch):
+    import build as packager
+    version = '1.67.0-dev.1'
+    monkeypatch.delenv('GARAGEDEV_RELEASE_HISTORY', raising=False)
+    assert not packager.release_cleanup(version)
+    history = tmp_path / 'history.json'
+    monkeypatch.setenv('GARAGEDEV_RELEASE_HISTORY', str(history))
+    anchor = dict(tag_name='v1.63.1-dev.1', published_at='2026-12-15T22:48:30Z', draft=False)
+    updates = [dict(tag_name=f'v1.64.0-dev.{i}', published_at=f'2026-12-{16+i}T00:00:00Z',
+                    draft=i == 5) for i in range(1, 6)]
+    history.write_text(json.dumps([updates, [anchor]]))
+    assert packager.release_cleanup(version)
+    updates[-1]['draft'] = False
+    history.write_text(json.dumps([updates, [anchor]]))
+    assert not packager.release_cleanup(version)
+
+
+def installed_slot(home, version, system, seed):
+    slot = home / version
+    root = slot / channel.bundle(system)
+    exe = root / channel.TARGETS[system][2]
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b'engine')
+    entry = dict(bytes=8, sha256='1'*64, tree=channel.tree_digest(root, system))
+    index = signer.manifest(version, {channel.package(version, system): entry}, 'fixture')
+    (slot / channel.INDEX).write_bytes(index)
+    (slot / channel.SIGNATURE).write_bytes(up.ed25519.sign(seed, index))
+    return exe
+
+
+@pytest.mark.parametrize('system', list(channel.TARGETS))
+@pytest.mark.parametrize('legacy', [True, False])
+def test_retire_after_health_even_with_old_launcher(signed, tmp_path, monkeypatch, system, legacy):
+    _, _, seed = signed
+    home = tmp_path / ('.Garage Development Build.app.updates' if system.startswith('macos-') else '.garage-updates')
+    stale = installed_slot(home, '1.59.5-dev.1', system, seed)
+    skipped = installed_slot(home, '1.60.1-dev.8', system, seed)
+    prior = installed_slot(home, OLD, system, seed)
+    current = installed_slot(home, NEW, system, seed)
+    future = installed_slot(home, '1.70.0-dev.1', system, seed)
+    up.write_json(home / 'downloads.json', {'versions': [NEW, '1.60.1-dev.8', '1.70.0-dev.1', '../' + OLD]})
+    monkeypatch.setattr(channel, 'check_bundle', lambda path: None)
+    monkeypatch.setattr(sys, 'executable', str(current))
+    monkeypatch.setattr(up, 'FROZEN', True)
+    monkeypatch.setattr(release, 'LEGACY_CLEANUP', legacy)
+    monkeypatch.setenv(boot.PROBE, 'abc')
+    manager = release.ForkUpdater(NEW, tmp_path, home=home, system=system, auto=False)
+    state = dict(active=NEW, previous=OLD)
+    up.write_json(home / 'active.json', dict(active=OLD, failed=NEW))
+    manager._cleanup()
+    assert prior.exists() and stale.exists()
+    def commit(_delay):
+        assert prior.exists() and stale.exists()
+        up.write_json(home / 'active.json', state)
+    with patch.object(release.time, 'sleep', side_effect=commit), patch.object(up.Updater, '_loop') as check:
+        manager._loop()
+        check.assert_called_once()
+    assert current.exists() and future.exists() and not prior.exists()
+    assert not skipped.exists() and release._downloads(home) == {'1.70.0-dev.1'}
+    assert stale.exists() is not legacy
+    assert boot.active(home) == {'active': NEW}
+    manager._cleanup()
+    assert current.exists() and future.exists()
+
+
+def test_cleanup_skips_unowned_and_modified_files(signed, tmp_path, monkeypatch):
+    _, _, seed = signed
+    home = tmp_path / '.garage-updates'
+    current = installed_slot(home, NEW, SYSTEM, seed)
+    outside = installed_slot(tmp_path, OLD, SYSTEM, seed)
+    changed = installed_slot(home, '1.60.1-dev.1', SYSTEM, seed)
+    changed.write_bytes(b'user data')
+    extra = installed_slot(home, '1.60.1-dev.2', SYSTEM, seed)
+    (extra.parent.parent / 'save').write_bytes(b'private')
+    forged = installed_slot(home, '1.60.1-dev.3', SYSTEM, seed)
+    (forged.parent.parent / channel.SIGNATURE).write_bytes(bytes(64))
+    good = installed_slot(home, '1.60.1-dev.4', SYSTEM, seed)
+    unknown = home / 'incoming-not-ours'
+    unknown.mkdir()
+    if sys.platform != 'win32':
+        (home / OLD).symlink_to(tmp_path / OLD, target_is_directory=True)
+    monkeypatch.setattr(release, 'LEGACY_CLEANUP', True)
+    monkeypatch.setattr(up, 'FROZEN', True)
+    manager = release.ForkUpdater(NEW, tmp_path, home=home, system=SYSTEM)
+    up.write_json(home / 'active.json', dict(active=NEW, previous='../' + OLD))
+    manager._cleanup()
+    assert good.exists()
+    monkeypatch.setattr(sys, 'executable', str(current))
+    manager._cleanup()
+    assert outside.exists() and changed.exists() and extra.exists() and forged.exists()
+    assert unknown.exists() and not good.exists()
+
+
+def test_cleanup_rechecks_selection_and_retries_locked_files(signed, tmp_path, monkeypatch):
+    _, _, seed = signed
+    home = tmp_path / '.garage-updates'
+    current = installed_slot(home, NEW, SYSTEM, seed)
+    prior = installed_slot(home, OLD, SYSTEM, seed)
+    monkeypatch.setattr(up, 'FROZEN', True)
+    monkeypatch.setattr(sys, 'executable', str(current))
+    manager = release.ForkUpdater(NEW, tmp_path, home=home, system=SYSTEM)
+    state = dict(active=NEW, previous=OLD)
+    up.write_json(home / 'active.json', state)
+    with patch.object(boot, 'active', side_effect=[state, dict(active=OLD)]):
+        manager._cleanup()
+    with patch.object(release.shutil, 'rmtree', side_effect=PermissionError()):
+        manager._cleanup()
+    assert prior.exists() and current.exists() and boot.active(home) == state
+    manager._cleanup()
+    assert current.exists() and not prior.exists()

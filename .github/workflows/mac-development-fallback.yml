@@ -40,6 +40,13 @@ jobs:
           python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt
       - name: Install browser test driver for the image's existing Chrome
         run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
+      - name: Count published fork releases for temporary update cleanup
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp 'repos/zemabinks/save-garage/releases?per_page=100' > "$RUNNER_TEMP/garage-releases.json"
+          echo "GARAGEDEV_RELEASE_HISTORY=$RUNNER_TEMP/garage-releases.json" >> "$GITHUB_ENV"
       - name: Build and exercise the real graphical model installer
         env:
           BUILD_VERSION: ${{ inputs.version }}

@@ -116,6 +116,13 @@ jobs:
         run: python fork/desktop/windows-setup-gui.py
       - name: Native model download and import regressions
         run: python -m pytest tests/test_folder_picker.py tests/test_model_download.py tests/test_car_models.py -q
+      - name: Count published fork releases for temporary update cleanup
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp 'repos/zemabinks/save-garage/releases?per_page=100' > "$RUNNER_TEMP/garage-releases.json"
+          echo "GARAGEDEV_RELEASE_HISTORY=$RUNNER_TEMP/garage-releases.json" >> "$GITHUB_ENV"
       - name: Build and test native downloads
         env:
           BUILD_VERSION: ${{ inputs.version }}
