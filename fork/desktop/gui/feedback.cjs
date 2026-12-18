@@ -68,6 +68,20 @@ const assert = require('node:assert/strict');
     await d.waitFor();
     await shot('feedback');
     assert.equal(await d.locator('.feedback-links a').count(),4);
+    for (const width of [320, 375, 1140]) {
+      await page.setViewportSize({width, height:840});
+      for (const size of [100, 150, 200]) {
+        await page.evaluate(n => {
+          document.documentElement.dataset.theme = 'light';
+          document.documentElement.dataset.textSize = String(n);
+        }, size);
+        assert(await d.evaluate(x=>x.scrollWidth<=x.clientWidth+1), 'Overflow at ' + width + 'px, ' + size + '%');
+      }
+    }
+    await page.evaluate(() => {
+      delete document.documentElement.dataset.theme;
+      delete document.documentElement.dataset.textSize;
+    });
     await page.setViewportSize({width:360,height:760});
     await shot('mobile');
     for (const dir of ['ltr','rtl']) {

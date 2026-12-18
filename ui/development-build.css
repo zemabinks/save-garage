@@ -27,3 +27,19 @@
 }
 .feedback-details textarea { border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-md); resize: vertical; padding: .5rem .75rem; min-height: 4.5rem; }
 .feedback-details [role=status] { grid-column: 1 / -1; }
+
+/* At large text sizes, stack the controls before the copy action crowds the label. */
+#fork-feedback { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  #fork-feedback { width: calc(100% - 24px); }
+}
+@media (max-width: 430px) {
+  #fork-feedback h2 { font-size: min(1.45rem, 10vw); }
+  #fork-feedback .feedback-head { gap: .25rem; }
+  #fork-feedback .feedback-head h2 { min-width: 0; }
+  #fork-feedback .feedback-head .btn.small { padding-inline: .2rem; }
+  #fork-feedback .dialog-box { padding: .6rem; }
+  .feedback-details { grid-template-columns: minmax(0, 1fr); gap: .25rem; padding: .4rem; }
+  #fork-feedback .btn.small { padding-inline: .4rem; white-space: normal; }
+  .feedback-links .icon:last-child { display: none; }
+}
