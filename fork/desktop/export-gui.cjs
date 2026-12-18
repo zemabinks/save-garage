@@ -11,7 +11,8 @@ const action = '[data-act="local-export"]';
 (async () => {
   const b = await chromium.launch({channel: 'chrome', headless: true});
   const p = await b.newPage({acceptDownloads: true, viewport: {width: 1330, height: 900}});
-  p.setDefaultTimeout(30000);
+  const actionTimeout = 30000;
+  p.setDefaultTimeout(actionTimeout);
   const errors = [], downloads = [], posts = [];
   p.on('pageerror', e => errors.push(e.message));
   p.on('response', r => { if(r.status()>=400) console.log(r.status(), new URL(r.url()).pathname); });
@@ -31,7 +32,19 @@ const action = '[data-act="local-export"]';
   async function get(sel, name) {
     const [download] = await Promise.all([p.waitForEvent('download'), click(sel)]);
     assert.equal(download.suggestedFilename(), name);
-    return fs.readFileSync(await download.path());
+    // The download event signals the start. Playwright's action timeout doesn't cover path().
+    let timer;
+    try {
+      const file = await Promise.race([
+        download.path(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`Export ${downloads.length} (${name}) did not finish in ${actionTimeout} ms`)), actionTimeout);
+        }),
+      ]);
+      return fs.readFileSync(file);
+    } finally {
+      clearTimeout(timer);
+    }
   }
   try {
     await p.addInitScript(() => localStorage.setItem('sg-car-models-offered','1'));

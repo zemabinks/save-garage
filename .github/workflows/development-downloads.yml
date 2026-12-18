@@ -92,7 +92,9 @@ jobs:
         include:
           - os: windows-2022
             name: windows-x64
-          - os: macos-26-intel
+          # Chrome on hosted macOS 26 Intel can start a download but never finish it.
+          # Keep source and upgrade checks on 26 and use 15 for the Intel export and package checks.
+          - os: macos-15-intel
             name: macos-x64
           - os: xcode-27
             name: macos-arm64

@@ -11,6 +11,9 @@ Run node fork/desktop/gui/feedback.cjs after installing its pinned test dependen
 The draft tests include Give tools. Vicki’s hair and full-look checks use the 1.64.0 native bun tint.
 The Xbox checks exercise both preview and save preparation. The busy relay test measures every status request
 during the free wait separately from startup probes and still limits the total number of requests.
+Intel packaging runs the browser export checks on macOS 15. The hosted macOS 26 Intel browser stalled
+after the first download event. Source and upgrade checks still run on 26. The export test now identifies
+any download that fails to finish within the browser action timeout.
 
 ## Save Garage 1.64.0
 
