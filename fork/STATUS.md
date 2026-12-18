@@ -1,5 +1,9 @@
 # Development checkpoint
 
+## Save Garage 1.64.0
+
+Includes HGM’s vehicle protection and boost checks and optional colour themes. The updater retires verified older packages after a healthy restart and preserves the launcher fallback. The first five published builds after v1.63.1-dev.1 also clean up eligible historical packages.
+
 ## Save Garage 1.63.1
 
 Includes the Vicki body correction and experimental NPC clothing controls from NotHGM. Keep the existing model library and user data. The Mac export test allows a longer overall run on busy hosts while keeping the same per-action limits and checks.
