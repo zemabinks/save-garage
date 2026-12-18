@@ -1,0 +1,82 @@
+name: ❓ Technical Support
+description: Get help with setup, pairing, transfers or using the editor.
+labels:
+- ❓ Support
+- 📨 Needs Triage
+body:
+- type: markdown
+  attributes:
+    value: "**Unofficial zemabinks fork** · Reviewed independently of NotHGM. [Search existing issues](https://github.com/zemabinks/save-garage/issues?q=is%3Aissue) first. Give your title a short summary. \n\n**Public report.** Hide names, addresses, paths, IDs, PINs and tokens. Never attach saves, backups or raw logs. Nobody here will ask you to run a command."
+- type: input
+  id: build
+  attributes:
+    label: Fork version
+    description: Shown at the bottom of the app. Enter “unknown” if it won’t open.
+  validations:
+    required: true
+- type: input
+  id: system
+  attributes:
+    label: Operating system
+    description: Windows, macOS, Linux or another system. Add the version if known.
+  validations:
+    required: true
+- type: dropdown
+  id: platform
+  attributes:
+    label: Console or platform
+    options:
+    - PS5
+    - PS5 Pro
+    - Xbox Series X or S
+    - PC
+    - Other
+    - Not applicable
+- type: dropdown
+  id: category
+  attributes:
+    label: Support category
+    options:
+    - Installation
+    - Application updates
+    - Asset downloads
+    - PS5 pairing
+    - Network connectivity
+    - Save importing/exporting
+    - Vehicle editor
+    - Application configuration
+    - General usage
+    - Other
+  validations:
+    required: true
+- type: textarea
+  id: goal
+  attributes:
+    label: What are you trying to do?
+  validations:
+    required: true
+- type: textarea
+  id: problem
+  attributes:
+    label: Where are you stuck?
+  validations:
+    required: true
+- type: textarea
+  id: tried
+  attributes:
+    label: What have you tried so far?
+- type: textarea
+  id: diagnostics
+  attributes:
+    label: Error code or message
+    description: From the app, use Report this issue. If details are missing, paste the safe summary from Copy details here.
+- type: textarea
+  id: logs
+  attributes:
+    label: Diagnostic logs
+    description: Paste only the relevant, cleaned lines or attach a .txt file here. Remove personal data before pasting.
+- type: textarea
+  id: evidence
+  attributes:
+    label: Pictures, video or supporting details
+    description: Paste a cropped screenshot here or drag in a file. You can also link a recording. Check for private details before attaching.

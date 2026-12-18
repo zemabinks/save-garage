@@ -1,30 +1,62 @@
-name: Idea or request
-description: Suggest something Save Garage could edit, or a way to make it easier to use.
-labels: [enhancement]
+name: 💡 Feature Request
+description: Suggest a feature, a fix for a frustrating step or a better way to do something.
+labels:
+- 💡 Enhancement
+- 📨 Needs Triage
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Save Garage edits **GTA VI story-mode saves** only. Requests for GTA Online, trophies or PSN data can't be taken on.
+- type: markdown
+  attributes:
+    value: '**Unofficial zemabinks fork** · Reviewed independently of NotHGM. [Search existing issues](https://github.com/zemabinks/save-garage/issues?q=is%3Aissue) first. Give your title a short summary. Suggestions are welcome. Implementation isn’t guaranteed.
 
-        Want to build it yourself? Read [CONTRIBUTING.md](https://github.com/NotHGM/save-garage/blob/main/CONTRIBUTING.md) first: pull requests need full test results and say which AI tools were used.
 
-        **Nobody from Save Garage will ask you to paste a command or run a script.** If a comment asks you to, it's malware. Don't run it, and report the comment.
-  - type: textarea
-    id: idea
-    attributes:
-      label: What would you like to change or edit?
-      description: In the game's own words if you can, for example "the number of fish caught" or "the weapon wheel".
-    validations:
-      required: true
-  - type: textarea
-    id: why
-    attributes:
-      label: Why it would help
-    validations:
-      required: true
-  - type: textarea
-    id: evidence
-    attributes:
-      label: What you know about it
-      description: Optional. Where it shows in the game, or what changed in your save when it changed in the game (described, not the save itself).
+      **Public report.** Hide names, addresses, paths, IDs, PINs and tokens. Never attach saves, backups or raw logs. Nobody here will ask you to run a command.'
+- type: dropdown
+  id: area
+  attributes:
+    label: Feature area
+    options:
+    - Vehicle editing
+    - Advanced customization
+    - 3D previews
+    - Batch operations
+    - Quality of life
+    - UI/UX improvements
+    - Performance optimizations
+    - Accessibility
+    - Save management
+    - Other
+  validations:
+    required: true
+- type: textarea
+  id: idea
+  attributes:
+    label: What would you like to change?
+    description: Describe the feature and where it would fit.
+  validations:
+    required: true
+- type: textarea
+  id: problem
+  attributes:
+    label: What problem would this solve?
+- type: textarea
+  id: behavior
+  attributes:
+    label: How should it work?
+- type: textarea
+  id: benefit
+  attributes:
+    label: How would this help others?
+- type: textarea
+  id: alternatives
+  attributes:
+    label: Other approaches or a suggested fix
+- type: input
+  id: reference
+  attributes:
+    label: Reference or another fork
+    description: Link to an example or a fork that already does this.
+- type: textarea
+  id: evidence
+  attributes:
+    label: Pictures, video or supporting details
+    description: Paste a cropped screenshot here or drag in a file. You can also link a recording. Check for private details before attaching.

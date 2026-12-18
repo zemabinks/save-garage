@@ -1,6 +1,13 @@
 # Security
 
-## Reporting a problem
+## Unofficial zemabinks fork
+
+Keep vulnerabilities and private data out of public issues. Contact the [fork maintainer](https://github.com/zemabinks)
+privately. If you need a private channel, [request one](https://github.com/zemabinks/save-garage/issues/new?template=technical_support.yml)
+with only a general request for private contact. Omit all details, diagnostics and attachments.
+The address below is for the original project only.
+
+## Original Save Garage by NotHGM
 
 Please don't open a public issue for a security problem. Report it privately, by email to george@hgmartist.net.
 

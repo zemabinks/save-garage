@@ -1,0 +1,26 @@
+name: Fork feedback
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: fork-feedback-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    if: github.repository == 'zemabinks/save-garage' && github.event.repository.id == 1491077250
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - run: python3 .github/feedback.py
+        env:
+          GH_TOKEN: ${{ github.token }}

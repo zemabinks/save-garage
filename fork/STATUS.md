@@ -1,5 +1,11 @@
 # Development checkpoint
 
+## Fork feedback · next build
+
+Help and error cards open the fork’s public GitHub forms. Copy details uses only approved diagnostic fields.
+Keep the form IDs aligned with ui/fork-feedback.js and the category headings with .github/feedback.py.
+Run node fork/desktop/gui/feedback.cjs after installing its pinned test dependency. No change to saves or updates.
+
 ## Save Garage 1.64.0
 
 Includes HGM’s vehicle protection and boost checks and optional colour themes. The updater retires verified older packages after a healthy restart and preserves the launcher fallback. The first five published builds after v1.63.1-dev.1 also clean up eligible historical packages.

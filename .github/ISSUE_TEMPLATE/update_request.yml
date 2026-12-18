@@ -1,0 +1,62 @@
+name: 🔄 Update Request
+description: Request compatibility, missing content or changes from a newer release.
+labels:
+- 🔄 Update Request
+- 📨 Needs Triage
+body:
+- type: markdown
+  attributes:
+    value: '**Unofficial zemabinks fork** · Reviewed independently of NotHGM. [Search existing issues](https://github.com/zemabinks/save-garage/issues?q=is%3Aissue) first. Give your title a short summary. Check the [newest fork release](https://github.com/zemabinks/save-garage/releases) first.
+
+
+      **Public report.** Hide names, addresses, paths, IDs, PINs and tokens. Never attach saves, backups or raw logs. Nobody here will ask you to run a command.'
+- type: input
+  id: build
+  attributes:
+    label: Fork version
+    description: Shown at the bottom of the app. Enter “unknown” if it won’t open.
+  validations:
+    required: true
+- type: input
+  id: game
+  attributes:
+    label: Game version
+- type: dropdown
+  id: category
+  attributes:
+    label: Update category
+    options:
+    - Upstream synchronization
+    - Game update compatibility
+    - Missing vehicles
+    - Missing customization options
+    - Missing assets
+    - Outdated assets
+    - Missing features from another fork
+    - Application dependencies
+    - Other
+  validations:
+    required: true
+- type: textarea
+  id: request
+  attributes:
+    label: What should be updated?
+  validations:
+    required: true
+- type: textarea
+  id: missing
+  attributes:
+    label: What is missing or outdated?
+- type: input
+  id: source
+  attributes:
+    label: Release, commit, pull request or fork link
+- type: textarea
+  id: expected
+  attributes:
+    label: What should work after the update?
+- type: textarea
+  id: evidence
+  attributes:
+    label: Pictures, video or supporting details
+    description: Paste a cropped screenshot here or drag in a file. You can also link a recording. Check for private details before attaching.

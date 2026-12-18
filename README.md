@@ -21,6 +21,22 @@
 
 Windows builds are unsigned. Mac builds are ad hoc signed and have no Apple notarization.
 
+## Support & Feedback
+
+**[Choose a form](https://github.com/zemabinks/save-garage/issues/new/choose)** for this unofficial, independently maintained zemabinks fork. Reports go to this fork’s maintainer. NotHGM maintains the original Save Garage.
+
+- [🐛 Report a Bug](https://github.com/zemabinks/save-garage/issues/new?template=bug_report.yml) · [💡 Request a Feature](https://github.com/zemabinks/save-garage/issues/new?template=feature_request.yml)
+- [🔄 Request an Update](https://github.com/zemabinks/save-garage/issues/new?template=update_request.yml) · [❓ Get Technical Support](https://github.com/zemabinks/save-garage/issues/new?template=technical_support.yml)
+- [📋 View Existing Issues](https://github.com/zemabinks/save-garage/issues) · [📦 Download Latest Release](https://github.com/zemabinks/save-garage/releases)
+
+Search existing issues first. Sign in to GitHub and include the version at the bottom of the app.
+If your build has **Help → Feedback & support** or **Report this issue**, use it to start a report.
+Check the prefilled details or paste **Copy details** into the error field if they’re missing.
+
+**Reports and attachments are public.** Paste a cropped screenshot or drag a cleaned log into the form.
+Hide usernames, paths, network addresses, account IDs, keys and PINs before attaching. Never upload
+a personal save, backup or raw log. See [Security](SECURITY.md) for private concerns.
+
 ## Official Save Garage
 
 The badges, links and documentation below refer to [NotHGM’s official project](https://github.com/NotHGM/save-garage).
@@ -44,7 +60,7 @@ The badges, links and documentation below refer to [NotHGM’s official project]
   <a href="#play-as-mandy-vicki-and-other-characters-in-gta-6"><b>Play as Mandy or Vicki</b></a> &nbsp;·&nbsp;
   <a href="https://savegarage.dev/faq"><b>FAQ</b></a> &nbsp;·&nbsp;
   <a href="https://savegarage.dev/support"><b>Support</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/NotHGM/save-garage/issues/new/choose"><b>Report a problem</b></a>
+  <a href="https://github.com/zemabinks/save-garage/issues/new/choose"><b>Report a fork problem</b></a>
 </p>
 
 <p align="center">
@@ -256,8 +272,8 @@ slider out of the save**.
 - While another character's look is on, the Barber and Story hairstyles can't change the hair: put the own look back
   first.
 - **Not tested by us on a PS5 yet.** The game may not show the look, or may show it broken (no face, or the wrong skin).
-  If that happens, put the own look back. Report what you see on the [Discord](https://discord.gg/savegarage) or in an
-  [issue](https://github.com/NotHGM/save-garage/issues/new/choose).
+  If that happens, put the own look back. Report what you see in a fork
+  [issue](https://github.com/zemabinks/save-garage/issues/new/choose).
 
 Search words people use for this: play as Mandy GTA 6, play as Vicki GTA 6, GTA 6 Vicki save, GTA 6 character swap,
 NPC model swap, play as NPC GTA 6. The same steps are on
@@ -786,8 +802,8 @@ and every one is listed with **Open the folder**.
 **Nothing is for sale and nothing is locked.** Every feature is in the free download, and tips unlock nothing. Anyone
 selling Save Garage, a "pro" or "premium" version, or a save "with features", is not NotHGM. If something claims to be
 Save Garage and asks for a login or a command, don't run it, and if you already did, run a malware scan and change the
-passwords you used. Report fakes on the [Discord](https://discord.gg/savegarage) or by
-[opening an issue](https://github.com/NotHGM/save-garage/issues).
+passwords you used. Report impersonation of the original project on its [Discord](https://discord.gg/savegarage).
+For this fork, follow [Security](SECURITY.md).
 
 ## What leaves your computer
 
@@ -1284,7 +1300,7 @@ Everyone's welcome: **[discord.gg/savegarage](https://discord.gg/savegarage)**.
 
 - **Tips:** Save Garage is free and stays free. If it saved you hours, you can support its development with a tip on
   [savegarage.dev/support](https://savegarage.dev/support).
-- **Problems and ideas:** open an [issue](https://github.com/NotHGM/save-garage/issues/new/choose); the form asks for what helps. Never attach a save
+- **Fork problems and ideas:** open an [issue](https://github.com/zemabinks/save-garage/issues/new/choose); the form asks for what helps. Never attach a save
   file: it contains your PlayStation account ID. Security or privacy problems go privately, as
   [SECURITY.md](SECURITY.md) explains.
 - **Pull requests:** one small topic each, story mode only, with the full test results, a console test (or a plain

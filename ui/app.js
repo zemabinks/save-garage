@@ -1642,6 +1642,7 @@
       : `<button type="button" class="btn small${primary ? ' primary' : ''}" data-act="${esc(f.act)}"${Object.entries(f.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}>${esc(f.label)}</button>`;
     const acts = [opts.noFix ? '' : opts.fixHtml || btn(p.fix, true), btn(p.fix2, !p.fix && !opts.fixHtml), p.help && !opts.noHelp ? helpLink(p.help[0], p.help[1], 'More help') : '',
       p.guide && !opts.noHelp ? guideLink(p.guide) : '',
+      p.tone !== 'warn' ? '<button type="button" class="btn small quiet" data-no-i18n data-act="fork-feedback" aria-haspopup="dialog">Report this issue</button>' : '',
       opts.close ? `<button type="button" class="btn small quiet" data-act="pb-close">Close</button>` : ''].filter(Boolean).join('');
     const raw = opts.raw ?? p.raw;
     return `<section class="pb-card pb-${p.tone === 'warn' ? 'warn' : 'bad'}${opts.compact ? ' pb-compact' : ''}" aria-labelledby="${id}" data-pb="${esc(p.key || p.code)}" tabindex="-1">
@@ -30111,7 +30112,7 @@
     return `
       <section class="title-card st3-head"><h1>Help</h1>
         <p>Find the message or the problem you see. When a step fails, Show details lists what happened.</p>
-        <div class="row"><button type="button" class="btn small" data-act="find-open">${ic('search')}Find a feature</button><button type="button" class="btn small quiet" data-act="go" data-view="discord">${ic('discord')}Join Discord</button></div></section>
+        <div class="row"><button type="button" class="btn small" data-act="find-open">${ic('search')}Find a feature</button><button class="btn small" type="button" data-no-i18n data-act="fork-feedback" aria-haspopup="dialog">${ic('github')}Feedback &amp; support</button><button type="button" class="btn small quiet" data-act="go" data-view="discord">${ic('discord')}Join Discord</button></div></section>
       <div class="help">
         <nav class="help-toc" aria-label="Help"><ol>${toc}</ol></nav>
         <div class="help-groups">${groups}
@@ -32158,14 +32159,20 @@
       else b.closest('.pb-near')?.remove();
       return;
     }
-    if (a === 'pb-copy') {                      // Show details: the details, with the version and system, for a report
-      const pre = b.closest('.pb-raw')?.querySelector('pre'), card = b.closest('.pb-card');
-      const text = [`Save Garage ${S.state?.version || PAGE_VERSION || ''}`.trim(), navigator.userAgentData?.platform || navigator.platform || '',
-        card ? 'Problem: ' + card.dataset.pb : '', pre?.textContent || ''].filter(Boolean).join('\n');
-      const done = () => { b.innerHTML = `${ic('check')}${esc(T('Copied.'))}`; };
-      const select = () => { const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-        try { if (document.execCommand('copy')) done(); } catch { /* left selected */ } };
-      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, select); else select();
+    if (a === 'fork-feedback' || a === 'pb-copy') {
+      const card = b.closest('.pb-card'), code = card?.dataset.pb, job = S.state?.job;
+      const view = S.shownView === 'help' ? S.sideFrom : S.shownView;
+      const report = window.SGForkFeedback.prepare({
+        version: S.state?.version || PAGE_VERSION, platform: navigator.userAgentData?.platform || navigator.platform,
+        view, garage: view === 'edit' && S.tab === 'garage',
+        code,
+        stage: card?.closest('.pb-job') && job?.status === 'error' ? job.stage : ''
+      }, PB);
+      if (a === 'pb-copy') {
+        window.SGForkFeedback.copy(report, b, ic);
+      } else {
+        window.SGForkFeedback.show(report, b, ic, !!card);
+      }
       return;
     }
     // 1.58.0: a part of an Xbox download opened as a file (xbox_download_part): the Xbox steps, at Restore an older save

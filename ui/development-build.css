@@ -6,3 +6,24 @@
   /* Keep the longer development title clear. Each button owns only its own touch area. */
   .mast-pill[data-cm-open], #help-pill, #support-pill, #find-pill { position: relative; inset: auto; }
 }
+
+/* Fork feedback shares the editor's modal, button, focus and theme styles. */
+#fork-feedback .feedback-head, #fork-feedback .feedback-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sg-space-2);
+}
+#fork-feedback .feedback-foot { flex-wrap: wrap; font-size: var(--sg-text-small); }
+.feedback-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: var(--sg-space-2); }
+.feedback-links .btn { justify-content: start; white-space: normal; text-align: start; }
+.feedback-links .icon:last-child { margin-inline-start: auto; opacity: .8; }
+.feedback-details {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; padding: var(--sg-space-3);
+  border: 1px solid var(--sg-line-2); background: var(--sg-surface-2); border-radius: var(--sg-radius-md);
+  font-size: var(--sg-text-small);
+}
+.feedback-details label { font-weight: 600; }
+.feedback-details textarea, #fork-feedback input {
+  grid-column: 1 / -1; width: 100%; min-width: 0; margin-top: var(--sg-space-2);
+  font: inherit; color: var(--sg-text-2); line-height: 1.5; background: var(--sg-surface-sunken);
+}
+.feedback-details textarea { border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-md); resize: vertical; padding: .5rem .75rem; min-height: 4.5rem; }
+.feedback-details [role=status] { grid-column: 1 / -1; }

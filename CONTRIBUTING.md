@@ -17,12 +17,11 @@ strict. They are short, and every one of them is checked.
 
 ## Reporting a problem or asking for a feature
 
-- Use the [issue forms](https://github.com/NotHGM/save-garage/issues/new/choose). They ask for the version, how you
+- For the unofficial zemabinks fork, use the [fork issue forms](https://github.com/zemabinks/save-garage/issues/new/choose). They ask for the version, how you
   run Save Garage, where the save is from and which step went wrong, which is usually enough to find the cause.
 - Check the [troubleshooting guide](https://savegarage.dev/guide#troubleshooting) first. It covers every error message
   the app shows.
-- **Never attach a save file or a backup.** A GTA VI save holds your PlayStation account ID. If a save is needed, it
-  will be asked for privately. Hide account names in screenshots.
+- **Never attach a save file or a backup.** A GTA VI save holds your PlayStation account ID. Hide account names in screenshots.
 - A security problem goes through [SECURITY.md](SECURITY.md), not a public issue.
 
 ## Pull requests
