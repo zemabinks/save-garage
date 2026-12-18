@@ -213,7 +213,7 @@ UPDATER = fork_release.create({version!r}, DATA, CFG, G.proxy, sys.modules[__nam
     (target / 'fork-build.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8', newline='\n')
     (target / 'START-HERE.txt').write_text(f'''{DISPLAY} {version} — UNOFFICIAL DEVELOPMENT BUILD
 {ATTRIBUTION}
-Modified by contributors in zemabinks/save-garage; not made, checked or supported by NotHGM.
+Modified by zema and contributors; not made, checked or supported by NotHGM.
 Car Editor Studio is adapted from expcodes/save-garage. See CREDITS.md and docs/CAR-EDITOR-STUDIO.md.
 
 Open GarageDevBuild.exe on Windows, Garage Development Build.app on macOS, or ./GarageDevBuild on Linux.

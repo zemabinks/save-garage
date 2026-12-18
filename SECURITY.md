@@ -1,6 +1,6 @@
 # Security
 
-## Unofficial zemabinks fork
+## zema’s unofficial fork
 
 Keep vulnerabilities and private data out of public issues. Contact the [fork maintainer](https://github.com/zemabinks)
 privately. If you need a private channel, [request one](https://github.com/zemabinks/save-garage/issues/new?template=technical_support.yml)

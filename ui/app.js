@@ -22013,7 +22013,7 @@
         paint: () => CH && MMHQ.game?.paint ? stPaintUi(s, car, CH) + stDoorUi(s, car, CH) + stLivUi(s, car, hq, X) : (sw.length ? `<h4 class="st-gh">${esc(T('Body paint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4>${CH ? `<p class="st-note">${esc(T('Where the save keeps the body colour isn’t known yet, so this colours the 3D only. The car starts in its factory colours.'))}</p>` : ''}<div class="st-sw">${sw.map((c, i) => `<button type="button" class="st-swb${c === paint ? ' is-on' : ''}" data-act="ge-paint" data-rgb="${c}" style="--sw:${c}" aria-label="${esc(allSw ? MMHQ.colours[i]?.name || c : c)}" title="${esc(allSw ? MMHQ.colours[i]?.name || c : c)}"></button>`).join('')}</div>` : ''),
         wheels: () => CH ? stFitUiHq(s, car, CH, X) : '',
         presets: () => stPreUiHq(s, car, hq, CH, X),
-        // PR #391 (zemabinks): a lamp tint the model's own lists leave out gets the Mod shop's row here; a slot the game
+        // PR #391 (zema): a lamp tint the model's own lists leave out gets the Mod shop's row here; a slot the game
         // manages itself (locked) can't be opened from it, as the Mod shop's own list can't change it
         lights: () => (CH ? stLightUi(s, car, CH, sl => car.v?.mods?.slots?.[sl.slot]?.locked ? row(sl).replace('data-act="st-open"', `data-act="st-open" disabled title="${esc(T(ERR.save_mod_slot_locked))}"`) : row(sl)) : '') +
           (CH && MMHQ.game?.tint ? '' : `<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`),

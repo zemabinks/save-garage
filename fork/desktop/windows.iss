@@ -3,7 +3,7 @@
 AppId={{EAA9CA04-25AD-4A8B-9B22-9C3AC512F43A}
 AppName=Garage Development Build
 AppVersion={#BuildVersion}
-AppPublisher=zemabinks/save-garage contributors (unofficial)
+AppPublisher=zema and contributors (unofficial)
 AppPublisherURL=https://github.com/zemabinks/save-garage
 AppSupportURL=https://github.com/zemabinks/save-garage/issues/new/choose
 DefaultDirName={localappdata}\Programs\GarageDevBuild

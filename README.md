@@ -23,7 +23,7 @@ Windows builds are unsigned. Mac builds are ad hoc signed and have no Apple nota
 
 ## Support & Feedback
 
-**[Choose a form](https://github.com/zemabinks/save-garage/issues/new/choose)** for this unofficial, independently maintained zemabinks fork. Reports go to this fork’s maintainer. NotHGM maintains the original Save Garage.
+**[Choose a form](https://github.com/zemabinks/save-garage/issues/new/choose)** for zema’s unofficial, independently maintained fork. Reports go to this fork’s maintainer. NotHGM maintains the original Save Garage.
 
 - [🐛 Report a Bug](https://github.com/zemabinks/save-garage/issues/new?template=bug_report.yml) · [💡 Request a Feature](https://github.com/zemabinks/save-garage/issues/new?template=feature_request.yml)
 - [🔄 Request an Update](https://github.com/zemabinks/save-garage/issues/new?template=update_request.yml) · [❓ Get Technical Support](https://github.com/zemabinks/save-garage/issues/new?template=technical_support.yml)
@@ -1346,7 +1346,7 @@ testing. Thank you to everyone who has sent in a fix, a save or a console test.
 | **[ShujiJaeger](https://github.com/ShujiJaeger)** | The strength, cardio and focus levels and the capacity bars. | [HelloMoon-1/save-garage#4](https://github.com/HelloMoon-1/save-garage/issues/4), [#22](https://github.com/NotHGM/save-garage/pull/22) |
 | **[Tushar49](https://github.com/Tushar49)** | Taking off items the game keeps outside the outfit, from the Outfit editor, and room for 60 garments in one outfit. | [#114](https://github.com/NotHGM/save-garage/pull/114), [#115](https://github.com/NotHGM/save-garage/pull/115) |
 | **ultrasliver259-ux** | The Turkish translation behind Türkçe, the 14th language. | [#293](https://github.com/NotHGM/save-garage/pull/293) |
-| **[zemabinks](https://github.com/zemabinks)** | Headlight and tail light tint rows in the studio for imported 3D models that leave them out, and clearing a tint clearing it in the 3D view too (1.61.0). | [#391](https://github.com/NotHGM/save-garage/pull/391) |
+| **[zema](https://github.com/zemabinks)** | Headlight and tail light tint rows in the studio for imported 3D models that leave them out, and clearing a tint clearing it in the 3D view too (1.61.0). | [#391](https://github.com/NotHGM/save-garage/pull/391) |
 | **[Zhiuannnn](https://github.com/Zhiuannnn)** | Handing a GarlicSaves save job that stays queued or times out to the backup service, instead of ending with an internal error. | [#122](https://github.com/NotHGM/save-garage/pull/122) |
 | **slaysohard** (on Discord) | The fully unlocked save used to research garages, clothing, properties, the bank tier and the full map. | |
 

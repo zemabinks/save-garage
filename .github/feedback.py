@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 REPO = "zemabinks/save-garage"
-MARK = "<!-- zemabinks-feedback-v1 -->"
+MARK = "<!-- fork-feedback-v1 -->"
 TRIAGE = "📨 Needs Triage"
 FORMS = {
     "🐛 Bug": ("Affected section", "Thanks for reporting this bug. I’ll review what happened and may ask for steps to reproduce it."),
@@ -62,8 +62,8 @@ def handle(event, api):
     missing = [label for label in wanted if label not in labels]
     if missing:
         api(route + "/labels", {"labels": missing})
-    api(route + "/comments", {"body": f"{thanks} Please keep updates in this thread. "
-                              f"Keep saves, account details and raw logs private.\n\n{MARK}"})
+    api(route + "/comments", {"body": f"{thanks} Please keep updates here. "
+                              f"Keep saves, account details and raw logs private.\n\n— zema · automatic reply\n\n{MARK}"})
 
 
 def request(path, data=None):

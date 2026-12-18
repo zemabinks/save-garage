@@ -22,6 +22,7 @@ class Feedback(unittest.TestCase):
             self.assertEqual(len(labels), 1)
             self.assertIn('label: ' + BOT['FORMS'][labels[0]][0], template)
             self.assertIn('id: evidence', template)
+            self.assertIn('zema’s unofficial fork', template)
             self.assertNotIn('github.com/NotHGM/', template)
         self.assertIn('blank_issues_enabled: false', (FORMS / 'config.yml').read_text(encoding='utf-8'))
         for page in [readme, (ROOT / 'CONTRIBUTING.md').read_text(encoding='utf-8')]:
@@ -41,7 +42,7 @@ class Feedback(unittest.TestCase):
         """], cwd=ROOT)
         good, bad = json.loads(result)
         from urllib.parse import urlparse, parse_qs
-        self.assertEqual(bad['text'], BOT['REPO'])
+        self.assertEqual(bad['text'], 'Save Garage · zema')
         self.assertNotIn('secret', str([good, bad]))
         self.assertIn('%C2%B7', good['links']['bug'])
         for key, link in good['links'].items():

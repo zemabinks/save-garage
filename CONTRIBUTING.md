@@ -17,7 +17,7 @@ strict. They are short, and every one of them is checked.
 
 ## Reporting a problem or asking for a feature
 
-- For the unofficial zemabinks fork, use the [fork issue forms](https://github.com/zemabinks/save-garage/issues/new/choose). They ask for the version, how you
+- For zema’s unofficial fork, use the [fork issue forms](https://github.com/zemabinks/save-garage/issues/new/choose). They ask for the version, how you
   run Save Garage, where the save is from and which step went wrong, which is usually enough to find the cause.
 - Check the [troubleshooting guide](https://savegarage.dev/guide#troubleshooting) first. It covers every error message
   the app shows.

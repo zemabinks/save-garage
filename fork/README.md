@@ -1,6 +1,6 @@
 # Save Garage contribution workflow
 
-This is `zemabinks/save-garage`, a contribution and development fork of [NotHGM/save-garage](https://github.com/NotHGM/save-garage). Work here develops, tests and prepares improvements for eventual upstream integration. Official authorship, releases and support remain with NotHGM. The owner authorized clearly unofficial development downloads on 10 December 2026; [distribution details](desktop/README.md) document their separate name/icon, isolated data and verification.
+This is zema’s contribution and development fork of [NotHGM/save-garage](https://github.com/NotHGM/save-garage). Work here develops, tests and prepares improvements for eventual upstream integration. Official authorship, releases and support remain with NotHGM. The owner authorized clearly unofficial development downloads on 10 December 2026; [distribution details](desktop/README.md) document their separate name/icon, isolated data and verification.
 
 The personal app has only generic **Development build** identification, a subtitle saying **Save Garage contributions · unofficial**, and a neutral code icon. It clearly states that it is modified and is not made, checked or supported by NotHGM. The mandatory attribution, all copyright and credits, and [official support](https://savegarage.dev/support) stay visible.
 

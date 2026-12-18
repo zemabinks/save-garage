@@ -29,7 +29,7 @@
       : garage ? 'Vehicle editor' : pages.get(view);
     const diagnostics = [area, key && 'Error ' + key, stages.has(stage) && 'Stage ' + stage,
       summaries.get(key)].filter(Boolean).join(' · ');
-    const text = [fork, build, system, diagnostics].filter(Boolean).join('\n');
+    const text = ['Save Garage · zema', build, system, diagnostics].filter(Boolean).join('\n');
     const links = {...urls};
     for (const kind of ['bug','support','update']) {
       const url = new URL(urls[kind]);
@@ -70,7 +70,7 @@
     d.innerHTML = `<div class="dialog-box">
       <div class="feedback-head"><h2 id="feedback-heading" tabindex="-1">${error ? 'Report this issue' : 'Feedback &amp; support'}</h2>
       <button type="button" class="btn small quiet" aria-label="Close">${ic('x')}</button></div>
-      <p class="support-lead" id="feedback-info">For the unofficial zemabinks fork. GitHub reports are public and require sign-in.</p>
+      <p class="support-lead" id="feedback-info">For zema’s unofficial fork. GitHub reports are public and require sign-in.</p>
       <div class="feedback-links"></div>
       <div class="feedback-details">
         <label for="feedback-text">Safe details</label>

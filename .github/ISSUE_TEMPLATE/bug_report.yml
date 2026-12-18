@@ -6,7 +6,7 @@ labels:
 body:
 - type: markdown
   attributes:
-    value: '**Unofficial zemabinks fork** · Reviewed independently of NotHGM. [Search existing issues](https://github.com/zemabinks/save-garage/issues?q=is%3Aissue) first. Give your title a short summary. No need to try the original app.
+    value: '**zema’s unofficial fork** · Reviewed independently of NotHGM. [Search existing issues](https://github.com/zemabinks/save-garage/issues?q=is%3Aissue) first. Give your title a short summary. No need to try the original app.
 
 
       **Public report.** Hide names, addresses, paths, IDs, PINs and tokens. Never attach saves, backups or raw logs. Nobody here will ask you to run a command.'
@@ -137,7 +137,7 @@ body:
     options:
     - label: I searched existing issues for duplicates.
       required: true
-    - label: I am using the zemabinks fork.
+    - label: I am using zema’s fork.
       required: true
     - label: I removed sensitive information from my report and attachments.
       required: true
