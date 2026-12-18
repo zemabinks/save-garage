@@ -268,7 +268,7 @@ class Page(unittest.TestCase):
             value = json.loads(raw).get(self.text())
             self.assertTrue(value, f.name)
             self.assertNotIn('—', value)
-            self.assertEqual(sum(1 for line in raw.splitlines() if line.lstrip().startswith(json.dumps(self.text(), ensure_ascii=False))), 1)
+            self.assertEqual(sum(1 for line in raw.splitlines() if line.startswith(json.dumps(self.text(), ensure_ascii=False))), 1)
 
 
 if __name__ == '__main__':

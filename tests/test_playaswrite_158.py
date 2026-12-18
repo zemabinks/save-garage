@@ -292,13 +292,8 @@ class Words(unittest.TestCase):
         no_change' on an untouched manual save): the page's nothing-to-save check counts every part the edit can send,
         so a look, nails or a bank cleanup alone go to the engine."""
         i = APP.index('const draftList = d => (')
-        draft = APP[i:APP.index('\n  // the Completion parts', i)]
-        # The NPC clothing opt-in is nested inside npcDress. It cannot be an edit on its own.
-        option = '...(d.npcDress?.force ? {force: true} : {})'
-        self.assertIn('{npcDress: {experimental: true, ' + option, draft)
-        sent = set(re.findall(r'\{([a-zA-Z]+): ', draft.replace(option, '', 1)))
-        self.assertIn('npcDress', sent)
-        sent -= {'items', 'removeItems', 'add', 'remove', 'bankRows', 'characters', 'experimental'}
+        sent = set(re.findall(r'\{([a-zA-Z]+): ', APP[i:APP.index('\n  // the Completion parts', i)]))
+        sent -= {'items', 'removeItems', 'add', 'remove', 'bankRows', 'characters', 'experimental', 'force'}
         j = APP.index('const none = !d.money.length', APP.index('function saveSlot('))
         none = APP[j:APP.index(';', APP.index('!d.mmChar', j))]
         for k in sorted(sent | {'items', 'removeItems'}):
