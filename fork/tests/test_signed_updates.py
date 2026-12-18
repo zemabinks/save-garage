@@ -1,5 +1,6 @@
 """The isolated fork channel cannot authorize official or unsigned package installation."""
 import hashlib
+import importlib.util
 import io
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import secrets
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -25,6 +27,14 @@ import updater as up
 OLD, NEW = '1.60.1-dev.9', '1.60.1-dev.10'
 SYSTEM = 'windows-x64'
 NAME = channel.package(NEW, SYSTEM)
+
+
+@pytest.fixture
+def tmp_path(tmp_path):
+    # Pytest can retain even successful runs. Keep real bundle names, but
+    # exclude this module's scratch tree from Spotlight even on a hard exit.
+    with tempfile.TemporaryDirectory(dir=tmp_path, suffix='.noindex') as work:
+        yield Path(work)
 
 
 def row(version=NEW, **overrides):
@@ -155,6 +165,7 @@ def test_failed_download_preserves_existing_files(signed, tmp_path, bad, monkeyp
     ('../escaped', None), ('Contents/._metadata', None), ('Contents/file', '/absolute'), ('Contents/file', '../../outside'),
     ('Contents/link', 'dir'), ('Contents/a', '../missing')])
 def test_reject_unsafe_mac_members(tmp_path, member, target):
+    assert tmp_path.suffix == '.noindex'  # A rejected ZIP can leave a partial bundle.
     top = channel.bundle('macos-x64')
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w') as z:
@@ -171,6 +182,44 @@ def test_reject_unsafe_mac_members(tmp_path, member, target):
     with pytest.raises(up.UpdateError):
         channel.extract(buf, tmp_path, NEW, 'macos-x64')
     assert not (tmp_path / 'escaped').exists()
+
+
+def test_inspection_excludes_partial_bundle_from_spotlight(tmp_path, monkeypatch):
+    archive = tmp_path / 'bad.zip'
+    archive.write_bytes(b'bad')
+    destinations = []
+
+    def interrupted(archive, dest, version, system):
+        assert dest.is_dir() and dest.suffix == '.noindex'
+        destinations.append(dest)
+        (dest / channel.bundle(system)).mkdir()
+        raise up.UpdateError('bad_archive')
+
+    monkeypatch.setattr(channel, 'extract', interrupted)
+    with pytest.raises(up.UpdateError, match='bad_archive'):
+        signer.inspect_package(archive, NEW, 'macos-x64', 'a'*40)
+    assert len(destinations) == 1 and not destinations[0].exists()
+
+
+def test_upgrade_excludes_interrupted_build_from_spotlight(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location('upgrade', ROOT / 'fork/desktop/check-upgrade.py')
+    upgrade = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(upgrade)
+    monkeypatch.setattr(upgrade, 'ROOT', tmp_path)
+    monkeypatch.setattr(upgrade, 'OUTPUT', tmp_path / 'build_out/check')
+    monkeypatch.setattr(upgrade, 'SYSTEM', 'macos-x64')
+    destinations = []
+
+    def interrupted(work, base, port):
+        assert work.is_dir() and work.suffix == '.noindex'
+        destinations.append(work)
+        (work / channel.bundle(upgrade.SYSTEM)).mkdir()
+        raise InterruptedError
+
+    monkeypatch.setattr(upgrade, 'packages', interrupted)
+    with pytest.raises(InterruptedError):
+        upgrade.run()
+    assert len(destinations) == 1 and not destinations[0].exists()
 
 
 def test_prepare_and_verify_owner_release(signed, tmp_path, monkeypatch):
@@ -245,6 +294,7 @@ def test_one_prompt_release_retry_and_verify(signed, tmp_path, monkeypatch):
 @pytest.mark.skipif(sys.platform != 'darwin', reason='Mac release owner only')
 def test_owner_command_passes_only_the_reviewed_request(tmp_path):
     app = tmp_path / 'Sign Update.app'
+    assert app.parent.suffix == '.noindex'
     exe = app / 'Contents/MacOS/SignUpdate'
     exe.parent.mkdir(parents=True)
     exe.touch()
@@ -364,6 +414,8 @@ def installed_slot(home, version, system, seed):
 @pytest.mark.parametrize('legacy', [True, False])
 def test_retire_after_health_even_with_old_launcher(signed, tmp_path, monkeypatch, system, legacy):
     _, _, seed = signed
+    if system.startswith('macos-'):
+        assert tmp_path.suffix == '.noindex'
     home = tmp_path / ('.Garage Development Build.app.updates' if system.startswith('macos-') else '.garage-updates')
     stale = installed_slot(home, '1.59.5-dev.1', system, seed)
     skipped = installed_slot(home, '1.60.1-dev.8', system, seed)

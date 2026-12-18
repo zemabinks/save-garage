@@ -14,7 +14,8 @@ with tempfile.TemporaryDirectory(prefix='Existing pack Å ',dir=build) as temp:
     archive=Path(temp)/'fixture.zip'
     pack(archive)
     if sys.platform=='darwin':
-        exe=build/'dist/Garage Development Build.app/Contents/MacOS/GarageDevBuild'
+        from build import MAC_STAGE
+        exe=MAC_STAGE/'dist/Garage Development Build.app/Contents/MacOS/GarageDevBuild'
     else:
         exe=build/'dist/GarageDevBuild'/('GarageEngine.exe' if os.name=='nt' else 'GarageDevBuild')
     def check(binary,form):
