@@ -6,6 +6,12 @@ Help and error cards open the fork’s public GitHub forms. Copy details uses on
 Keep the form IDs aligned with ui/fork-feedback.js and the category headings with .github/feedback.py.
 Run node fork/desktop/gui/feedback.cjs after installing its pinned test dependency. No change to saves or updates.
 
+## Pre-release regression checks
+
+The draft tests include Give tools. Vicki’s hair and full-look checks use the 1.64.0 native bun tint.
+The Xbox checks exercise both preview and save preparation. The busy relay test measures every status request
+during the free wait separately from startup probes and still limits the total number of requests.
+
 ## Save Garage 1.64.0
 
 Includes HGM’s vehicle protection and boost checks and optional colour themes. The updater retires verified older packages after a healthy restart and preserves the launcher fallback. The first five published builds after v1.63.1-dev.1 also clean up eligible historical packages.

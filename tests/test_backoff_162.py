@@ -338,7 +338,16 @@ class FreeWait(Base):
         return c
 
     def test_busy_all_along_sends_no_save_and_looks_less_often(self):
-        Relay.status = staticmethod(lambda t: BUSY)
+        # A background status check and the initial failover can each ask before the wait starts
+        # if the first answer ages past PLACE_FRESH. Measure every HTTP look during the wait itself.
+        waiting = []
+
+        def busy(t):
+            if 'wait' in self.phases():
+                waiting.append(t)
+            return BUSY
+
+        Relay.status = staticmethod(busy)
         gs = fw.FreeQueue(opens=math.inf, answer=503)
         r = self.router(self.garlic(gs, wait=3.0), self.relay(), gs.stats)
         t0 = time.monotonic()
@@ -349,7 +358,8 @@ class FreeWait(Base):
         self.assertEqual(Relay.posts, [])
         looks = Relay.looks
         self.assertGreaterEqual(len(looks), 4)
-        gaps = [b - a for a, b in zip(looks[1:], looks[2:])]             # the wait's own gaps (after the failover's try)
+        self.assertGreaterEqual(len(waiting), 3)
+        gaps = [b - a for a, b in zip(waiting, waiting[1:])]
         every = garlic.FailoverGarlic.BACKUP_EVERY / fw.K
         self.assertTrue(all(g >= every * 0.95 for g in gaps), gaps)
         self.assertGreater(gaps[-1], gaps[0] * 1.6, gaps)                # backing off

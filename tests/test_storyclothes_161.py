@@ -16,6 +16,7 @@ import os
 import pathlib
 import re
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -121,13 +122,36 @@ class Xbox381(unittest.TestCase):
         self.assertIn('storyBlock', keys)
         self.assertNotIn('sidemissions', keys)
         self.assertIn('storyBlock', savedit.COMPLETION_KEYS)
-        # the only platform refusal on the edit paths is Record optional tasks
-        src = inspect.getsource(app)
-        for line in [ln for ln in src.splitlines() if 'not is_ps5_session()' in ln]:
-            self.assertIn('sidemissions', line)
-        for mod in (SB,):
-            s = inspect.getsource(mod)
-            self.assertNotIn('platform', s.lower().replace('platforms', ''))
+
+    def test_xbox_story_edits_reach_preview_and_save_but_optional_tasks_do_not(self):
+        import app
+        import checklist
+        story = {'completion': {'storyBlock': {'missions': ['bird']}}}
+        optional = {'completion': {'sidemissions': {'experimental': True, 'tasks': 'offered'}}}
+        # Stop at the writer boundary. No edits to the synthetic slot means patch_prepare raises no_change.
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, 'is_ps5_session', return_value=False), \
+                mock.patch.dict(app.STATE, session=folder), mock.patch.object(app, 'slot_by_file') as lookup, \
+                mock.patch.object(app, 'need_room'), mock.patch.object(app, 'stage'), \
+                mock.patch.object(savedit, 'apply', return_value=(b'save', [])) as apply:
+            slot = lookup.return_value = {'file': 'F', 'dir': folder, 'inner': 'F'}
+            pathlib.Path(folder, 'F').write_bytes(b'save')
+            with mock.patch.object(checklist, 'read', return_value={'overall': 0, 'lines': []}):
+                self.assertTrue(app.completion_preview(slot, story)['ok'])
+                apply.assert_called_once_with(b'save', {'stats': [], **story})
+                apply.reset_mock()
+                self.assertEqual(app.completion_preview(slot, optional),
+                                 {'ok': False, 'failed': ['sidemissions'], 'detail': 'ps5_only'})
+                apply.assert_not_called()
+            with self.assertRaisesRegex(app.Fail, '^no_change$'):
+                app.patch_prepare('F', story)
+            apply.assert_called_once_with(b'save', story)
+            apply.reset_mock()
+            with self.assertRaisesRegex(app.Fail, '^save_ps5_only$'):
+                app.patch_prepare('F', optional)
+            apply.assert_not_called()
+
+    def test_story_module_is_platform_independent(self):
+        self.assertNotIn('platform', inspect.getsource(SB).lower().replace('platforms', ''))
 
     @unittest.skipUnless(os.path.exists(SARC2), 'development save not here')
     def test_same_read_and_fix_inside_an_xbox_container(self):
