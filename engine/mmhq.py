@@ -267,6 +267,25 @@ def _load(path):
         return json.load(fh)
 
 
+# Optional data stays outside the vehicle index. Only advertise reviewed local catalogs.
+INSPECTION = 'sgpreview_inspect.json'
+INSPECTION_SHA = '8114d13c81ed68c9d40f65708698edcbeed8a032b8578f48dec70fd1af3cbf50'
+
+
+def _inspection(folder):
+    path = Path(folder) / INSPECTION
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 16 << 20:
+            return False
+        digest = hashlib.sha256()
+        with path.open('rb') as source:
+            for chunk in iter(lambda: source.read(1 << 20), b''):
+                digest.update(chunk)
+        return digest.hexdigest() == INSPECTION_SHA
+    except OSError:
+        return False
+
+
 def build_index(dst, table=None, seed=None, tick=None, output=None):
     """Write <dst>/index.json from the files in dst. table: the vehicle table (parsed), when the source had one. seed:
     an index.json that came with the files (parsed), for its paint and colours when there is no table. Returns a summary."""
@@ -378,6 +397,8 @@ def build_index(dst, table=None, seed=None, tick=None, output=None):
     index = {'studioIndex': 2, 'cars': cars, 'files': files, 'paint': paint, 'colours': colours, 'rimZones': rimZones, 'labelRegions': labelRegions,
              'fitment': fitment, 'handling': handling, 'fitWords': fitWords,
              'kitRide': {w: [by[k] for k in ('h_susp', 'h_susp_f', 'h_susp_r') if k in by] for w, by in kitRide.items()}}
+    if INSPECTION in names and _inspection(dst):
+        index['inspection'] = INSPECTION_SHA
     tmp = os.path.join(output, 'index.json.part')
     with open(tmp, 'w', encoding='utf-8') as fh:
         json.dump(index, fh, separators=(',', ':'))

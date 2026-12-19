@@ -155,9 +155,9 @@ class RearTintNone(unittest.TestCase):
         self.assertIn("const GE_REAR_NONE = 'ef849027';", APP)
         self.assertIn("(sl.options || []).filter(p => !geNoneWord(sl, p) || p === keep)", APP)
         self.assertEqual(APP.count('geOptions(s.file, sl, cur)'), 3)                  # the Mod shop and both studio lists
-        # the stock entry is None for the tail light tint: the Mod shop (its list and its names) and both studios
-        self.assertEqual(APP.count("T(sl.slot === 'light_tint_rear' ? 'None' : 'Factory')"), 4)
-        self.assertEqual(APP.count("T(sl.slot === 'light_tint_rear' ? 'None' : 'Stock')"), 2)
+        # Rear tint and lamp overrides use None in the Mod shop and both Studio lists.
+        self.assertEqual(APP.count("T(sl.lamp || sl.slot === 'light_tint_rear' ? 'None' : 'Factory')"), 4)
+        self.assertEqual(APP.count("T(sl.lamp || sl.slot === 'light_tint_rear' ? 'None' : 'Stock')"), 2)
         self.assertIn("(sl.slot !== 'light_tint_rear' || p !== 'ef849027' || p === cur)", APP)     # the studio's full list too
         self.assertIn("if (k === 'lr' && w != null && (w >>> 0) === 0xef849027) w = null;", APP)
 

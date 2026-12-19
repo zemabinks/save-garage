@@ -2295,6 +2295,15 @@ button.w3e-wpic { cursor: pointer; }
 .ga-mod-done { display: inline-flex; align-items: center; gap: .3rem; font-size: .75rem; font-weight: 600; color: var(--sg-sign-green-text); }
 .ga-mod-done .icon { width: .85rem; height: .85rem; }
 .ga-mod-ro { font-size: .72rem; font-weight: 600; color: var(--sg-text-3); }
+.ga-level { min-width: 0; display: grid; gap: .3rem; padding: .5rem .65rem;
+  background: var(--sg-surface-2); border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-sm); }
+.ga-level-head, .ga-level-row { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.ga-level-head { flex-wrap: wrap; font-size: var(--sg-text-label); overflow-wrap: anywhere; }
+.ga-level-head bdi { font-variant-numeric: tabular-nums; color: var(--sg-text-2); }
+.ga-level-head button { margin-inline-start: auto; }
+.ga-level-row input[type=range] { min-width: 0; flex: 1 1 5rem; width: 0; accent-color: var(--sg-sun-gold); padding: 0; }
+.ga-level-row input[type=number] { width: 7.5rem; max-width: 65%; min-width: 0; font-variant-numeric: tabular-nums; }
+.ga-level-row input:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 2px; }
 .ga-mod-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .45rem; }
 .ga-mod-tile { position: relative; display: grid; gap: .2rem; align-content: start; padding: .55rem .65rem; border-radius: var(--sg-radius-sm);
   border: 1px solid var(--sg-line-2); background: var(--sg-surface-sunken); cursor: pointer;

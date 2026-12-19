@@ -278,30 +278,55 @@ export function assemble(v, n, tier = 'web', {mods = {}, clear = [], words = []}
   const now = fitted(v, n, mods), drop = new Set(), add = [], parts = new Set([...c.parts, ...(c.implied || [])]), missing = [];
   let hidden = [...c.hidden];
   const refs = new Set();                                 // wheels taken off: kept hidden, their bones place the new ones
+  const releasedHides = new Set(), newHides = new Set();
+  const detachPart = (part, foreign = false) => {
+    for (const k of piecesOf(v, part)) {
+      drop.add(k);
+      if (foreign && ['wheel', 'brake'].includes(W.pieces[k]?.role)) refs.add(k);
+    }
+    parts.delete(part);
+    for (const node of v.mods[part]?.hides || []) releasedHides.add(node);
+  };
   for (const sl of clear) {
     const was = c.slots[sl];
     delete now[sl];
-    if (!HEX.test(sl) || !was) continue;
-    for (const k of piecesOf(v, was)) { drop.add(k); if (['wheel', 'brake'].includes(W.pieces[k]?.role)) refs.add(k); }
-    parts.delete(was);
-    const h = new Set(v.mods[was]?.hides || []); hidden = hidden.filter(x => !h.has(x));
+    if (HEX.test(sl) && was) detachPart(was, true);
   }
-  // implied parts bring their decals: their models are in the configuration's own export already (SixNG fits a
-  // configuration's part groups), so no piece is added for them
+  // Implied parts bring their decals. The configuration already includes their models.
   for (const [sl, p] of Object.entries(now)) {
     const was = c.slots[sl];
     if (p === was) continue;
-    if (was) { for (const k of piecesOf(v, was)) drop.add(k); parts.delete(was); const h = new Set(v.mods[was]?.hides || []); hidden = hidden.filter(x => !h.has(x)); }
+    if (was) detachPart(was);
     parts.add(p);
     const ks = piecesOf(v, p);
     if (!ks.length && !v.decals[p]) missing.push(p);
     add.push(...ks);
-    hidden.push(...(v.mods[p]?.hides || []));
+    for (const node of v.mods[p]?.hides || []) newHides.add(node);
   }
+  // A stock piece or body hide can serve several slots. Release it only after
+  // the last owner leaves, then apply new hides independently of slot order.
+  const partsDetached = drop.size > 0;
+  if (partsDetached || releasedHides.size) {
+    for (const [sl, p] of Object.entries(now)) {
+      if (p !== c.slots[sl]) continue;
+      const mod = v.mods[p];
+      for (const node of mod?.hides || []) releasedHides.delete(node);
+      for (const k of mod?.pieces || []) { drop.delete(k); refs.delete(k); }
+    }
+    // A mod with no explicit list can still own a piece by the piece's part ID.
+    for (const k of drop) {
+      const owner = W.pieces[k]?.part, mod = v.mods[owner];
+      if (mod && !mod.pieces?.length && now[mod.slot] === owner) { drop.delete(k); refs.delete(k); }
+    }
+  }
+  for (const node of newHides) releasedHides.delete(node);
+  hidden = hidden.filter(node => !releasedHides.has(node));
+  for (const node of newHides) if (!hidden.includes(node)) hidden.push(node);
   // the brackets the fitted parts pick: none on most cars, as no part of theirs gives a bracket's key
   const brackets = bracketsFor(v, parts, [...parts, ...hexList(words, 200)]);
   add.push(...brackets.filter(k => !c.pieces.includes(k) && !add.includes(k)));
-  const changed = drop.size > 0 || add.length > 0 || clear.length > 0;
+  const changed = partsDetached || add.length > 0 || clear.length > 0 ||
+    hidden.length !== c.hidden.length || hidden.some((node, i) => node !== c.hidden[i]);
   const files = [];
   const hdTier = tier === 'hd';
   // high detail: the configuration's own whole-car file while nothing is changed, else the HD body (1.60.0, where the
