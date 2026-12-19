@@ -8,10 +8,10 @@ const root = path.resolve(__dirname, '../../..');
 const base = 'http://127.0.0.1:7018';
 const alias = String.raw`C:\Users\Test Å\Downloads`;
 const zip = alias + '\\mm-hq.ZIP';
-const pack = {bytes:3555211367, expanded:6331240852, requiredBytes:10154887675, cars:184,
-  url:'https://example.invalid:8443/mm-hq.zip?sha256=fixture', manualUrl:'https://mega.nz/file/example#fake'};
+const pack = {bytes:3600454858, expanded:6399659933, requiredBytes:10268550247, cars:184,
+  url:'https://example.invalid:8443/mm-hq-ad5e2df63033/mm-hq.zip?sha256=fixture', manualUrl:'https://mega.nz/file/example#fake'};
 const fresh = {pack, installerProtocol:4, state:'idle', nativePicker:true, have:{cars:0,files:0}, packState:'missing'};
-const installed = {...fresh, ready:true, packState:'current', have:{cars:184,files:13521}, cachedArchive:true};
+const installed = {...fresh, ready:true, packState:'current', have:{cars:184,files:13553}, cachedArchive:true};
 
 async function run() {
   const browser = await chromium.launch({executablePath:process.env.SG_CHROMIUM || undefined,
@@ -54,7 +54,7 @@ async function run() {
       if (action === 'locations') return r.fulfill({json:{path:data.path || alias, folders:[], parent:'', target:alias, nativePicker:true, requiredBytes:job.ready ? 0 : pack.requiredBytes}});
       if (action === 'ls') {
         if (delayListing && !data.path) await new Promise(resolve=>setTimeout(resolve,350));
-        const found=data.path ? {cars:184,files:13521}:null;
+        const found=data.path ? {cars:184,files:13553}:null;
         return r.fulfill({json:{path:data.path,found,zip:data.path===zip,parent:data.path?'':null,folders:data.path?[]:[{path:alias,name:'Downloads'}],zips:[]}});
       }
       if (action === 'import') job = installed;

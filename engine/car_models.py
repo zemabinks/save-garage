@@ -19,17 +19,17 @@ import folder_picker
 import model_download
 import updater
 
-PACK_SHA256 = 'f892a1634a506e3b2e257eae5819a790651b080f59f1f53773795ae45f2a1ee3'
+PACK_SHA256 = 'ad5e2df630333317a8cc7a93b8e42709aba1eb371f0cce2b2e9c46029c9e23e7'
 PACK = {
     'name': 'mm-hq.zip',
-    'url': f'https://nanopineo2.tail7976e9.ts.net:8443/mm-hq.zip?sha256={PACK_SHA256}',
+    'url': f'https://nanopineo2.tail7976e9.ts.net:8443/mm-hq-{PACK_SHA256[:12]}/mm-hq.zip?sha256={PACK_SHA256}',
     'mirrors': [],
-    'manualUrl': 'https://mega.nz/file/3GAHkQjK#r8hcLIPjzvFmoMXfaBeHL6ZHDk2XXna4ZUD8D6Ztb4E',
-    'bytes': 3555211367,
-    'expanded': 6331240852,
+    'manualUrl': 'https://mega.nz/file/jGZFVCTD#MCnjClz_VFfqBnV8fumyWSYL9JLTj_OB2JQxYAgfeRc',
+    'bytes': 3600454858,
+    'expanded': 6399659933,
     'sha256': PACK_SHA256,
     'cars': 184,
-    'files': 13521,
+    'files': 13553,
     'fitment': {'rim_offset': 6, 'rim_offset_f': 6, 'rim_offset_r': 6},
     'indexCounts': {'paint': 181, 'colours': 213, 'fitment': 18, 'handling': 12, 'rimZones': 537, 'kitRide': 52},
 }
