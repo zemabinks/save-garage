@@ -45,7 +45,10 @@ class AppCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.data = Path(self.tmp.name)
         saved = snapshot()
+        # Exercise the original own-console routes in isolation, regardless of optional services in this build.
         self.patches = [patch.object(app, 'DATA', self.data), patch.dict(app.CFG, {}, clear=True),
+                        patch.object(app, 'VELOCITY_CRYPT', None), patch.object(app, 'POOL_CRYPT', None),
+                        patch.object(app, 'POOL_KEYS', None),
                         patch.dict(app.RELAY, {'r': None}), patch.dict(app.OWN_CHECK, {'result': None, 'at': None, 'setting': None}),
                         patch.dict(app.JOB, {'status': 'idle', 'log': []}), patch.dict(app.OWN_STATS)]
         for p in self.patches:

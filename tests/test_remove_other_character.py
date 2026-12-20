@@ -105,7 +105,6 @@ const nlCount = () => 0, nlEdit = () => ({});   // the nail salon (1.56.0, nails
 const clCount = () => 0, clEdit = () => ({});   // Character looks (1.57.0, charlooks.py), not staged here
 const mcCount = () => 0, mcEdit = () => ({}), mcKey = () => '';   // Character glitches (1.57.0, mmchar.py), not staged here
 const ndCount = () => 0, ndEdit = () => ({});   // clothes worn over an NPC look (1.60.0, npcdress.py), not staged here
-const gtCount = f => (Array.isArray(f) ? f.length : 0);   // Give tools (1.64.0), not staged here
 const scCount = c => (Array.isArray(c?.bankRows) ? c.bankRows.length : 0);   // Inventory slots' cleanup (1.57.1, invslots.py), not staged here
 const S = {drafts: {}, comp: {}};
 """ + app[start:end] + r"""
