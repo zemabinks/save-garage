@@ -122,6 +122,17 @@ class Xbox381(unittest.TestCase):
         self.assertIn('storyBlock', keys)
         self.assertNotIn('sidemissions', keys)
         self.assertIn('storyBlock', savedit.COMPLETION_KEYS)
+        # the platform refusals on the edit paths are Record optional tasks (sidemissions) and the NOT SHOW ON XBOX
+        # block for NPC clothing in the Outfit editor and Wear it now (#297, #312): these legitimately read
+        # is_ps5_session; no other edit path is platform gated.
+        src = inspect.getsource(app)
+        allowed = ('sidemissions', 'outfitEditor', 'npcDress')
+        for line in [ln for ln in src.splitlines() if 'not is_ps5_session()' in ln]:
+            # the Outfit editor preview computes xbox the same way the real write does (#297)
+            self.assertTrue(any(k in line for k in allowed) or line.strip() == 'xbox = not is_ps5_session()', line)
+        for mod in (SB,):
+            s = inspect.getsource(mod)
+            self.assertNotIn('platform', s.lower().replace('platforms', ''))
 
     def test_xbox_story_edits_reach_preview_and_save_but_optional_tasks_do_not(self):
         import app
@@ -150,8 +161,6 @@ class Xbox381(unittest.TestCase):
                 app.patch_prepare('F', optional)
             apply.assert_not_called()
 
-    def test_story_module_is_platform_independent(self):
-        self.assertNotIn('platform', inspect.getsource(SB).lower().replace('platforms', ''))
 
     @unittest.skipUnless(os.path.exists(SARC2), 'development save not here')
     def test_same_read_and_fix_inside_an_xbox_container(self):
