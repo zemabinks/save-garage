@@ -2263,6 +2263,11 @@ def recipe_copy(t, who, b, recs):
     return out
 
 
+# A player eye colour can have a generated entry for the separate eye-colour editor without
+# belonging to any worn look. Preserve such entries as user data. Never invent them on Put back.
+LOOK_CACHE_KITS = ALL_CACHE.keys() - (EYE_COLOUR_KITS - WORN_KITS)
+
+
 def cache_for(entries, worn, who='lucia', look=None, gone=()):
     """The cache with the entries of the worn record's look kits in it (CW: a working save's bytes; the rest built
     from the game's data, charlookscache.py), as the working saves hold them: the second zone (entries 12-21) takes them
@@ -2274,7 +2279,7 @@ def cache_for(entries, worn, who='lucia', look=None, gone=()):
     of the worn record, the game's own entry for an NPC style among them)."""
     if len(entries) < CACHE_N:
         raise fl.FeatureError('looks_layout', 'cache')
-    ours = [k for k in dict.fromkeys(k for k, _ in worn) if k in ALL_CACHE]
+    ours = [k for k in dict.fromkeys(k for k, _ in worn) if k in LOOK_CACHE_KITS]
     src = ALL_CACHE
     if look and look.get('community'):
         src = {**ALL_CACHE, **look['cache']}
@@ -2307,7 +2312,7 @@ def closed(entries):
     rest = entries[CACHE_A:CACHE_A + CACHE_B] + entries[CACHE_A + CACHE_B + 1:]
     if len(entries) < CACHE_N or any(_kitid(e) == '00000000' and e != EMPTY_ENTRY for e in rest):
         return None
-    if any(_kitid(e) in ALL_CACHE for e in rest):              # a look's entries: not the game's own cache
+    if any(_kitid(e) in LOOK_CACHE_KITS for e in rest):              # a look's entries: not the game's own cache
         return None
     return _cache_seq(entries, [], [], ALL_CACHE)
 
@@ -2316,7 +2321,7 @@ def _cache_seq(entries, zone, after, src, gone=()):
     """The cache with these look entries (src: kit -> entry) in the second zone first, then the entries that were there
     that no look holds (but those of gone), then the rest past entry 22."""
     rest = entries[CACHE_A:CACHE_A + CACHE_B] + entries[CACHE_A + CACHE_B + 1:]
-    user = [e for e in rest if _kitid(e) != '00000000' and _kitid(e) not in ALL_CACHE and _kitid(e) not in gone]
+    user = [e for e in rest if _kitid(e) != '00000000' and _kitid(e) not in LOOK_CACHE_KITS and _kitid(e) not in gone]
     seq = [src[k] for k in zone] + user + [src[k] for k in after]
     zb = seq[:CACHE_B] + [EMPTY_ENTRY] * max(0, CACHE_B - len(seq))
     return entries[:CACHE_A] + zb + [entries[CACHE_A + CACHE_B]] + seq[CACHE_B:]
@@ -2649,16 +2654,16 @@ def _cache_extras(t, who, st, new, drawn, looked, look, whole, out, info, gone=(
         except fl.FeatureError:
             ours = None
         if ours is None:
-            if any(k in ALL_CACHE for k, _ in drawn):
+            if any(k in LOOK_CACHE_KITS for k, _ in drawn):
                 info['cacheSkipped'] = 'entry'
-        elif any(k in ALL_CACHE for k, _ in drawn) or any(k in ALL_CACHE for k in ours) or blank != entries:
+        elif any(k in LOOK_CACHE_KITS for k, _ in drawn) or any(k in LOOK_CACHE_KITS for k in ours) or blank != entries:
             why = None
             if len(entries) < CACHE_N:
                 why = 'short'
             else:
                 got = cache_for(blank, drawn + looked, who, look, gone)
-                if not any(k in ALL_CACHE for k in ours):                # first write: the way back must be exact
-                    back = [x for x in new if x[0] not in ALL_CACHE]
+                if not any(k in LOOK_CACHE_KITS for k in ours):                # first write: the way back must be exact
+                    back = [x for x in new if x[0] not in LOOK_CACHE_KITS]
                     # 1.62.0 (lucianpc, GitHub #442 and #427): or give the game's entries back with its holes closed
                     # (HOLES IN THE RENDER CACHE in the module docstring)
                     ok = [entries] + [c for c in [closed(entries)] if c is not None]
@@ -2668,7 +2673,7 @@ def _cache_extras(t, who, st, new, drawn, looked, look, whole, out, info, gone=(
                     if cache_for(got, back, who) not in ok:
                         why = 'layout'
             if why:
-                if any(k in ALL_CACHE for k, _ in drawn):
+                if any(k in LOOK_CACHE_KITS for k, _ in drawn):
                     info['cacheSkipped'] = why
             else:
                 # EXPERIMENTAL first-zone redraw (vickiredraw2-164): place a confirmed look's hair-colour and body/shape
@@ -2679,7 +2684,7 @@ def _cache_extras(t, who, st, new, drawn, looked, look, whole, out, info, gone=(
                 if got != entries:
                     out.append((cspan[0], cspan[1], b'[' + b','.join(got) + b']'))
                     info['cache'] = got
-    elif any(k in ALL_CACHE for k, _ in drawn):
+    elif any(k in LOOK_CACHE_KITS for k, _ in drawn):
         info['cacheSkipped'] = 'missing'
 
 

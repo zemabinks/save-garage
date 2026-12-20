@@ -112,6 +112,18 @@ class OddCache(unittest.TestCase):
         self.assertNotIn('cacheSkipped', log[0])
         self.assertNotIn('note', log[0])
 
+    def test_player_eye_entry_survives_a_look_and_put_back(self):
+        # A player eye entry in the save belongs to the player even when the editor can build one.
+        eye = next(k for k in L.OWN_LOOK['lucia']['face'] if k in L.EYE_COLOUR_KITS)
+        cache = MS.cache()
+        cache[L.CACHE_A + 1] = json.loads(L.ALL_CACHE[eye])
+        b = MS.save(ptr=MS.SAVED, worn=tuple(MS.her_look()), cache_entries=cache)
+        own = L.read(b)['characters']['lucia']['own']
+        out, _ = L.apply(b, {'experimental': True, 'lucia': {'preset': 'andy'}})
+        self.assertNotEqual(out, b)
+        back, _ = L.apply(out, {'experimental': True, 'lucia': {'restore': own}})
+        self.assertEqual(back, b)
+
     def test_her_face_held_in_the_worn_record(self):
         """6 of the 137 game-written saves on hand hold Lucia's whole face in the outfit she wears. A look that isn't a
         working save's was refused there by the read-back (verify_failed: the same edit again moved its drawn pieces);
