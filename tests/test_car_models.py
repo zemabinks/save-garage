@@ -650,7 +650,8 @@ class Routes(ModelSetup):
         handler = self.handler('/api/mymods/hq/download')
         with mock.patch.object(app, 'DATA', self.root), mock.patch.object(car_models, 'start_download', return_value={'state': 'running'}) as start:
             app.H.do_POST(handler)
-        start.assert_called_once_with(self.root, proxy=app.G.proxy, destination=None)
+        start.assert_called_once_with(self.root, proxy=app.G.proxy, destination=None,
+                                      source='rainbox', archive_only=False)
         self.assertEqual(handler._send.call_args.args[0], 200)
 
     def test_import_picker_is_local_and_never_starts_an_import(self):

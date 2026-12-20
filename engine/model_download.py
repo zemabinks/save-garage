@@ -207,13 +207,23 @@ def system_proxy(url, configured):
     return (proxy or '', 'system' if proxy else 'environment' if proxies.get('all') else 'none')
 
 
+def curl_env():
+    env = os.environ.copy()
+    if sys.platform.startswith('linux') and getattr(sys, 'frozen', False):
+        # A system binary must load its own OpenSSL/curl dependencies.
+        env.pop('LD_LIBRARY_PATH', None)
+        if env.get('LD_LIBRARY_PATH_ORIG'):
+            env['LD_LIBRARY_PATH'] = env['LD_LIBRARY_PATH_ORIG']
+    return env
+
+
 class CurlTransport:
     name = 'system curl'
 
     def __init__(self, proxy=''):
         self.proxy = proxy
 
-    def request(self, url, start, end, size, validator, cache, stop, write, tick, *, ipv4=False):
+    def request(self, url, start, end, size, validator, cache, stop, write, tick, *, ipv4=False, ticket=False):
         updater.check_url(url)
         headers_file = cache / '.response-headers'
         headers_file.unlink(missing_ok=True)
@@ -230,13 +240,13 @@ class CurlTransport:
         if ipv4:
             cmd.append('--ipv4')
         # Always ask the stable release URL again. A new query also avoids an intermediary reusing an expired 302.
-        cmd.append(url + ('&' if '?' in url else '?') + 'sg_model_request=' + uuid.uuid4().hex)
-        env = os.environ.copy()
-        if sys.platform.startswith('linux') and getattr(sys, 'frozen', False):
-            # A system binary must load its own OpenSSL/curl dependencies.
-            env.pop('LD_LIBRARY_PATH', None)
-            if env.get('LD_LIBRARY_PATH_ORIG'):
-                env['LD_LIBRARY_PATH'] = env['LD_LIBRARY_PATH_ORIG']
+        if ticket:
+            # The signed CDN path must remain exact and must not redirect to another host.
+            cmd[cmd.index('-L')] = '--globoff'
+            cmd.append(url)
+        else:
+            cmd.append(url + ('&' if '?' in url else '?') + 'sg_model_request=' + uuid.uuid4().hex)
+        env = curl_env()
         try:
             process = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                        stderr=subprocess.DEVNULL, creationflags=updater.NOWIN, env=env)
@@ -387,6 +397,10 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
     sources = iter(dict.fromkeys((pack['url'], *pack.get('mirrors', ()))))
 
     def connection(url):
+        if pack.get('provider') == 'mega':
+            import mega_models
+            link = pack['manualUrl']
+            return _source_id(link.split('#')[0]), system_proxy(link, proxy)[1], mega_models.MegaTransport(link, proxy)
         selected_proxy, mode = system_proxy(url, proxy)
         return _source_id(url), mode, transport or CurlTransport(selected_proxy)
 
@@ -403,7 +417,7 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
     while done < pack['bytes']:
         if stop.is_set():
             raise DownloadError('cancelled')
-        source_role = 'primary' if url == pack['url'] else 'mirror'
+        source_role = 'mega' if pack.get('provider') == 'mega' else 'primary' if url == pack['url'] else 'mirror'
         tick('preflight', done, pack['bytes'], modelSource=source_role)
         start = 0 if replay else done
         prefix_left = done if replay else 0
@@ -461,7 +475,7 @@ def download(pack, cache, stop, tick, proxy='', transport=None):
             restarts += 1
             if restarts > 2:
                 raise DownloadError(exc.code, http=exc.http) from None
-            if replay or (done and (source_role == 'mirror' or source_id != validator_source)):
+            if replay or (done and (source_role in ('mirror', 'mega') or source_id != validator_source)):
                 # Even a mirror's own checkpoint may need a full response on the next launch.
                 if start and exc.code == 'resume_refused' and exc.http == 200:
                     replay = True

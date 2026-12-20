@@ -155,6 +155,8 @@ def status(data):
     out = mmhq.job_status()
     out.pop('source', None)
     out.pop('detail', None)
+    if downloading['state'] == 'done' and downloading['stage'] == 'cached':
+        out.update(downloading, archivePath=str(store(data) / 'cache' / PACK['name']))
     if downloading['state'] in ('running', 'error', 'cancelled'):
         out.update(downloading)
     if downloading['state'] == 'installing':
@@ -199,14 +201,14 @@ def _required_space(done, needs_download):
     return PACK.get('expanded', 0) + (max(0, PACK['bytes'] - done) if needs_download else 0) + (256 << 20)
 
 
-def _space(data, done=0, needs_download=True):
+def _space(data, done=0, needs_download=True, *, archive_only=False):
     cache = store(data) / 'cache'
     cache.mkdir(parents=True, exist_ok=True)
     fd, path = tempfile.mkstemp(prefix='.write-check-', dir=cache)
     os.close(fd)
     os.unlink(path)
     # Streaming writes go directly into the verified checkpoint, without a second archive.
-    required = _required_space(done, needs_download)
+    required = _required_space(done, needs_download) - (PACK.get('expanded', 0) if archive_only else 0)
     free = shutil.disk_usage(cache).free
     with LOCK:
         DIAGNOSTIC['storage'] = {'requiredBytes': required, 'freeBytes': free, 'enough': free >= required, 'writable': True}
@@ -216,7 +218,7 @@ def _space(data, done=0, needs_download=True):
 
 def _tick(data, stage, done, total, **extra):
     if stage == 'preflight':
-        _space(data, done, True)
+        _space(data, done, True, archive_only=extra.get('archive_only', False))
     now = time.monotonic()
     with LOCK:
         if stage == 'download':
@@ -321,12 +323,12 @@ def _install(path, data, expected=None):
         _update(state='done', stage='', error='')
 
 
-def _download(data, proxy='', setup_lock=None):
+def _download(data, proxy='', setup_lock=None, source='rainbox', archive_only=False):
     lock = setup_lock
     try:
         lock = lock or _acquire(data)
         mmhq.recover(store(data))
-        existing = mmhq.installed(store(data))
+        existing = None if archive_only else mmhq.installed(store(data))
         if existing and existing.get('packSha256') == PACK['sha256']:
             existing = mmhq.installed(store(data), deep=True, progress=lambda n, t: _tick(data, 'check', n, t))
         if existing and existing.get('packSha256') == PACK['sha256']:
@@ -335,12 +337,15 @@ def _download(data, proxy='', setup_lock=None):
                 mmhq.JOB.update(state='done', stage='', error='', result=existing)
             DIAGNOSTIC.update(installationVerified=True, checksumPassed=True, reusedModels=True)
             return _update(state='done', stage='', error='')
-        tick = lambda stage, done, total, **kw: _tick(data, stage, done, total, **kw)
-        archive = model_download.download(PACK, store(data) / 'cache', CANCEL, tick, proxy)
+        tick = lambda stage, done, total, **kw: _tick(data, stage, done, total, archive_only=archive_only, **kw)
+        selected = {**PACK, 'provider': 'mega', 'mirrors': []} if source == 'mega' else PACK
+        archive = model_download.download(selected, store(data) / 'cache', CANCEL, tick, proxy)
         with LOCK:
             DIAGNOSTIC.update(checksumPassed=True, downloadedBytes=PACK['bytes'])
         if CANCEL.is_set():
             raise model_download.DownloadError('cancelled')
+        if archive_only:
+            return _update(state='done', stage='cached', error='')
         _space(data, needs_download=False)
         _install(archive, data, PACK)
     except model_download.DownloadError as exc:
@@ -360,7 +365,11 @@ def _download(data, proxy='', setup_lock=None):
             lock.close()
 
 
-def start_download(data, proxy='', destination=None):
+def start_download(data, proxy='', destination=None, source='rainbox', archive_only=False):
+    if source not in ('rainbox', 'mega') or type(archive_only) is not bool:
+        raise mmhq.ImportError_('bad_request')
+    if archive_only and destination is not None:
+        raise mmhq.ImportError_('bad_request')
     with LOCK:
         if DOWNLOAD['state'] in ('running', 'installing') or mmhq.job_status()['state'] == 'running':
             raise mmhq.ImportError_('busy')
@@ -371,7 +380,7 @@ def start_download(data, proxy='', destination=None):
         DIAGNOSTIC.update(checksumPassed=None, resumed=False, downloadedBytes=0, transport='system curl')
         RATE.update(at=0, done=0, speed=0)
         DOWNLOAD.update(state='running', stage='preflight', done=0, total=PACK['bytes'], error='')
-        threading.Thread(target=_download, args=(data, proxy, lock), name='car-model-download', daemon=True).start()
+        threading.Thread(target=_download, args=(data, proxy, lock, source, archive_only), name='car-model-download', daemon=True).start()
     return status(data)
 
 
@@ -419,4 +428,6 @@ def discard_partial(data):
 def clear_archive(data):
     with LOCK, _acquire(data):
         (store(data) / 'cache' / PACK['name']).unlink(missing_ok=True)
+        if DOWNLOAD['stage'] == 'cached':
+            DOWNLOAD.update(state='idle', stage='')
     return status(data)

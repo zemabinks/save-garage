@@ -1,5 +1,9 @@
 # Development checkpoint
 
+## 1.66.0 · Studio model downloads
+
+Both providers use the in-app installer. Keep one pinned MM-HQ ZIP and the original Ra1nbox URL available to older releases. Check both choices, cross-provider resume, checksum rejection, cache-only downloads and previous-library upgrades before release. The mirror supplies a public file ID and the decryption key stays in the client. Never record ticket URLs in checkpoints or diagnostics.
+
 ## Fork feedback · next build
 
 Help and error cards open the fork’s public GitHub forms. Copy details uses only approved diagnostic fields.

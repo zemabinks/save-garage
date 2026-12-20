@@ -11408,7 +11408,9 @@ class H(BaseHTTPRequestHandler):
                     raise Fail('bad_request')
                 try:
                     if path.endswith('/download'):
-                        result = car_models.start_download(DATA, proxy=G.proxy, destination=body.get('destination'))
+                        result = car_models.start_download(DATA, proxy=G.proxy, destination=body.get('destination'),
+                                                           source=body.get('source', 'rainbox'),
+                                                           archive_only=body.get('archiveOnly', False))
                     elif path.endswith('/pick-folder'):
                         import folder_picker
                         kind = body.get('kind', 'destination')

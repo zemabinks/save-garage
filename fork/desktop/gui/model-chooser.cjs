@@ -79,10 +79,10 @@ async function run() {
     await load(installed); await snap('installed');await noOverflow();
     assert.match(await q('.cm-progress').innerText(),/184 vehicles ready/);
     await click('[data-cm-zip]');await snap('download');
-    assert.equal(await q('[data-cm-alternative]').getAttribute('href'),pack.manualUrl);
-    assert.equal(await q('[data-cm-rainbox]').getAttribute('href'),pack.url);
-    assert.equal(await q('[data-cm-alternative]').getAttribute('target'),'_blank');
-    assert(await q('[data-cm-auto]').isHidden());
+    for (const selector of ['[data-cm-auto]', '[data-cm-alternative]']) {
+      assert.equal(await q(selector).evaluate(el=>el.tagName),'BUTTON');
+      assert.equal(await q(selector).getAttribute('href'),null);
+    }
     await page.keyboard.press('Escape');
     assert(await q('[data-cm-zip]').evaluate(b=>b===document.activeElement));
     await click('[data-cm-download]');await q('.cm-destination [data-cm-confirm]:enabled').waitFor();
@@ -93,7 +93,12 @@ async function run() {
     await click('[data-cm-cancel]');await q('[data-cm-download]:visible').waitFor();
     assert.equal(count('download'),1);assert.equal(count('cancel'),1);
     assert.match(await q('[data-cm-download]').innerText(),/Resume/);
-    await click('[data-cm-download]');await click('.cm-destination [data-back]');
+    assert.equal(requests.filter(r=>r.action==='download').at(-1).data.source,'rainbox');
+    await click('[data-cm-download]');await click('[data-cm-alternative]');
+    await click('.cm-destination [data-cm-confirm]');
+    await click('[data-cm-cancel]');
+    assert.equal(requests.filter(r=>r.action==='download').at(-1).data.source,'mega');
+    assert.equal(page.context().pages().length,1);
     await load({...fresh,state:'error',error:'download_timeout'});
     assert(await q('[data-cm-diagnostics]').isVisible());await click('[data-cm-zip]');await click('[data-cm-browse]');
     await q('.cm-folder-list button').first().waitFor();
