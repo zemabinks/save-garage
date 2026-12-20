@@ -242,6 +242,10 @@ async function run() {
     const tips = frame.locator('[data-act="st-tips-ok"]');
     if (await tips.count()) await activate(tips);
     await activate(frame.locator('.st-strip [data-act="st-all"]'));
+    await frame.locator('.st-list [data-act="st-pickcar"] .st-tag').first().waitFor();
+    const listed = new Set(await frame.locator('.st-list [data-act="st-pickcar"]').evaluateAll(
+      buttons => buttons.map(button => button.dataset.m)));
+    for (const model of Object.keys(idx.cars)) assert(listed.has(model), 'Missing installed vehicle ' + model);
     const choice = frame.locator('[data-act="st-pickcar"][data-m="' + donor.m + '"]');
     assert.equal(await choice.getAttribute('data-m'), donor.m);
     await activate(choice);
