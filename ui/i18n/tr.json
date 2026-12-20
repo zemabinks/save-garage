@@ -10698,5 +10698,9 @@
 "Preview rim colour": "Önizlemedeki jant rengi",
 "Both axles": "Her iki aks",
 "Game value": "Oyun değeri",
-"Preview change from factory": "Önizlemede fabrika ayarına göre fark"
+"Preview change from factory": "Önizlemede fabrika ayarına göre fark",
+"This character has no active outfit. Change outfits in the game and try again.": "Bu karakterin etkin bir kıyafeti yok. Oyunda kıyafet değiştirip tekrar dene.",
+"There’s no room left for this change in the character’s appearance data.": "Karakterin görünüm verilerinde bu değişiklik için yer kalmadı.",
+"This character has no eye colour to replace.": "Bu karakterin değiştirilebilecek bir göz rengi yok.",
+"Choose an item from the list for this character.": "Bu karakterin listesinden bir eşya seç."
 }

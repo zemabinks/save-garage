@@ -401,6 +401,10 @@
     save_looks_layout: 'This character’s look records in this save aren’t stored the way the game writes them, so their look is left as it is.',
     save_no_look: 'None of this character’s look records in this save holds a face yet. Play past the prologue, save, and try again.',
     save_no_npc_look: 'Wear it now is only for a character with an NPC look on. Pick the look in NPC swap first, or save it.',   // 1.60.0 (npcdress.py)
+    save_no_active_outfit: 'This character has no active outfit. Change outfits in the game and try again.',
+    save_no_cache_room: 'There’s no room left for this change in the character’s appearance data.',
+    save_no_eye_kit: 'This character has no eye colour to replace.',
+    save_not_allowed: 'Choose an item from the list for this character.',
     save_npc_only: 'A piece only NPCs wear can’t be worn this way. The NPC’s own clothes go on through the look’s clothes option in NPC swap.',
     // 1.64.0 (npcdress.py, GitHub #497): force on, but the piece is part of a look (a drawn face, hair or overlay), not clothes, so it can't be worn as clothes even with the option; any real clothes in the same outfit still go on
     save_npc_look_piece: 'This piece belongs to a character’s look (a face, hair or body piece an NPC wears), not clothes, so it can’t be worn even with NPC-only clothes turned on. Any clothes in the same outfit were still put on.',

@@ -10698,5 +10698,9 @@
 "Preview rim colour": "لون الجنط في المعاينة",
 "Both axles": "كلا المحورين",
 "Game value": "القيمة في اللعبة",
-"Preview change from factory": "الفرق عن ضبط المصنع في المعاينة"
+"Preview change from factory": "الفرق عن ضبط المصنع في المعاينة",
+"This character has no active outfit. Change outfits in the game and try again.": "لا يرتدي هذا الشخص زيًا نشطًا. غيّر الزي في اللعبة وحاول مجددًا.",
+"There’s no room left for this change in the character’s appearance data.": "لا توجد مساحة لهذا التغيير في بيانات مظهر الشخصية.",
+"This character has no eye colour to replace.": "لا يوجد لون عينين لاستبداله لهذه الشخصية.",
+"Choose an item from the list for this character.": "اختر عنصرًا من قائمة هذه الشخصية."
 }

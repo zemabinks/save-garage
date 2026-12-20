@@ -10698,5 +10698,9 @@
 "Preview rim colour": "Color de la llanta en la vista previa",
 "Both axles": "Ambos ejes",
 "Game value": "Valor del juego",
-"Preview change from factory": "Diferencia en la vista previa respecto al ajuste de fábrica"
+"Preview change from factory": "Diferencia en la vista previa respecto al ajuste de fábrica",
+"This character has no active outfit. Change outfits in the game and try again.": "Este personaje no tiene un atuendo activo. Cámbiate de ropa en el juego e inténtalo de nuevo.",
+"There’s no room left for this change in the character’s appearance data.": "No hay espacio para este cambio en los datos de apariencia del personaje.",
+"This character has no eye colour to replace.": "Este personaje no tiene un color de ojos que se pueda sustituir.",
+"Choose an item from the list for this character.": "Elige un objeto de la lista de este personaje."
 }

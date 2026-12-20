@@ -10698,5 +10698,9 @@
 "Preview rim colour": "プレビューのリムカラー",
 "Both axles": "前後両軸",
 "Game value": "ゲーム内の値",
-"Preview change from factory": "プレビューでの純正設定との差"
+"Preview change from factory": "プレビューでの純正設定との差",
+"This character has no active outfit. Change outfits in the game and try again.": "このキャラクターには使用中のコスチュームがありません。ゲーム内で着替えてから、もう一度お試しください。",
+"There’s no room left for this change in the character’s appearance data.": "キャラクターの外見データにこの変更を保存する空きがありません。",
+"This character has no eye colour to replace.": "このキャラクターには変更できる目の色がありません。",
+"Choose an item from the list for this character.": "このキャラクターのリストからアイテムを選んでください。"
 }

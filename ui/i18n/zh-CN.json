@@ -10701,5 +10701,9 @@
 "Preview rim colour": "预览轮圈颜色",
 "Both axles": "前后轴",
 "Game value": "游戏内数值",
-"Preview change from factory": "预览中相对原厂设置的变化"
+"Preview change from factory": "预览中相对原厂设置的变化",
+"This character has no active outfit. Change outfits in the game and try again.": "此角色没有正在使用的套装。请在游戏中更换套装后重试。",
+"There’s no room left for this change in the character’s appearance data.": "角色外观数据中没有足够的空间进行此更改。",
+"This character has no eye colour to replace.": "此角色没有可替换的眼睛颜色。",
+"Choose an item from the list for this character.": "请从此角色的列表中选择物品。"
 }

@@ -10698,5 +10698,9 @@
 "Preview rim colour": "Velgkleur in het voorbeeld",
 "Both axles": "Beide assen",
 "Game value": "Spelwaarde",
-"Preview change from factory": "Verschil met de fabrieksinstelling in de voorvertoning"
+"Preview change from factory": "Verschil met de fabrieksinstelling in de voorvertoning",
+"This character has no active outfit. Change outfits in the game and try again.": "Dit personage heeft geen actieve outfit. Wissel in het spel van outfit en probeer het opnieuw.",
+"There’s no room left for this change in the character’s appearance data.": "Er is geen ruimte meer voor deze wijziging in de uiterlijke gegevens van dit personage.",
+"This character has no eye colour to replace.": "Dit personage heeft geen oogkleur om te vervangen.",
+"Choose an item from the list for this character.": "Kies een voorwerp uit de lijst voor dit personage."
 }

@@ -10698,5 +10698,9 @@
 "Preview rim colour": "Colore del cerchio in anteprima",
 "Both axles": "Entrambi gli assi",
 "Game value": "Valore di gioco",
-"Preview change from factory": "Variazione in anteprima rispetto all’originale"
+"Preview change from factory": "Variazione in anteprima rispetto all’originale",
+"This character has no active outfit. Change outfits in the game and try again.": "Questo personaggio non ha un completo attivo. Cambia completo nel gioco e riprova.",
+"There’s no room left for this change in the character’s appearance data.": "I dati dell’aspetto del personaggio non hanno più spazio per questa modifica.",
+"This character has no eye colour to replace.": "Questo personaggio non ha un colore degli occhi da sostituire.",
+"Choose an item from the list for this character.": "Scegli un oggetto dall’elenco di questo personaggio."
 }

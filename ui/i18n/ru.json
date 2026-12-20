@@ -10698,5 +10698,9 @@
 "Preview rim colour": "Цвет диска в предпросмотре",
 "Both axles": "Обе оси",
 "Game value": "Значение в игре",
-"Preview change from factory": "Отклонение от заводской настройки в предпросмотре"
+"Preview change from factory": "Отклонение от заводской настройки в предпросмотре",
+"This character has no active outfit. Change outfits in the game and try again.": "У персонажа нет активного наряда. Смените наряд в игре и повторите попытку.",
+"There’s no room left for this change in the character’s appearance data.": "В данных о внешности персонажа нет места для этого изменения.",
+"This character has no eye colour to replace.": "У этого персонажа нет цвета глаз для замены.",
+"Choose an item from the list for this character.": "Выберите предмет из списка для этого персонажа."
 }

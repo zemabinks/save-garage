@@ -10698,5 +10698,9 @@
 "Preview rim colour": "Kolor felgi w podglądzie",
 "Both axles": "Obie osie",
 "Game value": "Wartość w grze",
-"Preview change from factory": "Zmiana względem ustawień fabrycznych w podglądzie"
+"Preview change from factory": "Zmiana względem ustawień fabrycznych w podglądzie",
+"This character has no active outfit. Change outfits in the game and try again.": "Ta postać nie ma aktywnego stroju. Zmień strój w grze i spróbuj ponownie.",
+"There’s no room left for this change in the character’s appearance data.": "W danych wyglądu postaci nie ma miejsca na tę zmianę.",
+"This character has no eye colour to replace.": "Ta postać nie ma koloru oczu do zastąpienia.",
+"Choose an item from the list for this character.": "Wybierz przedmiot z listy dla tej postaci."
 }
