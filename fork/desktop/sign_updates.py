@@ -20,7 +20,7 @@ def inspect_package(archive, version, system, commit):
     if archive.is_symlink() or not archive.is_file() or not 0 < size <= up.ASSET_LIMIT:
         raise ValueError('Missing or oversized package')
     digest = up.hash_file(archive)
-    with tempfile.TemporaryDirectory() as work:
+    with tempfile.TemporaryDirectory(suffix='.noindex') as work:
         root = channel.extract(archive, Path(work), version, system)
         meta = root / ('Contents/Resources' if system.startswith('macos-') else '_internal') / 'fork-build.json'
         if json.loads(meta.read_bytes())['sourceCommit'] != commit:

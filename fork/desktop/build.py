@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +21,8 @@ RELEASES = 'https://github.com/zemabinks/save-garage/releases'
 ATTRIBUTION = 'Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)'
 BUILD = ROOT / 'build_out' / 'fork'
 OUT = BUILD / 'release'
+# Keep the smoke-test app and temporary DMG copy out of Spotlight from creation.
+MAC_STAGE = BUILD / 'mac.noindex'
 
 
 def run(*args, **kw):
@@ -283,7 +286,8 @@ def build(version, model_gui=False):
         run(sys.executable, ROOT/'fork/desktop/smoke.py', '--exe', exe, '--version', version, *args)
 
     target = stage(version); licenses(target); ico = icons(); OUT.mkdir(parents=True, exist_ok=True)
-    dist = BUILD / 'dist'; work = BUILD / 'work'
+    scratch = MAC_STAGE if sys.platform == 'darwin' else BUILD
+    dist = scratch / 'dist'; work = scratch / 'work'
     cmd = [sys.executable, '-m', 'PyInstaller', str(target/'engine/main.py'), '--name', NAME, '--onedir', '--noconfirm', '--clean',
            '--distpath', str(dist), '--workpath', str(work), '--specpath', str(BUILD), '--paths', str(target/'engine'),
            '--collect-all', 'cryptography', '--collect-all', 'psutil']
@@ -332,15 +336,15 @@ def build(version, model_gui=False):
         if zipout.exists(): zipout.unlink()
         # Resource sidecars from the build drive would become extra files in the signed bundle.
         run('ditto','-c','-k','--norsrc','--noextattr','--keepParent',renamed,zipout)
-        dmgstage=BUILD/'dmg'; dmgstage.mkdir(exist_ok=True)
-        link=dmgstage/renamed.name
-        if link.exists(): shutil.rmtree(link)
-        shutil.copytree(renamed,link,symlinks=True)
-        if not (dmgstage/'Applications').exists(): (dmgstage/'Applications').symlink_to('/Applications')
-        shutil.copyfile(target/'START-HERE.txt',dmgstage/'START-HERE.txt')
-        dmg=OUT/(stem+'.dmg')
-        if dmg.exists(): dmg.unlink()
-        run('hdiutil','create','-volname',DISPLAY,'-srcfolder',dmgstage,'-ov','-format','UDZO',dmg)
+        with tempfile.TemporaryDirectory(dir=MAC_STAGE, prefix='dmg-') as name:
+            dmgstage = Path(name) / 'dmg'
+            dmgstage.mkdir()
+            shutil.copytree(renamed, dmgstage/renamed.name, symlinks=True)
+            (dmgstage/'Applications').symlink_to('/Applications')
+            shutil.copyfile(target/'START-HERE.txt', dmgstage/'START-HERE.txt')
+            dmg = OUT/(stem+'.dmg')
+            if dmg.exists(): dmg.unlink()
+            run('hdiutil','create','-volname',DISPLAY,'-srcfolder',dmgstage,'-ov','-format','UDZO',dmg)
     else:
         folder=dist/NAME; exe=folder/(NAME+'.exe' if os.name=='nt' else NAME)
         shutil.copyfile(target/'START-HERE.txt',folder/'START-HERE.txt')
