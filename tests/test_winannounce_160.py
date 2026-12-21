@@ -385,11 +385,20 @@ class Pairing(unittest.TestCase):
         failed = []
 
         class WindowsUDP(real):
-            def recvfrom(self, *a):
+            def reset_once(self):
                 if self.type == socket.SOCK_DGRAM and not failed:
                     failed.append(1)
                     raise ConnectionResetError(10054, 'An existing connection was forcibly closed by the remote host')
+
+            def recvfrom(self, *a):
+                self.reset_once()
                 return super().recvfrom(*a)
+
+            if hasattr(real, 'recvmsg'):
+                def recvmsg(self, *a):
+                    self.reset_once()
+                    return super().recvmsg(*a)
+
         later(0.3, lambda: self.ps5.sendto(SEARCH, ('127.0.0.1', self.free[0])))
         with patch.object(self.dt_pair.socket, 'socket', WindowsUDP), self.assertRaises(TimeoutError) as caught:
             self.dt_pair.pair(opts(self, announceAfter=5, duration=2))

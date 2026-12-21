@@ -438,12 +438,20 @@ class Cancel(Base):
     def test_cancel_during_a_retry_after(self):
         Relay.script = [(503, b'busy', {'Retry-After': '120'})]
         c = relayworker.RelayCrypto(url=self.url, token=bs.TOKEN, version='1.62.0')
-        stop = threading.Event()
-        threading.Timer(0.3, stop.set).start()
-        t0 = time.monotonic()
+
+        # A slow first upload must not cancel the request before the server replies.
+        class CancelOnWait(threading.Event):
+            def wait(self, timeout=None):
+                self.delay = timeout
+                self.started = time.monotonic()
+                threading.Timer(0.3, self.set).start()
+                return super().wait(timeout)
+
+        stop = CancelOnWait()
         with self.assertRaises(garlic.Cancelled):
             c.resign(str(self.image), ACCOUNT, str(self.dir / 'res'), stop=stop)
-        self.assertLess(time.monotonic() - t0, 3.0)
+        self.assertEqual(stop.delay, 120)
+        self.assertLess(time.monotonic() - stop.started, 3.0)
         self.assertEqual(len(Relay.seen), 1)
 
 
