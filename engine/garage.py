@@ -8770,8 +8770,6 @@ def read(b, *, _catalogue_only=False):
                 'share_no_record' if not (cars.get(r['guid']) or {}).get('key') else \
                 'model_held_back' if mh_inv in HELD_BACK else \
                 'share_edition_car' if edition_copy(mh_inv, r, _record_model(raw_r)) else None
-            prot_edit = _protection_ok(words_r) and mh_inv not in HELD_BACK \
-                and (car_mods.get(r['guid']) or {}).get('why', 'layout') in (None, 'no_slots')
             if storage in ('personal', 'pool'):
                 import vehicleshare
                 if not key_r:
@@ -8780,6 +8778,8 @@ def read(b, *, _catalogue_only=False):
                     share_why = 'record_shared'
                 else:
                     share_why = vehicleshare.storage_refusal(v, r, raw_r)
+            prot_edit = _protection_ok(words_r) and mh_inv not in HELD_BACK \
+                and (car_mods.get(r['guid']) or {}).get('why', 'layout') in (None, 'no_slots')
             vehicles.append({'model': fl.hexid(mh) if mh is not None else None, 'item': fl.hexid(r['item']),
                              'label': label, 'where': where,
                              'storage': storage, 'guid': '%016x' % (r['guid'] & M64), 'tracked': tracked,

@@ -987,8 +987,6 @@ def export(b, key, parking=False, *, storage=False):
         raise _err('record_shared')
     raw = g._record_raw(hits[0]) if hits else None
     car, dropped, p8 = _share_parts(v, row, raw, stored)
-    if stored:
-        catalogue_check(car)
     mh = int(car['model'], 16)
     cols = row['cols']
     code = encode(car)
@@ -1064,11 +1062,13 @@ def _share_parts(v, row, raw, stored):
     if any(x != '00000000' and int(x, 16) not in vn.BY_HASH for x in car['name']):
         car['name'] = ['00000000', '00000000']          # a name value the game's lists don't have: not shared
     car = check_car(car, 'share_unsupported')
+    if stored:
+        catalogue_check(car)
     return car, dropped, plate[2]
 
 
 def storage_refusal(v, row, raw):
-    """Check the snapshot format without loading the import catalogue or encoding a code."""
+    """Use the same stored-build checks as export without encoding a code."""
     try:
         _share_parts(v, row, raw, True)
     except fl.FeatureError as e:

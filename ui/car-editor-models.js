@@ -430,10 +430,10 @@
     if (refresh) await poll();
   }
   globalThis.SG_CAR_MODELS = {open};
-  const mast = document.querySelector('.mast-side');
-  if (mast) {
+  const controls = document.querySelector('#mast .nav-foot');
+  if (controls) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'mast-pill';
-    button.dataset.cmOpen = ''; button.textContent = '3D models'; button.addEventListener('click', open); mast.prepend(button);
+    button.dataset.cmOpen = ''; button.textContent = '3D models'; button.addEventListener('click', open); controls.prepend(button);
   }
   if (example) {
     window.addEventListener('message', event => { if (event.source === parent && event.origin === location.origin && event.data?.type === 'sg-models-installed') globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed')); });

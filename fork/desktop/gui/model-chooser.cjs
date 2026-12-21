@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright-core');
 const root = path.resolve(__dirname, '../../..');
+const header = fs.readFileSync(path.join(root,'ui/index.html'),'utf8').match(/<header\b[^>]*id="mast"[^>]*>[\s\S]*?<\/header>/)[0];
 const base = 'http://127.0.0.1:7018';
 const alias = String.raw`C:\Users\Test Å\Downloads`;
 const zip = alias + '\\mm-hq.ZIP';
@@ -37,7 +38,7 @@ async function run() {
         return r.fulfill({contentType:'text/html',body:`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
           <link href="/ui/tokens.css" rel="stylesheet"><link href="/ui/styles.css" rel="stylesheet">
           <link href="/ui/appearance.css" rel="stylesheet"><link href="/${version}/car-editor-models.css" rel="stylesheet">
-          <div class="mast-side"></div><script src="/${version}/car-editor-models.js"></script></html>`});
+          ${version === 'old' ? '<div class="mast-side"></div>' : header}<script src="/${version}/car-editor-models.js"></script></html>`});
       }
       if (!url.pathname.startsWith('/api/mymods/hq')) {
         const file = path.join(root,url.pathname);
@@ -76,6 +77,13 @@ async function run() {
       await q('.cm-picker input').click();assert.equal(count('pick-folder'),0);
       assert.equal(await q('.cm-picker [data-cm-file]').count(),0);
     }
+    // An installed library skips the first-run offer. The real navigation must still open setup.
+    await page.goto(base);
+    const opener = q('#mast [data-cm-open]');
+    assert.equal(await opener.count(), 1, '3D models must be available in the editor header');
+    await opener.press('Enter');
+    await q('.cm-models[open]').waitFor();
+    await page.keyboard.press('Escape');
     await load(installed); await snap('installed');await noOverflow();
     assert.match(await q('.cm-progress').innerText(),/184 vehicles ready/);
     await click('[data-cm-zip]');await snap('download');
