@@ -154,6 +154,7 @@ class FrontBackup(fw.BusyBackup):
     def __init__(self, status=500, succeed_on=None, busy_after=math.inf, delay=0.02):
         super().__init__(delay=delay, succeed_on=succeed_on)
         self.front_status, self.busy_after = status, busy_after  # keep BusyBackup.status() callable
+        self.failures = []
 
     def encrypt(self, ws, account, out, on_status=None, *, busy_tries=None, stop=None):
         with self.lock:
@@ -167,6 +168,7 @@ class FrontBackup(fw.BusyBackup):
             return out
         if t >= self.busy_after:
             raise relayworker.BackupUnavailable(503, 'busy')
+        self.failures.append(time.monotonic() - self.t0)
         raise relayworker.BackupFrontError(self.front_status)
 
 
@@ -204,7 +206,10 @@ class FreeWaitFront(fw.gd.Folder):
         self.assertIn("Save Garage's backup service couldn't be reached (HTTP 500 from the web server)", str(e))
         self.assertEqual(self.phases().count('waitover'), 1)
         self.assertGreaterEqual(len(backup.calls), 3)                   # tried again, not ended at the first 500
-        gaps = [b - a for a, b in zip(backup.calls, backup.calls[1:])]
+        # The retry clock starts when the failed request returns. A slow response
+        # must neither inflate the first interval nor hide an early retry.
+        self.assertGreaterEqual(len(backup.failures), len(backup.calls) - 1)
+        gaps = [b - a for a, b in zip(backup.failures, backup.calls[1:])]
         every = garlic.FailoverGarlic.BACKUP_EVERY / fw.K
         self.assertTrue(all(g >= every * 0.9 for g in gaps), gaps)      # never faster than its rhythm
         self.assertGreater(gaps[-1], gaps[0] * 1.5, gaps)               # backing off
