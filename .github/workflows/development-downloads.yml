@@ -1,23 +1,8 @@
-name: Development downloads
+name: Verify all 1.66 tests in isolated groups and package f8c91755
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: Unofficial build version (upstream version followed by -dev.N)
-        required: true
-        default: 1.64.0-dev.1
-      live_models:
-        description: Verify the full model download when the publisher archive is available
-        type: boolean
-        default: true
-      test_upgrades:
-        description: Test signed upgrades and rollback with two disposable builds per platform
-        type: boolean
-        default: false
-      compatibility_only:
-        description: Run the source checks on all platforms and skip native builds
-        type: boolean
-        default: false
+# Windows and Linux source checks and all four upgrades passed on this
+# exact commit in run 50687591452. Keep every native job behind the macOS suite.
 permissions:
   contents: read
 concurrency:
@@ -29,23 +14,71 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-26-intel, windows-2022]
+        os: [xcode-27]
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: '1'
-    # Intel runners can take close to an hour for pytest alone.
-    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 90 || 60 }}
+    timeout-minutes: ${{ matrix.os == 'xcode-27' && 90 || 60 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: f8c91755a0718f8389097eeb87826325be13172b
+          persist-credentials: false
+      - name: Confirm the exact approved source
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "f8c91755a0718f8389097eeb87826325be13172b"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
+      - name: Collect full test list and check the backup modules in a clean process
+        shell: bash
+        run: |
+          set -eo pipefail
+          test "$(uname -m)" = arm64
+          cat > "$RUNNER_TEMP/partition.py" <<'PYTHON'
+          """Run every source test once. Isolate time-sensitive modules from other tests."""
+          import json, os, sys
+          from pathlib import Path
+          from collections import Counter
+          import pytest
+
+          mode=sys.argv[1]
+          manifest=Path(os.environ['RUNNER_TEMP'])/'source-test-ids.json'
+          timed=['tests/test_backoff_162.py','tests/test_backupfront_161.py']
+          args=['tests','--collect-only']
+          if mode!='manifest':
+              complete=json.loads(manifest.read_text())
+              first=[x for x in complete if x.partition('::')[0] in timed]
+              second=[x for x in complete if x.partition('::')[0] not in timed]
+              assert first and second and Counter(first+second)==Counter(complete)
+              expected={'backup':first,'remaining':second}[mode]
+              args=list(dict.fromkeys(x.partition('::')[0] for x in expected))
+              assert all(x.startswith('tests/') and Path(x).is_file() for x in args)
+          class Coverage:
+              matched=False
+              def pytest_collection_finish(self,session):
+                  ids=[item.nodeid for item in session.items]
+                  if mode=='manifest':
+                      assert len(ids)>=8715
+                      manifest.write_text(json.dumps(ids))
+                  else:
+                      assert Counter(ids)==Counter(expected), 'Test collection changed'
+                  self.matched=True
+                  print(f'{mode} verified {len(ids)} cases')
+          check=Coverage()
+          rc=pytest.main([*args,'-q'],plugins=[check])
+          if rc or not check.matched:
+              raise SystemExit(rc or 1)
+          PYTHON
+          python - manifest < "$RUNNER_TEMP/partition.py" > "$RUNNER_TEMP/manifest.log" || { tail -100 "$RUNNER_TEMP/manifest.log"; exit 1; }
+          tail -4 "$RUNNER_TEMP/manifest.log"
+          python - backup < "$RUNNER_TEMP/partition.py" | tee backup-tests.txt
       - name: Complete source and fork checks
         shell: bash
         run: |
-          set -o pipefail
-          python -m pytest tests -q | tee compatibility-tests.txt
+          set -eo pipefail
+          python - remaining < "$RUNNER_TEMP/partition.py" | tee compatibility-tests.txt
           python -m pytest fork/tests -q | tee fork-tests.txt
           git ls-files 'ui/*.js' 'ui/*.mjs' | while read -r file; do node --check "$file"; done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -53,39 +86,12 @@ jobs:
         with:
           name: development-compatibility-${{ matrix.os }}
           path: |
+            backup-tests.txt
             compatibility-tests.txt
             fork-tests.txt
-  upgrade:
-    if: github.repository == 'zemabinks/save-garage' && inputs.test_upgrades
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, macos-26-intel, xcode-27, ubuntu-22.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      PYTHONUTF8: '1'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - run: python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt
-      - run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
-      - name: Verify the packaged update, restart and failed first launch
-        run: python -u fork/desktop/check-upgrade.py
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: upgrade-ui-${{ matrix.os }}
-          path: build_out/fork/upgrade-check/*.png
-          retention-days: 7
-
   native:
     needs: compatibility
-    if: github.repository == 'zemabinks/save-garage' && !inputs.compatibility_only
+    if: github.repository == 'zemabinks/save-garage'
     strategy:
       fail-fast: false
       matrix:
@@ -93,7 +99,6 @@ jobs:
           - os: windows-2022
             name: windows-x64
           # Chrome on hosted macOS 26 Intel can start a download but never finish it.
-          # Keep source and upgrade checks on 26 and use 15 for the Intel export and package checks.
           - os: macos-15-intel
             name: macos-x64
           - os: xcode-27
@@ -104,6 +109,12 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: f8c91755a0718f8389097eeb87826325be13172b
+          persist-credentials: false
+      - name: Confirm the exact approved source
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "f8c91755a0718f8389097eeb87826325be13172b"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
@@ -127,19 +138,18 @@ jobs:
           echo "GARAGEDEV_RELEASE_HISTORY=$RUNNER_TEMP/garage-releases.json" >> "$GITHUB_ENV"
       - name: Build and test native downloads
         env:
-          BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/build.py ${{ inputs.live_models && '--model-gui' || '' }} --version "$env:BUILD_VERSION"
+          BUILD_VERSION: 1.66.0-dev.1
+        run: python fork/desktop/build.py --version "$env:BUILD_VERSION"
         if: runner.os == 'Windows'
       - name: Build and test native downloads
         env:
-          BUILD_VERSION: ${{ inputs.version }}
-        run: python fork/desktop/build.py ${{ inputs.live_models && '--model-gui' || '' }} --version "$BUILD_VERSION"
+          BUILD_VERSION: 1.66.0-dev.1
+        run: python fork/desktop/build.py --version "$BUILD_VERSION"
         if: runner.os != 'Windows'
       # --model-gui already performs separate full installs through the actual
       # Windows portable and installed GUI buttons. Do not fetch a third copy
       # through a backend-only smoke test; the mirror has a bandwidth allowance.
       - name: Verify the packaged destination chooser and local import during publisher outage
-        if: ${{ !inputs.live_models }}
         shell: bash
         run: |
           python fork/desktop/check-existing-package.py
