@@ -333,7 +333,7 @@ class Page(unittest.TestCase):
         self.assertLessEqual(len(gone['steps']), 5)
         self.assertEqual(empty['fix'], {'xbox': 'signin', 'label': 'Go to Sign in'})
         self.assertEqual(out['missing']['title'], 'Check your Xbox account first')
-        self.assertIn('<span>Xbox account checked:</span> <code dir="ltr" data-no-i18n>Igor&lt;1&gt;</code>', card)
+        self.assertIn('<span>Xbox account checked:</span> <span data-private="accounts"><code dir="ltr" data-no-i18n>Igor&lt;1&gt;</code></span><span data-private-mask="accounts" data-no-i18n>•••</span>', card)
         self.assertIn('data-xbox-action="app"', card)
 
     def test_every_language(self):
