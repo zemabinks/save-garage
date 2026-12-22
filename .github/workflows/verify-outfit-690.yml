@@ -1,0 +1,73 @@
+name: Verify the outfit slot layout on 1.67.0
+on:
+  push:
+    branches: [ci/outfit-slot-690]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'zemabinks/save-garage'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      SAVEGARAGE_ASSET_GRANT_URL: 'off'
+      SAVEGARAGE_NO_BROWSER: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 06b31bdcaf30844148be6fd51b4ad07f5d0be0af
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Verify the exact patch
+        run: |
+          test "$(git rev-parse HEAD)" = 06b31bdcaf30844148be6fd51b4ad07f5d0be0af
+          test "$(git rev-parse HEAD^)" = ebad89a7f68daa5a670082b6d8c63e228e199aa1
+          git diff --check HEAD^ HEAD
+          node --check tests/appearance_browser.mjs
+          python3 -m pip install -r requirements.txt pytest==9.2.0 numpy Pillow==11.3.0
+      - name: Supply upstream test inputs from public history without editing tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          outer=/home/helm/projects/gta-6-save
+          test ! -e /home/helm
+          sudo install -d -o "$(id -u)" -g "$(id -g)" "$outer"
+          git clone --shared --bare . "$outer/save-garage"
+          if ! git -C "$outer/save-garage" rev-parse --verify --quiet refs/heads/main; then
+            git -C "$outer/save-garage" branch main "$(git rev-parse HEAD^)"
+          fi
+          test "$(git -C "$outer/save-garage" rev-parse main)" = "$(git rev-parse HEAD^)"
+          python3 - <<'PY'
+          import json,subprocess,pathlib
+          def keys(rev):
+              return set(json.loads(subprocess.check_output(['git','show',rev+':ui/i18n/de.json'])))
+          for sub,rev,n in [('smartline_157','4e70ded103b912f8ef5168636439d2d00cb299b1',36),
+                            ('research_157','5ee52ae86f44a443a3ed7bcdf581c21f88e2df40',9)]:
+              values=sorted(keys(rev)-keys(rev+'^'))
+              assert len(values)==n
+              folder=pathlib.Path('/home/helm/projects/gta-6-save/dev_scratch/i18n')/sub
+              folder.mkdir(parents=True)
+              (folder/'keys.json').write_text(json.dumps(values))
+          PY
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - name: Full upstream suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pytest tests -q | tee "$RUNNER_TEMP/suite.txt"
+          git diff --exit-code
+      - name: Compare any failures on unchanged v1.67.0
+        if: failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/suite.txt"
+          mapfile -t cases < <(awk '/^(FAILED|ERROR) tests\// {print $2}' "$RUNNER_TEMP/suite.txt" | sort -u)
+          test "${#cases[@]}" -gt 0
+          mkdir "$RUNNER_TEMP/original"
+          git archive HEAD^ | tar -xf - -C "$RUNNER_TEMP/original"
+          cd "$RUNNER_TEMP/original"
+          python3 -m pytest -q --tb=short "${cases[@]}"
