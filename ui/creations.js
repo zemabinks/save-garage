@@ -111,7 +111,7 @@
         <p>${esc(ctx.describe(x))}</p>${ctx.vehicle(x.vehicle)}
         <p class="note">${label(can||'Check compatibility')}</p>
         <div class="row">${back}${model(x,'show')}${can?'':button('open','Preview in editor','primary')}
-          ${button('favorite',x.favorite?'★ '+T('Favorites'):'Favorites')}
+          <button type="button" class="btn small quiet" data-lib="favorite" aria-pressed="${!!x.favorite}"><span aria-hidden="true">${x.favorite?'★':'☆'}</span> ${label('Favorites')}</button>
           ${button('edit','Edit')}${button('duplicate','Duplicate')}${button('copy','Copy code')}
           ${button('export','Export')}${canPublish&&!x.vehicle?.refused?button('review','Publish locally'):''}${button('delete','Delete')}</div>
         <textarea data-code readonly hidden rows="4" aria-label="${label('Code')}"></textarea>`);
@@ -126,10 +126,10 @@
       el('[data-favorite]').checked=!!x.favorite;
       el('[data-field=name]').focus();
     }
-    async function inspect(source) {
+    async function inspect(source, favorite=false) {
       const {kind,value}=source;
       const {item:x}=await request({op:'inspect',kind,value});
-      edit({...x,name:source.name||value.name||target(x),description:source.description,tags:source.tags,author:source.author});
+      edit({...x,favorite,name:source.name||value.name||target(x),description:source.description,tags:source.tags,author:source.author});
     }
     async function read(text) {
       const t=text.trim();
@@ -171,7 +171,7 @@
         <p class="note">${label('Created')} ${esc(date(x.published))} · ${label('Modified')} ${esc(date(x.modified))}</p>
         <p>${esc(ctx.describe(x))}</p>${ctx.vehicle(x.vehicle)}<p class="note">${label(ctx.destination(x)||'Check compatibility')}</p>
         <div class="row">${button('discover','Discover')}${model(x,'show-public')}${ctx.destination(x)?'':button('try','Preview in editor')}
-          ${button('receive','Save to library','primary')}
+          ${button('receive','Save to library','primary')}${button('star-copy','Save a copy to favorites')}
           ${button('public-code','Copy code')}${x.mine?button('withdraw','Delete'):button('report','Report')}</div>
         <textarea data-code readonly hidden rows="4" aria-label="${label('Code')}"></textarea>`);
     }
@@ -246,7 +246,9 @@
         if (k==='report' && confirm(T('Report')+' “'+remote.name+'”?')) {
           await community({op:'report',id:remote.id,reason:'other'}); note('Reported'); return;
         }
-        if (k==='receive') return inspect(remote);
+        // A favorite is an editable local snapshot. No service request,
+        // owner identity, publication ID, or automatic import into the draft.
+        if (k==='receive'||k==='star-copy') return inspect(remote,k==='star-copy');
 
         if (b.dataset.id) return details((await request({op:'get',id:b.dataset.id})).item);
         if (k==='back') return list(item?.id);
