@@ -9385,10 +9385,6 @@
   // Only portable wardrobe choices cross the file boundary. Keep Undo local to this exact draft.
   const characterUndo = new WeakMap();
   // Creations keep portable choices separate from save IDs, staging and approval flags.
-  function creationButton(action='', id='') {
-    if (!window.SGCreations || S.editorPreview || window.SG_DEMO) return '';
-    return `<button type="button" class="${action.startsWith('studio')?'st-chip':'btn small quiet'}" data-library="${action}" data-ref="${esc(id)}">${esc(T(id?'Save to library':'My creations'))}</button>`;
-  }
   function creationPreset(p) {
     return {kind:'preset',name:p.name,value:{name:p.name,model:p.model,items:p.items,...(p.format?{format:p.format}:{})}};
   }
@@ -22962,6 +22958,10 @@
     } catch { return {err: 'bad'}; }
   }
   const ST_PRE_NOTE = 'Save this car’s parts under a name, put them on another car in one click, or pass them on as a code (it starts with SGP). A part the other car’s list doesn’t have is left out. Applying goes through the Mod shop, so a parked car needs Experimental on.';
+  function creationButton(action='', id='') {
+    if (!globalThis.SGCreations || S.editorPreview || globalThis.SG_DEMO) return '';
+    return `<button type="button" class="${action.startsWith('studio')?'st-chip':'btn small quiet'}" data-library="${action}" data-ref="${esc(id)}">${esc(T(id?'Save to library':'My creations'))}</button>`;
+  }
   function stPreUi(s, car, live, X) {
     const mine = stPreAll(), take = stPreTake(s, car, ''), nNow = take ? take.items.length : 0;
     const my = mine.map(p => `<div class="st-mg-on"><span class="st-row-n"><span data-no-i18n>${esc(p.name)}</span><small><span data-no-i18n>${esc(stCarName(X, p.model))}</span> · ${nf.format(p.items.length)} ${esc(T('parts'))}${p.shared ? ` · ${esc(T('from a code'))}` : ''}</small></span>
