@@ -1,4 +1,11 @@
 {
+"Keep a copy": "사본 보관",
+"Last saved edit": "마지막으로 저장한 편집본",
+"Original opened here": "여기서 연 원본",
+"Saved checkpoint": "저장된 체크포인트",
+"This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.": "이 컴퓨터의 저장 기록에 복호화된 사본을 보관합니다. 저장하지 않은 변경 사항은 제외됩니다.",
+"Copy kept in Save History.": "저장 기록에 사본을 보관했습니다.",
+"This copy is already in Save History.": "저장 기록에 이미 있는 사본입니다.",
 "Protect from deletion": "삭제 방지",
 "Save History": "저장 기록",
 "Search saves": "저장 파일 검색",

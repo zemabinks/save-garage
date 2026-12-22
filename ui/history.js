@@ -109,6 +109,27 @@
         size.textContent = sizes.format(file.size);
         text.append(size);
       }
+      if (file?.checkpoint) {
+        const c = file.checkpoint;
+        const tag = document.createElement('span');
+        tag.className = 'dl-tag';
+        tag.textContent = T(c.invalid ? 'Unavailable' : c.original ? 'Original opened here' : 'Saved checkpoint');
+        text.append(tag);
+        if (c.invalid) item.querySelector('.dl-card').disabled = true;
+        if (c.changes?.length) {
+          const preview = document.createElement('details');
+          preview.className = 'dl-more';
+          preview.dataset.private = 'titles';
+          preview.innerHTML = '<summary>Changes</summary><ul></ul>';
+          for (const change of c.changes) {
+            const li = document.createElement('li');
+            li.setAttribute('data-no-i18n','');
+            li.textContent = change;
+            preview.querySelector('ul').append(li);
+          }
+          item.append(preview);
+        }
+      }
       const row = {key, kind, date, button, remove, description, item, busy:remove.disabled, file,
         label:labels[key] || {}, at:timestamp(date.dataset.when), sent:!!item.querySelector('.dl-tag.sent')};
       button.onclick = () => edit(row, {api, T, errors, changed});
@@ -125,6 +146,7 @@
         <select aria-label="Filter saves">
           <option value="">All saves</option><option value="download">Downloads</option>
           <option value="recovery">Recovered copies</option><option value="edited">Saves edited on this computer</option>
+          <option value="checkpoint">Saved checkpoint</option><option value="original">Original opened here</option>
           <option value="protected">Protected</option><option value="sent">Sent to the PS5</option></select>
         <select aria-label="Sort saves"><option value="">Grouped</option>
           <option value="new">Newest first</option><option value="old">Oldest first</option></select>
@@ -155,7 +177,8 @@
         const words = [row.file?.name, row.file?.platform || (row.file ? '' : 'PS5'), row.date.textContent,
           row.item.querySelector('.dl-title')?.textContent, label.name, label.note, slot?.name, slot?.note];
         const shown = (!kind || kind === row.kind || (kind === 'protected' && row.label.protected) ||
-          (kind === 'sent' && row.sent)) && (!q || words.join(' ').toLocaleLowerCase().includes(q));
+          (kind === 'checkpoint' && row.file?.checkpoint?.original === false) ||
+          (kind === 'original' && row.file?.checkpoint?.original) || (kind === 'sent' && row.sent)) && (!q || words.join(' ').toLocaleLowerCase().includes(q));
         row.item.hidden = !shown;
         if (shown) count++;
         const target = active ? results : row.group;

@@ -3728,7 +3728,7 @@
   function editActions(s) {
     const note = noteOf(s);
     return `<div class="en-actions">
-      ${note?.note ? `<details class="en-note"><summary class="btn small quiet">${ic('pencil')}Note</summary><p dir="auto" data-no-i18n>${esc(note.note)}</p></details>` : ''}
+      ${note?.note ? `<details class="en-note" data-private="titles"><summary class="btn small quiet">${ic('pencil')}Note</summary><p dir="auto" data-no-i18n>${esc(note.note)}</p></details>` : ''}
       <button type="button" class="btn small quiet" data-act="find-open" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">${ic('search')}Find a feature</button>
       ${exportButton(s, true)}
       ${canExportSave(s) && directLocal(S.state) ? `<button class="btn small" type="button" data-act="local-return">${ic('send', 1)}Send to PS5</button>` : ''}
@@ -3760,6 +3760,32 @@
       document.body.append(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     } catch { toast('Couldn’t export this save. Check the selected slot and its saved copy, then try again.', 'error'); }
+  }
+  function keepLocalCopy(s) {
+    if (!canExportSave(s) || running() || S.saving || !S.state.localEdit ||
+        S.state.encrypted || S.state.xboxCloudSession || xboxUI()) return;
+    const target = {selectionId:S.state.selectionId, slot:s.file};
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dialog';
+    dialog.setAttribute('aria-labelledby', 'checkpoint-title');
+    dialog.innerHTML = `<form method="dialog" class="dialog-box">
+      <h2 id="checkpoint-title">Keep a copy</h2>
+      <p><strong data-no-i18n>${esc(s.inner)}</strong> · <span>This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.</span></p>
+      <div class="dialog-actions">
+        ${s.modified ? '<button class="btn primary" value="last">Last saved edit</button>' : ''}
+        <button class="btn" value="original">Original opened here</button>
+        <button class="btn quiet" value="cancel" autofocus>Cancel</button>
+      </div></form>`;
+    dialog.addEventListener('close', async () => {
+      dialog.remove();
+      if (!stillSelected(target) || !['original','last'].includes(dialog.returnValue)) return;
+      try {
+        const saved = await api('/api/local-checkpoint', {...target, original:dialog.returnValue === 'original'});
+        toast(saved.duplicate ? 'This copy is already in Save History.' : 'Copy kept in Save History.', 'ok');
+      } catch (e) { toast(ERR[e.code] || ERR.internal, 'error'); }
+    }, {once:true});
+    document.body.append(dialog);
+    dialog.showModal();
   }
   function exportSelectedSave() {
     const s = slotOf(S.slot);
@@ -5176,6 +5202,8 @@
         ${home ? removeSaveBtn(s, st) : ''}
         ${home ? saveInfo(s) : ''}
         ${home ? exportRow(s) : ''}
+        ${home && canExportSave(s) && st.localEdit && !st.encrypted && !st.xboxCloudSession && !xboxUI()
+          ? '<button type="button" class="btn small quiet" data-act="local-checkpoint">Keep a copy</button>' : ''}
         ${home ? `${st.user?.name ? `<p data-private="accounts">PS5 account: <strong>${esc(st.user.name)}</strong></p>` : ''}
         ${st.titleCopy?.several ? `<p>Game copy: <strong>${gtaCopy(st.titleCopy.title, st.titleCopy.region)}</strong></p>` : ''}
         ${pendingDec(s) ? '' : `<p>${moneySummary(s) || 'No money balances in this save'}.${overallOf(s) != null ? ` 100% completion: <strong>${nf2.format(overallOf(s))}%</strong>${afterOf(s) != null ? `, <strong class="gold">${nf2.format(afterOf(s))}%</strong> after your edits` : ''}.` : ''}${isAuto(s) ? ' Continue in the game loads this save.' : ''}${s.modified && !st.localEdit ? ' This save has edits waiting to be sent.' : ''}</p>`}` : ''}</section>`;
@@ -36266,6 +36294,7 @@
       act('/api/pair/forget', {}, st => { onState(st); toast('Pairing removed.', 'ok'); });
       return;
     }
+    if (a === 'local-checkpoint') { keepLocalCopy(slotOf(S.slot)); return; }
     if (a === 'local-export') { exportSelectedSave(); return; }
     if (['local-close','local-return'].includes(a)) { localFileAction(a); return; }
     if (a === 'enc-pick') { encOpen(b.dataset.name); return; }           // an encrypted save of a folder or zip

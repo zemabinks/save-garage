@@ -1,4 +1,11 @@
 {
+"Keep a copy": "Kopyasını sakla",
+"Last saved edit": "Son kaydedilen düzenleme",
+"Original opened here": "Burada açılan özgün kayıt",
+"Saved checkpoint": "Kayıt noktası",
+"This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.": "Bu bilgisayardaki kayıt geçmişinde şifresi çözülmüş bir kopya saklanır. Kaydedilmemiş değişiklikler dahil edilmez.",
+"Copy kept in Save History.": "Kopya kayıt geçmişine eklendi.",
+"This copy is already in Save History.": "Bu kopya zaten kayıt geçmişinde.",
 "Protect from deletion": "Silmeye karşı koru",
 "Save History": "Kayıt geçmişi",
 "Search saves": "Kayıt ara",

@@ -1,4 +1,11 @@
 {
+"Keep a copy": "Kopie behalten",
+"Last saved edit": "Letzte gespeicherte Bearbeitung",
+"Original opened here": "Hier geöffnetes Original",
+"Saved checkpoint": "Sicherungspunkt",
+"This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.": "Eine entschlüsselte Kopie bleibt im Spielstandverlauf auf diesem Computer. Ungespeicherte Änderungen sind ausgeschlossen.",
+"Copy kept in Save History.": "Kopie im Spielstandverlauf gespeichert.",
+"This copy is already in Save History.": "Die Kopie ist bereits im Spielstandverlauf.",
 "Protect from deletion": "Vor dem Löschen schützen",
 "Save History": "Spielstandverlauf",
 "Search saves": "Spielstände suchen",

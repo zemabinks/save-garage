@@ -1,4 +1,11 @@
 {
+"Keep a copy": "Zachowaj kopię",
+"Last saved edit": "Ostatnia zapisana edycja",
+"Original opened here": "Otwarty tu oryginał",
+"Saved checkpoint": "Zapisany punkt",
+"This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.": "Odszyfrowana kopia pozostanie w historii zapisów na tym komputerze. Niezapisane zmiany zostaną pominięte.",
+"Copy kept in Save History.": "Kopia zachowana w historii zapisów.",
+"This copy is already in Save History.": "Ta kopia jest już w historii zapisów.",
 "Protect from deletion": "Chroń przed usunięciem",
 "Save History": "Historia zapisów",
 "Search saves": "Szukaj zapisów",

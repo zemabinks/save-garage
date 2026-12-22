@@ -1,4 +1,11 @@
 {
+"Keep a copy": "الاحتفاظ بنسخة",
+"Last saved edit": "آخر تعديل محفوظ",
+"Original opened here": "النسخة الأصلية المفتوحة هنا",
+"Saved checkpoint": "نقطة حفظ",
+"This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.": "يحتفظ بنسخة مفكوكة التشفير في سجل الحفظ على هذا الكمبيوتر. لا يشمل التغييرات غير المحفوظة.",
+"Copy kept in Save History.": "تم حفظ النسخة في سجل الحفظ.",
+"This copy is already in Save History.": "النسخة موجودة بالفعل في سجل الحفظ.",
 "Protect from deletion": "الحماية من الحذف",
 "Save History": "سجل الحفظ",
 "Search saves": "البحث في ملفات الحفظ",

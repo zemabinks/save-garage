@@ -1,4 +1,11 @@
 {
+"Keep a copy": "Giữ bản sao",
+"Last saved edit": "Bản chỉnh sửa đã lưu gần nhất",
+"Original opened here": "Bản gốc mở tại đây",
+"Saved checkpoint": "Điểm lưu",
+"This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.": "Giữ một bản sao đã giải mã trong lịch sử trên máy này. Không bao gồm thay đổi chưa lưu.",
+"Copy kept in Save History.": "Đã giữ bản sao trong lịch sử.",
+"This copy is already in Save History.": "Bản sao này đã có trong lịch sử.",
 "Protect from deletion": "Bảo vệ khỏi bị xóa",
 "Save History": "Lịch sử bản lưu",
 "Search saves": "Tìm bản lưu",

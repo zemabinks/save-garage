@@ -1,4 +1,11 @@
 {
+"Keep a copy": "保留副本",
+"Last saved edit": "上次保存的编辑",
+"Original opened here": "在此打开的原始存档",
+"Saved checkpoint": "已保存的检查点",
+"This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.": "解密后的副本将保留在此电脑的存档历史中。不包含未保存的更改。",
+"Copy kept in Save History.": "副本已保留在存档历史中。",
+"This copy is already in Save History.": "存档历史中已有此副本。",
 "Protect from deletion": "防止删除",
 "Save History": "存档历史",
 "Search saves": "搜索存档",

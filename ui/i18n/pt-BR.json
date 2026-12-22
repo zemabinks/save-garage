@@ -1,4 +1,11 @@
 {
+"Keep a copy": "Manter uma cópia",
+"Last saved edit": "Última edição salva",
+"Original opened here": "Original aberto aqui",
+"Saved checkpoint": "Ponto salvo",
+"This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.": "Uma cópia descriptografada ficará no histórico deste computador. As alterações não salvas serão excluídas da cópia.",
+"Copy kept in Save History.": "Cópia mantida no histórico.",
+"This copy is already in Save History.": "Esta cópia já está no histórico.",
 "Protect from deletion": "Proteger contra exclusão",
 "Save History": "Histórico de jogos salvos",
 "Search saves": "Buscar jogos salvos",

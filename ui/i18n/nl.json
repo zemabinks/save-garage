@@ -1,4 +1,11 @@
 {
+"Keep a copy": "Kopie bewaren",
+"Last saved edit": "Laatst opgeslagen bewerking",
+"Original opened here": "Hier geopend origineel",
+"Saved checkpoint": "Opgeslagen controlepunt",
+"This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.": "Een ontsleutelde kopie blijft in de opslaggeschiedenis op deze computer. Niet-opgeslagen wijzigingen worden uitgesloten.",
+"Copy kept in Save History.": "Kopie bewaard in de opslaggeschiedenis.",
+"This copy is already in Save History.": "Deze kopie staat al in de opslaggeschiedenis.",
 "Protect from deletion": "Tegen verwijderen beschermen",
 "Save History": "Opslaggeschiedenis",
 "Search saves": "Opgeslagen spellen zoeken",

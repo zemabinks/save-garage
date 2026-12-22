@@ -3464,3 +3464,16 @@ prevents an old dialog from overwriting a later protection change. This metadata
 `save-history.json` in the app data folder, separate from slot notes and game data.
 Protection blocks removal from Save History, including deleting a download containing a
 protected recovery. It does not prevent edits, external file operations or a drive failure.
+
+### Fork · Standalone save checkpoints
+
+POST `/api/local-checkpoint` on loopback with `{selectionId, slot, original}`.
+Available for a single standalone local save outside jobs, excluding cloud sessions
+and encrypted imports. With `original: true`, the copy uses the opened JSAV in the
+editor (after any import padding normalization). Otherwise it uses the committed edit
+if present. Pending edits are excluded. This creates a separate **decrypted** local
+library entry under the configured data directory. It does not open or export it.
+Equal bytes from that slot in the same source session reuse the same id.
+The result is `{id, duplicate}`. The library's `checkpoint` contains the original
+flag and up to 60 change labels. Reopening checks the JSAV digest and uses the ordinary
+validation, platform and open-as-copy paths. No automatic pruning.

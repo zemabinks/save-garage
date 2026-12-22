@@ -6928,6 +6928,92 @@ def backup_slots(session):
     return {name: s['title'] for name, s in backup_saves(session).items()}
 
 
+def checkpoint_info(folder, data=None):
+    """Only our explicit copies have a manifest. Older local edits stay readable."""
+    path = folder / 'checkpoint.json'
+    try:
+        if path.is_symlink():
+            raise ValueError()
+        try:
+            size = path.stat().st_size
+        except FileNotFoundError:
+            return None
+        if not path.is_file() or size > 65536:
+            raise ValueError()
+        info = json.loads(path.read_text('utf-8'))
+        if (info['v'] != 1 or type(info['original']) is not bool or not isinstance(info['changes'], list)
+                or len(info['changes']) > 60 or any(not isinstance(c, str) or len(c) > 120 for c in info['changes'])
+                or not re.fullmatch('[a-f0-9]{64}', info['sha256'])
+                or (data is not None and hashlib.sha256(data).hexdigest() != info['sha256'])):
+            raise ValueError()
+        return info
+    except (OSError, KeyError, TypeError, ValueError, RecursionError):
+        raise Fail('invalid_recovery_file') from None
+
+
+def local_checkpoint(body):
+    """Create one independent library entry without opening it or changing the session."""
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        if (not STATE.get('localEdit') or STATE.get('xboxCloudSession') or STATE.get('encrypted')
+                or len(STATE['slots']) != 1 or type(body.get('original')) is not bool):
+            raise Fail('selection_changed')
+        slot = STATE['slots'][0]
+        source = Path(STATE['session'])
+        root = DATA / 'decrypted-edits'
+        if source.parent != root or not _inside(source, DATA):
+            raise Fail('bad_slot')
+        original = body['original'] or not slot['modified']
+        name, data = export_save({'selectionId': [body.get('selectionId')], 'slot': [body.get('slot')]},
+                                 original=original)
+        digest = hashlib.sha256(data).hexdigest()
+        # Dedupe within the same source, never conflate two accounts or platform containers.
+        identity = hashlib.sha256((source.name + '/' + name + '/' + digest).encode('ascii')).hexdigest()[:24]
+        dest = root / identity
+        if dest.exists() or dest.is_symlink():
+            path = dest / 'edited' / name
+            if (not _inside(dest, DATA) or not _inside(path.parent, dest) or path.is_symlink()
+                    or not checkpoint_info(dest, data) or not path.is_file() or path.stat().st_size != len(data)
+                    or path.read_bytes() != data):
+                raise Fail('invalid_recovery_file')
+            return {'id': identity, 'duplicate': True}
+        changes = [] if original else [str(c.get('label') or c.get('kind') or '')[:120]
+                                       for c in (slot.get('changes') or [])[:60]]
+        info = {'v': 1, 'original': original, 'sha256': digest, 'changes': changes}
+        temp = root / ('.checkpoint-' + secrets.token_hex(12))
+        try:
+            temp.mkdir(mode=0o700)
+            (temp / 'edited').mkdir()
+            write_whole(temp / 'edited' / name, data, sync=True)
+            write_whole(temp / 'checkpoint.json', json.dumps(info, ensure_ascii=False), sync=True)
+            if slot.get('savedAt'):
+                write_whole(temp / SAVED_AT, str(slot['savedAt']), sync=True)
+            slotnotes.write_key_file(temp, file_note_key(source, name))
+            parent = read_from_download(source)
+            if parent:
+                write_whole(temp / FROM_DOWNLOAD, parent, sync=True)
+            if STATE.get('platform'):
+                if not _inside(source / 'platform', source):
+                    raise Fail('invalid_recovery_file')
+                for path in ('platform', 'platform/info.json', 'platform/container.asav', 'platform/base.zip'):
+                    if (source / path).is_symlink():
+                        raise Fail('bad_slot')
+                platform = platform_reload(source)
+                if not platform:
+                    raise Fail('invalid_recovery_file')
+                platform_keep(temp, name, data, platform)
+            checkpoint_info(temp, (temp / 'edited' / name).read_bytes())
+            os.replace(temp, dest)
+            sync_dir(root)
+        except OSError as exc:
+            raise Fail('history_write_failed') from exc
+        finally:
+            if temp.exists():
+                shutil.rmtree(temp, ignore_errors=True)
+        return {'id': identity, 'duplicate': False}
+
+
 def local_edit_files():
     """The files edited on their own: {'id', 'name', 'modified', 'platform', 'savedAt', 'encrypted'}, platform being where
     a save opened from another platform came from (its platform/info.json), else None, savedAt when the PS5 wrote the
@@ -6937,6 +7023,8 @@ def local_edit_files():
     entries = []
     for f in (DATA / 'decrypted-edits').glob('*/edited/*'):
         if re.fullmatch(r'SARC[0-9]{4}|memory\.dat', f.name) and re.fullmatch('[0-9a-f]{24}', f.parents[1].name):
+            if f.is_symlink() or not f.is_file() or not _inside(f.parent, DATA):
+                continue
             try:
                 source = json.loads((f.parents[1] / 'platform' / 'info.json').read_text('utf-8')).get('source')
             except (OSError, ValueError, AttributeError):
@@ -6945,9 +7033,15 @@ def local_edit_files():
                 saved = savetimes.checked((f.parents[1] / SAVED_AT).read_text('ascii').strip())
             except (OSError, ValueError):
                 saved = None
+            try:
+                info = checkpoint_info(f.parents[1])
+                if info:
+                    info = {'original': info['original'], 'changes': info['changes']}
+            except Fail:
+                info = {'invalid': True}
             key = file_note_key(f.parents[1], f.name)
             entries.append({'id': f.parents[1].name, 'name': f.name, 'modified': int(f.stat().st_mtime), 'size': f.stat().st_size,
-                            'platform': source if source in ('ps5', 'xbox', 'victory', 'whiplash', 'pcport', 'vodka') else None, 'savedAt': saved,
+                            'checkpoint': info, 'platform': source if source in ('ps5', 'xbox', 'victory', 'whiplash', 'pcport', 'vodka') else None, 'savedAt': saved,
                             'encrypted': (f.parents[1] / ENC_DIR / 'info.json').is_file(),
                             'noteKey': key, 'note': note_store().get(key)})      # 1.58.0 (#306): its own name and note
     return sorted(entries, key=lambda e: e['modified'], reverse=True)
@@ -7170,7 +7264,7 @@ def local_result(slot):
     return output if output.exists() else Path(slot['dir']) / slot['inner']
 
 
-def export_save(query):
+def export_save(query, *, original=False):
     """Snapshot one decrypted story save. Never fall back to the original when a committed edit is missing."""
     with LOCK:
         if not STATE.get('session') or not STATE.get('selectionId') or query.get('selectionId') != [STATE['selectionId']]:
@@ -7190,7 +7284,7 @@ def export_save(query):
         folder = root / 'dec' / name
         if Path(slot['dir']) != folder:
             raise Fail('bad_slot')
-        if slot['modified']:
+        if slot['modified'] and not original:
             folder = root / 'edited' if STATE.get('localEdit') else root / 'mod' / name
         path = folder / inner
         try:
@@ -11589,6 +11683,8 @@ class H(BaseHTTPRequestHandler):
                                saved_at=saves[name]['savedAt'], note_key=download_note_key(session, name),
                                from_download=backup)
                 return self._send(200, public_state())
+            if path == '/api/local-checkpoint':
+                return self._send(200, local_checkpoint(body))
             if path == '/api/local-reopen':
                 entry = next((e for e in local_edit_files() if e['id'] == body.get('id')), None)
                 if not entry:
@@ -11598,7 +11694,9 @@ class H(BaseHTTPRequestHandler):
                     raise Fail('invalid_recovery_file')
                 kept = platform_reload(DATA / 'decrypted-edits' / entry['id'])
                 enc = DATA / 'decrypted-edits' / entry['id'] / ENC_DIR       # opened from an encrypted image: still exportable
-                open_decrypted(entry['name'], saved.read_bytes(), (kept or {}).get('info', {}).get('title') or enc_title(enc) or '',
+                data = saved.read_bytes()
+                checkpoint_info(saved.parents[1], data)
+                open_decrypted(entry['name'], data, (kept or {}).get('info', {}).get('title') or enc_title(enc) or '',
                                kept, saved_at=entry['savedAt'], encrypted=enc if entry['encrypted'] else None,
                                note_key=file_note_key(DATA / 'decrypted-edits' / entry['id'], entry['name']),
                                from_download=read_from_download(DATA / 'decrypted-edits' / entry['id']))

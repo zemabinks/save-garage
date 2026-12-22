@@ -1,4 +1,11 @@
 {
+"Keep a copy": "Сохранить копию",
+"Last saved edit": "Последнее сохранённое изменение",
+"Original opened here": "Открытый здесь оригинал",
+"Saved checkpoint": "Контрольная точка",
+"This keeps a decrypted copy in Save History on this computer. Unsaved changes are excluded.": "Расшифрованная копия останется в истории сохранений на этом компьютере. Несохранённые изменения не войдут в копию.",
+"Copy kept in Save History.": "Копия сохранена в истории.",
+"This copy is already in Save History.": "Копия уже есть в истории.",
 "Protect from deletion": "Защитить от удаления",
 "Save History": "История сохранений",
 "Search saves": "Поиск сохранений",
