@@ -184,7 +184,8 @@ assert.deepEqual(action(first, build(null, first.lsig)), ['load']);
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_render_shop_rows_and_gates(self):
         vehicles = section('  function stVehicleIds()', '  function stAllCars(X)')
-        code = vehicles + section('  const GE_GROUPS =', '  // 1.57.0 PAINT FINISH') + section(
+        strip = section('  function stStrip(html, refresh)', '  function stEmergencyCount(')
+        code = vehicles + strip + section('  const GE_GROUPS =', '  // 1.57.0 PAINT FINISH') + section(
             '  const ST_GROUPS_HQ =', '  function stInfoHq(') + section(
             '  function stShopExtras(', '  // EXPCODES\' FORK: IMPORT 3D MODELS. A folder')
         code += section('  const ST_PLATE_DESIGN =', '  // EXPCODES\' FORK: TYRE WALL AND TREAD PICTURES')
