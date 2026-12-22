@@ -5509,29 +5509,36 @@ def _choice(choice):
                        for sl in tr['slots'] or ()):
         raise fl.FeatureError('experimental_only')
     # CONDITION (1.57.0, EXPERIMENTAL, not tested on a PS5; vehstats.py): [{'key': record id, 'repair', 'refuel', 'clean':
-    # bools or explicit fuelLevel / dirtLevel fractions}] for cars whose record is in the street form
+    # bools or explicit fuel (or fuelLevel) / dirtLevel fractions}] for cars whose record is in the street form
     cond_raw = choice.get('condition')
     cond_raw = [] if cond_raw is None else cond_raw
     if not isinstance(cond_raw, list):
         raise fl.FeatureError('bad_request')
     condition = []
     for x in cond_raw:
-        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'repair', 'refuel', 'clean', 'fuelLevel', 'dirtLevel'} or \
+        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'repair', 'refuel', 'clean', 'fuel', 'fuelLevel', 'dirtLevel'} or \
                 any(not isinstance(x.get(k, False), bool) for k in ('repair', 'refuel', 'clean')):
             raise fl.FeatureError('bad_request')
+        fuel = x.get('fuel')                            # a fuel LEVEL, 0.0 to 1.0 of the tank (None: no level asked)
+        if fuel is not None:                            # reject a non-number, NaN, inf or out of range (0.0 <= nan fails)
+            if isinstance(fuel, bool) or not isinstance(fuel, (int, float)) or not 0.0 <= fuel <= 1.0:
+                raise fl.FeatureError('bad_request')
+            fuel = float(fuel)
         key = _hexid(x['key'], 'bad_request')
         if not key or any(c['key'] == key for c in condition):
             raise fl.FeatureError('bad_request')
         want = {k: x.get(k, False) for k in ('repair', 'refuel', 'clean')}
+        if fuel is not None and 'fuelLevel' in x:
+            raise fl.FeatureError('bad_request')
         for field, shortcut in (('fuelLevel', 'refuel'), ('dirtLevel', 'clean')):
             if field in x:
                 value = x[field]
                 if want[shortcut] or type(value) not in (int, float) or not 0 <= value <= 1:
                     raise fl.FeatureError('bad_request')
                 want[field] = value
-        if not any(want.values()) and 'fuelLevel' not in want and 'dirtLevel' not in want:
+        if fuel is None and not any(want.values()) and 'fuelLevel' not in want and 'dirtLevel' not in want:
             raise fl.FeatureError('bad_request')
-        condition.append(dict(want, key=key))
+        condition.append(dict(want, key=key, fuel=fuel))
     if condition and not exp:
         raise fl.FeatureError('experimental_only')
     if renumber and not exp:                            # RECORD NUMBERS: not tested on a PS5
@@ -7709,7 +7716,7 @@ def apply(b, choice):
     'radios': [{'guid': 16 hex, 'key': record id, 'model': model hash, 'before': current station,
     'station': selected station}] (optional, experimental only, lowercase hex strings)
     'condition': [{'key': record id, 'repair': bool, 'refuel': bool, 'clean': bool,
-                   'fuelLevel': number, 'dirtLevel': number}] (optional levels in 0..1, experimental only:
+                   'fuel' or 'fuelLevel': number, 'dirtLevel': number}] (optional levels in 0..1, experimental only:
     VEHICLE STATS AND CONDITION), 'renumber': 'all' | [record id ...] (optional, experimental only: RECORD NUMBERS,
     after untrack), 'experimental': bool,
     'autosave': bool (optional)} -> (new bytes, log).
@@ -8001,7 +8008,7 @@ def _apply_condition(b, conds):
                 if not bounds['min'] <= c[field] <= bounds['max']:
                     raise fl.FeatureError('bad_request')
         new = vst.restore(raw, tl, c['repair'], c['refuel'], c['clean'],
-                          fuel_level=c.get('fuelLevel'), dirt_level=c.get('dirtLevel')) if tl else None
+                          fuel=c.get('fuel'), fuel_level=c.get('fuelLevel'), dirt_level=c.get('dirtLevel')) if tl else None
         if new is None:
             raise fl.FeatureError('read_only')
         r = rows[0]
@@ -8015,7 +8022,10 @@ def _apply_condition(b, conds):
             costs.append((r, r['cols'][V_REPAIR], 0))
         mh = _record_model(raw)
         label = model_label(mh) if mh in MODELS else fl.hexid(r['item'])
-        done = [w for w, on in (('repaired', c['repair']), ('refuelled', c['refuel']), ('cleaned', c['clean'])) if on]
+        done = [w for w, on in (('repaired', c['repair']), ('refuelled', c['refuel'] and c.get('fuel') is None),
+                                ('cleaned', c['clean'])) if on]
+        if c.get('fuel') is not None:                   # an explicit fuel level (wins over refuel; see vehstats.restore)
+            done.append('fuel set to %d%%' % round(c['fuel'] * 100))
         for field, label_part in (('fuelLevel', 'fuel'), ('dirtLevel', 'dirt')):
             if field in c:
                 done.append('%s %.7g%%' % (label_part, c[field] * 100))
