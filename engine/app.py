@@ -11640,12 +11640,24 @@ class H(BaseHTTPRequestHandler):
                         break
                     left -= len(got)
                 raise Fail('draft_too_big')
+            if urlsplit(self.path).path == '/api/creations' and n > 160 * 1024:
+                raise Fail('bad_request')
             if urlsplit(self.path).path == '/api/studio-presets' and n > 16 * 1024 * 1024:
                 raise Fail('bad_request')
             if n > MAX_JSON_BODY:
                 raise Fail('bad_request', 'Content-Length %d' % n)
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
+            if path == '/api/creations':
+                import creations
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                    raise Fail('forbidden')
+                try:
+                    return self._send(200, creations.request(DATA, body))
+                except ValueError as exc:
+                    raise Fail('creation_conflict' if str(exc) == 'creation_conflict' else 'invalid_creation')
+                except (sqlite3.Error, OSError):
+                    raise Fail('creation_storage')
             if path == '/api/studio-presets':
                 import studio_presets
                 if not ipaddress.ip_address(self.client_address[0]).is_loopback or not isinstance(body, dict):
