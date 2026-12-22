@@ -90,6 +90,29 @@ const base = 'http://127.0.0.1:8123';
       console.log(width,scale,layout);
       assert(layout.tiles>0 && layout.tiles<=60 && !layout.overlap && !layout.overflow);
     }
+    // A long warning in a nested grid used to make the entire wardrobe twice
+    // as wide as the window, even while the disclosure was closed.
+    await page.evaluate(()=>{
+      document.body.innerHTML=`<div class="wd-stage"><div class="wd3-intro">
+        <div class="wd3-intro-act"><button class="btn primary">Unlock all clothing</button></div>
+        <div class="wd3-intro-more"><div class="wd3-bulk"><details class="note-fold">
+          <summary><span>Not finished in this save, with a step that has you change clothes in the wardrobe</span></summary>
+          <p>Check your progress.</p>
+        </details></div></div></div></div>`;
+    });
+    for (const [width,scale] of [[390,1],[1024,1.5],[320,2]]) {
+      await page.setViewportSize({width,height:800});
+      for (const open of [false,true]) {
+        const fits=await page.evaluate(({open,scale})=>{
+          document.documentElement.style.fontSize=16*scale+'px';
+          document.querySelector('details').open=open;
+          const text=document.querySelector('summary span');
+          return document.documentElement.scrollWidth<=innerWidth &&
+            text.scrollWidth<=text.clientWidth+1 && text.scrollHeight<=text.clientHeight+1;
+        },{open,scale});
+        assert(fits,'Wardrobe warning must wrap at '+width+'px');
+      }
+    }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(err=>{ console.error(err); process.exitCode = 1; });

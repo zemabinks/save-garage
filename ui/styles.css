@@ -999,7 +999,7 @@ img[src$="jason-portrait-1200.webp"] { --eyes-x: .525; --eyes-y: .275; }
 .wd-who-card:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 2px; }
 
 .ga-tabs.wd-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }   /* .ga-tabs.wd-tabs: wins over .ga-tabs' 4 columns below */
-.wd-stage { display: grid; gap: var(--sg-space-5); min-width: 0; }
+.wd-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sg-space-5); min-width: 0; }
 .wd-stage-card { padding: var(--sg-space-4); border-radius: var(--sg-radius-lg, var(--sg-radius-md)); background: var(--sg-surface-1); border: 1px solid var(--sg-line-1); box-shadow: var(--sg-elev-1); min-width: 0; }
 /* the new Wardrobe (preview; ui/wardrobe/, its own stylesheets): the switch above it, one line where it fits, and no page
    scrolling under the editor while a phone has it full screen */
@@ -5407,7 +5407,8 @@ details.st3-acct[open] > summary { margin-bottom: var(--sg-space-3); }
 .wd3-intro-t { flex: 1 1 16rem; margin: 0; font-size: 1.02rem; line-height: 1.45; color: var(--sg-text-1); }
 .wd3-intro-act .btn { min-height: 3rem; padding-inline: 1.3rem; }
 .wd3-intro-more { flex-basis: 100%; min-width: 0; padding-top: var(--sg-space-3); border-top: 1px solid var(--sg-line-1); }
-.wd3-bulk { display: grid; gap: .3rem; }
+.wd3-bulk { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+.wd3-bulk details.note-fold > summary span { white-space: normal; overflow-wrap: anywhere; }
 .wd3-bulk > .row { margin: 0; }
 .wd3-bulk > .callout { margin: .3rem 0 0; }
 .wd3-bulk .wd-bulk-switches { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; }
