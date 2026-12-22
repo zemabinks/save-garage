@@ -17848,7 +17848,9 @@
     return S.autoHint;
   }
   const autoHint = st => `<div class="callout info autosave-hint" role="note"><strong>Tip: a manual save is safer to edit and load.</strong>
-      <span>The game writes over the Autosave as soon as it saves again, so edits to it are easy to lose. ${(st.slots || []).some(x => !isAuto(x)) ? 'Pick one of your manual saves from the Choose a save list and edit that one, or use Copy these edits to a manual save below.' : 'In the game, make a manual save (pause menu, Game, Save), then download again and edit that save.'} Load it from Load Game.</span>
+      <span>${(st.slots || []).some(x => !isAuto(x))
+        ? 'The game writes over the Autosave as soon as it saves again, so edits to it are easy to lose. Pick one of your manual saves from the Choose a save list and edit that one, or use Copy these edits to a manual save below. Load it from Load Game.'
+        : 'The game writes over the Autosave as soon as it saves again, so edits to it are easy to lose. In the game, make a manual save (pause menu, Game, Save), then download again and edit that save. Load it from Load Game.'}</span>
       <div class="row">${(st.slots || []).some(x => !isAuto(x)) ? `<button class="btn small" data-act="copy-open-manual">${ic('copy')}Copy these edits to a manual save</button>` : ''}<button class="btn small quiet" data-act="auto-hint-ok">Got it</button></div></div>`;
   // the whole save after the Wardrobe and Garage picks: what they add, the size, and the Autosave's limit
   function editSize(file) {
