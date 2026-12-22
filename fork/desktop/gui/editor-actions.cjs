@@ -356,6 +356,22 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
       await sections.click();
       assert.equal(await sections.getAttribute('aria-expanded'),'false');
     }
+    // A tall pending bar must leave the form usable on a short screen. A deliberate
+    // expansion persists and a question always wins over a folded summary.
+    await page.setViewportSize({width:320,height:560});
+    await page.evaluate(()=>editor.stage());
+    const smallToggle=q('#pending .pending-fold');
+    assert.equal(await smallToggle.getAttribute('aria-expanded'),'false');
+    assert((await metrics()).bar<105);
+    await smallToggle.press('Enter');
+    await page.evaluate(()=>editor.renderPending());
+    assert.equal(await smallToggle.getAttribute('aria-expanded'),'true');
+    assert(await q('#pending [data-act=save]').isVisible());
+    await smallToggle.click();
+    await page.evaluate(()=>{editor.S.saveAsk={file:editor.slot.file,kind:'risky'};editor.renderPending();});
+    assert(await q('#pending [data-act="sv3-ask-no"]').isVisible());
+    await q('[data-act="sv3-ask-no"]').click();
+    await page.evaluate(()=>{delete editor.draft.money.bank;editor.renderPending();});
     await page.setViewportSize({width:1280,height:720});
     const exp = q('.edit-nav [data-act="local-export"]');
     const find = q('.edit-nav [data-act="find-open"]');

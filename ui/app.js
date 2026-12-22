@@ -36500,6 +36500,12 @@
     const rising = pendingEl.hidden || pendingEl.classList.contains('is-leaving');
     pendingEl.classList.remove('is-leaving');
     pendingEl.hidden = false;
+    // Measure the actual translated bar once on first display. Leave enough room to
+    // edit on small windows. A deliberate expansion or a warning always stays open.
+    if (rising && foldable && !S.pendingFold && pendingEl.offsetHeight > window.innerHeight / 3) {
+      S.pendingFold = {file: s.file, selectionId: st.selectionId};
+      return renderPendingBar();
+    }
     if (rising && motionOK()) { pendingEl.classList.remove('is-rising'); void pendingEl.offsetWidth; pendingEl.classList.add('is-rising'); }   // the bar rises with the first change
     barHeight();
   }
