@@ -21373,7 +21373,8 @@
       <section class="st-view">
         <div class="st-stage" data-ge3d-host data-no-i18n tabindex="0" role="img" aria-label="${esc(`${T('3D model')}: ${car.label}`)}"></div>
         <div class="st-cams" role="group" aria-label="${esc(T('View controls'))}">${cam('left', 'Turn left', '⟲')}${cam('in', 'Zoom in', ic('plus'))}${cam('reset', 'Reset view', ic('refresh'))}${cam('out', 'Zoom out', ic('minus'))}${cam('right', 'Turn right', '⟳')}<button type="button" data-act="ge-photo" aria-haspopup="dialog" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Photo mode'))}" title="${esc(T('Photo mode'))}">${ic('camera')}</button><button type="button" data-act="ge-spin" aria-pressed="${!!vw?.spin}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Turntable'))}" title="${esc(T('Turntable'))}">${ic('refresh')}</button>${vw?.hasSirens ? `<button type="button" data-act="ge-lights" aria-pressed="${!!vw.sirens.on}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Light bar'))}" title="${esc(T('Light bar'))}">${ic('sparkles')}</button>` : ''}<button type="button" class="st-solo" data-act="pm-solo" aria-pressed="${!!GE.solo}" ${loaded && !GE.busy ? '' : 'disabled'} title="${esc(T('Hide this car and show only the parts from other cars. Click one to hide or remove it.'))}">${esc(T(GE.solo ? 'Show car' : 'Parts only'))}</button></div>
-        <p class="st-msg${GE.err ? ' is-err' : ''}" role="status" aria-live="polite">${esc(GE.msg)}</p>
+        <p class="st-msg${GE.err ? ' is-err' : ''}${GE.hqFailure ? ' is-fallback' : ''}" role="status" aria-live="polite">${esc(GE.msg)}</p>
+        ${!GE.busy && (GE.fail || GE.hqFailure) ? `<button type="button" class="st-chip st-model-retry" data-act="ge-retry">${esc(T('Try again'))}</button>` : ''}
         ${toast}
       </section>
       <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>${typeof stHqBar === 'function' ? stHqBar(s, car, 'search') : ''}${stTipsOn() ? stTips() : ''}${expNudge}
@@ -24929,7 +24930,8 @@
         <div class="st-stage" data-ge3d-host data-no-i18n tabindex="0" role="img" aria-label="${esc(`${T('3D model')}: ${car.label}`)}"></div>
         ${ST.cat === 'discover' && ST.rz && !ST.g && !ST.all ? `<div class="st-rz"><div class="st-rz-host" data-rz-host aria-busy="true" data-no-i18n></div><span class="st-rz-cap">${esc(T('Randomizer'))} · ${nf.format(ST.rz.rows?.length || 0)} ${esc(T('random parts'))} · ${esc(T('click a part to put it on your car'))}</span></div>` : ''}
         <div class="st-cams" role="group" aria-label="${esc(T('View controls'))}">${cam('left', 'Turn left', '⟲')}${cam('in', 'Zoom in', ic('plus'))}${cam('reset', 'Reset view', ic('refresh'))}${cam('out', 'Zoom out', ic('minus'))}${cam('right', 'Turn right', '⟳')}<button type="button" data-act="ge-photo" aria-haspopup="dialog" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Photo mode'))}" title="${esc(T('Photo mode'))}">${ic('camera')}</button><button type="button" data-act="ge-spin" aria-pressed="${!!vw?.spin}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Turntable'))}" title="${esc(T('Turntable'))}">${ic('refresh')}</button>${vw?.hasSirens ? `<button type="button" data-act="ge-lights" aria-pressed="${!!vw.sirens.on}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Light bar'))}" title="${esc(T('Light bar'))}">${ic('sparkles')}</button>` : ''}<button type="button" class="st-solo" data-act="pm-solo" aria-pressed="${!!GE.solo}" ${loaded && !GE.busy ? '' : 'disabled'} title="${esc(T('Hide this car and show only the parts from other cars. Click one to hide or remove it.'))}">${esc(T(GE.solo ? 'Show car' : 'Parts only'))}</button></div>
-        <p class="st-msg${GE.err ? ' is-err' : ''}" role="status" aria-live="polite">${esc(GE.msg)}</p>
+        <p class="st-msg${GE.err ? ' is-err' : ''}${GE.hqFailure ? ' is-fallback' : ''}" role="status" aria-live="polite">${esc(GE.msg)}</p>
+        ${!GE.busy && (GE.fail || GE.hqFailure) ? `<button type="button" class="st-chip st-model-retry" data-act="ge-retry">${esc(T('Try again'))}</button>` : ''}
         ${GE.basic && !GE.msg ? `<p class="st-basic">${esc(T('Basic model while wheels from another vehicle are on, so they show'))}</p>` : ''}
         ${toast}
       </section>
@@ -28738,6 +28740,25 @@
     }
     if (ST.fitDrag && !ST.fitDrag.el.isConnected) ST.fitDrag = null;
     const hq = mmHqSpec(s.file, car, stOn ? ST.fitDrag : null);  // EXPCODES' FORK: HIGH-QUALITY CARS
+    // A broken HQ body falls back only in the renderer. The catalogue,
+    // draft and the user's HQ preference remain unchanged.
+    const missing = GE.hqFailure;
+    if (missing && (missing.file !== s.file || missing.id !== car.id || missing.model !== car.model
+        || !hq || missing.library !== MMHQ.data || missing.body !== hq.body?.url)) GE.hqFailure = null;
+    const art = () => {
+      if (!stOn || !host.querySelector || host.querySelector('[data-ge-art]')) return;
+      const card = main.querySelector('.st-car.is-on');
+      if (card?.dataset.car !== car.id) return;
+      const original = card.querySelector('.st-car-pic img');
+      if (!original) return;
+      const image = original.cloneNode(false);
+      image.dataset.geArt = '';
+      image.loading = 'eager';
+      image.sizes = '640px';
+      image.addEventListener('error', () => image.remove(), {once:true});
+      host.setAttribute('aria-label', T('Vehicle artwork') + ' · ' + car.label);
+      host.append(image);
+    };
     // A redraw reuses the previous canvas. Never leave it on a car that has
     // no model, or let a late response put it back under the new car's name.
     const unavailable = pending => {
@@ -28746,6 +28767,7 @@
       GE.basic = GE.hqNow = GE.hdBody = false;
       GE.err = false;
       GE.msg = T(pending ? 'Looking for a 3D model…' : 'No 3D model yet.');
+      if (!pending) art();
       const msg = main.querySelector('.ge-msg, .st-msg');
       if (msg) { msg.textContent = GE.msg; msg.classList.remove('is-err'); }
     };
@@ -28755,8 +28777,8 @@
     // the car on Save Garage's own model, which fits those
     const lookOn = !!hq?.lookWheels && Object.values(pmStore(s.file, car)).some(m => m && !m.mg && !m.saved && !m.clean && !m.perf && (m.kit != null || m.slot));
     GE.basic = !!(hq && lookOn);
-    GE.hqNow = !!(hq && !lookOn);                        // EXPCODES' FORK: the active model uses imported files; preview its parts on hover
-    if (hq && !lookOn) { const q0 = m3dQuality(), k0 = `${car.id}|hq:${hq.sig}|${q0}`;
+    GE.hqNow = !!(hq && !lookOn && !GE.hqFailure);                        // EXPCODES' FORK: the active model uses imported files; preview its parts on hover
+    if (GE.hqNow) { const q0 = m3dQuality(), k0 = `${car.id}|hq:${hq.sig}|${q0}`;
       if (cargo && stOn && !ST.pv && !GE.busy && k0 === GE.key && GE.viewer?.mmCargoSurface?.(car.model)) cargo.hidden = false;
       // EXPCODES' FORK: the same build with other colours: recoloured in place, no rebuild (mmHqSpec lsig)
       if (k0 === GE.key && !GE.busy && GE.lsig !== hq.lsig && GE.viewer?.mmRelook) { GE.lsig = hq.lsig; GE.viewer.mmRelook(hq.look); return; }
@@ -28770,6 +28792,7 @@
     // failed this session gets the normal ones
     const q = m3dQuality(), tier = (stOn ? stHdOn() : q === 'hd') && !GE.hdMiss.has(car.model) ? 'hd' : 'web';
     const key = `${car.id}|${src.cfg}:${JSON.stringify(view)}:${mm ? 'mm:' + JSON.stringify(pmList(s.file, car)) + (ST.on ? ':' + JSON.stringify(foreign) : '') : JSON.stringify(foreign)}|${stOn ? 'studio' : 'inline'}|${q}|${tier}`;
+    if (key === GE.fail && !GE.busy) art();
     if (key === GE.key || key === GE.fail || GE.busy) return;   // a failed load waits for Load or another car: no retry loop
     geLoad(car, src, view, key, q, foreign, tier);
   }
@@ -28822,12 +28845,16 @@
       GE.viewer.setWindowTint?.(S.ga.ge.tint[car.id] || 0);
       GE.viewer.mmSolo?.(!!GE.solo);
       if (same && GE.viewer.spin) GE.viewer.setSpin(false);
-      GE.key = key; GE.fail = ''; GE.msg = '';
+      GE.key = key; GE.fail = ''; GE.msg = GE.hqFailure ? T('Showing the standard model. Some HQ parts are not visible.') : '';
       drawn = true; m3dDrawn(done);
     } catch (e) {
       if (ctl.signal.aborted || e?.name === 'AbortError') return;
       // HD files that didn't come (not on savegarage.dev yet, refused, or failed the checks): the normal model, at once
-      if (tier === 'hd' && src.gv && !src.hq && e?.code !== 'webgl' && e?.code !== 'module' && e?.code !== 'lost') { GE.hdMiss.add(car.model); GE.key = ''; GE.fail = ''; GE.msg = ''; }
+      if (src.hq && e?.code !== 'webgl' && e?.code !== 'module' && e?.code !== 'lost') {
+        GE.hqFailure = {...GE.loading, library:MMHQ.data, body:src.hq.body?.url};
+        GE.hqNow = false; GE.key = GE.fail = GE.msg = '';
+        geDrop();
+      } else if (tier === 'hd' && src.gv && !src.hq && e?.code !== 'webgl' && e?.code !== 'module' && e?.code !== 'lost') { GE.hdMiss.add(car.model); GE.key = ''; GE.fail = ''; GE.msg = ''; }
       else {
         GE.err = true; GE.msg = M3D_ERR[e?.code] || M3D_ERR.offline; GE.key = ''; GE.fail = key;
         // The viewer retains its previous scene until a replacement succeeds.
@@ -28899,7 +28926,7 @@
   function geClose() {
     document.body.classList.remove('st-open');   // EXPCODES' FORK: CAR EDITOR STUDIO
     GE.ctl?.abort(); GE.ctl = null; GE.busy = false;
-    GE.viewer?.dispose(); GE.viewer = null; GE.el?.remove(); GE.el = null; GE.key = ''; GE.fail = ''; GE.msg = ''; GE.err = false;
+    geDrop(); GE.hqFailure = null; GE.key = ''; GE.fail = ''; GE.msg = ''; GE.err = false;
     S.ga.ge.want = false;
   }
   function geCar() {
@@ -28916,6 +28943,11 @@
       try { geAct(b); } finally { geAct.inner = false; }
       if (before && !stSame(before, stSnap(s.file, car))) { ST.hist.push(before); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = []; geRefresh(); }
       return;
+    }
+    if (a === 'ge-retry') {
+      if (GE.busy) return;
+      GE.hqFailure = null; GE.fail = ''; GE.msg = ''; GE.err = false;
+      E.want = true; geRefresh(); return;
     }
     if (a === 'ge-load') { E.want = true; GE.fail = ''; geMount(); $('[data-ge3d-host]')?.focus({preventScroll: true}); return; }
     // a car's Car Editor Studio button (Your garages, Customize; the Mod shop's of before): the studio on that car

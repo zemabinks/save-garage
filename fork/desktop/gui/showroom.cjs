@@ -13,6 +13,10 @@ const fixture = helper.slice(helper.indexOf('function fixture()'),helper.indexOf
   M3D_MOD = import('./viewer3d.js');
   geSource = () => ({one:{url:'/fixture.glb'}});
   window.view = () => GE.viewer;
+  window.missingBody = () => {
+    mmHqSpec = (...args) => args.length === 3 ? {sig:'absent',body:{url:'/absent.glb'}} : null;
+    geMount();
+  };
   window.studio =`);
 const source = fs.readFileSync(path.join(ui,'app.js'),'utf8');
 const app = source.slice(0,source.lastIndexOf('  takeCarry();')) + '(' + fixture + ')();})();';
@@ -22,11 +26,13 @@ const app = source.slice(0,source.lastIndexOf('  takeCarry();')) + '(' + fixture
   try {
     const p = await browser.newPage({viewport:{width:1360,height:840},reducedMotion:'reduce'});
     const errors = [];
+    let missing = 0;
     p.on('pageerror',err=>{errors.push(err.message);console.error(err.message);});
     await p.route('**/*', route=>{
       const u = new URL(route.request().url());
       if (u.origin !== base) return route.abort();
       if (u.pathname === '/app.js') return route.fulfill({contentType:'text/javascript',body:app});
+      if (u.pathname === '/absent.glb') { missing++; return route.fulfill({status:404,json:{error:'not_found'}}); }
       if (u.pathname === '/fixture.glb') return route.fulfill({path:model,contentType:'model/gltf-binary'});
       if (u.pathname.startsWith('/api/')) return route.fulfill({json:{}});
       const file = path.resolve(ui,'.'+(u.pathname==='/'?'/index.html':u.pathname));
@@ -85,6 +91,13 @@ const app = source.slice(0,source.lastIndexOf('  takeCarry();')) + '(' + fixture
       await p.evaluate(()=>document.exitFullscreen());
     } else await p.keyboard.press('Escape');
     await panel.waitFor({state:'detached'});
+    await p.evaluate(()=>missingBody());
+    await p.waitForFunction(()=>!busy() && view()?.vehicle && document.querySelector('.st-msg.is-fallback'),null,{timeout:15000});
+    assert.equal(missing,1);
+    await p.evaluate(()=>refreshStudio());
+    assert.equal(missing,1);
+    assert.deepEqual(await p.evaluate(()=>!!view()?.vehicle),true);
+    if(process.env.SG_SHOTS) await p.screenshot({path:path.join(process.env.SG_SHOTS,'real-fallback.png')});
     assert.equal(await p.evaluate(()=>snapshot()),state);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}

@@ -47,6 +47,19 @@ function fixture() {
     Object.assign(MMHQ, {state: 'ok', cars: {[cars[0].model]: 'fixture'}});
     return stVehicleRows(s).map(r => [r.who, r.recent, r.hq]);
   };
+  window.breakHQ = () => {
+    window.inspectFallback = () => [GE.loading,GE.hqFailure,GE.msg,GE.key.slice(0,20),ST.on, S.slot];
+    geClose(); S.ga.ge.want = true;
+    window.loads = [];
+    // Isolate renderer fallback from the imported menu catalogue.
+    mmHqSpec = (...args) => args.length === 3 ? {sig:'test',body:{url:'broken.glb'}} : null;
+    M3D_MOD = Promise.resolve({Showroom: class {
+      setQuality() {} setWindowTint() {} resize() {} dispose() {}
+      async loadHQ() { loads.push('hq'); throw new Error('test missing HQ body'); }
+      async loadVehicle() { loads.push('standard'); }
+    }});
+    geMount();
+  };
   window.snapshot = () => JSON.stringify([S.drafts, S.ga.ge.sel, ST.cat, ST.hist, ST.fut]);
   window.look = look => stLookCss(look);
   window.busy = () => GE.busy;
@@ -145,6 +158,9 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
     await page.evaluate(() => { pending.fail(new Error('simulated unavailable model')); window.pending = null; });
     await page.waitForFunction(() => !busy());
     assert.deepEqual(await position(), picked);
+    assert.equal(await page.locator('.st-stage img[data-ge-art]').count(),1);
+    assert.equal(await page.locator('.st-stage canvas').count(),0);
+    if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,'artwork.png')});
     await page.setViewportSize({width: 540, height: 740});
     await list.evaluate(el => el.scrollLeft = 630);
     const narrow = await position();
@@ -244,6 +260,23 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
         assert.deepEqual(issues, [], skin + ' ' + width + ' ' + size + '% ' + issues);
       }
     }
+    const prior = await page.evaluate(()=>snapshot());
+    await page.evaluate(()=>breakHQ());
+    await page.waitForFunction(()=>!busy(),null,{timeout:3500}).catch(async e=>{
+      console.log(await page.evaluate(()=>[window.loads,window.inspectFallback?.()]),errors);
+      throw e;
+    });
+    await page.evaluate(()=>refreshStudio());
+    assert.deepEqual(await page.evaluate(()=>loads),['hq','standard']);
+    assert.match(await page.locator('.st-msg').innerText(),/standard model/i);
+    assert.equal(await page.evaluate(()=>snapshot()),prior);
+    if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,'fallback.png')});
+    await page.locator('[data-act=ge-retry]').click({timeout:3000});
+    await page.waitForFunction(()=>!busy(),null,{timeout:3500}).catch(async e=>{
+      console.log(await page.evaluate(()=>[window.loads,window.inspectFallback?.()]),errors);
+      throw e;
+    });
+    assert.deepEqual(await page.evaluate(()=>loads),['hq','standard','hq','standard']);
     const rows = await page.evaluate(() => seedFinder());
     assert.deepEqual(rows[0], ['jason', false, true]);
     assert.deepEqual(rows.map((r, i) => r[1] ? i : -1).filter(i => i >= 0), [4]);
