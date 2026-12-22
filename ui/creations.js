@@ -24,7 +24,14 @@
 
   window.SGCreations = {open};
   function open(ctx, initial) {
-    const {T,esc,request} = ctx;
+    const {T,esc} = ctx;
+    let enabled=false, canPublish=false;
+    const request=async body=>{
+      const result=await ctx.request(body);
+      enabled=result.community===true; canPublish=enabled && result.publisher===true;
+      el('[data-lib=discover]').hidden=!enabled;
+      return result;
+    };
     const label = k=>esc(T(k));
     const button = (k,t,c='quiet')=>`<button type="button" class="btn small ${c}" data-lib="${k}">${label(t)}</button>`;
     const dialog = document.createElement('dialog');
@@ -37,7 +44,7 @@
           <input type="search" data-search placeholder="${label('Search')}" aria-label="${label('Search')}">
           <select data-type aria-label="${label('Type')}"><option value="">${label('All')}</option>${Object.entries(types).map(([k,v])=>`<option value="${k}">${label(v)}</option>`).join('')}</select>
           <label><input type="checkbox" data-star> ${label('Favorites')}</label>
-          ${button('import','Import','')}
+          ${button('import','Import','')}${button('discover','Community creations')}
         </div><div data-rows></div>
       </section>
       <section data-content hidden></section>
@@ -45,6 +52,7 @@
       <p class="note" role="status" aria-live="polite"></p>
     </div>`;
     const el = q=>dialog.querySelector(q);
+    el('[data-lib=discover]').hidden=true;
     const content=el('[data-content]'), browser=el('[data-browser]'), file=el('[data-file]');
     let rows=[], item=null, busy=false;
     const note = msg=>{ el('[role=status]').textContent=msg ? T(msg) : ''; };
@@ -54,7 +62,7 @@
       const term=el('[data-search]').value.trim().toLowerCase(), type=el('[data-type]').value;
       const matches=rows.filter(x=>(!type||x.kind===type) && (!el('[data-star]').checked||x.favorite) &&
         [x.name,x.description,x.tags,x.author,x.collection,x.target,target(x)].join(' ').toLowerCase().includes(term));
-      el('[data-rows]').innerHTML=matches.map(x=>`<button type="button" data-id="${esc(x.id)}" class="lib-row">
+      browser.querySelector('[data-rows]').innerHTML=matches.map(x=>`<button type="button" data-id="${esc(x.id)}" class="lib-row">
         <span class="lib-thumb">${ctx.thumb(x)}</span>
         <span><strong data-no-i18n>${x.favorite?'★ ':''}${esc(x.name)}</strong>
         <small>${label(types[x.kind])} · ${esc(target(x))}${x.hq?' · MM-HQ':''}</small>
@@ -72,7 +80,7 @@
       item=null; page(); listing();
       (focus && [...dialog.querySelectorAll('[data-id]')].find(x=>x.dataset.id===focus) || el('[data-search]')).focus();
     }
-    const back=button('back','Back');
+    const back=button('back','My creations');
     function details(x) {
       item=x;
       const can=ctx.destination(x);
@@ -86,7 +94,7 @@
         <div class="row">${back}${can?'':button('open','Preview in editor','primary')}
           ${button('favorite',x.favorite?'★ '+T('Favorites'):'Favorites')}
           ${button('edit','Edit')}${button('duplicate','Duplicate')}${button('copy','Copy code')}
-          ${button('export','Export')}${button('delete','Delete')}</div>
+          ${button('export','Export')}${canPublish?button('review','Publish locally'):''}${button('delete','Delete')}</div>
         <textarea data-code readonly hidden rows="4" aria-label="${label('Code')}"></textarea>`);
     }
     function edit(x) {
@@ -109,22 +117,105 @@
       if (!t || t.length>limit) throw Error();
       await inspect(t.startsWith('{') ? fileEntry(t) : await ctx.decode(t));
     }
+    // Optional loopback catalogue. No remote request while browsing personal creations.
+    const community=async body=>{
+      try { return await ctx.community(body); }
+      catch { throw Object.assign(Error(),{code:'community'}); }
+    };
+    let communityPage=0, query='', category='', mine=false, remote=null, prepared=null;
+    async function discover(index) {
+      const result=await community({op:'browse',page:index,kind:category,query,mine});
+      communityPage=index;
+      page(`<h3>${label('Community creations')}</h3><span class="note">${label('Local test only')}</span>
+        <div class="lib-filter">
+          <input type="search" data-query aria-label="${label('Search')}" maxlength="80">
+          <select data-kind aria-label="${label('Type')}">${el('[data-type]').innerHTML}</select>
+          ${canPublish?`<label><input type="checkbox" data-mine> ${label('My creations')}</label>`:''}
+          ${button('find','Search','')}
+        </div>
+        <div data-rows>${result.items.map(x=>`<button type="button" class="lib-row" data-remote="${esc(x.id)}">
+          <span class="lib-thumb">${ctx.thumb(x)}</span><span><strong data-no-i18n>${esc(x.name)}</strong>
+          <small>${label(types[x.kind])} · ${esc(target(x))}${x.hq?' · MM-HQ':''}</small>
+          <small data-no-i18n>${esc(x.author)}</small></span></button>`).join('')}</div>
+        <div class="row">${button('back','My creations')}${index?button('prev','Previous'):''}${result.more?button('next','Next'):''}</div>`);
+      el('[data-query]').value=query;
+      el('[data-kind]').value=category;
+      if (el('[data-mine]')) el('[data-mine]').checked=mine;
+      if (!result.items.length) note('No results');
+    }
+    function communityDetail(x) {
+      remote=x;
+      page(`<div class="lib-heading"><span class="lib-thumb">${ctx.thumb(x)}</span><div>
+        <h3 data-no-i18n>${esc(x.name)}</h3><span data-no-i18n>${esc(x.author)}</span></div></div>
+        <p>${label(types[x.kind])} · ${esc(target(x))}${x.hq?' · MM-HQ':''} · v1</p>
+        <p data-no-i18n>${esc(x.description)}</p><p data-no-i18n>${esc(x.tags)}</p>
+        <p class="note">${label('Created')} ${esc(date(x.published))} · ${label('Modified')} ${esc(date(x.modified))}</p>
+        <p>${esc(ctx.describe(x))}</p><p class="note">${label(ctx.destination(x)||'Check compatibility')}</p>
+        <div class="row">${button('discover','Discover')}${button('receive','Save to library','primary')}
+          ${button('public-code','Copy code')}${x.mine?button('withdraw','Delete'):button('report','Report')}</div>
+        <textarea data-code readonly hidden rows="4" aria-label="${label('Code')}"></textarea>`);
+    }
+    async function review(x) {
+      const {kind,name,description,tags,author,value}=x;
+      const response=await community({op:'prepare',entry:{kind,name,description,tags,author,value}});
+      prepared=response.entry;
+      page(`<h3>${label('Local test only')}</h3>
+        <p>${label('Review the title, author, tags and description for personal details.')}</p>
+        <p data-no-i18n>${esc([name,author,tags,description].filter(Boolean).join(' · '))}</p>
+        <p>${label(types[kind])} · ${esc(target(x))}${x.hq?' · MM-HQ':''}</p>
+        <p>${esc(kind==='vehicle'?T('Parts')+' · '+x.count+' · '+T('The plate will be removed.'):ctx.describe(x))}</p>
+        <label>${label('Code')}<textarea readonly rows="4" data-no-i18n></textarea></label>
+        <div class="row">${button('cancel-review','Cancel')}${button('publish','Publish locally','primary')}</div>`);
+      el('textarea[readonly]').value=await ctx.code({...x,value:prepared.value});
+    }
+    content.addEventListener('keydown',e=>{
+      if (e.key==='Enter' && e.target.matches('[data-query]')) {
+        e.preventDefault(); el('[data-lib=find]').click();
+      }
+    });
+
     async function run(task) {
       if (busy) return;
       busy=true; dialog.setAttribute('aria-busy','true'); note('');
       try { await task(); }
       catch (err) {
-        note(err?.code==='creation_conflict'?'This creation changed. Reopen it.':
+        note(err?.code==='community'?'Community unavailable. Local creations are still available.':
+          err?.code==='creation_conflict'?'This creation changed. Reopen it.':
           err?.code==='creation_storage'?'Could not save this preset.':'Could not read this creation.');
       } finally { busy=false; dialog.removeAttribute('aria-busy'); }
     }
     const update=(x,fields)=>request({op:'edit',id:x.id,revision:x.revision,meta:fields});
     dialog.addEventListener('click',event=>{
       const b=event.target.closest('button');
-      if (!b) return;
+      if (!b || !dialog.contains(b)) return;
       const k=b.dataset.lib;
       if (k==='close') return dialog.close();
       run(async()=>{
+        if (b.dataset.remote) return communityDetail((await community({op:'get',id:b.dataset.remote})).item);
+        if (k==='find') {
+          query=el('[data-query]').value.trim();
+          category=el('[data-kind]').value;
+          mine=!!el('[data-mine]')?.checked;
+          return discover(0);
+        }
+        if (k==='discover') return discover(communityPage);
+        if (k==='next') return discover(communityPage+1);
+        if (k==='prev') return discover(communityPage-1);
+        if (k==='review') return review(item);
+        if (k==='cancel-review') { prepared=null; return details(item); }
+        if (k==='publish' && prepared) {
+          const result=await community({op:'publish',entry:prepared});
+          prepared=null;
+          return communityDetail(result.item);
+        }
+        if (k==='withdraw' && confirm(T('Delete')+' “'+remote.name+'”?')) {
+          await community({op:'delete',id:remote.id}); return discover(0);
+        }
+        if (k==='report' && confirm(T('Report')+' “'+remote.name+'”?')) {
+          await community({op:'report',id:remote.id,reason:'other'}); note('Reported'); return;
+        }
+        if (k==='receive') return inspect(remote);
+
         if (b.dataset.id) return details((await request({op:'get',id:b.dataset.id})).item);
         if (k==='back') return list(item?.id);
         if (k==='import') {
@@ -134,7 +225,7 @@
         }
         if (k==='file') return file.click();
         if (k==='read') return read(el('[data-input]').value);
-        const x=item;
+        const x=k==='public-code'?remote:item;
         if (!x) return;
         if (k==='edit') return edit(x);
         if (k==='duplicate') return edit({...x,id:null,name:x.name.slice(0,59)+' (2)'});
@@ -159,7 +250,7 @@
           a.href=URL.createObjectURL(new Blob([JSON.stringify(portable(x))],{type:'application/json'}));
           a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),30000);
         }
-        if (k==='copy') {
+        if (k==='copy'||k==='public-code') {
           const code=await ctx.code(x);
           try { await navigator.clipboard.writeText(code); note('Share code copied'); }
           catch { const t=el('[data-code]'); t.value=code; t.hidden=false; t.focus(); t.select(); }

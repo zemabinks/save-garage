@@ -18,6 +18,10 @@ def enabled():
     return bool(re.fullmatch('[0-9]{4,5}', port) and 1024 <= int(port) <= 65535)
 
 
+def publisher():
+    return enabled() and bool(re.fullmatch('[a-zA-Z0-9_-]{43,96}', os.environ.get('SAVEGARAGE_COMMUNITY_OWNER', '')))
+
+
 def entry(source):
     """Only these public fields can cross the service boundary, in either direction."""
     check = creations.require
@@ -61,10 +65,12 @@ def validate(body):
 def request(body):
     if not enabled():
         raise ValueError('community_disabled')
+    if isinstance(body, dict) and body.get('op') == 'prepare':
+        return validate(dict(body, op='publish'))
     command = validate(body)
     owner = os.environ.get('SAVEGARAGE_COMMUNITY_OWNER', '')
     headers = {'Content-Type': 'application/json'}
-    if re.fullmatch('[a-zA-Z0-9_-]{43,96}', owner):
+    if publisher():
         headers['Authorization'] = 'Bearer ' + owner
     connection = http.client.HTTPConnection('127.0.0.1', int(os.environ['SAVEGARAGE_COMMUNITY_PORT']), timeout=3)
     try:
@@ -96,4 +102,6 @@ def summary(x):
     validate({'op': 'get', 'id': x['id']})
     for k in PUBLIC:
         creations.text(x[k], creations.FIELDS[k])
+    creations.require(type(x['mine']) is bool and type(x['hq']) is bool and
+                      all(type(x[k]) is int and 0 <= x[k] < 2**53 for k in ('published', 'modified')))
     return {k:x[k] for k in (*PUBLIC, 'kind', 'id', 'mine', 'published', 'modified', 'hq', 'target', 'count')}

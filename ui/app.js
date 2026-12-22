@@ -9410,6 +9410,7 @@
       return x.target===who ? '' : 'Different character';
     };
     window.SGCreations.open({T,esc,valid,title,destination,request:body=>api('/api/creations',body),
+      community:body=>api('/api/local-community',body),
       thumb(x) {
         const model=X?.byId.get(x.target);
         return model ? gaPicImg(model) : ic(x.kind==='outfit'||x.kind==='character'?'hanger':'car');
@@ -9417,7 +9418,7 @@
       describe(x) {
         if (x.kind==='character') return Object.keys(x.value.parts).map(k=>T(window.SGCharacterPresets.labels[k])).join(' · ');
         if (x.kind==='outfit') return window.SGOutfitShare.decode(x.value).kits.map(([id])=>gnLocal(id)||id).join(' · ');
-        return nf.format(x.count)+' '+T('parts')+' · '+T('Experimental')+(x.kind==='vehicle'?' · '+T('Plate')+' · '+T('Name in the phone app'):'');
+        return T('Parts')+' · '+nf.format(x.count)+' · '+T('Experimental')+(x.kind==='vehicle' && !x.published?' · '+T('Plate')+' · '+T('Name in the phone app'):'');
       },
       async decode(text) {
         const code=stPreClean(text);

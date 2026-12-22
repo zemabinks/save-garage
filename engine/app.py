@@ -11640,7 +11640,7 @@ class H(BaseHTTPRequestHandler):
                         break
                     left -= len(got)
                 raise Fail('draft_too_big')
-            if urlsplit(self.path).path == '/api/creations' and n > 160 * 1024:
+            if urlsplit(self.path).path in ('/api/creations', '/api/local-community') and n > 160 * 1024:
                 raise Fail('bad_request')
             if urlsplit(self.path).path == '/api/studio-presets' and n > 16 * 1024 * 1024:
                 raise Fail('bad_request')
@@ -11648,12 +11648,24 @@ class H(BaseHTTPRequestHandler):
                 raise Fail('bad_request', 'Content-Length %d' % n)
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
+            if path == '/api/local-community':
+                import community_client
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback or not community_client.enabled():
+                    raise Fail('forbidden')
+                try:
+                    return self._send(200, community_client.request(body))
+                except ValueError:
+                    raise Fail('community_failed')
             if path == '/api/creations':
                 import creations
                 if not ipaddress.ip_address(self.client_address[0]).is_loopback:
                     raise Fail('forbidden')
                 try:
-                    return self._send(200, creations.request(DATA, body))
+                    result = creations.request(DATA, body)
+                    if os.environ.get('SAVEGARAGE_COMMUNITY_PORT'):
+                        import community_client
+                        result.update(community=community_client.enabled(), publisher=community_client.publisher())
+                    return self._send(200, result)
                 except ValueError as exc:
                     raise Fail('creation_conflict' if str(exc) == 'creation_conflict' else 'invalid_creation')
                 except (sqlite3.Error, OSError):

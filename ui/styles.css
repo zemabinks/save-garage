@@ -6628,3 +6628,5 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .creations :is(.row,.btn) { flex-wrap: wrap; white-space: normal; max-width: 100%; height: auto; }
 .vsh-list .osh-pop:has([data-library]) { flex-wrap: wrap; width: max-content; max-width: min(24rem,80vw); white-space: normal; }
 .st-pre-b:has([data-library]) { flex-wrap: wrap; }
+
+.creations [data-content] :is(p,span):empty { display: none; }

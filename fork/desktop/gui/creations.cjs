@@ -10,19 +10,30 @@ module.exports=async function library(page) {
   const root=path.resolve(__dirname,'../../..');
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'sg-library-'));
   const child=spawn(process.env.SG_TEST_PYTHON||'python3',['-IB','-u','-c',`
-import sys,json
+import sys,json,os,threading
 sys.path.insert(0,'engine')
-import creations, vehicleshare
+import creations, vehicleshare, community_client
+sys.path.insert(0,'fork')
+from community import server
+service=server.make_server(os.path.join(sys.argv[1],'separate.sqlite3'),0)
+os.environ.update(SAVEGARAGE_COMMUNITY_PORT=str(service.server_port),SAVEGARAGE_COMMUNITY_OWNER='t'*48)
+threading.Thread(target=service.serve_forever,daemon=True,kwargs={'poll_interval':.02}).start()
 print(json.dumps(vehicleshare.encode(dict(model='440851d8',preset='00000000',name=['00000000']*2,
                                          plate='ABC12345', words=['12345678'],rows=[]))))
 for line in sys.stdin:
-    try: print(json.dumps(creations.request(sys.argv[1],json.loads(line))))
+    try:
+        path,body=json.loads(line)
+        if path=='/api/local-community':
+            result=community_client.request(body)
+        else:
+            result=dict(creations.request(sys.argv[1],body),community=True,publisher=True)
+        print(json.dumps(result))
     except ValueError as exc: print(json.dumps({'error':str(exc)}))
 `,folder],{cwd:root,stdio:['pipe','pipe','inherit']});
   const lines=readline.createInterface({input:child.stdout})[Symbol.asyncIterator]();
   const next=async()=>JSON.parse((await lines.next()).value);
   const api=async route=>{
-    child.stdin.write(route.request().postData()+'\n');
+    child.stdin.write(JSON.stringify([new URL(route.request().url()).pathname,route.request().postDataJSON()])+'\n');
     const json=await next();
     return route.fulfill({status:json.error?400:200,json});
   };
@@ -31,6 +42,7 @@ for line in sys.stdin:
   try {
     const vehicle=await next();
     await page.route('**/api/creations',api);
+    await page.route('**/api/local-community',api);
     await page.evaluate(()=>{
       editor.S.tab='wardrobe'; editor.S.wd.who='lucia'; editor.S.wd.exp=true;
       editor.S.items[editor.slot.file]={eyeColour:{lucia:{on:true,current:'55555555',offer:[{hash:'55555555',label:'Green'}]}}};
@@ -93,6 +105,25 @@ for line in sys.stdin:
     await page.selectOption('[data-type]','vehicle'); await count(1);
     await page.click('.lib-row');
     await b('open').waitFor();
+    await b('review').click();
+    await b('publish').waitFor();
+    assert(!(await page.locator('.creations textarea[readonly]').inputValue()).includes('ABC12345'));
+    await b('cancel-review').click();
+    await b('review').click(); await b('publish').click();
+    await b('withdraw').waitFor();
+    if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,'published-local.png')});
+    await page.locator('[data-content] [data-lib=discover]').click();
+    await page.fill('[data-query]','Comet');
+    if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,'discover.png')});
+    await page.locator('[data-query]').press('Enter');
+    await page.locator('[data-remote]').first().click();
+    await b('receive').click(); await field('name').waitFor();
+    assert.equal(await draft(),before);
+    await b('back').click();
+    await page.route('**/api/local-community',r=>r.abort());
+    await b('discover').click();
+    await page.locator('.creations [role=status]',{hasText:'Community unavailable'}).waitFor();
+    await page.click('.lib-row');
     await page.route('**/api/garage/import',route=>route.fulfill({json:{refused:'share_bad_code'}}));
     await b('open').click();
     await page.locator('#vsh-code').waitFor();
