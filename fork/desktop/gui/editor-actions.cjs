@@ -21,14 +21,18 @@ function fixture() {
   editor.paint();
   window.fleet = () => {
     S.tab = 'garage'; S.ga.sub = 'mine'; S.ga.exp = true;
-    const live = {key:'00001000', where:'storage', storage:'personal', owner:'lucia', model:'440851d8',
+    const live = {key:'00001000',guid:'0000000000001000',radioEdit:true,radio:'00000000', where:'storage', storage:'personal', owner:'lucia', model:'440851d8',
       conditionEdit:true, condition:{damaged:true, fuel:.25, dirt:.5}, repairCost:400,
       conditionLevels:{fuelLevel:{min:0,max:1,value:.25},dirtLevel:{min:.3,max:.75,value:.5}}};
-    const parked = {...live, key:'00001002', where:'garage', spotId:'bay', condition:null,
+    const parked = {...live, key:'00001002',guid:'0000000000001002',radioEdit:false, where:'garage', spotId:'bay', condition:null,
       conditionEdit:false, conditionWhy:'parked', conditionLevels:undefined};
-    S.garage[slot.file] = {vehicles:[live, {...live,key:'00001001',owner:'jason'},parked],
+    S.garage[slot.file] = {vehicles:[live, {...live,key:'00001001',guid:'0000000000001001',owner:'jason'},parked],
+      radioStations:[{id:'00000000',label:'Radio off'},{id:'c93a6878',label:'V-Rock'},{id:'6c585bec',label:'Emotion 98.3'}],
       properties:[], spots:[{id:'bay',property:'home',index:0}], mods:{},
       catalogue:[{model:live.model, name:'comet7', class:'Sports', label:'Comet'}]};
+    window.stationEdit = () => gaEdit(gaDraft(slot.file));
+    window.stationCopy = same => { const d={}; gaMerge(d,stationEdit(),same); return gaEdit(d.garage); };
+    window.singleStation = () => main.insertAdjacentHTML('beforeend',gaRadioCtl(slot.file,live));
     window.fleetReview = () => gaReview(slot.file);
     window.disableExperimental = () => gaExpOff(slot.file);
     window.conditions = () => gaDraft(slot.file).condition;
@@ -179,6 +183,34 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     await page.evaluate(()=>fleet());
     const cmd = name=>q('[data-fleet="'+name+'"]');
     const fld = name=>q('.ga-fleet [name="'+name+'"]');
+    const radio = q('[data-act="ga-radio"]:not([data-guid])');
+    await radio.click();
+    await cmd('all').click();
+    await fld('action').selectOption('c93a6878');
+    assert.match(await q('.ga-fleet [role=status]').innerText(),/2 of 3/);
+    await shot('radio');
+    await cmd('apply').click();
+    const stations = await page.evaluate(()=>stationEdit());
+    assert(stations.experimental);
+    assert.deepEqual(stations.radios.map(x=>x.station),['c93a6878','c93a6878']);
+    assert.deepEqual(await page.evaluate(()=>stationCopy(true).radios),stations.radios);
+    assert.equal(await page.evaluate(()=>stationCopy(false)),null);
+    await cmd('close').click();
+    await page.evaluate(()=>singleStation());
+    await q('[data-act="ga-radio"][data-guid]').last().click();
+    assert.equal(await q('.ga-fleet li').count(),1);
+    await fld('action').selectOption('6c585bec');
+    await cmd('apply').click();
+    assert.deepEqual(await page.evaluate(()=>stationEdit().radios.map(r=>r.station)),['6c585bec','c93a6878']);
+    await cmd('close').click();
+    await radio.click();
+    await cmd('undo').click();
+    assert.deepEqual(await page.evaluate(()=>stationEdit().radios.map(r=>r.station)),['6c585bec']);
+    await cmd('all').click();
+    await fld('action').selectOption('reset');
+    await cmd('apply').click();
+    assert.equal(await page.evaluate(()=>stationEdit()),null);
+    await cmd('close').click();
     await q('[data-act="ga-fleet"]').click();
     assert(await cmd('apply').isDisabled());
     await cmd('all').click();

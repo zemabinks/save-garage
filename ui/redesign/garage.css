@@ -289,3 +289,6 @@
   .ga-fleet li label { grid-template-columns: auto minmax(0, 1fr); }
   .ga-fleet [data-result] { grid-column: 2; }
 }
+.ga-fleet-options.is-single > label:nth-child(-n+2), .ga-fleet-line.is-single button { display: none; }
+.ga-fleet li:has(input[disabled]) label { cursor: auto; }
+.ga-fleet [data-fleet=undo][hidden] { display: none; }

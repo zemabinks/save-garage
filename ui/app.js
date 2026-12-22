@@ -15436,7 +15436,7 @@
   };
   const gaOwnerOk = x => x === 'jason' || x === 'lucia' ? x : '';
   const gaOwnerLabel = x => x === 'jason' ? 'Jason' : x === 'lucia' ? 'Lucia' : 'Shared';
-  const gaCount = g => Object.keys(g?.add || {}).length + Object.keys(g?.give || {}).length + Object.keys(g?.plates || {}).length + gaUpCount(g?.upgrades) + Object.keys(g?.remove || {}).length + Object.keys(g?.replace || {}).length + Object.keys(g?.untag || {}).length + Object.keys(g?.untrack || {}).length + (g?.tracker ? 1 : 0) + Object.keys(g?.mods || {}).length + Object.keys(g?.swaps || {}).length + Object.keys(g?.mm || {}).length + Object.keys(g?.sirens || {}).length + Object.keys(g?.owners || {}).length + Object.keys(g?.shared || {}).length + (g?.moves || []).length + Object.keys(g?.specs || {}).length + Object.keys(g?.trunks || {}).length + Object.keys(g?.condition || {}).length + Object.keys(g?.bulletproof || {}).length + Object.keys(g?.unown || {}).length + Object.keys(g?.recover || {}).length + (g?.renumber ? 1 : 0) + Object.keys(g?.finish || {}).length + Object.values(g?.add || {}).filter(a => !a.edition && (Object.keys(a.mods || {}).length || Object.keys(a.mm || {}).length)).length;   // 1.60.0: a paint finish, and the Car Editor Studio's edits on a car being added, count as changes of their own (_sandyyshores_)
+  const gaCount = g => Object.keys(g?.add || {}).length + Object.keys(g?.give || {}).length + Object.keys(g?.plates || {}).length + gaUpCount(g?.upgrades) + Object.keys(g?.remove || {}).length + Object.keys(g?.replace || {}).length + Object.keys(g?.untag || {}).length + Object.keys(g?.untrack || {}).length + (g?.tracker ? 1 : 0) + Object.keys(g?.mods || {}).length + Object.keys(g?.swaps || {}).length + Object.keys(g?.mm || {}).length + Object.keys(g?.sirens || {}).length + Object.keys(g?.owners || {}).length + Object.keys(g?.shared || {}).length + (g?.moves || []).length + Object.keys(g?.specs || {}).length + Object.keys(g?.trunks || {}).length + Object.keys(g?.radios || {}).length + Object.keys(g?.condition || {}).length + Object.keys(g?.bulletproof || {}).length + Object.keys(g?.unown || {}).length + Object.keys(g?.recover || {}).length + (g?.renumber ? 1 : 0) + Object.keys(g?.finish || {}).length + Object.values(g?.add || {}).filter(a => !a.edition && (Object.keys(a.mods || {}).length || Object.keys(a.mm || {}).length)).length;   // 1.60.0: a paint finish, and the Car Editor Studio's edits on a car being added, count as changes of their own (_sandyyshores_)
   // a pick's key: its spot (one car a spot), its edition car, or a car copied without a spot; uid keeps a pick's place and
   // its controls' ids while its spot changes
   const gaKey = a => a.edition ? 'e:' + a.model : a.spot ? 's:' + a.spot : 'a:' + a.model + ':' + a.uid;
@@ -15448,6 +15448,10 @@
     g.plates ||= {}; g.upgrades ||= {}; g.remove ||= {}; g.replace ||= {}; g.untag ||= {}; g.untrack ||= {}; g.trunks ||= {}; g.mods ||= {}; g.modsForce ||= {}; g.swaps ||= {}; g.mm ||= {}; for (const [k, set] of Object.entries(g.swaps)) for (const [sl, m] of Object.entries(set || {})) if (m && (m.put || m.drop || m.perf || m.kit)) { (g.mm[k] ||= {})[sl] ??= m; delete set[sl]; } g.finish ||= {}; g.sirens ||= {}; g.owners ||= {}; g.shared ||= {}; g.moves ||= []; g.specs ||= {}; g.condition ||= {}; g.bulletproof ||= {}; g.unown ||= {}; g.giveStory ||= {}; g.recover ||= {};
     // These targets belong to the original save. Restore them when reopening that save only.
     if (sameSave) {
+      if (e.experimental === true && Array.isArray(e.radios)) for (const r of e.radios) {
+        if (typeof r?.guid !== 'string' || !/^[0-9a-f]{16}$/.test(r.guid) || ![r.key, r.model, r.before, r.station].every(x => typeof x === 'string' && /^[0-9a-f]{8}$/.test(x))) continue;
+        (g.radios ||= {})[r.key] = {guid: r.guid, key: r.key, model: r.model, before: r.before, station: r.station};
+      }
       if (e.experimental === true) for (const x of e.bulletproof || []) {
         if (/^[0-9a-f]{8}$/.test(x?.key) && gaProtectionChoice(x.on)) g.bulletproof[x.key] = x.on;
       }
@@ -15659,6 +15663,7 @@
     const sirens = Object.entries(g.sirens || {}).filter(([, x]) => gaSirenOk(x)).map(([key, sp]) => ({key, ...gaSirenOk(sp)}));
     // 1.57.0 PAINT FINISH: experimental, so the edit says so
     const finishes = Object.entries(g.finish || {}).filter(([, it]) => /^[0-9a-f]{8}$/.test(String(it))).map(([key, finish]) => ({key, finish}));
+    const radios = Object.values(g.radios || {});
     const owners = Object.entries(g.owners || {}).map(([key, owner]) => ({key, owner: owner || null}));
     const specs = Object.entries(g.specs || {}).filter(([, x]) => typeof x === 'boolean').map(([key, police]) => ({key, police}));
     const moves = (g.moves || []).filter(m => m && m.key && m.to).map(m => ({key: m.key, to: m.to}));
@@ -15669,7 +15674,7 @@
     // shared cars (vehicleshare.py): experimental, so the edit says so; a car to replace that another pick takes out is left
     const shared = Object.values(g.shared || {}).filter(x => x.spot || (x.replace && !g.remove?.[x.replace] && !g.replace?.[x.replace]))
       .map(x => ({car: x.car, ...(x.spot ? {spot: x.spot} : {replace: x.replace}), ...(x.plate ? {plate: x.plate} : {}), ...(x.name ? {name: [...x.name]} : {})}));
-    return {...(shared.length ? {shared, experimental: true} : {}), ...(condition.length ? {condition, experimental: true} : {}), ...(bulletproof.length ? {bulletproof, experimental: true} : {}), ...(specs.length ? {specs} : {}), ...(trunks.length ? {trunks} : {}), ...(mods.length ? {mods} : {}), ...(partSwaps.length ? {partSwaps} : {}), ...(mmSwaps.length ? {mmSwaps} : {}), ...(finishes.length ? {finishes, experimental: true} : {}), ...(sirens.length ? {sirens} : {}), ...(owners.length ? {owners} : {}), ...(moves.length ? {moves} : {}), ...(add.length ? {add} : {}), ...(give.length || unown.length || recover.length ? {properties: {...(give.length ? {give} : {}), ...(giveStory.length ? {giveStory} : {}), ...(unown.length ? {remove: unown} : {}), ...(recover.length ? {recover} : {})}} : {}), ...(plates.length ? {plates} : {}),
+    return {...(radios.length ? {radios, experimental: true} : {}), ...(shared.length ? {shared, experimental: true} : {}), ...(condition.length ? {condition, experimental: true} : {}), ...(bulletproof.length ? {bulletproof, experimental: true} : {}), ...(specs.length ? {specs} : {}), ...(trunks.length ? {trunks} : {}), ...(mods.length ? {mods} : {}), ...(partSwaps.length ? {partSwaps} : {}), ...(mmSwaps.length ? {mmSwaps} : {}), ...(finishes.length ? {finishes, experimental: true} : {}), ...(sirens.length ? {sirens} : {}), ...(owners.length ? {owners} : {}), ...(moves.length ? {moves} : {}), ...(add.length ? {add} : {}), ...(give.length || unown.length || recover.length ? {properties: {...(give.length ? {give} : {}), ...(giveStory.length ? {giveStory} : {}), ...(unown.length ? {remove: unown} : {}), ...(recover.length ? {recover} : {})}} : {}), ...(plates.length ? {plates} : {}),
             ...(upgrades.length ? {upgrades} : {}), ...(remove.length ? {remove} : {}), ...(replace.length ? {replace} : {}),
             ...(untag.length ? {untag} : {}), ...(untrack.length ? {untrack} : {}), ...(g.tracker ? {tracker: true} : {}), ...(g.renumber ? {renumber: 'all'} : {}), ...(add.some(a => a.bulletproof != null) || g.exp || unown.length || recover.length || giveStory.length || g.renumber ? {experimental: true} : {}),
             ...((Object.values(g?.plates || {}).some(p => /^ +$/.test(p?.to || '')) || Object.values(g?.add || {}).some(a => /^ +$/.test(a?.plate || ''))) ? {experimental: true} : {})};   // 1.61.0 BLANK PLATE: experimental
@@ -15682,6 +15687,7 @@
     (e.plates || []).map(p => [p.key, gaPlateNorm(p.to)]).sort(), (e.upgrades || []).map(u => [u.key, [...(u.add || [])].sort()]).sort(),
     [...(e.remove || [])].sort(), (e.replace || []).map(r => [r.key, r.model, !!r.police, r.variant || '', r.standout || '', !!r.policeSpec]).sort(), [...(Array.isArray(e.untag) ? e.untag : [])].sort(), !!e.tracker, [...(e.untrack || [])].sort(), String(e.renumber || ''),
     (e.mods || []).map(m => [m.key, Object.entries(m.set || {}).sort(), !!m.force]).sort(), (e.partSwaps || []).map(m => [m.key, Object.entries(m.set || {}).sort()]).sort(), (e.mmSwaps || []).map(m => [m.key, m.put, m.drop, m.wheelSet || '', Object.entries(m.factoryPower || {}).sort(), m.factoryLivery || '', m.fifthPaint?.base || '', m.fifthPaint?.highlight || '']).sort(), (e.finishes || []).map(x => [x.key, x.finish]).sort(), (e.sirens || []).map(x => [x.key, x.bar ?? '', x.livery ?? '', x.lights ?? '', !!x.sound]).sort(),
+    (e.radios || []).map(x => [x.guid, x.key, x.model, x.before, x.station]).sort(),
     (e.owners || []).map(x => [x.key, x.owner ?? '']).sort(), (e.moves || []).map(x => [x.key, x.to]),
     (e.shared || []).map(x => [JSON.stringify(x.car || {}), x.spot || '', x.replace || '', x.plate || '', (x.name || []).join(',')]).sort(),
     (e.add || []).map(a => [Object.entries(a.mods || {}).sort(), a.siren?.bar ?? '', a.siren?.livery ?? '', a.siren?.lights ?? '', !!a.siren?.sound, a.owner ?? '', a.slotModel ?? '', !!a.policeSpec, !!a.armed, JSON.stringify(a.trunkEdit ?? null), a.bulletproof ?? null, JSON.stringify(a.mmswap || null)]),
@@ -15796,6 +15802,7 @@
     if (Object.keys(g.sirens || {}).length || Object.keys(g.owners || {}).length || Object.values(g.add).some(a => gaSirenOk(a.siren) || a.owner)) return true;
     if ((g.moves || []).length) return true;          // a car moved to another spot (garage.py MOVING CARS: experimental)
     if (Object.keys(g.bulletproof || {}).length || Object.values(g.add).some(a => a.bulletproof != null)) return true;
+    if (Object.keys(g.radios || {}).length) return true;
     if (Object.keys(g.condition || {}).length) return true;   // repair, refuel and clean (garage.py CONDITION: experimental)
     // TRUNKS (pull request #227): a trunk slot holding anything other than a stash bag (garage.py: experimental)
     if (Object.values(g.trunks || {}).some(t => gaTrunkExp(G, t)) || Object.values(g.add || {}).some(a => a?.trunkEdit && gaTrunkExp(G, a.trunkEdit))) return true;
@@ -15921,6 +15928,11 @@
     for (const [k, on] of Object.entries(g.bulletproof || {})) {
       const v = vehicles.find(x => x.key === k);
       if (going.has(k) || !v?.protectionEdit || gaProtectionCount(v) === gaProtectionSize(on)) delete g.bulletproof[k];
+    }
+    for (const [k, edit] of Object.entries(g.radios || {})) {
+      const G = S.garage[file], v = G?.vehicles?.find(x => x.key === k);
+      if (going.has(k) || !v?.radioEdit || v.guid !== edit.guid || v.model !== edit.model ||
+          v.radio !== edit.before || !G.radioStations?.some(x => x.id === edit.station)) delete g.radios[k];
     }
     // CONDITION: a car taken out, or one the save can't take it on (parked since), loses its pick
     for (const k of Object.keys(g.condition || {})) if (going.has(k) || !gaCondOk(g.condition[k]) || !(S.garage[file]?.vehicles || []).some(v => v.key === k && v.conditionEdit)) delete g.condition[k];
@@ -17016,7 +17028,7 @@
     const mineStaged = Object.keys(g.bulletproof || {}).length + Object.keys(g.remove || {}).length + Object.keys(g.replace || {}).length
       + Object.keys(g.plates || {}).length + Object.values(g.upgrades || {}).reduce((a, x) => a + (x?.length || 0), 0)
       + Object.keys(g.sirens || {}).length + Object.keys(g.owners || {}).length + (g.moves || []).length
-      + Object.keys(g.condition || {}).length
+      + Object.keys(g.condition || {}).length + Object.keys(g.radios || {}).length
       + Object.keys(g.untag || {}).length + Object.keys(g.untrack || {}).length + (g.tracker ? 1 : 0);
     const propStaged = Object.keys(g.give || {}).length;
     const addActive = !!(S.ga.replaceFor?.file === s.file || gaTarget(s.file, plan));
@@ -17352,6 +17364,8 @@
     if (k && g.bulletproof?.[k] != null) {
       row('<span>Protection</span>', esc(gaProtectionSummary(v)), esc(gaProtectionSummary(v, g.bulletproof[k])));
     }
+    if (k && g.radios?.[k]) row(`<span>${esc(T('Radio station'))}</span>`,
+      esc(gaRadioName(G, v.radio)), esc(gaRadioName(G, g.radios[k].station)));
     if (k && gaCondOk(g.condition?.[k])) {         // CONDITION: what the save holds now, and what the car gets
       const c = v.condition || {}, x = g.condition[k];
       row('<span>Condition</span>', `<span>${esc([c.damaged ? T('Damaged') : '', c.fuel != null ? `${T('Fuel')} ${vsPct(c.fuel)}` : '', c.dirt != null ? `${T('Dirt')} ${vsPct(c.dirt)}` : ''].filter(Boolean).join(', ') || T('As it is'))}</span>`,
@@ -17409,7 +17423,7 @@
     const id = v?.key || gaLooseId(v);
     if (!id) return 0;
     const g = gaDraft(file);
-    return (v.key ? (g.plates[v.key] ? 1 : 0) + (g.upgrades[v.key] || []).length + (g.sirens[v.key] ? 1 : 0) + (g.bulletproof?.[v.key] != null ? 1 : 0) + (gaCondOk(g.condition?.[v.key]) ? 1 : 0) : 0) + (id in (g.owners || {}) ? 1 : 0)
+    return (v.key ? (g.plates[v.key] ? 1 : 0) + (g.upgrades[v.key] || []).length + (g.sirens[v.key] ? 1 : 0) + (g.bulletproof?.[v.key] != null ? 1 : 0) + (g.radios?.[v.key] ? 1 : 0) + (gaCondOk(g.condition?.[v.key]) ? 1 : 0) : 0) + (id in (g.owners || {}) ? 1 : 0)
       + (v.spotId && gaMoveSim(file).final.has(v.spotId) ? 1 : 0)      // moved, or swapped by another car's move;
   }
   // 1.60.0 (Discord, _sandyyshores_: "swapped-in cars can't be upgraded straight away"): not a game rule but Save
@@ -17556,6 +17570,7 @@
       <p class="note">${esc(T(GA_TAG_NOTE))}</p>
       ${gaBulkPlates(s)}
       ${G.vehicles?.length ? `<button type="button" class="btn small" data-act="ga-fleet" aria-haspopup="dialog">${esc(T('Repair, refuel and clean'))}${riskTag('experimental')}</button>` : ''}
+      ${G.radioStations?.length && G.vehicles?.some(v => v.radioEdit) ? `<button type="button" class="btn small" data-act="ga-radio" aria-haspopup="dialog">${esc(T('Radio station'))}${riskTag('experimental')}</button>` : ''}
       ${gaBuildPresets(s)}
       <div class="ga-mine-bar">
         <span class="search ga-mine-search">${ic('search')}<input type="search" id="ga-mine-q" placeholder="Search your vehicles, plates or garages" aria-label="Search your vehicles" value="${esc(S.ga.mineQ || '')}" data-ga-mine-q><kbd class="kbd" data-no-i18n aria-hidden="true">/</kbd></span>
@@ -18227,12 +18242,74 @@
     });
   }
 
+  function gaRadioName(G, id) {
+    return id === '00000000' ? T('Radio off') : G?.radioStations?.find(x => x.id === id)?.label || id;
+  }
+  function gaRadioCtl(file, v) {
+    if (!v?.radioEdit) return '';
+    const G = S.garage[file], pending = gaDraft(file).radios?.[v.key];
+    return `<button type="button" class="btn small" data-act="ga-radio" data-guid="${esc(v.guid)}" aria-haspopup="dialog">
+      ${esc(T('Radio station'))} · ${esc(gaRadioName(G, v.radio))}${pending ? ' → ' + esc(gaRadioName(G, pending.station)) : ''}
+      ${riskTag('experimental')}</button>`;
+  }
+  function gaRadioPlan(file, rows, station) {
+    const G = S.garage[file], g = gaDraft(file), exp = gaExpOn(file);
+    const allowed = G.radioStations.some(x => x.id === station);
+    return rows.map(({v, going}) => {
+      const key = v.key, before = g.radios?.[key], id = before?.station || v.radio;
+      const old = gaRadioName(G, id);
+      if (going) return {reason: 'Will be removed'};
+      if (!v.radioEdit || !key) return {reason: 'Radio station unavailable for this vehicle.'};
+      if (!exp) return {reason: 'Turn on Experimental at the top of this tab.'};
+      if (!allowed && station !== 'reset') return {reason: 'Radio station', current: old};
+      const next = station === 'reset' ? v.radio : station;
+      if (next === id) return {reason: 'Nothing to do', current: old};
+      const after = next === v.radio ? undefined : {guid: v.guid, key, model: v.model, before: v.radio, station: next};
+      return {key, guid: v.guid, old, next: gaRadioName(G, next), change: true, before, after};
+    });
+  }
+  function gaRadioStage(file, changes, single) {
+    if (!gaExpOn(file) || !changes.length) return 0;
+    const g = gaDraft(file), map = g.radios ||= {};
+    if (changes.some(x => map[x.key] !== x.before)) return 0;
+    for (const {key, after} of changes) {
+      if (after) map[key] = after; else delete map[key];
+    }
+    const state = gaBulkState(), stack = state.radioUndo;
+    if (single) {
+      // A manual selection wins even if a later Reset returns to the same value.
+      state.radioUndo = stack.map(batch => batch.filter(x => x.guid !== single)).filter(batch => batch.length);
+      return changes.length;
+    }
+    stack.push(changes);
+    if (stack.length > 50) stack.shift();
+    return changes.length;
+  }
+  function gaRadioUndo(file, rows) {
+    if (!gaExpOn(file)) return 0;
+    const map = gaDraft(file).radios, batch = gaBulkState().radioUndo.pop() || [];
+    const current = new Map(rows.filter(r => !r.going && r.v.radioEdit).map(r => [r.v.key, r.v.guid]));
+    let n = 0;
+    for (const {key, guid, before, after} of batch) {
+      if (current.get(key) !== guid || map[key] !== after) continue;
+      if (before) map[key] = before; else delete map[key];
+      n++;
+    }
+    return n;
+  }
+
   function gaFleetDialog(s, from) {
-    const file = s.file, source = S.garage[file], state = gaBulkState(), rows = gaFleetRows(file);
+    const radio = from.dataset.act === 'ga-radio', single = radio && from.dataset.guid;
+    const title = radio ? 'Radio station' : 'Repair, refuel and clean';
+    const file = s.file, source = S.garage[file], state = gaBulkState();
+    const roster = () => gaFleetRows(file).filter(r => !single || r.v.guid === single);
+    const rows = roster();
+    if (single && (rows.length !== 1 || !rows[0].v.radioEdit)) return;
     const saved = () => JSON.stringify(slotOf(file)?.applied?.garage || null);
     const revision = saved(), session = S.state?.selectionId;
     if (state.maintenanceSource !== source || state.maintenanceSaved !== revision || state.maintenanceSession !== session) {
       state.maintenance = [];
+      state.radioUndo = [];
       state.maintenanceSource = source;
       state.maintenanceSaved = revision;
       state.maintenanceSession = session;
@@ -18246,23 +18323,25 @@
     const filter = (name, label, values) => `<label>${esc(T(label))}
       <select name="${name}"><option value="">${esc(T('All'))}</option>${choices(new Map(values))}</select></label>`;
     const actions = [['repair', 'Repair'], ['refuel', 'Refuel'], ['clean', 'Clean'], ['fuelLevel', 'Fuel'], ['dirtLevel', 'Dirt']];
+    const menu = radio ? '<option value="">—</option>' + choices(source.radioStations.map(x => [x.id,gaRadioName(source,x.id)]))
+        + choices([['reset',T('Reset')]]) : choices(actions.map(([k,l]) => [k,T(l)]));
     const scopes = new Map(rows.map(r => [r.scope, r.location]));
     const command = (name, label, cls = 'quiet small') => `<button type="button" class="btn ${cls}" data-fleet="${name}">${esc(T(label))}</button>`;
     d.innerHTML = `<div class="dialog-box">
-      <div class="ga-fleet-line"><h2 id="fleet-title">${esc(T('Repair, refuel and clean'))}</h2>${command('close','Close')}</div>
+      <div class="ga-fleet-line"><h2 id="fleet-title">${esc(T(title))}</h2>${command('close','Close')}</div>
       <p class="note">${riskTag('experimental')}${gaExpOn(file) ? '' : ' ' + esc(T('Turn on Experimental at the top of this tab.'))}</p>
-      <details><summary>${esc(T('Garage'))} · ${nf.format(scopes.size)}</summary>
+      <details ${single ? 'hidden' : ''}><summary>${esc(T('Garage'))} · ${nf.format(scopes.size)}</summary>
         <div class="ga-fleet-line">${[...scopes].map(([value,label]) =>
           `<label><input type="checkbox" name="scope" value="${esc(value)}" checked> ${esc(label)}</label>`).join('')}</div>
       </details>
-      <div class="ga-fleet-options">
+      <div class="ga-fleet-options${single ? ' is-single' : ''}">
         ${filter('cls', 'Class', rows.map(r => [r.cls, T(r.cls)]))}
         ${filter('owner', 'Registered to', rows.map(r => [r.who, T(gaOwnerLabel(r.who))]))}
-        <label>${esc(T('Condition'))}<select name="action">${choices(actions.map(([k,l]) => [k,T(l)]))}</select></label>
+        <label>${esc(T(radio ? 'Radio station' : 'Condition'))}<select name="action">${menu}</select></label>
         <label hidden data-level><span></span> %<input type="number" min="0" max="100" step="any" name="level" inputmode="decimal" required></label>
       </div>
-      <div class="ga-fleet-line">${command('all','Select all')}${command('none','Select none')}<span role="status"></span></div>
-      <ul>${rows.map((r,i) => `<li><label><input type="checkbox" data-row="${i}"><span><b data-no-i18n>${esc(gbName(r))}</b>
+      <div class="ga-fleet-line${single ? ' is-single' : ''}">${command('all','Select all')}${command('none','Select none')}<span role="status"></span></div>
+      <ul>${rows.map((r,i) => `<li><label><input type="checkbox" data-row="${i}" ${single ? 'checked disabled' : ''}><span><b data-no-i18n>${esc(gbName(r))}</b>
         <small data-no-i18n>${esc(r.detail)}</small></span><span data-result></span></label></li>`).join('')}</ul>
       <p class="note">${esc(T('Nothing is written until you save the changes.'))} <b data-feedback aria-live="polite"></b></p>
       <div class="ga-fleet-line">${command('undo','Undo','')}${command('apply','Apply','primary')}</div>
@@ -18270,8 +18349,10 @@
     const field = name => d.querySelector('[name="' + name + '"]');
     const list = d.querySelector('ul'), boxes = [...list.querySelectorAll('input')];
     const action = field('action'), level = field('level'), status = d.querySelector('[role=status]');
+    if (single) d.querySelector('[data-fleet=undo]').hidden = true;
     const selected = () => boxes.map(b => b.checked && !b.closest('li').hidden);
-    const review = targets => gaFleetPlan(file, targets, action.value, level.valueAsNumber);
+    const review = targets => radio ? gaRadioPlan(file, targets, action.value)
+      : gaFleetPlan(file, targets, action.value, level.valueAsNumber);
     let shown;
     const render = () => {
       const allowed = new Set([...d.querySelectorAll('[name=scope]:checked')].map(b => b.value));
@@ -18286,7 +18367,7 @@
         li.hidden = !allowed.has(r.scope) || !!(cls && r.cls !== cls) || !!(who && r.who !== who);
         const info = li.querySelector('[data-result]');
         info.textContent = x.change ? x.old + ' → ' + x.next
-          : x.range && !level.value ? x.range : T(x.reason) + (x.range ? ' · ' + x.range : '');
+          : x.current ? x.current : x.range && !level.value ? x.range : T(x.reason) + (x.range ? ' · ' + x.range : '');
         info.classList.toggle('is-change', !!x.change);
         if (!li.hidden && boxes[i].checked) {
           picked++;
@@ -18297,7 +18378,7 @@
       status.textContent = T('{0} of {1} cars change').replace('{0}', nf.format(doing)).replace('{1}', nf.format(picked))
         + ' · ' + T('Skipped') + ' ' + nf.format(skipped);
       d.querySelector('[data-fleet=apply]').disabled = !doing || (numeric && !level.validity.valid);
-      d.querySelector('[data-fleet=undo]').disabled = !gaExpOn(file) || !state.maintenance.length;
+      d.querySelector('[data-fleet=undo]').disabled = !gaExpOn(file) || !!single || !(radio ? state.radioUndo : state.maintenance).length;
     };
     d.oninput = e => {
       e.stopPropagation();
@@ -18316,15 +18397,16 @@
         render(); return;
       }
       if (!gaExpOn(file)) return;
-      const live = gaFleetRows(file);
+      const live = roster();
       let changed;
       if (cmd === 'apply') {
         const fresh = review(live), pick = selected();
         if (live.length !== rows.length || live.some((r,i) => r.v !== rows[i].v || r.detail !== rows[i].detail)
             || JSON.stringify(shown) !== JSON.stringify(fresh)) { d.close(); return; }
-        changed = gaFleetStage(file, fresh.filter((_,i) => pick[i]));
+        const changes = fresh.filter((_,i) => pick[i]);
+        changed = radio ? gaRadioStage(file, changes, single) : gaFleetStage(file, changes);
         if (!changed) return;
-      } else if (cmd === 'undo') changed = gaFleetUndo(file, live);
+      } else if (cmd === 'undo' && !single) changed = (radio ? gaRadioUndo : gaFleetUndo)(file, live);
       else return;
       gaTidy(file); gaRender();
       render();
@@ -18332,7 +18414,7 @@
     };
     d.onclose = () => {
       d.remove();
-      if (current()) (from.isConnected ? from : main.querySelector('[data-act="ga-fleet"]'))?.focus({preventScroll: true});
+      if (current()) (from.isConnected ? from : main.querySelector(radio ? '[data-act="ga-radio"]' : '[data-act="ga-fleet"]'))?.focus({preventScroll: true});
     };
     render();
     document.body.append(d);
@@ -18954,6 +19036,7 @@
     if (statsHtml) secs.push(statsHtml);
     const condHtml = gaCondCtl(file, v);         // CONDITION: fuel, dirt and damage; Repair, refuel and clean
     if (condHtml) secs.push(condHtml);
+    if (v.radioEdit) secs.push(gaRadioCtl(file, v));
     const protection = gaBulletproofCtl(file, v);
     if (protection) secs.push(protection);
     const ownerHtml = gaOwnerCtl(file, v);
@@ -21210,7 +21293,7 @@
             ${m3dWhyNote()}
             <p class="st-card-s m3d-src">${src.gv || src.one ? `<span>${esc(T('Model from Save Garage 3D assets'))}</span> <span data-no-i18n>(${esc(host)})</span>.` : src.wait ? '<span>Looking for a 3D model…</span>' : '<span>No 3D model yet.</span>'}</p></div>
           ${stStatsUi(s, car)}
-          ${car.kind === 'car' ? gaCondCtl(s.file, car.v) : ''}
+          ${car.kind === 'car' ? gaCondCtl(s.file, car.v) + (car.v.radioEdit ? gaRadioCtl(s.file, car.v) : '') : ''}
           ${trunk ? `<button type="button" class="st-row" data-act="st-exit" data-to="trunks" data-guid="${esc(car.v.guid || '')}"><span class="st-row-n">${ic('trunk')}${esc(T('Trunk'))}</span><span class="st-row-v">${esc(T('Opens the Trunks tab'))}</span>${ic('chevron-right')}</button>` : ''}
           ${stHandUi(car)}
           ${stHmvUi(s, car, X)}
@@ -24758,7 +24841,7 @@
             <label class="st-switch"><input type="checkbox" data-st-hq ${mmHqOn() ? 'checked' : ''}><span>${esc(T('Use high-quality models'))}</span></label></div>
           ${car.kind === 'model' ? stLocalPreviews(s, car, CH, standard) : ''}
           ${geForceCtl(s.file, car, canWrite && gaExpOn(s.file))}
-          ${car.kind === 'car' ? gaCondCtl(s.file, car.v) : ''}
+          ${car.kind === 'car' ? gaCondCtl(s.file, car.v) + (car.v.radioEdit ? gaRadioCtl(s.file, car.v) : '') : ''}
           <div class="st-card"><div class="st-card-k">${esc(T('Changes on this car'))}</div><div class="st-card-v">${nf.format(stCountHq(s, car))}</div>
             ${stCountHq(s, car) ? `<button type="button" class="st-chip" data-act="ge-reset">${ic('restore')}${esc(T('Undo all on this car'))}</button>` : ''}
             ${CH && (CH.cats.some(x => x.mod) || shopExtras.some(info.changed) || hq.merged?.length || CH.words.some(w => stLightKind(w)) || Object.values(pmStore(s.file, car, false)).some(m => m?.saved || m?.factory)) ? `<button type="button" class="st-chip" data-act="st-fresh" title="${esc(T('Every option back to the factory one and every part of another car off, on this car only. Written when you save edits.'))}">${ic('restore')}${esc(T('Back to factory'))}</button>` : ''}</div>`,
@@ -29573,6 +29656,8 @@
     for (const k of Object.keys(g.untrack || {})) if ((G.vehicles || []).find(v => v.key === k)?.trackerExp) delete g.untrack[k];
     g.bulletproof = {};
     g.condition = {};
+    g.radios = {};
+    gaBulkState().radioUndo = [];
     gaBulkState().maintenance = [];
     gaExpSet(false);
     gaTidy(file);
@@ -29644,6 +29729,8 @@
       const n = Object.keys(a.mods || {}).length, k = Object.keys(a.mm || {}).length;
       return {label: `Car Editor Studio: ${gaStandout(X, a)?.name || name(a.model)} (being added)`, value: '',
         newValue: [n ? `${n} slot${n === 1 ? '' : 's'}` : '', k ? `${k} merge${k === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}; }),
+    ...Object.values(g.radios || {}).map(r => ({label: `${T('Radio station')}: ${name(r.model)}`,
+      value: gaRadioName(G, r.before), newValue: gaRadioName(G, r.station)})),
     ...Object.entries(g.condition || {}).map(([key, x]) => {
       const v = G.vehicles.find(car => car.key === key), c = v?.condition;
       const before = [], after = [];
@@ -36972,7 +37059,7 @@
         }
         if (!gaAdd(s.file, b.dataset.id, b.dataset.police === '1', b.dataset.variant || '', b.dataset.pspec === '1')) toast('No free spot. Give a garage under Garages and properties first.'); gaRender(); return;
       }
-      if (a === 'ga-fleet') { gaFleetDialog(s, b); return; }
+      if (a === 'ga-fleet' || (a === 'ga-radio' && G.radioStations?.length)) { gaFleetDialog(s, b); return; }
       if (a === 'ga-level-reset') {
         const v = (S.garage[s.file]?.vehicles || []).find(x => x.key === b.dataset.key);
         if (v?.conditionEdit && gaSetCondition(gaDraft(s.file), v, b.dataset.field, null)) {
