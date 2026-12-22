@@ -105,7 +105,7 @@ assert.deepEqual(plan(), base);
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_hq_placement_change_rebuilds_the_same_mesh(self):
         placement = section("      sig: pieces.map(", " + '|h:'").split("sig: ", 1)[1]
-        mount = section("    if (hq && !lookOn) { const q0", "    const src = geSource(car);")
+        mount = section("    GE.hqNow = !!(hq && !lookOn", "    const src = geSource(car);")
         code = """
 const assert = require('node:assert/strict');
 const signature = pieces => SIGNATURE;
@@ -125,6 +125,12 @@ function action(a,b) {
               viewer:{mmRelook(){calls.push('relook')}}};
   route(GE, car, b, false, ()=>'web', (c, src)=>{assert.equal(src.hq,b); calls.push('load')});
   return calls;
+}
+for (const [hqFailure, look] of [[true,false],[false,true]]) {
+  const GE={hqFailure}, cargo={hidden:true};
+  route(GE,{id:'sample'},first,look,()=>'web',()=>assert.fail('unavailable assembly loaded'),cargo);
+  assert.equal(GE.hqNow,false);
+  assert.equal(cargo.hidden,true);
 }
 assert.deepEqual(action(first, next), ['load']);
 assert.deepEqual(action(next, first), ['load']);
