@@ -9438,6 +9438,13 @@
         const model=X?.byId.get(x.target);
         return model ? gaPicImg(model) : ic(x.kind==='outfit'||x.kind==='character'?'hanger':'car');
       },
+      vehicle(v) {
+        if (!v) return '';
+        if (v.refused) return `<p class="risk">${esc(T(vshErr[v.refused] || vshErr.share_bad_code))}</p>`;
+        const parts=[...new Set([...v.upgrades,...v.parts,...v.installed])];
+        return `<div data-vehicle-review><strong data-no-i18n>${esc(v.label)}</strong>
+          <p>${parts.map(p=>esc(T(p))).join(' · ')}</p>${vshNotes(G||{},v)}</div>`;
+      },
       describe(x) {
         if (x.kind==='character') return Object.keys(x.value.parts).map(k=>T(window.SGCharacterPresets.labels[k])).join(' · ');
         if (x.kind==='outfit') return window.SGOutfitShare.decode(x.value).kits.map(([id])=>gnLocal(id)||id).join(' · ');

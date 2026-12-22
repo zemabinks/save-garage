@@ -23,7 +23,11 @@ print(json.dumps(vehicleshare.encode(dict(model='440851d8',preset='00000000',nam
 for line in sys.stdin:
     try:
         path,body=json.loads(line)
-        if path=='/api/local-community':
+        if path=='/api/garage/import':
+            car=vehicleshare.decode(body['code'])
+            assert car['plate'] in vehicleshare.PLACEHOLDERS
+            result=dict(cars=[vehicleshare.preview(b'',car)])
+        elif path=='/api/local-community':
             result=community_client.request(body)
         else:
             result=dict(creations.request(sys.argv[1],body),community=True,publisher=True)
@@ -107,15 +111,29 @@ for line in sys.stdin:
     await b('open').waitFor();
     await b('review').click();
     await b('publish').waitFor();
+    assert.match(await page.innerText('[data-vehicle-review]'),/Comet S2/);
     assert(!(await page.locator('.creations textarea[readonly]').inputValue()).includes('ABC12345'));
     await b('cancel-review').click();
     await b('review').click(); await b('publish').click();
     await b('withdraw').waitFor();
+    await b('try').waitFor();
+    assert.match(await page.innerText('[data-vehicle-review]'),/Comet S2/);
     if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,'published-local.png')});
     await page.locator('[data-content] [data-lib=discover]').click();
     await page.fill('[data-query]','Comet');
     if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,'discover.png')});
     await page.locator('[data-query]').press('Enter');
+    await page.locator('[data-remote]').first().click();
+    await page.route('**/api/garage/import',api);
+    await b('try').click();
+    await page.locator('[data-vsh=target]').waitFor();
+    assert.equal(await page.inputValue('[data-vsh=target]'),'');
+    assert.notEqual(await page.inputValue('#vsh-code'),vehicle);
+    assert.equal(await draft(),before);
+    await page.evaluate(()=>editor.library());
+    await count(5);
+    await page.selectOption('[data-type]','vehicle'); await count(1);
+    await b('discover').click();
     await page.locator('[data-remote]').first().click();
     await b('receive').click(); await field('name').waitFor();
     assert.equal(await draft(),before);

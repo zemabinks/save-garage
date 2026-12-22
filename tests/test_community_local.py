@@ -142,3 +142,23 @@ class Community(unittest.TestCase):
             answer(item=dict(item, target='jason'))
             with self.assertRaises(ValueError):
                 self.call('get', id=item['id'])
+
+    def test_vehicle_review(self):
+        import garageplates
+        word = '%08x' % min(garageplates.PLATE_TEXT_WORDS)
+        car = dict(model='440851d8', preset='00000000', name=['00000000']*2, plate='ABC12345',
+                   words=[word, '12345678'], rows=[])
+        source = dict(self.entry, kind='vehicle', value=vehicleshare.encode(car))
+        prepared = self.call('prepare', entry=source)
+        clean = vehicleshare.decode(prepared['entry']['value'])
+        self.assertIn(clean['plate'], vehicleshare.PLACEHOLDERS)
+        self.assertEqual(clean['words'], ['12345678'])
+        self.assertEqual(vehicleshare.decode(source['value'])['words'], car['words'])
+        item = self.call('publish', entry=prepared['entry'])['item']
+        self.assertEqual(item['value'], prepared['entry']['value'])
+        self.assertEqual(item['count'], 1)
+        self.assertEqual(item['vehicle']['label'], 'Comet S2')
+        self.assertNotIn('vehicle', self.call('browse')['items'][0])
+        for bad in [dict(model='%08x' % min(vehicleshare.g.HELD_BACK)), dict(words=[word]), dict(words=['%08x' % vehicleshare.MARKER])]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.call('prepare', entry=dict(source, value=vehicleshare.encode(dict(car, **bad))))

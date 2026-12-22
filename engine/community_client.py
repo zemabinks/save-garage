@@ -6,6 +6,8 @@ import re
 
 import creations
 import vehicleshare
+import garageplates
+import featurelib
 
 MAX_REPLY = 256 * 1024
 KINDS = ('outfit', 'vehicle', 'character', 'preset')
@@ -33,7 +35,15 @@ def entry(source):
     if kind == 'vehicle':
         car = vehicleshare.decode(value)
         car['plate'] = vehicleshare.PLACEHOLDERS[0]
-        value = vehicleshare.encode(car)
+        # When the record uses a placeholder the game can read the text from
+        # separate part words. Strip both representations on the public copy.
+        car['words'] = [w for w in car['words'] if int(w, 16) not in garageplates.PLATE_TEXT_WORDS]
+        count = len(car['words'])
+        try:
+            vehicleshare.catalogue_check(car)
+            value = vehicleshare.encode(car)
+        except featurelib.FeatureError as exc:
+            raise ValueError('invalid_creation') from exc
     if kind in ('character', 'preset'):
         # File-internal names can differ from the title approved for publication.
         value = dict(value, name=out['name'][:40])
@@ -66,7 +76,10 @@ def request(body):
     if not enabled():
         raise ValueError('community_disabled')
     if isinstance(body, dict) and body.get('op') == 'prepare':
-        return validate(dict(body, op='publish'))
+        prepared = validate(dict(body, op='publish'))
+        if prepared['entry']['kind'] == 'vehicle':
+            prepared['vehicle'] = creations.vehicle_review(prepared['entry']['value'])
+        return prepared
     command = validate(body)
     owner = os.environ.get('SAVEGARAGE_COMMUNITY_OWNER', '')
     headers = {'Content-Type': 'application/json'}
@@ -109,6 +122,8 @@ def validated_reply(command, result):
     check(fields['hq'] == (safe['kind'] == 'preset' and not safe['value'].get('format')))
     if op in ('publish', 'edit'):
         check(fields['mine'] and safe == command['entry'])
+    if fields['kind'] == 'vehicle':
+        fields['vehicle'] = creations.vehicle_review(safe['value'])
     return dict(version=1, item={**fields, **safe})
 
 

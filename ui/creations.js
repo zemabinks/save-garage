@@ -107,17 +107,17 @@
         <p>${label(types[x.kind])} · ${esc(target(x))} · v${x.version}${x.hq?' · MM-HQ':''}</p></div></div>
         <p data-no-i18n>${esc(x.description)}</p><p data-no-i18n>${esc([x.author,x.tags,x.collection].filter(Boolean).join(' · '))}</p>
         <p class="note">${label('Created')} ${esc(date(x.created))} · ${label('Modified')} ${esc(date(x.modified))}</p>
-        <p>${esc(ctx.describe(x))}</p>
+        <p>${esc(ctx.describe(x))}</p>${ctx.vehicle(x.vehicle)}
         <p class="note">${label(can||'Check compatibility')}</p>
         <div class="row">${back}${can?'':button('open','Preview in editor','primary')}
           ${button('favorite',x.favorite?'★ '+T('Favorites'):'Favorites')}
           ${button('edit','Edit')}${button('duplicate','Duplicate')}${button('copy','Copy code')}
-          ${button('export','Export')}${canPublish?button('review','Publish locally'):''}${button('delete','Delete')}</div>
+          ${button('export','Export')}${canPublish&&!x.vehicle?.refused?button('review','Publish locally'):''}${button('delete','Delete')}</div>
         <textarea data-code readonly hidden rows="4" aria-label="${label('Code')}"></textarea>`);
     }
     function edit(x) {
       item=x;
-      page(`<p>${label(types[x.kind])} · ${esc(target(x))}${x.hq?' · MM-HQ':''}</p><p>${esc(ctx.describe(x))}</p>
+      page(`<p>${label(types[x.kind])} · ${esc(target(x))}${x.hq?' · MM-HQ':''}</p><p>${esc(ctx.describe(x))}</p>${ctx.vehicle(x.vehicle)}
         ${Object.entries(fields).map(([k,[t,n]])=>`<label>${label(t)}<input class="in" data-field="${k}" maxlength="${n}" autocomplete="off"></label>`).join('')}
         <label><input type="checkbox" data-favorite> ${label('Favorites')}</label>
         <div class="row">${back}${button('save','Save to library','primary')}</div>`);
@@ -168,8 +168,9 @@
         <p>${label(types[x.kind])} · ${esc(target(x))}${x.hq?' · MM-HQ':''} · v1</p>
         <p data-no-i18n>${esc(x.description)}</p><p data-no-i18n>${esc(x.tags)}</p>
         <p class="note">${label('Created')} ${esc(date(x.published))} · ${label('Modified')} ${esc(date(x.modified))}</p>
-        <p>${esc(ctx.describe(x))}</p><p class="note">${label(ctx.destination(x)||'Check compatibility')}</p>
-        <div class="row">${button('discover','Discover')}${button('receive','Save to library','primary')}
+        <p>${esc(ctx.describe(x))}</p>${ctx.vehicle(x.vehicle)}<p class="note">${label(ctx.destination(x)||'Check compatibility')}</p>
+        <div class="row">${button('discover','Discover')}${ctx.destination(x)?'':button('try','Preview in editor')}
+          ${button('receive','Save to library','primary')}
           ${button('public-code','Copy code')}${x.mine?button('withdraw','Delete'):button('report','Report')}</div>
         <textarea data-code readonly hidden rows="4" aria-label="${label('Code')}"></textarea>`);
     }
@@ -181,7 +182,8 @@
         <p>${label('Review the title, author, tags and description for personal details.')}</p>
         <p data-no-i18n>${esc([name,author,tags,description].filter(Boolean).join(' · '))}</p>
         <p>${label(types[kind])} · ${esc(target(x))}${x.hq?' · MM-HQ':''}</p>
-        <p>${esc(kind==='vehicle'?T('Parts')+' · '+x.count+' · '+T('The plate will be removed.'):ctx.describe(x))}</p>
+        <p>${esc(kind==='vehicle'?T('Parts')+' · '+response.vehicle.words+' · '+T('The plate will be removed.'):ctx.describe(x))}</p>
+        ${ctx.vehicle(response.vehicle)}
         <label>${label('Code')}<textarea readonly rows="4" data-no-i18n></textarea></label>
         <div class="row">${button('cancel-review','Cancel')}${button('publish','Publish locally','primary')}</div>`);
       el('textarea[readonly]').value=await ctx.code({...x,value:prepared.value});
@@ -250,7 +252,7 @@
         }
         if (k==='file') return file.click();
         if (k==='read') return read(el('[data-input]').value);
-        const x=k==='public-code'?remote:item;
+        const x=k==='public-code'||k==='try'?remote:item;
         if (!x) return;
         if (k==='edit') return edit(x);
         if (k==='duplicate') return edit({...x,id:null,name:x.name.slice(0,59)+' (2)'});
@@ -259,11 +261,11 @@
           for (const k of Object.keys(fields)) values[k]=el('[data-field='+k+']').value.trim();
           if (!values.name) return note('Enter a name');
           const result=x.id ? await update(x,values) : await request({op:'add',kind:x.kind,value:x.value,meta:values});
-          return details({...result.item,value:x.value});
+          return details({...result.item,value:x.value,vehicle:x.vehicle});
         }
         if (k==='favorite') {
           const result=await update(x,{...meta(x),favorite:!x.favorite});
-          return details({...result.item,value:x.value});
+          return details({...result.item,value:x.value,vehicle:x.vehicle});
         }
         if (k==='delete' && confirm(T('Delete')+' “'+x.name+'”?')) {
           await request({op:'delete',id:x.id,revision:x.revision});
@@ -280,7 +282,7 @@
           try { await navigator.clipboard.writeText(code); note('Share code copied'); }
           catch { const t=el('[data-code]'); t.value=code; t.hidden=false; t.focus(); t.select(); }
         }
-        if (k==='open' && !ctx.destination(x)) {
+        if ((k==='open'||k==='try') && !ctx.destination(x)) {
           if (!ctx.valid()) return note('The save or draft changed. Reopen this panel.');
           dialog.close(); await ctx.preview(x);
         }

@@ -98,6 +98,25 @@ def parse(kind, value):
     raise ValueError('invalid_creation')
 
 
+def vehicle_review(value):
+    # Derive display facts locally. Never accept these from an import or send
+    # them with a code. Edition, fit and destination checks still run on import.
+    car = vehicleshare.decode(value)
+    try:
+        info = vehicleshare.catalogue_check(car)
+    except featurelib.FeatureError as exc:
+        return {'refused': str(exc)}
+    summary = vehicleshare.summary(car)
+    return dict(label=info['label'], parts=summary['parts'], installed=summary['installed'],
+                upgrades=summary['upgrades'], notes=vehicleshare.notes(car), words=summary['words'])
+
+
+def detail(item, value):
+    if item['kind'] == 'vehicle':
+        item = dict(item, vehicle=vehicle_review(value))
+    return {'item': dict(item, value=value)}
+
+
 def request(data, body):
     require(isinstance(body, dict))
     op = body.get('op')
@@ -115,8 +134,8 @@ def request(data, body):
         raw = json.dumps(value, separators=(',', ':'))
         require(len(raw) <= LIMIT)
         if op == 'inspect':
-            return {'item': dict(kind=body['kind'], target=target, count=count, value=value,
-                                 hq=body['kind'] == 'preset' and not value.get('format'), version=1)}
+            return detail(dict(kind=body['kind'], target=target, count=count, version=1,
+                               hq=body['kind'] == 'preset' and not value.get('format')), value)
     with closing(sqlite3.connect(Path(data) / 'creations.sqlite3', timeout=2)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS creations (id TEXT PRIMARY KEY, detail TEXT, payload TEXT, modified INTEGER)')
         if op == 'list':
@@ -138,7 +157,7 @@ def request(data, body):
             item = json.loads(row[0])
             require(item['version'] == 1)
             if op == 'get':
-                return {'item': dict(item, value=parse(item['kind'], json.loads(row[1]))[0])}
+                return detail(item, parse(item['kind'], json.loads(row[1]))[0])
             if body['revision'] != item['revision']:
                 raise ValueError('creation_conflict')
             if op == 'delete':
