@@ -1,0 +1,94 @@
+"""Loopback-only sharing with synthetic data. No production service or game save."""
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+import sys
+
+import synth
+import vehicleshare
+import outfitshare
+import community_client as client
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'fork'))
+from community import server
+
+
+class Community(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.service = server.make_server(self.root / 'isolated.sqlite3', 0)
+        self.thread = threading.Thread(target=self.service.serve_forever, kwargs={'poll_interval': .02})
+        self.thread.start()
+        self.addCleanup(self.service.server_close)
+        self.addCleanup(self.thread.join)
+        self.addCleanup(self.service.shutdown)
+        env = patch.dict(os.environ, SAVEGARAGE_COMMUNITY_PORT=str(self.service.server_port),
+                         SAVEGARAGE_COMMUNITY_OWNER='x'*48)
+        env.start()
+        self.addCleanup(env.stop)
+        self.code = outfitshare.encode('lucia', [['12345678', '00000001']], '00000001')
+        self.entry = dict(kind='outfit', name='Beach', tags='blue', description='', author='Team', value=self.code)
+
+    def call(self, op, **kw):
+        return client.request(dict(op=op, **kw))
+
+    def test_guest_and_owner(self):
+        item = self.call('publish', entry=self.entry)['item']
+        key = item['id']
+        self.assertNotIn('x'*48, json.dumps(item))
+        with patch.dict(os.environ, SAVEGARAGE_COMMUNITY_OWNER=''):
+            self.assertFalse(self.call('get', id=key)['item']['mine'])
+            self.assertEqual(self.call('browse', query='blue', kind='outfit')['items'][0]['id'], key)
+            self.assertEqual(self.call('browse', kind='vehicle')['items'], [])
+            with self.assertRaises(ValueError):
+                self.call('publish', entry=self.entry)
+        with patch.dict(os.environ, SAVEGARAGE_COMMUNITY_OWNER='y'*48):
+            with self.assertRaises(ValueError):
+                self.call('delete', id=key)
+            self.call('report', id=key, reason='spam')
+            self.call('report', id=key, reason='spam')
+        self.assertEqual(len(server.reports(self.service.database)), 1)
+        self.call('edit', id=key, entry=dict(self.entry, name='Coast'))
+        self.assertEqual(self.call('get', id=key)['item']['name'], 'Coast')
+        server.hide(self.service.database, key)
+        self.assertEqual(self.call('browse')['items'], [])
+        with self.assertRaises(ValueError):
+            self.call('get', id=key)
+        self.call('delete', id=key)
+
+    def test_private_data(self):
+        car = dict(model='440851d8', preset='00000000', name=['00000000']*2, plate='ABC12345',
+                   words=['12345678'], rows=[])
+        original = dict(self.entry, kind='vehicle', value=vehicleshare.encode(car))
+        item = self.call('publish', entry=original)['item']
+        self.assertIn(vehicleshare.decode(item['value'])['plate'], vehicleshare.PLACEHOLDERS)
+        self.assertEqual(vehicleshare.decode(original['value'])['plate'], car['plate'])
+        for bad in [dict(user='PSN'), dict(description='/Users/owner/Secret'), dict(author='a@b.com'),
+                    dict(tags='https://invalid'), dict(name='<svg onload=alert(1)>'), dict(value='saves'),
+                    dict(value='a'*200000), dict(name='a\nb'), dict(description='192.168.10.1')]:
+            with self.subTest(bad=list(bad)), self.assertRaises(ValueError):
+                self.call('publish', entry=dict(self.entry, **bad))
+        with self.assertRaises(ValueError):
+            self.call('browse', folder='private')
+
+    def test_pagination_rate_and_offline(self):
+        for i in range(13):
+            self.call('publish', entry=dict(self.entry, name='Collection '+str(i)))
+        first = self.call('browse')
+        self.assertEqual(len(first['items']), 12)
+        self.assertNotIn('value', first['items'][0])
+        last = self.call('browse', page=1)
+        self.assertEqual(len(last['items']), 1)
+        self.assertNotIn(last['items'][0]['id'], [x['id'] for x in first['items']])
+        with patch.object(server,'RATE',1), self.assertRaises(ValueError):
+            self.call('browse')
+        with patch.dict(os.environ, SAVEGARAGE_COMMUNITY_PORT=''):
+            self.assertFalse(client.enabled())
+            with self.assertRaises(ValueError):
+                self.call('browse')
