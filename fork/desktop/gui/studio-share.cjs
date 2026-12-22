@@ -38,6 +38,7 @@ function fixture() {
     main.innerHTML = stEditor(s, gaPlan(s.file));
     geMount();
   };
+  window.look = look => stLookCss(look);
   window.busy = () => GE.busy;
   window.refreshStudio = geRefresh;
   main.innerHTML = vshTab(s, gaPlan(s.file));
@@ -140,6 +141,45 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
     assert.equal(narrow[2], 630);
     await page.evaluate(() => refreshStudio());
     assert.deepEqual(await position(), narrow);
+    // A model finishing must not bounce a scrolled category rail back to the top.
+    await page.setViewportSize({width: 1024, height: 768});
+    const rail = page.locator('.st-rail');
+    const constrained = await page.addStyleTag({content: '.st .st-rail { max-height: 78px; }'});
+    const railY = await rail.evaluate(el => {
+      el.scrollTop = 42;
+      return el.scrollTop;
+    });
+    assert.equal(railY, 42);
+    await page.evaluate(() => refreshStudio());
+    assert.equal(await rail.evaluate(el => el.scrollTop), railY);
+    await constrained.evaluate(el => el.remove());
+    for (const skin of ['sg', 'mymods']) {
+      await page.evaluate(skin => look(skin), skin);
+      await page.waitForFunction(skin => Array.from(document.styleSheets).some(sheet =>
+        sheet.href?.endsWith(skin === 'sg' ? '/mm-studio.css' : '/mm-studio-mymods.css') && !sheet.disabled), skin);
+      for (const [width, height, size] of [[320, 660, 100], [1280, 720, 100], [1024, 768, 200]]) {
+        await page.setViewportSize({width, height});
+        const issues = await page.evaluate(async size => {
+          document.documentElement.style.fontSize = size + '%';
+          const name = 'Pfister Comet Retro Cabriolet Limited Competition Edition';
+          document.querySelectorAll('.st-title b, .st-car-n').forEach(el => { el.textContent = name; });
+          await document.fonts.ready;
+          const problems = [];
+          for (const el of document.querySelectorAll('.st-top, .st-title b, .st-top button, .st-car-n')) {
+            const rect = el.getBoundingClientRect();
+            if (!rect.width && el.matches('.st-car-n')) continue;
+            if (el.matches('.st-car-n')) {
+              const card = el.closest('.st-car').getBoundingClientRect();
+              if (el.parentElement.getBoundingClientRect().bottom > card.bottom + 1) problems.push('overlap');
+            }
+            if (!rect.width || rect.left < -1 || rect.right > innerWidth + 1 ||
+                el.scrollWidth > el.clientWidth + 2) problems.push(el.className || el.tagName);
+          }
+          return [...new Set(problems)];
+        }, size);
+        assert.deepEqual(issues, [], skin + ' ' + width + ' ' + size + '% ' + issues);
+      }
+    }
     assert.deepEqual(errors, []);
     console.log('Stored vehicle, delayed copy, permission fallback, retry and Studio list checks passed.');
   } finally { await browser.close(); }

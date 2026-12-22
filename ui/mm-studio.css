@@ -74,7 +74,7 @@ body.st-open { overflow: hidden; }
 .st-allb span { margin-inline-start: auto; color: var(--sg-text-3); font-weight: 500; font-size: var(--sg-text-label); font-variant-numeric: tabular-nums; }
 .st-allb:hover { background: rgb(255 255 255 / .06); }
 .st-allb.is-on { border-color: var(--sg-text-accent); background: var(--sg-surface-2); }
-.st-cars { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: .3rem; padding: 2px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .14) transparent; }
+.st-cars { flex: 1; min-height: 0; grid-auto-rows: max-content; overflow-y: auto; display: grid; align-content: start; gap: .3rem; padding: 2px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .14) transparent; }
 .st-car { position: relative; width: 100%; min-height: 3.25rem; display: grid; grid-template-columns: 3.6rem minmax(0, 1fr); align-items: center; gap: .55rem; padding: .35rem .5rem;
   border: 1px solid transparent; border-radius: var(--sg-radius-md); background: transparent; text-align: start; color: var(--sg-text-2);
   transition: background-color var(--sg-dur-fast) var(--sg-ease-out), border-color var(--sg-dur-fast) var(--sg-ease-out); }
@@ -160,8 +160,8 @@ body.st-open { overflow: hidden; }
 .st-was b { color: var(--sg-text-1); font-weight: 650; }
 .st-was .st-chip { margin-inline-start: auto; }
 /* the list: rows in as many columns as fit; headings, notes, cards and the Mod shop's sections across all of them */
-.st-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sg-space-1) var(--sg-space-3) var(--sg-space-4); display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  align-content: start; gap: .35rem .4rem; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .14) transparent; }
+.st-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sg-space-1) var(--sg-space-3) var(--sg-space-4); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  align-content: start; grid-auto-rows: max-content; gap: .35rem .4rem; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .14) transparent; }
 .st-list > :not(.st-row):not(.st-opt) { grid-column: 1 / -1; }
 .st-gh { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem var(--sg-space-2); margin: var(--sg-space-3) 0 .15rem; font: 700 var(--sg-text-small)/1.3 var(--sg-font-text); color: var(--sg-text-1); }
 .st-gh:first-child { margin-top: var(--sg-space-1); }
@@ -338,9 +338,6 @@ body.st-open #toast { z-index: 960; }
   border-radius: var(--sg-radius-pill); background: transparent; color: var(--sg-text-2); font-weight: 750; }
 .st-helpb:hover { background: rgb(255 255 255 / .07); color: var(--sg-text-1); }
 .st-helpb.is-on { border-color: var(--sg-text-accent); color: var(--sg-text-accent); background: rgb(253 93 98 / .12); }
-/* an explanation one or two lines until it is clicked; the ? shows them all in full */
-.st-note:not(.st-err) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer; }
-.st-note.is-open, .st-help .st-note, .st-imp .st-note { display: block; cursor: auto; }
 .st-ph .st-chip { flex: none; }
 .st-g-f { margin: 0 0 var(--sg-space-2); }
 .st-g-f .st-g-no3d { margin-inline-start: auto; }
@@ -436,7 +433,7 @@ body.st-open #toast { z-index: 960; }
 /* narrower windows: the cars as pictures only, then a narrower parts panel */
 @media (max-width: 1250px) {
   .st { --st-cars: 5rem; }
-  .st-car { grid-template-columns: 1fr; justify-items: center; padding: .35rem; }
+  .st-car { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: .35rem; }
   .st-car-t, .st-strip-h span, .st-allb span, .st-kicker { display: none; }
   .st-strip-h b { font-size: .8rem; }
   .st .st-allb { justify-content: center; padding: .35rem; font-size: 0; }
@@ -457,7 +454,7 @@ body.st-open #toast { z-index: 960; }
 [data-text-size] .st-rail { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr)); }
 @media (min-width: 1251px) {
   [data-text-size] .st { --st-cars: 5rem; }
-  [data-text-size] .st-car { grid-template-columns: 1fr; justify-items: center; padding: .35rem; }
+  [data-text-size] .st-car { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: .35rem; }
   [data-text-size] .st-car-t, [data-text-size] .st-strip-h span, [data-text-size] .st-allb span, [data-text-size] .st-kicker { display: none; }
   [data-text-size] .st .st-allb { justify-content: center; padding: .35rem; font-size: 0; }
 }
@@ -554,3 +551,10 @@ body.st-open #toast { z-index: 960; }
 .st-scale-help, .st-scale-shift { grid-column:1 / -1; overflow-wrap:anywhere; }
 .st-scale-help { opacity:.84; }
 .st-scale-shift b { white-space:nowrap; }
+
+/* Let larger type use the whole row for the title and stack label and value
+   before either side would be reduced to a few characters. */
+[data-text-size] .st .st-title { order: 1; flex-basis: 100%; border: 0; padding: 0; margin: 0; }
+[data-text-size] .st-row:not(.st-layc) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .4rem; }
+[data-text-size] .st-row:not(.st-layc) > .st-row-v { grid-column: 1; margin: 0; text-align: start; }
+[data-text-size] .st-row:not(.st-layc) > .icon { grid-column: 2; grid-row: 1 / span 2; }

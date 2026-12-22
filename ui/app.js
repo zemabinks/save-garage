@@ -21025,7 +21025,7 @@
       panel = `<div class="st-list">${k === 'paint' || k === 'lights' || k === 'plate' ? extra + groups : groups + extra}${tail}${empty}</div>`;
     }
     const strip = cars.map(c => { const n = c.kind === 'model' ? 0 : stCount(s, c);
-      return `<button type="button" class="st-car${c.id === car.id ? ' is-on' : ''}" data-act="st-car" data-car="${esc(c.id)}" title="${esc(`${c.label} · ${c.where}`)}">
+      return `<button type="button" class="st-car${c.id === car.id ? ' is-on' : ''}" data-act="st-car" data-car="${esc(c.id)}" aria-pressed="${c.id === car.id}" title="${esc(`${c.label} · ${c.where}`)}">
         <span class="st-car-pic">${gaPicImg(c.kind === 'add' ? gaPickModel(X.byId.get(c.model), c.a) : X.byId.get(c.model), c.v)}</span>
         <span class="st-car-t"><span class="st-car-n" data-no-i18n>${esc(c.label)}</span><span class="st-car-s">${esc(c.where)}</span></span>${n ? '<span class="st-car-dot"></span>' : ''}</button>`; }).join('');
     const cam = (a, label, icon) => `<button type="button" data-act="ge-3d" data-do="${a}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T(label))}" title="${esc(T(label))}">${icon}</button>`;
@@ -21221,7 +21221,7 @@
         ${st.size ? `<div class="st-card-v" data-no-i18n>${nf.format(st.slots.length)} / ${nf.format(st.size)}</div>` : ''}
         ${st.dirty ? `<div class="st-card-s">${esc(T('Trunk changes wait for Save edits.'))}</div>` : ''}</div>
       <button type="button" class="st-row st-trunk-go" data-act="st-exit" data-to="trunks" data-guid="${esc(v.guid)}"><span class="st-row-n">${ic('trunk')}${esc(T(st.size ? 'Edit this car’s trunk' : 'Give this car a trunk'))}</span><span class="st-row-v">${esc(T('Opens the Trunks tab'))}</span>${ic('chevron-right')}</button>
-      <p class="st-note">${esc(T('The trunk’s size, its bags and what is in them are changed in the Trunks tab. Car Editor Studio, next to it, brings you back here.'))}</p>`;
+      <p class="st-note st-hint">${esc(T('The trunk’s size, its bags and what is in them are changed in the Trunks tab. Car Editor Studio, next to it, brings you back here.'))}</p>`;
   }
   // Show details: each slot's game name and the part hashes, for a bug report (never translated; the Mod shop's)
   function stDetails(s, car) {
@@ -24444,7 +24444,7 @@
       panel = `<div class="st-list">${k === 'paint' || k === 'lights' || k === 'plate' || k === 'wheels' ? extra + groups : groups + extra}${!groups && !extra ? `<p class="st-note">${esc(T(info.slots.length ? 'Nothing to change here on this car.' : 'Looking up this car’s parts…'))}</p>` : ''}</div>`;
     }
     const strip = cars.map(c => { const n = c.kind === 'model' ? 0 : stCountHq(s, c);
-      return `<button type="button" class="st-car${c.id === car.id ? ' is-on' : ''}" data-act="st-car" data-car="${esc(c.id)}" title="${esc(`${c.label} · ${c.where}`)}">
+      return `<button type="button" class="st-car${c.id === car.id ? ' is-on' : ''}" data-act="st-car" data-car="${esc(c.id)}" aria-pressed="${c.id === car.id}" title="${esc(`${c.label} · ${c.where}`)}">
         <span class="st-car-pic">${gaPicImg(c.kind === 'add' ? gaPickModel(X.byId.get(c.model), c.a) : X.byId.get(c.model), c.v)}</span>
         <span class="st-car-t"><span class="st-car-n" data-no-i18n>${esc(c.label)}</span><span class="st-car-s">${esc(c.where)}${c.kind === 'car' && !c.v.modEdit ? ` · ${esc(T('shown only'))}` : ''}</span></span>${n ? '<span class="st-car-dot"></span>' : ''}</button>`; }).join('');
     const cam = (a, label, icon) => `<button type="button" data-act="ge-3d" data-do="${a}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T(label))}" title="${esc(T(label))}">${icon}</button>`;
@@ -25943,7 +25943,7 @@
     }
     if (!rows.length && !borrowed.length) return '';
     return `<h4 class="st-gh">${esc(T('Fitment'))} <span class="st-only">${nf.format(rows.length + borrowed.length)}</span></h4>
-      <p class="st-note">${esc(T('Width, size, offset, spacing and camber. Rest the pointer on a value to see it on the car, click it to keep it.'))}</p>
+      <p class="st-note st-hint">${esc(T('Width, size, offset, spacing and camber. Rest the pointer on a value to see it on the car, click it to keep it.'))}</p>
       ${variants ? `<p class="st-note">${esc(T('Experimental'))} · ${esc(T('Matching measurements can have different part IDs. Axle effects can differ from the HQ preview. Keep a backup.'))}${car.kind !== 'model' && !mmX() ? ' ' + esc(T(MM_X_OFF)) : ''}</p>` : ''}
       ${rows.join('')}${borrowed.length ? `<h4 class="st-gh st-gh2">${PM_BADGE} ${esc(T('Fitment from other cars'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
       <p class="st-note">${esc(T('This car has no list of its own for these: the values come from the car named on the right, put on through Merge. Whether the game applies them on this car is not tested: keep a backup.'))}</p>${borrowed.join('')}` : ''}`;
@@ -25976,7 +25976,7 @@
   function stFavUi(s, car, CH, X) {
     const favs = stFavAll();
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T('Favourites'))} <span class="st-only">${nf.format(favs.length)}</span></h4>${favs.length ? favs.map(f => stPartRow(s, car, CH, X, f, `${f.l ? f.l + ' · ' : ''}${f.m === car.model ? T('this car') : stCarNameHq(X, f.m)}`)).join('')
-      : `<p class="st-note">${esc(T('No favourites yet. The star beside a part, in any list, in Merge, in the search and in the randomizer, keeps it here for every car.'))}</p>`}`;
+      : `<p class="st-note st-hint">${esc(T('No favourites yet. The star beside a part, in any list, in Merge, in the search and in the randomizer, keeps it here for every car.'))}</p>`}`;
   }
   // EXPCODES' FORK: RANDOMIZER. A copy of the car being edited (never that car itself) with random parts of every other
   // vehicle on it, drawn in its own small 3D view at the top right. Each part is one click away from the real car, in
@@ -27043,8 +27043,8 @@
   window.addEventListener('blur', stPvGone);
   document.addEventListener('visibilitychange', () => { if (document.hidden) stPvGone(); }, true);
   window.addEventListener('pagehide', () => { if (ST.pv) stPvEnd(false); }, true);
-  // an explanation is one line until it is clicked (the ? beside the search shows them all in full)
-  document.addEventListener('click', e => { const n = e.target.closest?.('.st-panel .st-note'); if (n) n.classList.toggle('is-open'); });
+  // supporting hints fold to two lines (the ? beside the search shows them all in full)
+  document.addEventListener('click', e => { const n = e.target.closest?.('.st-panel .st-hint'); if (n) n.classList.toggle('is-open'); });
   // the studio's search box, its High quality switch, and Esc out of a part list
   document.addEventListener('input', e => {
     const el = e.target, all = !!el.matches?.('[data-st-gq]');
@@ -27117,7 +27117,7 @@
   const stViewTab = () => `<button type="button" class="st-rail-b${ST.cat === 'view' ? ' is-on' : ''}" data-act="st-cat" data-cat="view" aria-pressed="${ST.cat === 'view'}">
         <span class="st-rail-ic">${ic('sliders')}</span><span class="st-rail-t">${esc(T('3D viewer'))}</span></button>`;
   const stViewPanel = () => `<div class="st-list"><h4 class="st-gh">${esc(T('3D viewer settings'))}</h4><div class="st-card st-card-3d st-view-card">${m3dQualitySel()}${m3dBackdropSel()}${stLookSel()}${stHdSwitch()}
-    <p class="st-note">${esc(T('HD models: Save Garage’s own high-detail car files, made from the game’s files and loaded from savegarage.dev for the car on screen. Nothing to download first. Off on phones and slow connections unless you switch it on. Cars brought in with Import 3D models still use those files.'))}</p>${stHdNote()}</div></div>`;
+    <p class="st-note st-hint">${esc(T('HD models: Save Garage’s own high-detail car files, made from the game’s files and loaded from savegarage.dev for the car on screen. Nothing to download first. Off on phones and slow connections unless you switch it on. Cars brought in with Import 3D models still use those files.'))}</p>${stHdNote()}</div></div>`;
   // 1.60.0: why the car on screen isn't in HD although HD models is on
   function stHdNote() {
     const car = typeof geCar === 'function' ? geCar() : null;
@@ -28397,6 +28397,10 @@
     const strip = old.querySelector(':scope > .st-strip'), nextStrip = neu.querySelector(':scope > .st-strip');
     if (strip && nextStrip) {
       const cars = strip.querySelector('.st-cars'), top = cars.scrollTop, left = cars.scrollLeft;
+      const scroll = ['.st-top', '.st-rail', '.st-cams'].map(selector => {
+        const node = old.querySelector(selector);
+        return [selector, node?.scrollTop, node?.scrollLeft];
+      });
       old.className = neu.className;
       for (const child of [...old.childNodes]) if (child !== strip) child.remove();
       while (neu.firstChild !== nextStrip) strip.before(neu.firstChild);
@@ -28404,6 +28408,11 @@
       if (!strip.isEqualNode(nextStrip)) morph(strip, nextStrip);
       if (cars.scrollTop !== top) cars.scrollTop = top;
       if (cars.scrollLeft !== left) cars.scrollLeft = left;
+      for (const [selector, y, x] of scroll) {
+        if (!y && !x) continue;
+        const node = old.querySelector(selector);
+        if (node) { node.scrollTop = y; node.scrollLeft = x; }
+      }
     } else old.replaceWith(neu);
     if (had) { try { const n = main.querySelector(had); n?.focus({preventScroll: true}); if (n && caret) n.setSelectionRange(caret[0], caret[1]); } catch { /* not a selector */ } }
     geMount();
