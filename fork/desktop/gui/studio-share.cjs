@@ -52,7 +52,8 @@ function fixture() {
     delete g.owners;
     return !!document.querySelector('dialog.creations');
   };
-  window.seedFinder = () => {
+  window.seedFinder = (replace=false) => {
+    if (replace) MMHQ.data = {};
     const draft = gaDraft(s.file);
     draft.owners = {[cars[0].key]: 'jason'};
     ST.hist.push({file: 'other-save', car: 'v:' + cars[3].key}, {file: s.file, car: 'v:' + cars[4].key});
@@ -71,6 +72,20 @@ function fixture() {
       async loadVehicle() { loads.push('standard'); }
     }});
     geMount();
+  };
+  window.modelBrowser = (data, enabled) => {
+    const {standard, cars, files} = data;
+    S.models3d = {manifest:{garage:Object.fromEntries(Object.entries(standard).map(([id,m])=>[id,{...m,name:m.name||m.label}]))}};
+    // Isolate browsing from automatic geometry fetches for the previously
+    // selected model. This test supplies index data only.
+    for (const car of S.garage[s.file].vehicles) car.model='00000000';
+    S.garage[s.file].catalogue[0].model='00000000';
+    window.failMetadata = id => { MMHQ.data[cars[id]]={failed:true}; geRefresh(); };
+    Object.assign(MMHQ, {state:'ok', cars, files:new Set(files), data:{}});
+    localStorage.setItem('mm-hq', enabled ? '1' : '0');
+    // No geometry downloads. The selected garage car has a different model.
+    ST.all = false;
+    studio();
   };
   window.snapshot = () => JSON.stringify([S.drafts, S.ga.ge.sel, ST.cat, ST.hist, ST.fut]);
   window.look = look => stLookCss(look);
@@ -127,6 +142,60 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
       document.execCommand = () => false;
     });
     await page.goto('http://127.0.0.1:8123/');
+    if (process.env.SG_TEST_MODELS) {
+      const inventory = process.env.SG_TEST_MODELS === 'fixture' ? {
+        standard:{'11223344':{name:'Standard one'}, '11223345':{name:'Other'}},
+        cars:{'11223345':'local_car','11223346':'more'},
+        files:['local_car.glb','local_car.opts.json','local_car_parts.opts.json','more.glb']
+      } : JSON.parse(fs.readFileSync(process.env.SG_TEST_MODELS,'utf8'));
+      const expected = new Set([...Object.keys(inventory.standard),...Object.keys(inventory.cars)]);
+      const ready = Object.entries(inventory.cars).filter(([,v])=>['.glb','.opts.json','_parts.opts.json'].every(x=>inventory.files.includes(v+x))).map(([k])=>k);
+      const only = Object.keys(inventory.standard).filter(k=>!inventory.cars[k]);
+      const search = page.locator('#st-model-query'), filter = page.locator('#st-model-source');
+      const visible = async()=>page.locator('.st-model-list [data-m]:visible').evaluateAll(rows=>rows.map(r=>r.dataset.m).sort());
+      const open = async on=>{
+        await page.evaluate(([data,on])=>modelBrowser(data,on),[inventory,on]);
+        await page.locator('.st-strip [data-act="st-all"]').click();
+        await search.waitFor({timeout:4000});
+      };
+      for (const style of ['sg','mymods']) {
+        await page.evaluate(style=>look(style),style);
+        await open(true);
+        assert.deepEqual(await visible(),[...expected].sort());
+        const before = await page.evaluate(()=>snapshot());
+        await filter.selectOption('hq');
+        assert.deepEqual(await visible(),ready.sort());
+        await filter.selectOption('standard');
+        assert.deepEqual(await visible(),only.sort());
+        const key = only.includes('a5be6c3c')?'a5be6c3c':only[0];
+        await search.fill(key.toUpperCase());
+        assert.deepEqual(await visible(),[key]);
+        await page.evaluate(()=>refreshStudio());
+        assert.deepEqual(await visible(),[key]);
+        assert.equal(await filter.inputValue(),'standard');
+        assert.equal(await search.evaluate(x=>document.activeElement===x),true);
+        await search.fill('definitely not a vehicle');
+        assert.equal(await page.locator('[data-model-empty]:visible').count(),1);
+        await search.fill('');
+        await filter.selectOption('hq');
+        const sample = ready.includes('59e0fbf3')?'59e0fbf3':ready[0];
+        await search.fill(inventory.cars[sample]);
+        assert((await visible()).includes(sample));
+        await search.fill('');
+        if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,style+'.png')});
+        assert.equal(await page.evaluate(()=>snapshot()),before);
+        await page.evaluate(id=>failMetadata(id),sample);
+        await filter.selectOption('missing');
+        assert((await visible()).includes(sample));
+        await page.evaluate(()=>{localStorage.setItem('mm-hq','0');});
+        await open(false);
+        assert.deepEqual(await visible(),Object.keys(inventory.standard).sort());
+        assert.equal(await filter.count(),0);
+        console.log(style, 'all',expected.size,'HQ',ready.length,'standard only',only.length,'HQ off',Object.keys(inventory.standard).length);
+      }
+      assert.deepEqual(errors,[]);
+      return;
+    }
     const copy = async key => {
       const button = page.locator('[data-act="vsh-copy"][data-key="' + key + '"]');
       await page.locator('.vsh-menu').filter({has: button}).locator('summary').click();
@@ -319,7 +388,8 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
       throw e;
     });
     assert.deepEqual(await page.evaluate(()=>loads),['hq','standard','hq','standard']);
-    const rows = await page.evaluate(() => seedFinder());
+    assert.equal(await page.evaluate(()=>seedFinder()[0][2]),false,'Failed HQ body must not count as available');
+    const rows = await page.evaluate(() => seedFinder(true));
     assert.deepEqual(rows[0], ['jason', false, true]);
     assert.deepEqual(rows.map((r, i) => r[1] ? i : -1).filter(i => i >= 0), [4]);
     assert.deepEqual(errors, []);

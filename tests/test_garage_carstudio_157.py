@@ -258,7 +258,7 @@ class StudioWiring(unittest.TestCase):
                'Hide this car and show only the parts from other cars. Click one to hide or remove it.',
                'A click puts a look on, another click takes it off. They add up. Parts from other cars are written even '
                'with Experimental off, the same as in Merge Cars.',
-               'Every vehicle of the game, to try on in 3D. Picks on these are shown only, never written.',
+               'Choose a model to preview without changing your save. Some parts may not appear.',
                'Trucks and work', 'Police and lights', 'Air and water', 'Off-road and engine', 'Fun']
         for s in new:
             self.assertIn(s, self.app)

@@ -21960,14 +21960,53 @@
     }
     return [...ids];
   }
-  function stAllCars(X) {
-    const rows = stVehicleIds().map(h => ({h, name: stCarName(X, h), cls: X.byId.get(h)?.class || 'Other'}));
+  // An index entry is not proof of a complete render or a writable modification.
+  // Some legacy indexes have no file list. Keep their cars selectable.
+  function stModelSource(model, library) {
+    const asset = library?.cars?.[model];
+    if (!asset) return 'standard';
+    const failure = typeof GE === 'undefined' ? null : GE.hqFailure;
+    if (failure?.model === model && failure.library === library.data) return 'missing';
+    if (library.data?.[asset]?.failed) return 'missing';
+    if (library.files?.size && ['.glb', '.opts.json', '_parts.opts.json'].some(ext => !library.files.has(asset + ext))) return 'missing';
+    return 'hq';
+  }
+  function stModelList(X, nameFor) {
+    const hq = typeof mmHqOn === 'function' && mmHqOn() && mmHqIndex() ? MMHQ : null;
+    const standard = pmGarage();
+    const counts = {hq:0, standard:0, missing:0};
+    const rows = stVehicleIds().map(h => {
+      const m = X.byId.get(h), cls = m?.class || standard[h]?.class || 'Other', name = nameFor(X, h);
+      const asset = hq?.cars[h];
+      const source = stModelSource(h, hq);
+      counts[source]++;
+      const terms = [h, name, cls, T(cls), m?.name, standard[h]?.name, standard[h]?.make, asset].filter(Boolean).join(' ');
+      return {h, cls, name, source, terms};
+    });
     const by = new Map();
-    for (const r of rows.sort((a, b) => a.cls.localeCompare(b.cls) || a.name.localeCompare(b.name))) { if (!by.has(r.cls)) by.set(r.cls, []); by.get(r.cls).push(r); }
+    for (const r of rows.sort((a, b) => a.cls.localeCompare(b.cls) || a.name.localeCompare(b.name))) {
+      if (!by.has(r.cls)) by.set(r.cls, []);
+      by.get(r.cls).push(r);
+    }
     const sel = S.ga.ge.sel;
-    return `<div class="st-ph"><button type="button" class="st-back" data-act="st-all" aria-label="${esc(T('Back'))}">${ic('chevron-right')}</button><h3>${esc(T('All vehicles'))}</h3><span class="st-ph-n">${nf.format(rows.length)}</span></div>
-      <p class="st-note">${esc(T('Every vehicle of the game, to try on in 3D. Picks on these are shown only, never written.'))}</p>
-      <div class="st-list">${[...by].map(([c, rs]) => `<h4 class="st-gh">${esc(T(c))} <span class="st-only">${nf.format(rs.length)}</span></h4>${rs.map(r => `<button type="button" class="st-opt${sel === 'm:' + r.h ? ' is-on' : ''}" data-act="st-pickcar" data-m="${r.h}"><span class="st-opt-n" data-no-i18n>${esc(r.name)}</span></button>`).join('')}`).join('')}</div>`;
+    const sources = [['hq','MM-HQ'], ['standard',T('Standard')], ['missing','MM-HQ · ' + T('Unavailable')]];
+    return `<div class="st-ph"><button type="button" class="st-back" data-act="st-all" aria-label="${esc(T('Back'))}">${ic('chevron-right')}</button>
+      <h3>${esc(T('All vehicles'))}</h3><span class="st-ph-n" role="status" data-model-count>${nf.format(rows.length)}</span></div>
+      <div class="st-list st-model-list">
+        <div class="st-model-tools">
+          <label class="st-search">${ic('search')}<input id="st-model-query" type="search" maxlength="96" aria-label="${esc(T('Search vehicles'))}" placeholder="${esc(T('Search vehicles'))}"></label>
+          ${hq ? `<select id="st-model-source" aria-label="${esc(T('3D models'))}"><option value="">${esc(T('All vehicles'))} (${nf.format(rows.length)})</option>
+            ${sources.filter(([k]) => counts[k]).map(([k, label]) => `<option value="${k}">${esc(label)} (${nf.format(counts[k])})</option>`).join('')}</select>` : ''}
+          <p class="st-note">${esc(T('Choose a model to preview without changing your save. Some parts may not appear.'))}</p>
+          <p class="st-note" data-model-empty hidden>${esc(T('No matches'))}</p>
+        </div>
+        ${[...by].map(([c, rs]) => `<h4 class="st-gh">${esc(T(c))} <span class="st-only">${nf.format(rs.length)}</span></h4>${rs.map(r =>
+          `<button type="button" class="st-opt${sel === 'm:' + r.h ? ' is-on' : ''}" data-act="st-pickcar" data-m="${esc(r.h)}" data-source="${r.source}" data-terms="${esc(r.terms)}">
+            <span class="st-opt-n" data-no-i18n>${esc(r.name)}</span>${r.source === 'hq' ? '<span class="st-tag">HQ</span>' :
+              r.source === 'missing' ? `<span class="st-tag">HQ · ${esc(T('Unavailable'))}</span>` : ''}</button>`).join('')}`).join('')}</div>`;
+  }
+  function stAllCars(X) {
+    return stModelList(X, stCarName);
   }
   // PRESETS: Merge Cars' one-click looks (PM_PRESETS) as on/off buttons by kind; a click goes through pmPreset, the
   // Workbench's own code, so a look is the same edit there and here
@@ -23204,7 +23243,7 @@
       const location = garage ? gaPropText(garage.prop) : c.kind === 'car' ? T('Personal vehicle') : c.where;
       const scope = garage ? 'g:' + garage.pid : c.kind;
       const edited = c.kind !== 'model' && (count(s, c) > 0 || stEmergencyCount(s.file,c)>0);
-      const hq = MMHQ.state === 'ok' && !!MMHQ.cars?.[c.model];
+      const hq = MMHQ.state === 'ok' && stModelSource(c.model, MMHQ) === 'hq';
       const text = pmNorm([c.label, m?.text, m?.name, c.model, cls, c.where, location, who].join(' '));
       return {c, m, scope, location, cls, who, edited, recent: recent.has(c.id), hq, text};
     });
@@ -23503,6 +23542,35 @@
     geRefresh();
     const n = main.querySelector('[data-ge-plq]');
     if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(pos, pos); } catch { /* not a text box */ } }
+  });
+  function stFilterModels(list) {
+    const query = list.querySelector('#st-model-query'), source = list.querySelector('#st-model-source')?.value;
+    const tokens = pmNorm(query.value).split(/\s+/).filter(Boolean);
+    let count = 0, heading;
+    for (const row of list.children) {
+      if (row.matches('.st-gh')) {
+        heading = row;
+        heading.hidden = true;
+        heading.modelCount = 0;
+      } else if (row.matches('[data-terms]')) {
+        row.hidden = (!!source && row.dataset.source !== source) ||
+          (tokens.length > 0 && !tokens.every(t => (row.modelTerms ??= pmNorm(row.dataset.terms)).includes(t)));
+        if (!row.hidden) {
+          count++;
+          heading.hidden = false;
+          heading.modelCount++;
+        }
+      }
+    }
+    for (const h of list.querySelectorAll('.st-gh:not([hidden])')) h.querySelector('.st-only').textContent = nf.format(h.modelCount);
+    list.querySelector('[data-model-empty]').hidden = count !== 0;
+    list.parentElement.querySelector('[data-model-count]').textContent = nf.format(count);
+  }
+  document.addEventListener('input', e => {
+    if (!e.target.matches?.('#st-model-query, #st-model-source')) return;
+    const list = e.target.closest('.st-model-list');
+    stFilterModels(list);
+    list.scrollTop = 0;
   });
   document.addEventListener('input', e => {
     const el = e.target;
@@ -25336,7 +25404,7 @@
         ${toast}
       </section>
       <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>
-        <div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button></div>
+        <div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T('Search parts…'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button></div>
         ${panel}</aside>
       ${ST.imp ? `<div class="st-imp" data-st-imp>${stImpUi()}</div>` : stImpAsk()}
     </div>`;
@@ -25610,14 +25678,7 @@
   // to try on; HQ marks the ones drawn from the high-quality car files. By class, then name
   const stCarNameHq = (X, h) => { const m = X.byId.get(h), v = pmGarage()[h]; return m?.label || [v?.make, v?.name].filter(Boolean).join(' ') || h; };
   function stAllCarsHq(X) {
-    const hq = mmHqIndex() ? MMHQ.cars : {};
-    const rows = stVehicleIds().map(h => ({h, name: stCarNameHq(X, h), cls: X.byId.get(h)?.class || 'Other', hq: !!hq[h]}));
-    const by = new Map();
-    for (const r of rows.sort((a, b) => a.cls.localeCompare(b.cls) || a.name.localeCompare(b.name))) { if (!by.has(r.cls)) by.set(r.cls, []); by.get(r.cls).push(r); }
-    const sel = S.ga.ge.sel;
-    return `<div class="st-ph"><button type="button" class="st-back" data-act="st-all" aria-label="Back">${ic('chevron-right')}</button><h3>${esc(T('All vehicles'))}</h3><span class="st-ph-n">${nf.format(rows.length)}</span></div>
-      <p class="st-note">${esc(T('Any vehicle of the game, to try on in 3D. Add to my garage, at the top, puts the one on screen in a free spot with what you changed on it, and Save writes it all at once. HQ: drawn from the high-quality files with every option; the rest from Save Garage’s own models.'))}</p>
-      <div class="st-list">${[...by].map(([c, rs]) => `<h4 class="st-gh">${esc(T(c))} <span class="st-only">${nf.format(rs.length)}</span></h4>${rs.map(r => `<button type="button" class="st-opt${sel === 'm:' + r.h ? ' is-on' : ''}" data-act="st-pickcar" data-m="${r.h}"><span class="st-opt-n" data-no-i18n>${esc(r.name)}</span>${r.hq ? '<span class="st-tag">HQ</span>' : ''}</button>`).join('')}`).join('')}</div>`;
+    return stModelList(X, stCarNameHq);
   }
   // EXPCODES' FORK: MERGE IN 3D. Any part of another car (its high-quality files' categories) on this car: it takes the place
   // of this car's own part of that category, shows in 3D on this body's mount points, and for a parked car is written
@@ -28012,7 +28073,7 @@
         ${ST.hqHas ? `<label class="st-switch"><input type="checkbox" data-st-hq ${mmHqOn() ? 'checked' : ''}><span>${esc(T('Use high-quality models'))}</span></label>` : ''}`;
     if (at === 'save') return `${car.kind === 'model' ? `<button type="button" class="st-save st-addb" data-act="st-addcar" title="${esc(T('Put this car in a free spot of your garages, with everything changed on it here. Save then writes both at once: no trip to the PS5 in between.'))}">${ic('plus')}${esc(T('Add to my garage'))}</button>` : ''}
         <button type="button" class="st-save" data-act="save" ${dirty(s) ? '' : 'disabled'} title="${esc(T(dirty(s) ? 'Write every change into this save (Save edits to this save)' : 'Nothing to save: no change on a car the save can take'))}">${ic(dirty(s) || !total ? 'save' : 'check')}${esc(T(dirty(s) || !total ? 'Save' : 'Saved'))}</button>`;
-    return `<div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button><button type="button" class="st-helpb" data-act="st-cat" data-cat="discover" aria-label="${esc(T('Discover'))}" title="${esc(T('Discover'))}">${ic('heart')}</button></div>`;
+    return `<div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T('Search parts…'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button><button type="button" class="st-helpb" data-act="st-cat" data-cat="discover" aria-label="${esc(T('Discover'))}" title="${esc(T('Discover'))}">${ic('heart')}</button></div>`;
   }
   // EXPCODES' FORK: a preset's share code is picked whole by a click (no inline handler: the page's CSP)
   document.addEventListener('click', e => { if (e.target.matches?.('textarea.st-pre-code')) e.target.select(); });
@@ -29295,6 +29356,7 @@
     if (!old || !s) return;
     // EXPCODES' FORK: HOVER PREVIEW: the panel stays as it is while a part is tried on, only the 3D view follows
     if ((ST.pv || ST.fitDrag?.el.isConnected) && old.matches('.st')) { const m = old.querySelector('.st-msg'); if (m) { m.textContent = GE.msg || ''; m.classList.toggle('is-err', !!GE.err); } old.querySelectorAll('.st-cams button, .st-solo').forEach(b => { b.disabled = !GE.viewer || !!GE.busy; }); geMount(); return; }
+    const models = old.querySelector('.st-model-list'), modelTop = models?.scrollTop;
     const had = old.contains(document.activeElement) ? focusKey(document.activeElement) : null;
     // EXPCODES' FORK: a search box being typed in keeps its caret across the redraw (the studio's search over every vehicle)
     const caret = had && document.activeElement.matches?.('input[type="search"]') ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
@@ -29304,6 +29366,16 @@
     t.innerHTML = ST.on ? stEditor(s, plan, refresh) : (S.ga.sub === 'merge' ? mmEditor : geEditor)(s, plan);   // EXPCODES' FORK: Merge Cars
     const neu = t.firstElementChild, host = neu.querySelector('[data-ge3d-host]');
     if (GE.el && host) host.append(GE.el);
+    const nextModels = models && neu.querySelector('.st-model-list');
+    if (models && nextModels) {
+      nextModels.querySelector('#st-model-query').value = models.querySelector('#st-model-query').value;
+      const source = nextModels.querySelector('#st-model-source');
+      if (source) {
+        source.value = models.querySelector('#st-model-source')?.value || '';
+        if (source.selectedIndex < 0) source.value = '';
+      }
+      stFilterModels(nextModels);
+    }
     // Loading a mesh must not close a catalog or interrupt a local file read.
     const incoming = neu.querySelector('details[data-evidence]');
     if (incoming) {
@@ -29335,6 +29407,7 @@
         if (node) { node.scrollTop = y; node.scrollLeft = x; }
       }
     } else old.replaceWith(neu);
+    if (modelTop && nextModels) nextModels.scrollTop = modelTop;
     if (had) { try { const n = main.querySelector(had); n?.focus({preventScroll: true}); if (n && caret) n.setSelectionRange(caret[0], caret[1]); } catch { /* not a selector */ } }
     geMount();
   }
