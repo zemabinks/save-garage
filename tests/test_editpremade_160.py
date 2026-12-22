@@ -232,7 +232,7 @@ PAGE_JS = r"""
 const fs = require('node:fs'), vm = require('node:vm');
 const js = fs.readFileSync(process.argv[1], 'utf8');
 const cut = (a, b) => { const i = js.indexOf(a); if (i < 0) throw new Error('missing ' + a); return js.slice(i, js.indexOf(b, i + a.length) + b.length); };
-const src = [cut('  const OF_EDIT_WORN = ', '\n  }\n'), cut('  const OE_PREMADE = ', '\n  }\n'), cut('  function nw3Host() {', '\n  }\n')].join('\n');
+const src = [cut('  const OF_EDIT_WORN = ', '\n  }\n'), cut('  const OE_PREMADE = ', '\n  }\n'), cut('  let garmentSearchRequest;', '\n  }\n'), cut('  function nw3Host() {', '\n  }\n')].join('\n');
 const focused = [];
 const ctx = {
   S: {wd: {who: 'lucia', sub: 'outfits'}, slot: 'f'}, OE: {sel: {}, q: 'x'}, W3: {hidden: new Set(['a'])}, NW3: {edit: null}, WD_PAGE: 120,
