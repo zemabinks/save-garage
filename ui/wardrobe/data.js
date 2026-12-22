@@ -251,7 +251,7 @@ export function create(ctx = {}) {
         // and the garment names in the page's language, so search finds them in it as in English
         let timer;
         try {
-          await Promise.race([Promise.all([readSave(), names([], who)]), new Promise(r => { timer = setTimeout(r, 4000); })]);
+          await Promise.race([Promise.all([readSave(), names([], who), loadAliases()]), new Promise(r => { timer = setTimeout(r, 4000); })]);
         } finally { clearTimeout(timer); }
         return L[who];
       })().finally(() => { loading[who] = null; });
@@ -338,6 +338,17 @@ export function create(ctx = {}) {
   }
   const thumb = (id, who = 'lucia') => { const C = L[who], x = C?.items.get(id); return x ? thumbOf(C, who, x) : null; };
 
+  let aliases = null;
+  async function loadAliases() {
+    if (aliases || !host.garmentSearch) return;
+    try {
+      const result = await host.garmentSearch();
+      if (!alive || aliases) return;
+      aliases = result || {};
+      for (const w of Object.keys(L)) L[w]?.prep.clear();
+    } catch { /* an older engine has no wearer aliases */ }
+  }
+
   // ---- search and query
   const S = () => globalThis.SGSearch || null;
   function hay(C, x) {
@@ -346,7 +357,9 @@ export function create(ctx = {}) {
     // its names, colour, words, category, subcategory and colour families, in English and in the page's language
     const cat = CATEGORIES.find(c => c[0] === x.c)?.[1], sub = SUB_LABEL.get(`${x.c}:${x.s}`);
     const fams = x.fs.map(f => f[0].toUpperCase() + f.slice(1));
+    const extra = aliases?.[x.id];
     const words = [local.names?.[x.id], x.n, x.cn, x.lb, x.k, sub, cat, ...x.fs, x.id, x.p, x.sl, C.models[x.m]?.[0]];
+    if (Array.isArray(extra)) words.push(...extra);
     if (lang() !== 'en') for (const w of [cat, sub, ...fams]) { const t = tr(w); if (t && t !== w) words.push(t); }
     const s = S();
     h = s ? s.prep(words) : words.filter(Boolean).join(' ').toLowerCase();
@@ -380,13 +393,16 @@ export function create(ctx = {}) {
     const ct = CAT_KEYS.includes(cat) ? cat : null, sb = ct && sub && sub !== 'all' ? String(sub) : '';   // 'all': every subcategory
     // Exact IDs bypass fuzzy search. Read states from the current save, outside the cached name index.
     const hash = /^(?:0x)?([a-f0-9]{8})$/i.exec(String(q).trim())?.[1].toLowerCase();
-    const test = hash ? null : scorer(q), own = owned[who];
+    const key = /^[a-z0-9]+_[a-z0-9_]+$/i.test(String(q).trim()) ? String(q).trim().toLowerCase() : '';
+    const test = hash || key ? null : scorer(q), own = owned[who];
     const fw = asBool(facets?.wearStates), fm = asBool(facets?.model3d);
     const rank = Array.isArray(favourites) ? new Map(favourites.map((id, i) => [id, i])) : null;
     const models = C.previewSources ||= new Map();
     const rows = [];
     for (const x of C.items.values()) {
       if (rank && !rank.has(x.id)) continue;
+      if (key && ![x.n, x.p, x.k, C.models[x.m]?.[0], ...(Array.isArray(aliases?.[x.id]) ? aliases[x.id] : [])]
+        .some(word => String(word || '').toLowerCase().includes(key))) continue;
       const wear = states[who]?.[x.id];
       const score = hash ? (x.id === hash ? 2 : wear?.includes(hash) || x.sl === hash ? 1 : 0)
         : test ? test(hay(C, x)) : 1;

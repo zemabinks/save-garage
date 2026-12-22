@@ -288,6 +288,20 @@ out.closed = count();
 ''')
         self.assertEqual([out['first'], out['waiting'], out['closed']], [1, 0, 0])
 
+    def test_wearer_aliases_never_add_a_piece_to_the_manifest(self):
+        out = self.run_data('''
+host.garmentSearch = async () => ({'733d559a':['Casey','shirt_019'], 'deadbeef':['Casey','shirt_019']});
+await data.load('lucia');
+out.name = data.query({q:'Casey'}).ids;
+out.model = data.query({q:'SHIRT_019'}).ids;
+out.unknown = data.item('deadbeef');
+out.hash = data.query({q:'0xdeadbeef'}).total;
+''')
+        self.assertEqual(out['name'], [SHORTS[1]])
+        self.assertEqual(out['model'], [SHORTS[1]])
+        self.assertIsNone(out['unknown'])
+        self.assertEqual(out['hash'], 0)
+
     def test_reads_the_split(self):
         out = self.run_data('''
 out.load = await data.load('lucia'); out.ready = data.ready('lucia');

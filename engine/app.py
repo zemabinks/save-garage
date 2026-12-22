@@ -4551,6 +4551,18 @@ def garment_catalog():
     return ITEM_CATALOG['g']
 
 
+def garment_search():
+    """Display-only aliases for pieces already present in the selected model library."""
+    if 'wearers' not in ITEM_CATALOG:
+        import npcpiecedata
+        aliases = {}
+        for code, (model, group, people) in npcpiecedata.PIECES.items():
+            words = [model, group, *(npcpiecedata.PEOPLE[i][0] for i in people)]
+            aliases[code] = list(dict.fromkeys(word for word in words if word))
+        ITEM_CATALOG['wearers'] = json.dumps(aliases, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    return ITEM_CATALOG['wearers']
+
+
 def garment_names(lang):
     """The wardrobe's garment names in one of the page's languages (garmentnames_i18n.py, display only) as JSON bytes,
     built once per language: {"lang", "names": {item hash: name}, "types": {type token: word}, "gameText": whether the
@@ -11240,6 +11252,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=garment_catalog())
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': self._why(e)})
+        if path == '/api/garment-search':
+            return self._send(200, raw=garment_search())
         if path == '/api/garment-names':              # the garments' names in the page's language (static, display only)
             try:
                 lang = (parse_qs(url.query).get('lang') or [''])[0]

@@ -7426,10 +7426,16 @@
       <p class="note" id="nw3-help">An early look at the new 3D Wardrobe. It isn’t finished yet. Turn this off to go back to the Outfit editor you know.</p></div>`;
   const nw3Html = () => NW3.failed ? `<div class="callout warn" role="alert"><p>The new Wardrobe couldn’t load. Turn the preview off to use the Outfit editor.</p></div>`
     : '<div class="wdx-host" data-wdx-host></div>';
+  // Both wardrobe views use the same local aliases. Older engines can still browse by item name and ID.
+  let garmentSearchRequest;
+  function garmentSearch() {
+    if (window.SG_DEMO) return Promise.resolve({});
+    return garmentSearchRequest ||= api('/api/garment-search').catch(() => ({}));
+  }
   function nw3Host() {
     const file = () => slotOf(S.slot)?.file || '';
     return {contract: 1, version: PAGE_VERSION || '', demo: !!window.SG_DEMO, file, who: () => (S.wd.who === 'jason' ? 'jason' : 'lucia'),
-      api, T, esc, lang: () => document.documentElement.lang || 'en', experimental: () => wdExp(),
+      api, garmentSearch, T, esc, lang: () => document.documentElement.lang || 'en', experimental: () => wdExp(),
       // 1.64.0 (xboxwarn): the platform this save is for. 'xbox' when it was opened as an Xbox save (state.platform.source),
       // or the Xbox cloud console was chosen on Windows (SGPlatformChoice); else the save's own source, 'ps5' by default.
       // The new Wardrobe's Write sheet uses it to warn, only on Xbox, that the Xbox game may drop an outfit holding an
@@ -7563,7 +7569,7 @@
       // a stylesheet of ui/wardrobe/ by file name, added once (the same link the new Wardrobe uses, so neither doubles it)
       css: name => { if (!/^[a-z0-9-]+\.css$/.test(name) || typeof document === 'undefined') return;
         if (!document.querySelector(`link[data-wdx-css="${name}"]`)) document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="wardrobe/${name}${m3dVer()}" data-wdx-css="${name}">`); },
-      host: {who: () => (S.wd.who === 'jason' ? 'jason' : 'lucia'), models3d: () => { m3dRenew(); return S.models3d || null; }, loadModels3d: () => m3dLoad()},
+      host: {garmentSearch, who: () => (S.wd.who === 'jason' ? 'jason' : 'lucia'), models3d: () => { m3dRenew(); return S.models3d || null; }, loadModels3d: () => m3dLoad()},
       // the page's own garment thumbnails (w3eThumb, the same the picker draws), as browse-other expects ({url})
       data: {thumb: (id, who) => { const u = w3eThumb(who, id); return u ? {url: u} : null; }}};
   }

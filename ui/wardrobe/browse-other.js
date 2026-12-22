@@ -50,7 +50,7 @@ export const LIMIT_MSG = Object.freeze({
   unowned_garment: 'Turn on Experimental options to write this one.',
   unwritten_garment: 'Turn on Experimental options to write this one.'});
 export const HEX8 = /^[0-9a-f]{8}$/;
-const TILE_MIN = 108, TILE_GAP = 8, ROW_TEXT = 46, BUFFER = 2;     // grid metrics (a tile is square plus its text)
+const TILE_MIN = 108, TILE_GAP = 8, BUFFER = 2;     // grid metrics (a tile is square plus its text)
 const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const icon = (name, cls = '') => `<svg class="icon${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
@@ -105,7 +105,7 @@ export function create(ctx = {}) {
   const search = () => (typeof window !== 'undefined' ? window.SGSearch : globalThis.SGSearch) || null;
   let el = null, box = null, scroller = null, spaceEl = null, offs = [], active = false;
   let cat = {lucia: null, jason: null}, filter = 'all', charFilter = null, q = '', list = [], lay = null, raf = 0, previewId = null;
-  let addHash = '';
+  let addHash = '', aliases = null;
 
   const curWho = () => (typeof host.who === 'function' ? host.who() : 'lucia');
   function manifest() { try { return typeof host.models3d === 'function' ? (host.models3d() || {}).manifest || null : null; } catch { return null; } }
@@ -128,9 +128,23 @@ export function create(ctx = {}) {
     let src = want === 'both' ? [...catalogue('lucia'), ...catalogue('jason')] : catalogue(want).slice();
     if (filter !== 'all') src = src.filter(e => e.filter === filter);
     const S = search(), compiled = q && S ? S.compile(q, {partial: true}) : null;
-    if (compiled) {
+    const code = /^(?:0x)?([a-f0-9]{8})$/i.exec(q.trim());
+    if (code) src = src.filter(e => e.id === code[1].toLowerCase());
+    else if (/^[a-z0-9]+_[a-z0-9_]+$/i.test(q.trim())) {
+      const key = q.trim().toLowerCase();
+      src = src.filter(e => [e.name, e.slot, ...(Array.isArray(aliases?.[e.id]) ? aliases[e.id] : [])]
+        .some(word => String(word).toLowerCase().includes(key)));
+    } else if (compiled) {
       const label = f => (SLOT_FILTERS.find(([k]) => k === f) || [])[1] || '';
-      src = src.filter(e => compiled.test([e.name, e.id, label(e.filter), tr(label(e.filter))]));
+      src = src.filter(e => {
+        if (!e.search) {
+          const extra = aliases?.[e.id];
+          const words = [e.name, e.id, e.slot, e.who, label(e.filter), tr(label(e.filter))];
+          if (Array.isArray(extra)) words.push(...extra);
+          e.search = S.prep(words);
+        }
+        return compiled.test(e.search);
+      });
     }
     list = src;
   }
@@ -145,17 +159,27 @@ export function create(ctx = {}) {
   // ---- the windowed grid: only the rows in view are in the DOM, so thousands of tiles stay smooth ----
   function metrics() {
     const w = (scroller && scroller.clientWidth) || 320;
-    const cols = Math.max(2, Math.floor((w + TILE_GAP) / (TILE_MIN + TILE_GAP)));
+    const font = parseFloat(getComputedStyle(scroller).fontSize) || 16;
+    const min = Math.max(TILE_MIN, 6.75 * font);
+    const cols = Math.max(1, Math.floor((w + TILE_GAP) / (min + TILE_GAP)));
     const tileW = Math.floor((w - (cols - 1) * TILE_GAP) / cols);
-    const rowH = tileW + ROW_TEXT + TILE_GAP;
+    const rowH = tileW + Math.ceil(5.5 * font) + TILE_GAP;
     const rows = Math.ceil(list.length / cols);
     return {cols, tileW, rowH, rows, height: rows * rowH};
+  }
+  function sheetCell(th) {
+    if (!th?.sheet) return '';
+    const {x, y, w, h, sw, sh} = th;
+    if (![x, y, w, h, sw, sh].every(Number.isFinite) || w <= 0 || h <= 0 ||
+        x < 0 || y < 0 || x + w > sw || y + h > sh) return '';
+    const size = (100 * sw / w) + '% ' + (100 * sh / h) + '%';
+    const pos = (sw > w ? 100 * x / (sw - w) : 0) + '% ' + (sh > h ? 100 * y / (sh - h) : 0) + '%';
+    return `<span class="wdx-oc-pic"><span class="wdx-oc-cell" style="background-image: url(&quot;${esc(th.sheet)}&quot;); background-size: ${size}; background-position: ${pos}"></span></span>`;
   }
   function tileHtml(e) {
     const th = e.hasModel ? thumb(e.id, e.who) : null;
     const pic = th && th.url ? `<span class="wdx-oc-pic"><img src="${esc(th.url)}" alt="" loading="lazy" decoding="async" draggable="false" width="256" height="256"></span>`
-      : th && th.sheet ? `<span class="wdx-oc-pic"><span class="wdx-oc-cell" style="background-image: url(&quot;${esc(th.sheet)}&quot;)"></span></span>`
-        : `<span class="wdx-oc-pic wdx-is-ph">${icon(e.hasModel ? 'cube' : 'eyeoff', 'wdx-oc-ic')}</span>`;
+      : sheetCell(th) || `<span class="wdx-oc-pic wdx-is-ph">${icon(e.hasModel ? 'cube' : 'eyeoff', 'wdx-oc-ic')}</span>`;
     const no3d = e.hasModel ? '' : `<span class="wdx-oc-pill">${icon('eyeoff')}<span>No 3D</span></span>`;
     return `<button type="button" class="wdx-oc-tile${previewId === e.id ? ' wdx-is-preview' : ''}" role="gridcell" data-wdx-oc-try data-wdx-id="${esc(e.id)}" data-wdx-who="${esc(e.who)}" title="${esc(tr('Try on'))}: ${esc(e.name)}" data-no-i18n>
       ${pic}
@@ -321,6 +345,13 @@ export function create(ctx = {}) {
     if (box) box.hidden = false;
     charFilter = charFilter || curWho();
     if (!manifest() && typeof host.loadModels3d === 'function') { try { host.loadModels3d(); } catch { /* the page says why */ } }
+    if (!aliases && host.garmentSearch) {
+      Promise.resolve().then(() => host.garmentSearch()).then(words => {
+        aliases = words || {};
+        cat = {lucia: null, jason: null};
+        if (active && q) draw();
+      }).catch(() => {});
+    }
     // real item names: load the shipped index once, then rebuild the catalogue and redraw so hashes turn into names
     if (!NAMES) { try { loadNames().then(() => { cat = {lucia: null, jason: null}; if (active) draw(); }).catch(() => {}); } catch { /* hashes then */ } }
     try { if (ctx.data && ctx.data.load && !(ctx.data.ready && ctx.data.ready(curWho()))) await ctx.data.load(curWho()); } catch { /* icons then */ }
