@@ -901,8 +901,8 @@ assert.deepEqual([enabled,excluded],[35,5]);
         code = section('  const ST_UNNAMED_HIGHLIGHTS =', '  // Use swatches only')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict');
-let store={};
-const stLamp=()=>null,pmStore=()=>store,stLightSaved=()=>[],pmDropEmpty=()=>{},gaTidy=()=>{};
+let store={}, saved={};
+const stLamp=()=>null,pmStore=()=>store,stLightSaved=(_,k)=>saved[k]||[],pmDropEmpty=()=>{},gaTidy=()=>{};
 const stLightOpts=k=>k.endsWith('c')?[[1,'Gold'],[2,'Plain']]:[[3,'Gold'],[4,'Blue']];
 const pick=(k,w)=>stLightPick({file:'fixture'},{kind:'model'},k,w);
 for(const layer of 'PSTQV'){
@@ -928,6 +928,11 @@ for(const layer of 'PSTQV'){
   stLightPick({file:'fixture'},{kind:'model'},c,1,false,true);
   assert.equal(store[key],undefined);
   assert.deepEqual(store['mg:lt:'+c].put,['00000001']);
+  store={}; saved={[c]:[2],[h]:[4]};
+  pick(c,1);
+  assert.equal(store[key],undefined);
+  assert.deepEqual(store['mg:lt:'+c].put,['00000001']);
+  saved={};
 }
 """, text=True, check=True)
 

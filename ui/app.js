@@ -26815,18 +26815,20 @@
   function stPaintUi(s, car, M) {
     const coat = car.kind === 'car' && gaDraft(s.file).finish?.[car.v.key];
     const canWrite = pmWrites(s.file, car);
-    const cell = (k, cap) => {
+    const cell = (k, cap, layer) => {
       const now = stLightNow(s, car, M, k), o = now && now.w != null ? stLightOpts(k).find(x => x[0] === now.w) : null;
       const val = o ? `${o[2] ? `<span class="st-swd" style="--sw:#${esc(o[2])}"></span>` : ''}${esc(T(o[1]))}` : esc(T('Not set'));
-      return `<button type="button" title="${esc([T(cap), o && T(o[1]), o?.[2] && '#' + o[2].toUpperCase(), o && '0x' + o[0].toString(16).padStart(8, '0')].filter(Boolean).join(' · '))}" class="st-row st-layc${now?.pending ? ' is-changed' : now ? ' is-mod' : ''}" data-act="st-light" data-k="${k}" ${coat && /^p[PST]f$/.test(k) ? "disabled" : ""}><small>${esc(T(cap))}</small><span class="st-row-v" data-no-i18n>${val}</span></button>`;
+      const label = [T(layer), T(cap), o ? T(o[1]) : T('Not set'), o?.[2] && '#' + o[2].toUpperCase(),
+        o && '0x' + o[0].toString(16).padStart(8, '0')].filter(Boolean).join(' · ');
+      return `<button type="button" aria-label="${esc(label)}" title="${esc(label)}" class="st-row st-layc${now?.pending ? ' is-changed' : now ? ' is-mod' : ''}" data-act="st-light" data-k="${k}" ${coat && /^p[PST]f$/.test(k) ? "disabled" : ""}><small>${esc(T(cap))}</small><span class="st-row-v" data-no-i18n>${val}</span></button>`;
     };
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T(ST_PAINT_GRP[0]))} <span class="st-only">${esc(T('Experimental'))}</span></h4><p class="st-note">${esc(T(ST_PAINT_GRP[1]))}</p>`
-      + `<p class="st-note"><strong>${esc(T(canWrite ? 'Saveable with Experimental' : 'Preview only'))}</strong> · ${esc(T('The preview depends on the painted surfaces of this model. In-game appearance is unverified.'))}</p>`
+      + `<p class="st-note"><strong>${esc(T(canWrite ? 'Experimental save edit' : 'Preview only'))}</strong> · ${esc(T('Only mapped surfaces change here. In-game appearance is unverified.'))}</p>`
       + `<p class="st-note" data-st-paint-layers>${esc(stPaintCoverage(car))}</p>`
-      + (stPurplePair() ? `<div class="st-chips"><button type="button" class="st-chip" data-act="st-purple" title="0xb5ce070f + 0x4c19fab1">${esc(T('Secondary'))} · Purple Met</button></div><p class="st-note">${esc(T('Reported combination. Sets the base and highlight together, keeps your finish. A gradient is not guaranteed.'))}</p>` : '')
+      + (stPurplePair() ? `<div class="st-chips"><button type="button" class="st-chip" data-act="st-purple" title="0xb5ce070f + 0x4c19fab1">${esc(T('Secondary'))} · Purple Met</button></div><p class="st-note">${esc(T('Reported pairing. Sets both colours and keeps the finish. A gradient is not guaranteed.'))}</p>` : '')
       + (coat ? '<p class="st-note">' + esc(T("Reset the three-layer coat to edit individual finishes.")) + '</p>' : '')
-      + ST_PAINT_LAY.map(([l, n]) => `<div class="st-lay"><span class="st-lay-n">${esc(T(n))}</span>${ST_PAINT_ROW.map(([r, t]) => cell('p' + l + r, r === 'c' ? 'Base colour' : r === 's' ? 'Highlight' : t)).join('')}</div>`).join('')
-      + `<p class="st-note">${esc(T('Not set: the record has no word for it, so the car wears what its model comes with. Read from the game’s own data and not tried in the game yet, so keep a backup.'))}</p>`;
+      + ST_PAINT_LAY.map(([l, n]) => `<div class="st-lay"><span class="st-lay-n">${esc(T(n))}</span>${ST_PAINT_ROW.map(([r]) => cell('p' + l + r, r === 'c' ? 'Base colour' : r === 's' ? 'Highlight' : 'Finish', n)).join('')}</div>`).join('')
+      + `<p class="st-note">${esc(T('Unset values use the model defaults. Keep a backup before saving.'))}</p>`;
   }
   // what the record's paint words say, per layer: {P: {hex, spec, f: [roughness, metalness, weave], fx: [clear coat, its
   // roughness, flake size 0 to 3, pearl strength]}, ...}. A finish: gloss keeps the lacquer, satin half of it and
@@ -28008,6 +28010,9 @@
       const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
       if (a === 'st-purple') {
         if (!stPurplePair() || ST.cat !== 'paint' || !ST.hqWay) return;
+        const model = stChModel(s, car);
+        if (!model || (stLightNow(s, car, model, 'pSc')?.w === 0xb5ce070f
+            && stLightNow(s, car, model, 'pSs')?.w === 0x4c19fab1)) return;
         stLightPick(s, car, 'pSc', 0xb5ce070f, true);
         stLightPick(s, car, 'pSs', 0x4c19fab1, true);
       } else if (stLightPick(s, car, b.dataset.k, b.dataset.w === '' ? null : Number(b.dataset.w) >>> 0, false, ST.baseOnly) === false) return;
