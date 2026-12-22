@@ -237,3 +237,38 @@
   cursor: pointer;
 }
 .st .st-panel .st-list { min-height: min(8rem, 40%); }
+
+/* Search the current Studio roster without changing the model or camera. */
+.st .st-strip .st-allb { min-height: 2rem; height: auto; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1250px) {
+  .st .st-strip .st-allb { justify-content: center; padding-inline: .35rem; font-size: 0; gap: 0; }
+  .st .st-strip .st-allb span { display: none; }
+}
+@media (max-width: 700px) {
+  .st .st-strip .st-allb { min-width: 44px; min-height: 44px; }
+}
+.dialog.st-finder { width: min(46rem, 96vw); }
+.st-finder .dialog-box { gap: var(--sg-space-3); padding: var(--sg-space-4); }
+.st-finder .search { width: 100%; max-width: none; }
+.st-find-head, .st-find-checks, .st-finder li { display: flex; align-items: center; gap: .5rem; }
+.st-find-head { justify-content: space-between; flex-wrap: wrap; }
+.st-find-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: .65rem; }
+.st-find-filters label { display: grid; min-width: 0; gap: .25rem; color: var(--sg-text-2); font-size: var(--sg-text-label); }
+.st-find-filters select { min-width: 0; width: 100%; }
+.st-find-checks { flex-wrap: wrap; column-gap: 1rem; }
+.st-find-checks label { cursor: pointer; }
+.st-finder ul { list-style: none; padding: 0; max-height: 45vh; overflow-y: auto; overscroll-behavior: contain; }
+.st-finder li { padding: .2rem; }
+.st-finder li[hidden] { display: none; }
+.st-finder [data-pick-car] {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: .75rem; padding: .55rem;
+  text-align: start; color: inherit; background: transparent; border: 1px solid transparent;
+  border-radius: var(--sg-radius-md); overflow-wrap: anywhere; white-space: normal;
+}
+.st-finder [data-pick-car]:hover, .st-finder [data-pick-car][aria-pressed=true] { background: var(--sg-surface-2); }
+.st-finder [data-pick-car][aria-pressed=true] { border-color: var(--sg-text-accent); }
+.st-finder small { display: block; color: var(--sg-text-2); font-size: var(--sg-text-label); }
+.st-finder [data-star][aria-pressed=true] { color: var(--sg-text-accent); }
+.st-finder [data-star][aria-pressed=true] .icon { fill: currentColor; }
+.st-find-pic { flex: none; width: min(16vw, 4rem); }
+.st-find-pic .ge-card-pic { width: 100%; height: auto; max-height: 3rem; object-fit: contain; }

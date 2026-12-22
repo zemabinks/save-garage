@@ -20,6 +20,8 @@ function fixture() {
     key: (4097 + i).toString(16).padStart(8, '0'), spotId: 'S' + i, where: 'garage',
     model: '440851d8', modEdit: true, shareable: true, mods: {words: [], slots: {}}
   }));
+  cars[0].owner = 'lucia';
+  cars[1].owner = 'jason';
   const stored = {...cars[0], where: 'storage', storage: 'personal', tracked: true, key: '00002001', spotId: null};
   S.garage[s.file] = {
     properties: [], catalogue: [{model: cars[0].model, label: 'Comet', name: 'comet7', class: 'Sports'}],
@@ -38,6 +40,14 @@ function fixture() {
     main.innerHTML = stEditor(s, gaPlan(s.file));
     geMount();
   };
+  window.seedFinder = () => {
+    const draft = gaDraft(s.file);
+    draft.owners = {[cars[0].key]: 'jason'};
+    ST.hist.push({file: 'other-save', car: 'v:' + cars[3].key}, {file: s.file, car: 'v:' + cars[4].key});
+    Object.assign(MMHQ, {state: 'ok', cars: {[cars[0].model]: 'fixture'}});
+    return stVehicleRows(s).map(r => [r.who, r.recent, r.hq]);
+  };
+  window.snapshot = () => JSON.stringify([S.drafts, S.ga.ge.sel, ST.cat, ST.hist, ST.fut]);
   window.look = look => stLookCss(look);
   window.busy = () => GE.busy;
   window.refreshStudio = geRefresh;
@@ -132,7 +142,7 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
     await list.evaluate(el => el.scrollTop = 992);
     const picked = await position();
     assert.equal(picked[1], 992);
-    await page.evaluate(() => pending.fail(new Error('simulated unavailable model')));
+    await page.evaluate(() => { pending.fail(new Error('simulated unavailable model')); window.pending = null; });
     await page.waitForFunction(() => !busy());
     assert.deepEqual(await position(), picked);
     await page.setViewportSize({width: 540, height: 740});
@@ -141,6 +151,54 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
     assert.equal(narrow[2], 630);
     await page.evaluate(() => refreshStudio());
     assert.deepEqual(await position(), narrow);
+    // A phone-sized viewport can select Simple quality and issue another load.
+    if (await page.evaluate(() => busy())) {
+      await page.waitForFunction(() => !!window.pending);
+      await page.evaluate(() => { pending.ok(); window.pending = null; });
+      await page.waitForFunction(() => !busy());
+    }
+    const finder = page.locator('[data-act="st-find-car"]');
+    const picker = page.locator('dialog.st-finder');
+    const entry = picker.locator('[data-pick-car]:visible');
+    const search = picker.locator('input[type="search"]');
+    const saved = await page.evaluate(() => snapshot());
+    await finder.click({timeout: 2000});
+    assert.equal(await entry.count(), 33);
+    if (process.env.SG_SHOTS) await page.screenshot({path: path.join(process.env.SG_SHOTS, 'vehicles.png')});
+    await picker.locator('[name=edited]').check();
+    assert.equal(await entry.count(), 0);
+    await picker.locator('[name=edited]').uncheck();
+    await picker.locator('[name=scope]').selectOption('car');
+    assert.equal(await entry.count(), 1);
+    await picker.locator('[name=scope]').selectOption('g:home');
+    assert.equal(await entry.count(), 32);
+    await picker.locator('[name=cls]').selectOption('Sports');
+    assert.equal(await entry.count(), 32);
+    await picker.locator('[data-clear]').click();
+    assert(await search.evaluate(el => el === document.activeElement));
+    await search.fill('comet7 SPORTS');
+    assert.equal(await entry.count(), 33);
+    await picker.locator('[name=owner]').selectOption('jason');
+    assert.equal(await entry.count(), 1);
+    await search.fill('unknown');
+    assert.equal(await entry.count(), 0);
+    await picker.locator('[data-clear]').click();
+    assert.equal(await entry.count(), 33);
+    await picker.locator('[data-star]').nth(2).click();
+    await picker.locator('[name=favourites]').check();
+    assert.equal(await entry.count(), 1);
+    await page.keyboard.press('Escape');
+    await picker.waitFor({state: 'detached'});
+    assert.equal(await page.evaluate(() => snapshot()), saved);
+    assert(await finder.evaluate(el => el === document.activeElement));
+    await finder.click();
+    await picker.locator('[name=favourites]').check();
+    assert.equal(await entry.count(), 1);
+    await entry.click();
+    assert.equal(await page.locator('.st-car[aria-pressed=true]').getAttribute('data-car'), 'v:00001003');
+    await page.waitForFunction(() => !!window.pending, null, {timeout: 3000});
+    await page.evaluate(() => pending.fail(new Error('synthetic unavailable model')));
+    await page.waitForFunction(() => !busy(), null, {timeout: 3000});
     // A model finishing must not bounce a scrolled category rail back to the top.
     await page.setViewportSize({width: 1024, height: 768});
     const rail = page.locator('.st-rail');
@@ -180,6 +238,9 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
         assert.deepEqual(issues, [], skin + ' ' + width + ' ' + size + '% ' + issues);
       }
     }
+    const rows = await page.evaluate(() => seedFinder());
+    assert.deepEqual(rows[0], ['jason', false, true]);
+    assert.deepEqual(rows.map((r, i) => r[1] ? i : -1).filter(i => i >= 0), [4]);
     assert.deepEqual(errors, []);
     console.log('Stored vehicle, delayed copy, permission fallback, retry and Studio list checks passed.');
   } finally { await browser.close(); }

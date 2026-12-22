@@ -21047,7 +21047,7 @@
         ${typeof stHqBar === 'function' ? stHqBar(s, car, 'save', total) : ''}
         <button type="button" class="st-done" data-act="st-exit">${ic('check')}${esc(T('Done'))}</button>
       </header>
-      <aside class="st-strip" aria-label="${esc(T('Your cars'))}"><div class="st-strip-h"><b>${esc(T('Your cars'))}</b><span>${nf.format(cars.length)}</span></div><button type="button" class="st-allb${ST.all ? ' is-on' : ''}" title="${esc(T('All vehicles'))}" data-act="st-all" aria-pressed="${ST.all}">${ic('car')}${esc(T('All vehicles'))}<span>${nf.format(stVehicleIds().length)}</span></button><div class="st-cars">${strip}</div></aside>
+      <aside class="st-strip" aria-label="${esc(T('Your cars'))}"><div class="st-strip-h"><b>${esc(T('Your cars'))}</b><span>${nf.format(cars.length)}</span></div><button type="button" class="st-allb st-find" data-act="st-find-car" aria-haspopup="dialog" title="${esc(T('Search vehicles'))}">${ic('search')}${esc(T('Search vehicles'))}</button><button type="button" class="st-allb${ST.all ? ' is-on' : ''}" title="${esc(T('All vehicles'))}" data-act="st-all" aria-pressed="${ST.all}">${ic('car')}${esc(T('All vehicles'))}<span>${nf.format(stVehicleIds().length)}</span></button><div class="st-cars">${strip}</div></aside>
       <section class="st-view">
         <div class="st-stage" data-ge3d-host data-no-i18n tabindex="0" role="img" aria-label="${esc(`${T('3D model')}: ${car.label}`)}"></div>
         <div class="st-cams" role="group" aria-label="${esc(T('View controls'))}">${cam('left', 'Turn left', '⟲')}${cam('in', 'Zoom in', ic('plus'))}${cam('reset', 'Reset view', ic('refresh'))}${cam('out', 'Zoom out', ic('minus'))}${cam('right', 'Turn right', '⟳')}<button type="button" data-act="ge-spin" aria-pressed="${!!vw?.spin}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Turntable'))}" title="${esc(T('Turntable'))}">${ic('refresh')}</button>${vw?.hasSirens ? `<button type="button" data-act="ge-lights" aria-pressed="${!!vw.sirens.on}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Light bar'))}" title="${esc(T('Light bar'))}">${ic('sparkles')}</button>` : ''}<button type="button" class="st-solo" data-act="pm-solo" aria-pressed="${!!GE.solo}" ${loaded && !GE.busy ? '' : 'disabled'} title="${esc(T('Hide this car and show only the parts from other cars. Click one to hide or remove it.'))}">${esc(T(GE.solo ? 'Show car' : 'Parts only'))}</button></div>
@@ -22457,11 +22457,131 @@
     if (carId) S.ga.ge.sel = carId;
     S.ga.sub = 'merge';                // the studio draws Merge Cars' looks in 3D (geMount), so it stands on that tab
   }
+  // Match the exact Studio roster. A planned addition and a Try it on car
+  // must never inherit the registration or edits of another copy of a model.
+  function stVehicleRows(s) {
+    const plan = gaPlan(s.file), X = gaIndex(S.garage[s.file]), draft = gaDraft(s.file);
+    const count = ST.hqWay ? stCountHq : stCount;
+    const garages = new Map();
+    for (const o of plan.spots.values()) if (o.car) garages.set(o.car.v || o.car.pick, o.garage);
+    const recent = new Set(ST.hist.filter(x => x.file === s.file && x.car).map(x => x.car));
+    return geCars(s, plan).map(c => {
+      const m = X.byId.get(c.model), v = c.v, garage = garages.get(v || c.a);
+      const key = v && (v.key || gaLooseId(v));
+      const owner = key && Object.hasOwn(draft.owners || {}, key) ? draft.owners[key] : v?.owner;
+      const who = owner == null ? '' : gaOwnerOk(owner) || 'shared';
+      const cls = m?.class || '';
+      const location = garage ? gaPropText(garage.prop) : c.kind === 'car' ? T('Personal vehicle') : c.where;
+      const scope = garage ? 'g:' + garage.pid : c.kind;
+      const edited = c.kind !== 'model' && count(s, c) > 0;
+      const hq = MMHQ.state === 'ok' && !!MMHQ.cars?.[c.model];
+      const text = pmNorm([c.label, m?.text, m?.name, c.model, cls, c.where, location, who].join(' '));
+      return {c, m, scope, location, cls, who, edited, recent: recent.has(c.id), hq, text};
+    });
+  }
+
+  function stFindCar(s, from) {
+    const rows = stVehicleRows(s), state = gaBulkState();
+    const stars = state.stars ||= new Set();  // draft-local, never part of save data
+    const d = document.createElement('dialog');
+    d.className = 'dialog st-finder';
+    d.setAttribute('aria-labelledby', 'st-finder-title');
+    const filter = (name, label, values) => `<label>${esc(T(label))}
+      <select name="${name}"><option value="">${esc(T('All'))}</option>${[...values].filter(([key]) => key).map(([key, value]) =>
+        `<option value="${esc(key)}">${esc(value)}</option>`).join('')}</select></label>`;
+    const check = (name, label) => `<label><input name="${name}" type="checkbox"> ${esc(T(label))}</label>`;
+    const options = fn => new Map(rows.map(fn));
+    d.innerHTML = `<div class="dialog-box">
+      <div class="st-find-head"><h2 id="st-finder-title">${esc(T('Your cars'))}</h2>
+        <button type="button" class="round" data-close aria-label="${esc(T('Close'))}">${ic('x')}</button></div>
+      <div class="finder"><label class="search">${ic('search')}<input type="search" autofocus placeholder="${esc(T('Search vehicles'))}" aria-label="${esc(T('Search vehicles'))}" autocomplete="off" spellcheck="false"></label></div>
+      <div class="st-find-filters">
+        ${filter('scope', 'Garage', options(r => [r.scope, r.location]))}
+        ${filter('cls', 'Class', options(r => [r.cls, T(r.cls)]))}
+        ${filter('owner', 'Registered to', options(r => [r.who, T(gaOwnerLabel(r.who))]))}
+      </div>
+      <div class="st-find-checks">${check('favourites', 'Favourites')}${check('edited', 'Edited')}${check('recent', 'Recent')}
+        ${rows.some(r => r.hq) ? check('hq', 'MM-HQ') : ''}</div>
+      <div class="st-find-head"><span role="status"></span><button type="button" class="btn small quiet" data-clear>${esc(T('Clear filters'))}</button></div>
+      <ul>${rows.map(({c, m, cls, who, edited, hq}, i) => {
+        const meta = [c.where, cls && T(cls), who && T(gaOwnerLabel(who)), hq && 'MM-HQ',
+          c.v && !c.v.modEdit && T('shown only'), edited && T('Edited')].filter(Boolean).join(' · ');
+        return `<li><button type="button" data-pick-car="${i}" aria-pressed="${c.id === S.ga.ge.sel}">
+          <span class="st-find-pic">${gaPicImg(c.kind === 'add' ? gaPickModel(m, c.a) : m, c.v)}</span>
+          <span><b data-no-i18n>${esc(c.label)}</b><small>${esc(meta)}</small></span></button>
+          <button type="button" class="round" data-star="${i}">${ic('heart')}</button></li>`;
+      }).join('')}</ul></div>`;
+    const list = d.querySelector('ul'), query = d.querySelector('input[type="search"]');
+    const field = name => d.querySelector('[name="' + name + '"]');
+    const updateStar = b => {
+      const {c} = rows[b.dataset.star], on = stars.has(c.id);
+      b.setAttribute('aria-pressed', String(on));
+      b.title = T(on ? 'Remove from favourites' : 'Add to favourites');
+      b.setAttribute('aria-label', b.title + ' · ' + c.label + ' · ' + c.where);
+    };
+    d.querySelectorAll('[data-star]').forEach(updateStar);
+    const apply = () => {
+      const words = pmNorm(query.value).split(' ');
+      const scope = field('scope').value, cls = field('cls').value, owner = field('owner').value;
+      const fav = field('favourites').checked, edited = field('edited').checked;
+      const recent = field('recent').checked, hq = field('hq')?.checked;
+      let n = 0;
+      rows.forEach((r, i) => {
+        const match = (!scope || scope === r.scope) && (!cls || cls === r.cls) && (!owner || owner === r.who)
+          && (!fav || stars.has(r.c.id)) && (!edited || r.edited) && (!recent || r.recent) && (!hq || r.hq)
+          && words.every(w => r.text.includes(w));
+        list.children[i].hidden = !match;
+        if (match) n++;
+      });
+      d.querySelector('[role="status"]').textContent = T('Vehicles') + ' · ' + nf.format(n) + ' / ' + nf.format(rows.length);
+    };
+    d.oninput = () => { apply(); list.scrollTop = 0; };
+    d.onkeydown = e => e.stopPropagation(); // Escape belongs to the dialog, not the underlying parts list.
+    d.onclick = e => {
+      const b = e.target.closest('button');
+      if (e.target === d || b?.hasAttribute('data-close')) { d.close(); return; }
+      if (!b) return;
+      if (b.hasAttribute('data-clear')) {
+        for (const el of d.querySelectorAll('input, select')) {
+          if (el.type === 'checkbox') el.checked = false;
+          else el.value = '';
+        }
+        apply(); list.scrollTop = 0; query.focus(); return;
+      }
+      if (S.slot !== s.file || gaBulkState() !== state || !ST.on) { d.close(); return; }
+      if (b.hasAttribute('data-star')) {
+        const id = rows[b.dataset.star].c.id;
+        if (stars.has(id)) stars.delete(id); else stars.add(id);
+        updateStar(b); apply();
+        if (b.closest('li').hidden) field('favourites').focus();
+        return;
+      }
+      if (b.hasAttribute('data-pick-car')) {
+        const {c} = rows[b.dataset.pickCar];
+        d.close();
+        const car = [...main.querySelectorAll('.st-car')].find(el => el.dataset.car === c.id);
+        if (!car || !geCars(s, gaPlan(s.file)).some(v => v.id === c.id && v.model === c.model)) return;
+        if (S.ga.ge.sel !== c.id) car.click();
+        const active = main.querySelector('.st-car.is-on');
+        active?.focus({preventScroll: true});
+        active?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      }
+    };
+    d.onclose = () => {
+      d.remove();
+      if (document.activeElement === document.body && from.isConnected) from.focus({preventScroll: true});
+    };
+    apply();
+    document.body.append(d);
+    d.showModal();
+  }
+
   function stAct(b) {
     if (b.dataset.act === 'st-model-setup') { stImpLater(); globalThis.SG_CAR_MODELS.open(); return; }
     if (b.dataset.act === 'st-cat' && b.dataset.cat === 'presets') { presetError = ''; ensureStudioPresets(); }
     const a = b.dataset.act, s = slotOf(S.slot);
     if (!s) return;
+    if (a === 'st-find-car') { stFindCar(s, b); return; }
     if (a === 'st-standard-list') {
       if (stOpenStandardList(s.file, geCar(), b.dataset.slot)) geRefresh();
       return;
@@ -24463,7 +24583,7 @@
         <button type="button" class="st-save" data-act="save" ${dirty(s) ? '' : 'disabled'} title="${esc(T(dirty(s) ? 'Write every change into this save (Save edits to this save)' : 'Nothing to save: no change on a car the save can take'))}">${ic(dirty(s) || !total ? 'save' : 'check')}${esc(T(dirty(s) || !total ? 'Save' : 'Saved'))}</button>
         <button type="button" class="st-done" data-act="st-exit">${ic('check')}${esc(T('Done'))}</button>
       </header>
-      <aside class="st-strip" aria-label="${esc(T('Your cars'))}"><div class="st-strip-h"><b>${esc(T('Your cars'))}</b><span>${nf.format(cars.length)}</span></div><button type="button" class="st-allb${ST.all ? ' is-on' : ''}" title="${esc(T('All vehicles'))}" data-act="st-all" aria-pressed="${!!ST.all}">${ic('car')}${esc(T('All vehicles'))}<span>${nf.format(stVehicleIds().length)}</span></button><div class="st-cars">${strip}</div></aside>
+      <aside class="st-strip" aria-label="${esc(T('Your cars'))}"><div class="st-strip-h"><b>${esc(T('Your cars'))}</b><span>${nf.format(cars.length)}</span></div><button type="button" class="st-allb st-find" data-act="st-find-car" aria-haspopup="dialog" title="${esc(T('Search vehicles'))}">${ic('search')}${esc(T('Search vehicles'))}</button><button type="button" class="st-allb${ST.all ? ' is-on' : ''}" title="${esc(T('All vehicles'))}" data-act="st-all" aria-pressed="${!!ST.all}">${ic('car')}${esc(T('All vehicles'))}<span>${nf.format(stVehicleIds().length)}</span></button><div class="st-cars">${strip}</div></aside>
       <section class="st-view">
         <div class="st-stage" data-ge3d-host data-no-i18n tabindex="0" role="img" aria-label="${esc(`${T('3D model')}: ${car.label}`)}"></div>
         ${ST.cat === 'discover' && ST.rz && !ST.g && !ST.all ? `<div class="st-rz"><div class="st-rz-host" data-rz-host aria-busy="true" data-no-i18n></div><span class="st-rz-cap">${esc(T('Randomizer'))} · ${nf.format(ST.rz.rows?.length || 0)} ${esc(T('random parts'))} · ${esc(T('click a part to put it on your car'))}</span></div>` : ''}
