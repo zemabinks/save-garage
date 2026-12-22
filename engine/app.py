@@ -7099,6 +7099,40 @@ def local_checkpoint(body):
         return {'id': identity, 'duplicate': False}
 
 
+def checkpoint_revision(key, name, info):
+    """Bind the confirmation to the exact version listed, without exposing the save digest."""
+    stamp = '/'.join((key, name, info['sha256'], str(info['original'])))
+    return hashlib.sha256(stamp.encode('ascii')).hexdigest()[:24]
+
+
+def export_checkpoint(body):
+    """Read an explicit local copy without opening or rewriting a session."""
+    if (not isinstance(body, dict) or set(body) != {'id', 'name', 'revision'}
+            or not all(isinstance(value, str) for value in body.values())
+            or not re.fullmatch('[a-f0-9]{24}', body['id'])
+            or not re.fullmatch(r'SARC[0-9]{4}|memory\.dat', body['name'])):
+        raise Fail('bad_request')
+    key, name = body['id'], body['name']
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        folder = DATA / 'decrypted-edits' / key
+        path = folder / 'edited' / name
+        try:
+            if (not _inside(path.parent, DATA) or path.is_symlink() or not path.is_file()
+                    or (folder / ENC_DIR).exists() or not 0 < path.stat().st_size <= MAX_RECOVERY):
+                raise Fail('invalid_recovery_file')
+            with path.open('rb') as source:
+                data = source.read(MAX_RECOVERY + 1)
+        except OSError:
+            raise Fail('invalid_recovery_file') from None
+        info = checkpoint_info(folder, data)
+        if not info or checkpoint_revision(key, name, info) != body['revision']:
+            raise Fail('selection_changed')
+    validate_recovery(data)
+    return name, data
+
+
 def local_edit_files():
     """The files edited on their own: {'id', 'name', 'modified', 'platform', 'savedAt', 'encrypted'}, platform being where
     a save opened from another platform came from (its platform/info.json), else None, savedAt when the PS5 wrote the
@@ -7121,7 +7155,8 @@ def local_edit_files():
             try:
                 info = checkpoint_info(f.parents[1])
                 if info:
-                    info = {'original': info['original'], 'changes': info['changes']}
+                    info = {'original': info['original'], 'changes': info['changes'],
+                            'revision': checkpoint_revision(f.parents[1].name, f.name, info)}
             except Fail:
                 info = {'invalid': True}
             key = file_note_key(f.parents[1], f.name)
@@ -11805,6 +11840,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, public_state())
             if path == '/api/local-checkpoint-limit':
                 return self._send(200, set_checkpoint_limit(body))
+            if path == '/api/local-checkpoint-export':
+                name, data = export_checkpoint(body)
+                return self._send(200, raw=data, ctype='application/octet-stream',
+                                  headers={'Content-Disposition': 'attachment; filename="%s"' % name})
             if path == '/api/local-checkpoint':
                 return self._send(200, local_checkpoint(body))
             if path == '/api/local-reopen':

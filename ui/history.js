@@ -89,6 +89,59 @@
     };
   }
 
+  function exportCopy(file, date, T, errors) {
+    const {id, name, checkpoint:{revision}} = file;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dialog history-export-dialog';
+    dialog.setAttribute('aria-labelledby', 'history-export-title');
+    dialog.innerHTML = `<form class="dialog-box">
+      <h2 id="history-export-title">Export save file</h2>
+      <strong data-no-i18n></strong>
+      <p>Download a decrypted copy of this checkpoint? Your open save will stay unchanged.</p>
+      <p class="note" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="btn primary">Export</button>
+        <button type="button" class="btn quiet" autofocus>Cancel</button></div></form>`;
+    const form = dialog.querySelector('form'), submit = form.querySelector('[type=submit]');
+    const alert = form.querySelector('[role=alert]');
+    form.querySelector('strong').textContent = name + ' · ' + date.textContent;
+    form.querySelector('[type=button]').onclick = () => dialog.close();
+    const controller = new AbortController();
+    dialog.addEventListener('close', () => { controller.abort(); dialog.remove(); }, {once:true});
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      alert.hidden = true;
+      try {
+        const response = await fetch('/api/local-checkpoint-export', {
+          method:'POST', cache:'no-store', headers:{'Content-Type':'application/json'},
+          signal:controller.signal, body:JSON.stringify({id, name, revision})});
+        if (!response.ok) {
+          const {error} = await response.json();
+          throw new Error(error);
+        }
+        if (!response.headers.get('Content-Type')?.startsWith('application/octet-stream')) throw new Error();
+        const blob = await response.blob();
+        if (!dialog.open) return;
+        if (!date.isConnected) throw new Error('selection_changed');
+        if (!blob.size || blob.size !== file.size) throw new Error('selection_changed');
+        const link = document.createElement('a');
+        link.download = name;
+        link.href = URL.createObjectURL(blob);
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        dialog.close();
+      } catch (error) {
+        alert.textContent = T(Object.hasOwn(errors, error.message) ? errors[error.message] : 'Unavailable');
+        alert.hidden = false;
+      } finally { submit.disabled = false; }
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
   function mount(box, history, library, {api, T, ic, errors}) {
     const rows = [], labels = library.history || {};
     const files = new Map((library.files || []).map(f => [f.id, f]));
@@ -154,6 +207,17 @@
         tag.textContent = T(c.invalid ? 'Unavailable' : c.original ? 'Original opened here' : 'Saved checkpoint');
         text.append(tag);
         if (c.invalid) item.querySelector('.dl-card').disabled = true;
+        if (!c.invalid && !file.encrypted && c.revision && /^(?:SARC[0-9]{4}|memory\.dat)$/.test(file.name)) {
+          const download = document.createElement('button');
+          download.type = 'button';
+          download.className = 'dl-del history-export';
+          download.title = T('Export save file');
+          download.setAttribute('aria-label', download.title + ' · ' + file.name + ' · ' + date.textContent);
+          download.setAttribute('aria-haspopup','dialog');
+          download.innerHTML = ic('download');
+          download.onclick = () => exportCopy(file, date, T, errors);
+          item.querySelector('.dl-folder').before(download);
+        }
         if (c.changes?.length) {
           const preview = document.createElement('details');
           preview.className = 'dl-more';

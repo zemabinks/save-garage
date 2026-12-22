@@ -6570,9 +6570,11 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .history-tools [role=status]:empty { display: none; }
 .dl-row:has(.history-note) { grid-template-columns: minmax(0, 1fr) repeat(3, auto); }
 .history-description { display: flex; flex-wrap: wrap; gap: .4rem; overflow-wrap: anywhere; }
-.dl-del.history-note:hover:not(:disabled) { color: var(--sg-text-1); border-color: var(--sg-line-2); background: var(--sg-surface-1); }
+.dl-row:has(.history-export) { grid-template-columns: minmax(0, 1fr) repeat(4, auto); }
+.dl-del:is(.history-note, .history-export):hover:not(:disabled) { color: var(--sg-text-1); border-color: var(--sg-line-2); background: var(--sg-surface-1); }
 @media (max-width: 640px) {
   .dl-row:has(.history-note) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dl-row:has(.history-export) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .dl-row:has(.history-note) .dl-card { grid-column: 1 / -1; }
   .dl-row:has(.history-note) .dl-del { width: auto; min-height: 2.75rem; }
 }
