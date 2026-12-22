@@ -308,7 +308,7 @@ select:disabled { opacity: .42; cursor: not-allowed; }
 .cell { display: grid; gap: var(--sg-space-1); align-content: start; }
 .cell > label, .cell .lbl { font-size: var(--sg-text-label); color: var(--sg-text-2); letter-spacing: var(--sg-tracking-label); }
 .with-unit { display: flex; flex-wrap: wrap; gap: var(--sg-space-2); align-items: center; }
-input[type="number"], input[type="search"], input.ip {
+input[type="number"], input[type="search"], input.ip, .character-presets [data-cp-name] {
   min-height: var(--sg-control-h); padding: 0 .9rem; border-radius: var(--sg-radius-md); border: 1px solid var(--sg-input-border);
   background: var(--sg-input-bg); color: var(--sg-text-1); font: 600 1.0625rem/1 var(--sg-font-text); font-variant-numeric: tabular-nums;
   transition: border-color var(--sg-dur-fast) var(--sg-ease-out), box-shadow var(--sg-dur-base) var(--sg-ease-out), background-color var(--sg-dur-fast);
@@ -317,7 +317,7 @@ input[type="number"] { width: 9.5rem; -moz-appearance: textfield; appearance: te
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 input::placeholder { color: var(--sg-text-3); font-weight: 400; opacity: 1; }
 @media (hover: hover) and (pointer: fine) { input[type="number"]:hover:not(:disabled), input[type="search"]:hover, input.ip:hover { border-color: var(--sg-input-border-hover); } }
-input[type="number"]:focus-visible, input[type="search"]:focus-visible, input.ip:focus-visible { outline: none; border-color: var(--sg-input-border-focus); box-shadow: 0 0 0 3px rgb(255 104 155 / .3); }
+input[type="number"]:focus-visible, input[type="search"]:focus-visible, input.ip:focus-visible, .character-presets [data-cp-name]:focus-visible { outline: none; border-color: var(--sg-input-border-focus); box-shadow: 0 0 0 3px rgb(255 104 155 / .3); }
 input:disabled { opacity: .42; cursor: not-allowed; }
 .cell.wide input[type="number"] { width: 12rem; }
 .cell.narrow input[type="number"] { width: 7.5rem; }
@@ -6583,3 +6583,9 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
   color: #fff; background: rgb(17 18 23 / .88); padding: .35rem .7rem;
   border-radius: .6rem; overflow-wrap: anywhere;
 }
+
+.character-presets label { display: grid; gap: var(--sg-space-2); min-width: 0; }
+.character-presets :is(input, select) { min-width: 0; max-width: 100%; }
+.character-presets [data-cp-parts] label { grid-template-columns: auto minmax(0, 1fr); align-items: start; padding-block: .6rem; border-block-start: 1px solid var(--sg-line-1); }
+.character-presets .note { display: block; overflow-wrap: anywhere; }
+.character-presets [hidden] { display: none; }

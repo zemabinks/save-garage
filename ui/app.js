@@ -9330,6 +9330,78 @@
   // outfit slots, size) come last, under "Space in this save"; the counts' own warnings (too big for the Autosave, too
   // many slots) show at the top while they apply. 1.53.1: the Experimental options switch is a bar at the top, under the
   // title, as in the Garage and Guns (it was at the end of the section before)
+  // Only portable wardrobe choices cross the file boundary. Keep Undo local to this exact draft.
+  const characterUndo = new WeakMap();
+  async function characterPresets(s) {
+    const cp = window.SGCharacterPresets, share = window.SGOutfitShare;
+    const file = s.file, who = S.wd.who, selectionId = S.state.selectionId, draft = draftOf(file);
+    const original = JSON.stringify(draft), experimental = wdExp(), r = S.items[file];
+    if (!cp || !share || !r || !['lucia','jason'].includes(who) || running() || !selectionId) return;
+    const valid = () => S.state?.selectionId === selectionId && S.slot === file && S.wd.who === who &&
+      S.items[file] === r && !running() && wdExp() === experimental && draftOf(file) === draft &&
+      JSON.stringify(draft) === original;
+    let c = oeChar(file,who);
+    if (!c) {
+      try {
+        const data = await api('/api/outfit-editor?file='+encodeURIComponent(file));
+        if (!valid()) return;
+        c = data.characters?.find(x=>x.key===who);
+        if (!OE.data[file]) OE.data[file]=data;
+      } catch { /* appearance-only presets remain available */ }
+    }
+    if (!valid()) return;
+    const slots = c && !c.problem && Array.isArray(c.slots) ? oshSlots(c) : [];
+    const free = slots.find(sl=>sl.empty && oeFree(file,who,c,sl) && !oeGone(file,who,sl.slot));
+    const slot = free?.slot, outfits = [];
+    for (const sl of slots) {
+      const look = oeNow(file,who,c,sl.slot);
+      if (look?.kits?.length && !look.allowUnwritten) outfits.push({name:sl.labelName || T('Outfit')+' '+(c.slots.indexOf(sl)+1),look});
+    }
+    const effective = r.charLooks && clNowOf(s,r.charLooks,who);
+    const items = {...r,charLooks:r.charLooks && {...r.charLooks,characters:{[who]:effective}}};
+    const canUndo = () => {
+      const u=characterUndo.get(draft);
+      return u?.selectionId===selectionId && u.who===who && u.after===JSON.stringify(draft);
+    };
+    function describe(k,v) {
+      if (k==='hair') return Object.entries(v).map(([kind,id])=>bbOffer(r.barber,who,kind,id)?.name || id).join(' · ');
+      if (k==='eyes') return r.eyeColour?.[who]?.offer?.find(x=>x.hash===v)?.label || v;
+      if (k==='nails') return Object.entries(v).map(([kind,id])=>nlRow(r.nails,who,kind,id)?.name || id).join(' · ');
+      if (k==='tattoos') return v.map(id=>ttById(r.tattoos)?.get(id)?.name || id).join(' · ');
+      if (k==='body') return Object.entries(v).map(([layer,id])=>{
+        const x = r.charLooks?.sliders?.find(x=>x.id===layer);
+        return (x?.name || layer)+' '+(x?.opts?.find(o=>o[1]===id)?.[0] ?? id);
+      }).join(' · ');
+      const target = free ? T('Outfit')+' '+(c.slots.indexOf(free)+1)+' · ' : '';
+      return target+share.decode(v).kits.map(([id])=>gnLocal(id) || id).join(' · ');
+    }
+    const repaint = () => { oeAutoCheck(file); wdRender(true); };
+    cp.open({who,share,items,draft,slot,experimental,outfits,T,esc,valid,canUndo,describe,
+      fit:o=>oshFit(o,c,slot)[0],
+      check(patch) {
+        const proposed = draftList({...draft,...patch});
+        const fields = ['barber','nails','tattoos','charLooks','eyeColour','outfitEditor'];
+        const edits = Object.fromEntries(fields.filter(k=>proposed[k]).map(k=>[k,proposed[k]]));
+        if (norm(proposed)===norm(draftList(draft))) return {ok:true,changed:false};
+        return api('/api/character-preview',{file,selectionId,edits});
+      },
+      stage(patch) {
+        if (!valid() || !experimental) return;
+        const before = Object.fromEntries(Object.keys(patch).map(k=>[k,draft[k]]));
+        Object.assign(draft,patch);
+        characterUndo.set(draft,{before,who,selectionId,after:JSON.stringify(draft)});
+        repaint();
+      },
+      undo() {
+        if (!valid() || !canUndo()) return;
+        for (const [k,v] of Object.entries(characterUndo.get(draft).before)) {
+          if (v===undefined) delete draft[k]; else draft[k]=v;
+        }
+        characterUndo.delete(draft);
+        repaint();
+      }});
+  }
+
   function panelWardrobe(s) {
     const X = wdIndex(), R = S.items[s.file], W = S.wd;
     if (!X || !R) return loading('Reading this save…');
@@ -9347,7 +9419,9 @@
       : sub === 'tools' ? wdToolsStage(s, who)
       : sub === 'barber' ? `${clPromo(s, who, 'barber')}<div class="wd-barber">${wdBarberStage(s, who)}</div><div class="wd-eyes">${wdEyesStage(s, who)}</div><div class="cl-stage">${wdCharLooksStage(s, who)}</div>`
       : wdClothingStage(s, gunsHere);
-    return head + wdExpPanel() + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>` + wdSubTabs(s, gunsHere, sub)
+    const presets = window.SGCharacterPresets && S.state?.selectionId && !window.SG_DEMO
+      ? `<button class="btn small quiet" data-act="wd-presets">${ic('hanger')}<span>Character presets</span></button>` : '';
+    return head + wdExpPanel() + presets + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>` + wdSubTabs(s, gunsHere, sub)
       + (sub === 'editor' ? '' : wd3Who(s, who))
       + `<div class="wd3-sum-warn" id="wd3-sum-warn" aria-live="polite">${wdSummary(s, true)}</div>`
       + `<div class="wd-stage" id="wd-stage" role="tabpanel" aria-labelledby="wd-tab-${sub}">${stage}</div>`
@@ -37083,6 +37157,7 @@
       const s = slotOf(S.slot), W = S.wd, d = draftOf(S.slot);
       if (!s || !WDX) return;
       if (a === 'wd-who') { W.who = b.dataset.who; W.limit = WD_PAGE; W.q = ''; W.partKind = ''; wdRender(true); return; }
+      if (a === 'wd-presets') { characterPresets(s); return; }
       if (a === 'wd-sub') {
         const sub = b.dataset.sub;
         if (['clothing', 'weapons', 'outfits', 'editor', 'barber', 'tools'].includes(sub)) {

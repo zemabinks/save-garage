@@ -4288,6 +4288,28 @@ def progress_export(b):
     return progexport.build(b, parts, places, app_version=VERSION)
 
 
+CHARACTER_PARTS = frozenset(('barber', 'nails', 'tattoos', 'eyeColour', 'charLooks', 'outfitEditor'))
+
+
+def character_preview(slot, edits):
+    """Run the character edits against a copy, with no saves, backups, history or draft changes."""
+    if not isinstance(edits, dict) or not edits or edits.keys() - CHARACTER_PARTS:
+        return {'ok': False}
+    if not all(isinstance(v, dict) and v for v in edits.values()):
+        return {'ok': False}
+    if len(json.dumps(edits)) > 262144:
+        return {'ok': False}
+    try:
+        original = slot_bytes(slot)
+        updated, _ = savedit.apply(original, edits)
+        if slot['file'] == savedit.AUTOSAVE_FILE and len(updated) > savedit.AUTOSAVE_MAX:
+            if len(savedit.autosave_trim(updated)) > savedit.AUTOSAVE_MAX:
+                return {'ok': False, 'reason': 'autosave_too_big'}
+        return {'ok': True, 'changed': updated != original}
+    except (money.SaveError, ValueError, TypeError, KeyError, IndexError, OSError):
+        return {'ok': False}
+
+
 def completion_preview(slot, body):
     """The game's 100% checklist as it would be after these stat, gun, item, garage and Completion edits (guns, items and
     garage cars add to the compendium, which the checklist counts). Nothing is written."""
@@ -11784,7 +11806,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, winfirewall.disable_blocks(ids, FW_PROGRAM))
             if STATE.get('localEdit'):
                 xbox_multi = STATE.get('xboxCloudSession') and path in ('/api/patch-many', '/api/copy-edits')
-                if path not in ('/api/patch', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
+                if path not in ('/api/patch', '/api/character-preview', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
                                 '/api/restore', '/api/update/check', '/api/update/settings', '/api/update/restart', '/api/update/install',
                                 '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/garage/share', '/api/charlooks/check',
                                 '/api/charlooks/custom',   # 1.65.0 (kerosene-165): session store only, nothing written to the save
@@ -11987,6 +12009,13 @@ class H(BaseHTTPRequestHandler):
                 except savedit.SaveError:
                     raise Fail('bad_request')
                 return self._send(200, {'edits': savedit.stunt_edits(savedit.section(slot_bytes(slot), money.SEC_STAT), ids, opts, picks)})
+            if path == '/api/character-preview':
+                if not STATE.get('session') or not STATE.get('selectionId') or body.get('selectionId') != STATE['selectionId']:
+                    raise Fail('selection_changed')
+                slot = slot_by_file(body.get('file') or '')
+                if not slot:
+                    raise Fail('no_slot')
+                return self._send(200, character_preview(slot, body.get('edits')))
             if path == '/api/preview':                 # the 100% checklist after the edits picked so far (nothing is written)
                 slot = slot_by_file(body.get('file') or '')
                 if not slot:

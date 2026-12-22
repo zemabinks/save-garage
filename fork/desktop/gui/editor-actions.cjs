@@ -14,7 +14,7 @@ function fixture() {
   S.slot = slot.file;
   S.tab = 'money';
   S.manualView = S.shownView = 'edit';
-  window.editor = {S,slot,ofEquipment,renderPending,viewEdit,sectionNav,dirty, draft:draftOf(slot.file),
+  window.editor = {S,slot,ofEquipment,characterPresets,renderPending,viewEdit,sectionNav,dirty, draft:draftOf(slot.file),
     paint(){ main.innerHTML = viewEdit(); renderPending(); },
     stage(){ this.draft.money.bank = {label:'Bank',inv:1,idx:1,value:20,newValue:40}; renderPending(); }};
   renderRoute();
@@ -76,6 +76,8 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     });
     await page.goto(base);
     await page.evaluate(()=>document.fonts.ready);
+    await require('./character-presets.cjs')(page);
+    if (process.env.SG_PRESETS_ONLY) { assert.deepEqual(errors,[]); return; }
     const wheel = await page.evaluate(() => {
       const area = document.createElement('section');
       const view = {lucia:[{group:'hats',number:1,item:'00000023'},{group:'hats',number:2,item:null}],
