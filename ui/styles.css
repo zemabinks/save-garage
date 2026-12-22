@@ -6538,3 +6538,20 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .wd3-who .wd-who-sub { font-size: var(--sg-text-label); color: var(--sg-text-3); }
 .wd3-who .wd-who-card.is-on { border-color: color-mix(in srgb, var(--sg-coral) 65%, var(--sg-line-2)); box-shadow: none; background: var(--sg-surface-2); }
 /* ==== end 1.67.0 wardrobe declutter ==== */
+
+/* Search across the existing download, recovery and local edit cards. */
+.local-recent [hidden] { display: none !important; }
+.history-tools { display: grid; gap: var(--sg-space-2); min-width: 0; }
+.history-tools h3 { margin: 0; }
+.history-controls { display: flex; flex-wrap: wrap; gap: var(--sg-space-2); }
+.history-controls > :is(input, select) { flex: 1 1 10rem; min-width: 0; max-width: 100%; }
+.history-controls input { flex-grow: 2; }
+.history-tools [role=status]:empty { display: none; }
+.dl-row:has(.history-note) { grid-template-columns: minmax(0, 1fr) repeat(3, auto); }
+.history-description { display: flex; flex-wrap: wrap; gap: .4rem; overflow-wrap: anywhere; }
+.dl-del.history-note:hover:not(:disabled) { color: var(--sg-text-1); border-color: var(--sg-line-2); background: var(--sg-surface-1); }
+@media (max-width: 640px) {
+  .dl-row:has(.history-note) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dl-row:has(.history-note) .dl-card { grid-column: 1 / -1; }
+  .dl-row:has(.history-note) .dl-del { width: auto; min-height: 2.75rem; }
+}

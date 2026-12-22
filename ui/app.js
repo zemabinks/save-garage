@@ -625,6 +625,9 @@
     removed_folder: 'Save Garage couldn’t keep the list of removed saves in this download’s folder. Nothing changed.',
     // 1.60.0 (importsend-160): the save of the download a file goes into isn't decrypted yet; the engine starts its decrypt
     recover_not_decrypted: 'That save of the download isn’t decrypted yet. Save Garage is decrypting it now. Your file and its edits stay as they are.',
+    history_protected: 'This copy or a recovery inside it is protected. Remove protection before deleting it.',
+    history_unreadable: 'Save History labels could not be read. You can still open saves. Deletion is disabled to protect your copies.',
+    history_write_failed: 'The label could not be saved. Check free space and folder permissions.',
     delete_failed: 'Could not delete that item right now. Close anything using it and try again.',
     selection_changed: 'What’s open here changed, in another tab or after a restart. Reload the page, then try again.',
     // an encrypted PS5 save (jailbroken PS5 or no Data Transfer; engine/encsave.py)
@@ -3005,6 +3008,7 @@
       const [history, library] = await Promise.all([api(st.console ? '/api/local-history' : '/api/offline-backups'), api('/api/local-library')]);
       if (!box.isConnected) return;
       box.innerHTML = recentList(st, history, library.files || []);
+      window.SGHistory?.mount(box, history, library, {api, T, ic, errors:ERR});
       box.dataset.filled = '1';
       const job = S.state?.job, at = job?.kind === 'redecrypt' && ['running', 'error'].includes(job.status) ? job.target?.backup : null;
       const mine = at && [...box.querySelectorAll('[data-backup-slots]')].find(el => el.dataset.backupSlots === at);
@@ -3021,7 +3025,9 @@
   function recentList(st, history, files) {
     const here = history.sessions || history.backups || [], elsewhere = history.elsewhere || [];
     const downloads = [...here, ...elsewhere].sort((a, b) => b.split('/').pop().localeCompare(a.split('/').pop()));
-    const sent = new Set([...(history.sent || []), ...(history.sentIds || []), ...(history.elsewhereSent || [])]);
+    // Older engines only gave dates. With full ids, two consoles can have a download at the same second.
+    const sent = new Set([...(history.sentIds || history.sent || []), ...(history.elsewhereSent || [])]);
+    const sentSource = id => sent.has(id) || (!history.sentIds && !st.console && sent.has(id.split('/')[1]));
     const raw = new Set([...(history.notDecrypted || []), ...(history.elsewhereNotDecrypted || [])]);
     const latest = here[0] || downloads[0];
     const latestDate = latest ? latest.split('/').pop() : null;
@@ -3043,24 +3049,24 @@
       const name = names[host.toUpperCase()] || (st.console && st.console.hostId?.toUpperCase() === host.toUpperCase() ? st.console.name : '');
       return `<span class="dl-tag ps5" data-no-i18n>${ic('console')}<span data-private="console" data-no-i18n>${esc(name || 'PS5 · ' + host.slice(-4))}</span><span data-private-mask="console" data-no-i18n>PS5</span></span>`;
     };
-    const tags = (date, id, now, key) => [now && '<span class="dl-tag now">Open now</span>', (sent.has(date) || sent.has(key)) && '<span class="dl-tag sent">Sent to the PS5</span>',
+    const tags = (id, now, key) => [now && '<span class="dl-tag now">Open now</span>', key && sentSource(key) && '<span class="dl-tag sent">Sent to the PS5</span>',
       raw.has(key) && '<span class="dl-tag raw">Not decrypted yet</span>', ps5Tag(id)].filter(Boolean);
     const download = (id, i) => {
       // another PS5's download, with this one chosen, goes by its id alone: its date may match one of this PS5's
-      const date = id.split('/').pop(), other = offlineId(id) && !!st.console, mine = !offlineId(id), now = date === open && mine;
+      const date = id.split('/').pop(), mine = !offlineId(id), now = date === open && mine;
       const openDel = !st.localEdit && mine && st.snapshot?.date === date;
-      const isSent = sent.has(id) || (!other && sent.has(date));
-      return card({act: 'choose-backup', id, icon: 'download', title: i ? '' : 'Latest download', date, tags: tags(other ? '' : date, id, now, id), now, openDel,
+      const isSent = sentSource(id);
+      return card({act: 'choose-backup', id, icon: 'download', title: i ? '' : 'Latest download', date, tags: tags(id, now, id), now, openDel,
         slots: !st.console || offlineId(id),
         delKind: 'download', delLabel: `${T(i ? 'Download' : 'Latest download')}, ${dateOf(date)}`,
         data: ` data-latest="${!i}" data-sent="${isSent}" data-raw="${raw.has(id)}"`});
     };
     const recovered = r => {
       const now = !!openRec && r.id === openRec;
-      return card({act: 'choose-backup', id: r.id, icon: 'restore', title: 'Recovered copy', date: '@' + r.created, tags: tags(offlineId(r.id) && st.console ? '' : r.date, r.id, now, ''), now,
+      return card({act: 'choose-backup', id: r.id, icon: 'restore', title: 'Recovered copy', date: '@' + r.created, tags: tags(r.id, now, ''), now,
         slots: !st.console || offlineId(r.id),
         delKind: 'recovery', delLabel: `${T('Recovered copy')}, ${dateOf('@' + r.created)}`,
-        sub: `<span class="dl-sub">Download date: ${when(r.date)}</span>`, data: ` data-latest="${r.date === latestDate}" data-sent="${sent.has(r.date)}"`});
+        sub: `<span class="dl-sub">Download date: ${when(r.date)}</span>`, data: ` data-latest="${r.date === latestDate}" data-sent="${sentSource(r.id.slice(0, r.id.lastIndexOf('/')))}"`});
     };
     // 1.60.0: with its file id (SARC0003, memory.dat), and Newest on the one edited last (files: newest first)
     const edited = (f, i) => card({act: 'saved-edit', id: f.id, icon: 'pc', title: `${slotLabel(f.name)}${slotIdTag(f.name)}`, date: '@' + f.modified,

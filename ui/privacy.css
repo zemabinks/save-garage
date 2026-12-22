@@ -24,7 +24,7 @@
 [data-privacy~="console"] :is(#ip, #own-host),
 [data-privacy~="accounts"] :is(#enc-acct, input[autocomplete="username"]),
 [data-privacy~="paths"] :is([data-st-imp-path], .cm-dialog input[type="text"]),
-[data-privacy~="titles"] :is([data-sn-name], [data-sn-note]) {
+[data-privacy~="titles"] :is([data-sn-name], [data-sn-note], .history-controls input, .history-dialog input[name="label"], .history-dialog textarea) {
   --sg-private-input: 1;
   -webkit-text-security: disc;
   @supports not (-webkit-text-security: disc) {

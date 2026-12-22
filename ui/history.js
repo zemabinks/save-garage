@@ -1,0 +1,172 @@
+// Enhance the existing download cards in place. Keep their slot pickers,
+// retry jobs, transfer checks and delete confirmations attached.
+(() => {
+  'use strict';
+  function timestamp(id) {
+    if (id.startsWith('@')) return Number(id.slice(1)) * 1000;
+    const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/.exec(id);
+    return m ? +new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : 0;
+  }
+
+  function edit(row, ctx) {
+    const {api, T, errors, changed} = ctx;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dialog history-dialog';
+    dialog.setAttribute('aria-labelledby', 'history-title');
+    dialog.innerHTML = `<form class="dialog-box">
+      <h2 id="history-title">Name and note for this save</h2>
+      <p class="note" data-copy-summary data-no-i18n></p>
+      <label class="sn-field"><span>Name</span><input name="label" maxlength="40" autocomplete="off" dir="auto" autofocus></label>
+      <label class="sn-field"><span>Note</span><textarea name="note" maxlength="200" rows="3" dir="auto"></textarea></label>
+      <label><input type="checkbox" name="protect"> <span>Protect from deletion</span></label>
+      <p class="note" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="btn primary" type="submit">Save</button>
+        <button class="btn quiet" type="button">Cancel</button></div></form>`;
+    const form = dialog.querySelector('form'), fields = form.elements;
+    const message = form.querySelector('[role=alert]');
+    const submit = form.querySelector('[type=submit]');
+    form.querySelector('[data-copy-summary]').textContent = row.date.textContent;
+    fields.label.value = row.label.name || '';
+    fields.note.value = row.label.note || '';
+    fields.protect.checked = !!row.label.protected;
+    const version = row.label.version || '';
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    form.querySelector('[type=button]').onclick = () => dialog.close();
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      try {
+        const saved = await api('/api/local-history-note', {id:row.key, version, name:fields.label.value,
+          note:fields.note.value, protected:fields.protect.checked});
+        dialog.close();
+        changed(row, saved);
+      } catch (error) {
+        submit.disabled = false;
+        message.hidden = false;
+        message.textContent = T(errors[error.code] || errors.internal);
+      }
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  function mount(box, history, library, {api, T, ic, errors}) {
+    const rows = [], labels = library.history || {};
+    const files = new Map((library.files || []).map(f => [f.id, f]));
+    const host = history.console;
+    const sizes = new Intl.NumberFormat(document.documentElement.lang || 'en', {
+      style:'unit',unit:'byte',unitDisplay:'long'});
+    const valid = library.history != null;
+    const parentLocks = new Set();
+    function paint() {
+      parentLocks.clear();
+      for (const [key, label] of Object.entries(labels)) {
+        if (label.protected && key.split('/').length === 3) parentLocks.add(key.slice(0, key.lastIndexOf('/')));
+      }
+      for (const row of rows) {
+        const {key, button, remove, description, label} = row;
+        const locked = label.protected || parentLocks.has(key);
+        remove.disabled = row.busy || locked || !valid;
+        button.innerHTML = ic(locked ? 'lock' : 'pencil');
+        button.setAttribute('aria-label', T('Name and note for this save') + ' · ' + row.date.textContent);
+        description.replaceChildren();
+        for (const [cls, text] of [['sn-name', label.name], ['sn-note', label.note], ['dl-tag', locked && T(label.protected ? 'Protected' : 'Contains a protected copy')]]) {
+          if (!text) continue;
+          const span = document.createElement('span');
+          span.className = cls;
+          span.dir = 'auto';
+          span.textContent = text;
+          description.append(span);
+        }
+        description.hidden = !description.childElementCount;
+      }
+    }
+    const changed = (row, label) => {
+      labels[row.key] = row.label = label;
+      paint();
+      filter();
+      if (!row.item.hidden) row.button.focus({preventScroll:true});
+      else search.focus();
+    };
+    for (const remove of box.querySelectorAll('[data-act="local-delete"]')) {
+      const item = remove.closest('li'), date = item.querySelector('[data-when]');
+      const {id, kind} = remove.dataset;
+      const key = kind === 'edited' || /^[0-9a-f]{12}\//i.test(id) ? id : host + '/' + id;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'dl-del history-note';
+      button.disabled = !valid;
+      const description = document.createElement('span');
+      description.className = 'dl-sub history-description';
+      description.setAttribute('data-no-i18n','');
+      const text = item.querySelector('.dl-text');
+      text.prepend(description);
+      const file = files.get(id);
+      if (file && Number.isFinite(file.size)) {
+        const size = document.createElement('span');
+        size.className = 'dl-sub';
+        size.textContent = sizes.format(file.size);
+        text.append(size);
+      }
+      const row = {key, kind, date, button, remove, description, item, busy:remove.disabled, file,
+        label:labels[key] || {}, at:timestamp(date.dataset.when), sent:!!item.querySelector('.dl-tag.sent')};
+      button.onclick = () => edit(row, {api, T, errors, changed});
+      remove.before(button);
+      rows.push(row);
+    }
+    if (!rows.length) return;
+    paint();
+    const tools = document.createElement('div');
+    tools.className = 'history-tools';
+    tools.innerHTML = `<h3>Save History</h3>
+      <div class="history-controls">
+        <input type="search" placeholder="Search saves" aria-label="Search saves" autocomplete="off">
+        <select aria-label="Filter saves">
+          <option value="">All saves</option><option value="download">Downloads</option>
+          <option value="recovery">Recovered copies</option><option value="edited">Saves edited on this computer</option>
+          <option value="protected">Protected</option><option value="sent">Sent to the PS5</option></select>
+        <select aria-label="Sort saves"><option value="">Grouped</option>
+          <option value="new">Newest first</option><option value="old">Oldest first</option></select>
+      </div><span class="note" role="status"></span>`;
+    const search = tools.querySelector('input'), [type, order] = tools.querySelectorAll('select');
+    const status = tools.querySelector('[role=status]');
+    if (!valid) {
+      const unavailable = document.createElement('p');
+      unavailable.className = 'note';
+      unavailable.textContent = T(errors.history_unreadable);
+      tools.append(unavailable);
+    }
+    const groups = [...box.children];
+    const results = document.createElement('ul');
+    results.className = 'dl-list';
+    results.hidden = true;
+    box.prepend(tools, results);
+    for (const row of rows) row.group = row.item.parentNode;
+
+    function filter() {
+      const q = search.value.toLocaleLowerCase().trim(), kind = type.value;
+      const active = !!(q || kind || order.value);
+      const ordered = order.value ? rows.slice().sort((a,b) => order.value === 'old' ? a.at - b.at : b.at - a.at) : rows;
+      let count = 0;
+      for (const row of ordered) {
+        const label = window.SGPrivacy?.on('titles') ? {} : row.label;
+        const slot = window.SGPrivacy?.on('titles') ? {} : row.file?.note;
+        const words = [row.file?.name, row.file?.platform || (row.file ? '' : 'PS5'), row.date.textContent,
+          row.item.querySelector('.dl-title')?.textContent, label.name, label.note, slot?.name, slot?.note];
+        const shown = (!kind || kind === row.kind || (kind === 'protected' && row.label.protected) ||
+          (kind === 'sent' && row.sent)) && (!q || words.join(' ').toLocaleLowerCase().includes(q));
+        row.item.hidden = !shown;
+        if (shown) count++;
+        const target = active ? results : row.group;
+        if (row.item.parentNode !== target || active && order.value !== order.dataset.last) target.append(row.item);
+      }
+      order.dataset.last = order.value;
+      for (const group of groups) group.hidden = active;
+      results.hidden = !active;
+      status.textContent = active ? (count ? count + ' / ' + rows.length : T('No matches')) : '';
+    }
+    search.oninput = type.onchange = order.onchange = filter;
+  }
+  window.SGHistory = {mount};
+})();
