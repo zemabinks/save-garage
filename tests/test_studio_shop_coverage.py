@@ -918,8 +918,63 @@ for(const layer of 'PSTQV'){
   pick(c,1); pick(h,4); pick(c,1);
   assert.deepEqual(store[key].put,['00000004']);
   assert.equal(store['mg:lt:'+c],undefined);
+  // A second matched colour must not replace a hand-picked highlight.
+  pick(c,1);
+  assert.deepEqual(store[key].put,['00000004']);
+  pick(c,1);
+  pick(h,4);
+  assert.deepEqual(store,{});
+  // A base-only selection must work even when a pair exists.
+  stLightPick({file:'fixture'},{kind:'model'},c,1,false,true);
+  assert.equal(store[key],undefined);
+  assert.deepEqual(store['mg:lt:'+c].put,['00000001']);
 }
 """, text=True, check=True)
+
+    @unittest.skipUnless(shutil.which('node'), 'requires Node')
+    def test_explicit_panel_paint_overrides_default_material_but_keeps_zones(self):
+        src = (Path(__file__).parents[1] / 'ui/viewer3d.js').read_text(encoding='utf-8')
+        start = src.index('        if (shellKey &&')
+        pick = src[start:src.index('        cols[i * 3]', start)]
+        subprocess.run(['node'], input="""
+const assert = require('node:assert/strict');
+const LAYER={P:'primary',S:'secondary',T:'third'}, shellKey=null;
+const look={regions:{alias:'secondary'},finishes:{},coats:{},specs:{}};
+const colOf=k=>['primary','secondary','third'].includes(k)?k:null;
+const layerOf=m=>m.layer;
+function resolve(key,meshLayer,layer='primary'){
+  const m={layer}, painted=new Set();
+""" + pick + """
+  return [key,c];
+}
+assert.deepEqual(resolve(null,'secondary'),['secondary','secondary']);
+assert.deepEqual(resolve('third','secondary'),['third','third']);
+assert.deepEqual(resolve('alias','primary'),['secondary','secondary']);
+assert.deepEqual(resolve(null,null),['primary','primary']);
+assert.deepEqual(resolve(null,'primary','third'),['third','third']);
+""", text=True, check=True)
+
+    def test_secondary_paint_and_highlight_roundtrip(self):
+        old = [0x11111111, 0x22222222]
+        original = _make_garage_save([
+            dict(model='banshee', spot=0, key=0x5001, street=True, words=tuple(old)),
+            dict(model='chavosxs', spot=2, key=0x5002)])
+        def read(buf):
+            return {v['key']: v for v in garage.read(buf)['vehicles'] if v.get('key')}
+        def edit(buf, put, drop):
+            return garage.apply(buf, dict(experimental=True, mmSwaps=[
+                dict(key='00005001', put=put, drop=drop)]))[0]
+        pair = ['b5ce070f', '4c19fab1']
+        before = read(original)
+        painted = edit(original, pair, [])
+        after = read(painted)
+        self.assertEqual(after['00005002'], before['00005002'])
+        self.assertEqual(after['00005001']['mods']['words'], [fl.hexid(w) for w in old] + pair)
+        self.assertEqual({k for k in before['00005001'] if before['00005001'][k] != after['00005001'][k]},
+                         {'recordComparison', 'mods'})
+        changed = edit(painted, ['2526ac80'], [pair[1]])
+        self.assertEqual(read(changed)['00005001']['mods']['words'][-2:], [pair[0], '2526ac80'])
+        self.assertEqual(read(edit(changed, [], [pair[0], '2526ac80'])), before)
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_tint_override_can_reselect_saved_shade_after_kit(self):

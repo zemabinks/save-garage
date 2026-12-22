@@ -7430,7 +7430,7 @@
         ${kind === 'garment' ? `<button type="button" class="btn small quiet" data-m3d="spin" aria-pressed="false" disabled>Turntable</button>` : ''}
       </div>
       ${wearable ? `<div class="m3d-opts"><label class="toggle small"><input type="checkbox" role="switch" data-m3d-wear disabled${wear ? ' checked' : ''}><span class="track" aria-hidden="true"></span> ${esc(T(`On ${whoName(r.who)}`))}</label></div>` : ''}
-      ${veh && (r.paint?.length || gv) ? `<div class="m3d-opts"><label class="m3d-opt">Paint colour <input type="color" value="${esc(gv?.configs[gvFirst]?.paint || '#b01818')}" data-m3d-paint aria-describedby="m3d-paint-note" disabled></label>` : veh && configs.length ? '<div class="m3d-opts">' : ''}${veh && configs.length ? `<label class="m3d-opt">Configuration <select data-m3d-config disabled>${gv ? '' : '<option value="">Standard</option>'}${configs.map(c => `<option value="${esc(c)}" data-no-i18n${c === gvFirst ? ' selected' : ''}>${esc(c)}${gv?.configs[c].emergency ? ' · ' + esc(T('Police or emergency')) : ''}</option>`).join('')}</select></label>` : ''}${veh && (r.paint?.length || gv || configs.length) ? '</div>' : ''}
+      ${veh && (r.paint?.length || gv) ? `<div class="m3d-opts"><label class="m3d-opt">Paint colour <small>${esc(T('Preview only'))}</small> <input type="color" value="${esc(gv?.configs[gvFirst]?.paint || '#b01818')}" data-m3d-paint aria-describedby="m3d-paint-note" disabled></label>` : veh && configs.length ? '<div class="m3d-opts">' : ''}${veh && configs.length ? `<label class="m3d-opt">Configuration <select data-m3d-config disabled>${gv ? '' : '<option value="">Standard</option>'}${configs.map(c => `<option value="${esc(c)}" data-no-i18n${c === gvFirst ? ' selected' : ''}>${esc(c)}${gv?.configs[c].emergency ? ' · ' + esc(T('Police or emergency')) : ''}</option>`).join('')}</select></label>` : ''}${veh && (r.paint?.length || gv || configs.length) ? '</div>' : ''}
       ${veh && (r.paint?.length || gv) ? `<p class="note m3d-paint-note" id="m3d-paint-note">${esc(T(M3D_PAINT_NOTE))}</p>` : ''}
       ${r.from === 'assets' ? `<div class="m3d-opts">${m3dQualitySel('m3d-opt', 'data-m3d-q')}</div>${m3dWhyNote()}` : ''}
       ${r.from === 'assets' ? `<p class="note m3d-src">${esc(T('Model from Save Garage 3D assets'))}${host?` <span data-no-i18n>(${esc(host)})</span>`:''}.</p>` : ''}
@@ -26589,7 +26589,7 @@
     0xe3c925cd: 0x7693d075, 0xe40a77de: 0xd2f5b4e4, 0xe682cdd8: 0x6a615fad, 0xeb5fe1b3: 0x100d26c7,
     0xedc8367b: 0xb35296f6, 0xf2502da4: 0xec044ff9, 0xfa315f54: 0xa86b4966, 0xfdc9e142: 0x5c1ac45a,
   };
-  function stLightPick(s, car, k, w, keep) {
+  function stLightPick(s, car, k, w, keep, baseOnly = false) {
     if (w != null && /^p[PSTQV][cfs]$/.test(k) && !stLightOpts(k).some(row => row[0] === w)) return false;
     if (car.kind === 'car' && /^p[PST]f$/.test(k) && gaDraft(s.file).finish?.[car.v.key]) return false;
     if (k === 'lr' && w != null && (w >>> 0) === 0xef849027) w = null;   // 1.61.0: no rear tint is no word (GE_REAR_NONE)
@@ -26639,20 +26639,27 @@
       else if (!(saved.length === 1 && saved[0] === w)
           || (/^g[ABC]$/.test(k) && st['mg:lt:gk']?.drop?.includes(hex(w)))) st[key] = {from: car.model, slot: k, part: hex(w), put: [hex(w)], drop: saved.filter(x => x !== w).map(hex), mg: true, lt: true};
     }
-    // a paint colour takes the highlight of the same name with it, as the game pairs them, and gives it back with it
-    if (!keep && k[0] === 'p' && k.length === 3 && k[2] === 'c') {
-      const hk = k.slice(0, 2) + 's';
-      const nm = w != null && !again ? stLightOpts(k).find(o => o[0] === w)?.[1] : null;
-      const highlights = nm ? stLightOpts(hk) : [];
-      const hs = highlights.find(o => o[1] === nm) ||
-        highlights.find(o => o[0] === ST_UNNAMED_HIGHLIGHTS[w]);
-      // Only undo the highlight supplied by the colour. A later manual
-      // highlight is an independent choice, including on an unpaired colour.
-      const highlight = 'mg:lt:' + hk;
-      if (st[highlight]?.pairedWith === k) delete st[highlight];
-      if (hs) {
-        stLightPick(s, car, hk, hs[0], true);
-        if (st[highlight]) st[highlight].pairedWith = k;
+    // An automatic companion belongs to its base until edited independently.
+    if (!keep && /^p[PSTQV]c$/.test(k)) {
+      const hk = k.slice(0, 2) + 's', highlight = 'mg:lt:' + hk;
+      const match = word => {
+        if (word == null) return null;
+        const name = stLightOpts(k).find(o => o[0] === word)?.[1];
+        const rows = stLightOpts(hk);
+        return rows.find(o => o[0] === ST_UNNAMED_HIGHLIGHTS[word]) ||
+          (name && rows.find(o => o[1] === name));
+      };
+      if (baseOnly) {
+        if (st[highlight]?.pairedWith === k) delete st[highlight].pairedWith;
+      } else {
+        if (st[highlight]?.pairedWith === k) delete st[highlight];
+        const original = stLightSaved(car, hk);
+        const custom = original.length && (original.length !== 1 || saved.length !== 1 || match(saved[0])?.[0] !== original[0]);
+        const hs = !again && !custom && !st[highlight] && match(w);
+        if (hs) {
+          stLightPick(s, car, hk, hs[0], true);
+          if (st[highlight]) st[highlight].pairedWith = k;
+        }
       }
     }
     pmDropEmpty(s.file, car); gaTidy(s.file);
@@ -26723,6 +26730,7 @@
       ${lamp?.blocked ? `<p class="st-note">${esc(T(lamp.blocked))}</p>` : ''}
       ${pmWrites(s.file, car) ? '' : `<p class="st-note">${esc(T('Shown only: this car isn’t parked in a garage of this save, so its parts can’t be written.'))}</p>`}
       ${original ? `<p class="st-note">${esc(T('Experimental factory tint. No verified swatch or preview. Reset a pending tint set first. Keep a backup.'))}</p>` : ''}
+      ${paint && k[2] === 'c' ? `<div class="st-chips"><button type="button" class="st-chip${ST.baseOnly ? ' is-on' : ''}" aria-pressed="${!!ST.baseOnly}" data-act="st-base-only">${esc(T('Keep current highlight'))}</button></div>` : ''}
       ${paint || glass ? `<label class="st-search">${ic('search')}<input type="search" data-st-q maxlength="96" value="${esc(ST.q || '')}" aria-label="${esc(T('Search parts…'))}" placeholder="${esc(T('Search parts…') + hint)}" autocomplete="off"></label>` : ''}
       ${(() => {
         const swN = opts.filter(o => o[2]).length, swCan = swN >= 6 && swN >= opts.length * 0.6, grid = swCan && !ST.swList, onW = now ? now.w : null;
@@ -26765,7 +26773,7 @@
   // c colour | f finish | s highlight
   const ST_PAINT_LAY = [['P', 'Primary'], ['S', 'Secondary'], ['T', 'Tertiary'], ['Q', 'Fourth'], ['V', 'Fifth']];
   const ST_PAINT_ROW = [['c', 'colour'], ['f', 'finish'], ['s', 'highlight colour']];
-  const ST_PAINT_GRP = ['Body paint', 'The paint as the save keeps it: every layer has a colour, a finish and a highlight colour, which is what a metallic paint reflects and what a pearl turns to at a glancing angle. Picking a colour also picks the highlight of the same name, the way the game pairs them; pick another highlight after it for a two-tone pearl.',
+  const ST_PAINT_GRP = ['Body paint', 'Base colours pair with matching highlights unless you choose your own. The finish controls reflections. Pearl can shift with the viewing angle. Some materials replace the paint.',
     ST_PAINT_LAY.flatMap(([l, n]) => ST_PAINT_ROW.map(([r, t]) => ['p' + l + r, `${n} ${t}`]))];
   let stPtMemo = null;
   // word -> [layer, 0 finish | 1 colour | 2 highlight, its number in that list]
@@ -26794,21 +26802,30 @@
     return ws.map((w, i) => { const x = (ki === 2 ? stHighlight(pt, k[1], i) : ls[i]) || [];
       return ki === 0 ? [w >>> 0, x[0] || `Finish ${i + 1}`, null] : [w >>> 0, x[1] || (x[0] ? '#' + x[0].toUpperCase() : `Option ${i + 1}`), x[0] || null]; });
   }
+  function stPurplePair() {
+    return stLightOpts('pSc').some(([w, name]) => w === 0xb5ce070f && name === 'Purple Met')
+      && stLightOpts('pSs').some(([w, name]) => w === 0x4c19fab1 && name === 'Purple Met');
+  }
+  function stPaintCoverage(car) {
+    const layers = GE.hqNow && !GE.busy && GE.key?.startsWith(car.id + '|hq:') && GE.viewer?.mmPaintLayers;
+    if (!Array.isArray(layers)) return '';
+    const names = ST_PAINT_LAY.filter(([l]) => layers.includes(l)).map(([, n]) => T(n));
+    return names.length ? T('Mapped on this model') + ' · ' + names.join(', ') : T('No paint layers mapped on this model.');
+  }
   function stPaintUi(s, car, M) {
     const coat = car.kind === 'car' && gaDraft(s.file).finish?.[car.v.key];
-    const row = (k, label) => {
-      const now = stLightNow(s, car, M, k), o = now && now.w != null ? stLightOpts(k).find(x => x[0] === now.w) : null;
-      const val = o ? `${o[2] ? `<span class="st-swd" style="--sw:#${esc(o[2])}"></span>` : ''}${esc(T(o[1]))}` : esc(T('Not set'));
-      return `<button type="button" class="st-row st-row-wide${now?.pending ? ' is-changed' : now ? ' is-mod' : ''}" data-act="st-light" data-k="${k}"><span class="st-row-n">${esc(T(label))}</span><span class="st-row-v" data-no-i18n>${val}</span>${ic('chevron-right')}</button>`;
-    };
+    const canWrite = pmWrites(s.file, car);
     const cell = (k, cap) => {
       const now = stLightNow(s, car, M, k), o = now && now.w != null ? stLightOpts(k).find(x => x[0] === now.w) : null;
       const val = o ? `${o[2] ? `<span class="st-swd" style="--sw:#${esc(o[2])}"></span>` : ''}${esc(T(o[1]))}` : esc(T('Not set'));
-      return `<button type="button" class="st-row st-layc${now?.pending ? ' is-changed' : now ? ' is-mod' : ''}" data-act="st-light" data-k="${k}" ${coat && /^p[PST]f$/.test(k) ? "disabled" : ""}><small>${esc(T(cap))}</small><span class="st-row-v" data-no-i18n>${val}</span></button>`;
+      return `<button type="button" title="${esc([T(cap), o && T(o[1]), o?.[2] && '#' + o[2].toUpperCase(), o && '0x' + o[0].toString(16).padStart(8, '0')].filter(Boolean).join(' · '))}" class="st-row st-layc${now?.pending ? ' is-changed' : now ? ' is-mod' : ''}" data-act="st-light" data-k="${k}" ${coat && /^p[PST]f$/.test(k) ? "disabled" : ""}><small>${esc(T(cap))}</small><span class="st-row-v" data-no-i18n>${val}</span></button>`;
     };
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T(ST_PAINT_GRP[0]))} <span class="st-only">${esc(T('Experimental'))}</span></h4><p class="st-note">${esc(T(ST_PAINT_GRP[1]))}</p>`
+      + `<p class="st-note"><strong>${esc(T(canWrite ? 'Saveable with Experimental' : 'Preview only'))}</strong> · ${esc(T('The preview depends on the painted surfaces of this model. In-game appearance is unverified.'))}</p>`
+      + `<p class="st-note" data-st-paint-layers>${esc(stPaintCoverage(car))}</p>`
+      + (stPurplePair() ? `<div class="st-chips"><button type="button" class="st-chip" data-act="st-purple" title="0xb5ce070f + 0x4c19fab1">${esc(T('Secondary'))} · Purple Met</button></div><p class="st-note">${esc(T('Reported combination. Sets the base and highlight together, keeps your finish. A gradient is not guaranteed.'))}</p>` : '')
       + (coat ? '<p class="st-note">' + esc(T("Reset the three-layer coat to edit individual finishes.")) + '</p>' : '')
-      + ST_PAINT_LAY.map(([l, n]) => `<div class="st-lay"><span class="st-lay-n">${esc(T(n))}</span>${ST_PAINT_ROW.map(([r, t]) => cell('p' + l + r, t)).join('')}</div>`).join('')
+      + ST_PAINT_LAY.map(([l, n]) => `<div class="st-lay"><span class="st-lay-n">${esc(T(n))}</span>${ST_PAINT_ROW.map(([r, t]) => cell('p' + l + r, r === 'c' ? 'Base colour' : r === 's' ? 'Highlight' : t)).join('')}</div>`).join('')
       + `<p class="st-note">${esc(T('Not set: the record has no word for it, so the car wears what its model comes with. Read from the game’s own data and not tried in the game yet, so keep a backup.'))}</p>`;
   }
   // what the record's paint words say, per layer: {P: {hex, spec, f: [roughness, metalness, weave], fx: [clear coat, its
@@ -27971,7 +27988,8 @@
       geRefresh();
       return;
     }
-    if (a === 'st-light') { keepY(); if (b.dataset.k) ST.back = ST.y; ST.light = b.dataset.k || ''; ST.q = ''; ST.y = b.dataset.k ? 0 : ST.back || 0; geRefresh(); return; }
+    if (a === 'st-base-only') { keepY(); ST.baseOnly = !ST.baseOnly; geRefresh(); return; }
+    if (a === 'st-light') { ST.baseOnly = false; keepY(); if (b.dataset.k) ST.back = ST.y; ST.light = b.dataset.k || ''; ST.q = ''; ST.y = b.dataset.k ? 0 : ST.back || 0; geRefresh(); return; }
     if (a === 'st-armor') {             // BULLETPROOF (stArmorUi), one Undo step
       GE.pick = null;
       const car = geCar();
@@ -27982,13 +28000,17 @@
       geRefresh();
       return;
     }
-    if (a === 'st-light-pick') {
+    if (a === 'st-light-pick' || a === 'st-purple') {
       GE.pick = null;
       const car = geCar();
       if (!car) return;
       keepY();
       const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
-      if (stLightPick(s, car, b.dataset.k, b.dataset.w === '' ? null : Number(b.dataset.w) >>> 0) === false) return;
+      if (a === 'st-purple') {
+        if (!stPurplePair() || ST.cat !== 'paint' || !ST.hqWay) return;
+        stLightPick(s, car, 'pSc', 0xb5ce070f, true);
+        stLightPick(s, car, 'pSs', 0x4c19fab1, true);
+      } else if (stLightPick(s, car, b.dataset.k, b.dataset.w === '' ? null : Number(b.dataset.w) >>> 0, false, ST.baseOnly) === false) return;
       ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
       geRefresh();
       return;
@@ -28244,7 +28266,7 @@
     try {
       const w = b.dataset.w === '' || b.dataset.w == null ? null : Number(b.dataset.w) >>> 0;
       if (a === 'st-chpick') stChPick(s, car, Number(b.dataset.cat) >>> 0, w);
-      else if (a === 'st-light-pick') stLightPick(s, car, b.dataset.k, w);
+      else if (a === 'st-light-pick') stLightPick(s, car, b.dataset.k, w, false, ST.baseOnly);
       else if (w != null) { const from0 = ST.mgFrom; if (b.dataset.m) ST.mgFrom = b.dataset.m; stMgPickHq(s, car, Number(b.dataset.cat) >>> 0, w); stKitRide(s, car, w); ST.mgFrom = from0; }
     } catch { stPvEnd(true); return; }
     b.classList.add('is-pv');
@@ -29556,7 +29578,12 @@
     if (GE.hqNow) { const q0 = m3dQuality(), k0 = `${car.id}|hq:${hq.sig}|${q0}`;
       if (cargo && stOn && !ST.pv && !GE.busy && k0 === GE.key && GE.viewer?.mmCargoSurface?.(car.model)) cargo.hidden = false;
       // EXPCODES' FORK: the same build with other colours: recoloured in place, no rebuild (mmHqSpec lsig)
-      if (k0 === GE.key && !GE.busy && GE.lsig !== hq.lsig && GE.viewer?.mmRelook) { GE.lsig = hq.lsig; GE.viewer.mmRelook(hq.look); return; }
+      if (k0 === GE.key && !GE.busy && GE.lsig !== hq.lsig && GE.viewer?.mmRelook) {
+        GE.lsig = hq.lsig; GE.viewer.mmRelook(hq.look);
+        const coverage = main.querySelector('[data-st-paint-layers]');
+        if (coverage) coverage.textContent = stPaintCoverage(car);
+        return;
+      }
       if (k0 === GE.key || k0 === GE.fail || GE.busy) return; GE.lsig = hq.lsig; geLoad(car, {hq}, null, k0, q0); return; }
     const src = geSource(car);
     if (src.wait || src.none) return unavailable(src.wait && !S.models3d?.failed);

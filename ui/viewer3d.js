@@ -2448,6 +2448,8 @@ export class Showroom extends Viewer {
     const car = this.vehicle?.root;
     if (!car || !look) return;
     this.mmLookState = look;
+    const painted = new Set();
+    this.mmPaintLayers = null;
     this.mmLookRoot = car;
     const LAYER = {P: '7ed76b9f', S: '4c440679', T: 'a16130b6', Q: '70decfae', V: '13c5157c'};
     const lin = {}, colOf = k => {
@@ -2569,10 +2571,15 @@ export class Showroom extends Viewer {
           if (receivesDecal && decZones.has(zi)) decw[i] = 1;
         }
         if (shellKey && (key == null || key === LAYER.P)) key = shellKey;
-        if (key == null) key = layerOf(m) || meshLayer;
-        let c = colOf(key) || colOf(look.regions[key]);
-        if (!c) c = layerOf(m) ? colOf(layerOf(m)) : null;
+        // A respray can explicitly assign a default paint_P panel to another
+        // layer. Preserve narrower zone, shell and native non-primary bindings.
+        const native = layerOf(m);
+        if (key == null) key = native && native !== LAYER.P ? native : meshLayer || native;
+        // Resolve colour and its material together, including indirect regions.
+        if (key != null && !colOf(key) && colOf(look.regions[key])) key = look.regions[key];
+        let c = colOf(key) || colOf(native);
         c ||= m?.userData.mmBase || new THREE.Color(1, 1, 1);
+        if (key && m?.isMeshStandardMaterial) painted.add(key);
         cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
         const f = look.finishes?.[key];
         fin[i * 3] = Array.isArray(f) && Number.isFinite(f[0]) ? f[0] : -1;
@@ -2625,6 +2632,7 @@ export class Showroom extends Viewer {
         m.needsUpdate = true;
       }
     });
+    this.mmPaintLayers = Object.keys(LAYER).filter(l => painted.has(LAYER[l]));
     this.mmTints();
     // A refreshed look rebuilds material colours. Restore this car's showroom
     // level, including zero, on panes left free by the saved film.
