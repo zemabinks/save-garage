@@ -26,6 +26,10 @@ body:has(.edit-nav) #find-pill { display: none; }
   .edit-nav { position: relative; }
   .en-actions { margin-inline-start: 0; }
 }
+@media (max-width: 100rem), (max-height: 55rem) {
+  /* Wrapped tabs at large accessibility sizes can be taller than the viewport. */
+  :root[data-text-size] .edit-nav { position: relative; }
+}
 .edit-nav .en-back {
   gap: .35rem;
   color: var(--sg-text-2);

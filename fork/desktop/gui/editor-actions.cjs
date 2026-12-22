@@ -61,6 +61,12 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     await page.evaluate(()=>{delete editor.draft.money.bank;editor.renderPending();});
     assert.equal(await q('.edit-nav [data-act="local-export"]').count(),1);
     assert.equal(await q('#pending').isVisible(),false);
+    for (const width of [320,390]) {
+      await page.setViewportSize({width,height:760});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'step progress must stay within the page');
+    }
+    await page.setViewportSize({width:1280,height:720});
     const exp = q('.edit-nav [data-act="local-export"]');
     const find = q('.edit-nav [data-act="find-open"]');
     await find.press('Enter');

@@ -2476,13 +2476,16 @@
     if (!cur || !r.width) { routeEl.classList.remove('is-ready'); return; }
     const c = cur.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
     const x = rtl ? r.right - (c.left + c.width / 2) : c.left + c.width / 2 - r.left;
-    const sun = x.toFixed(1) + 'px', lit = (x / r.width).toFixed(4);
+    // On a narrow screen the active step may be outside the visible part of the rail.
+    const visible = Math.max(0, Math.min(r.width, x));
+    const sun = visible.toFixed(1) + 'px', lit = (visible / r.width).toFixed(4);
     if (routeEl.style.getPropertyValue('--sun') !== sun) routeEl.style.setProperty('--sun', sun);
     if (routeEl.style.getPropertyValue('--lit') !== lit) routeEl.style.setProperty('--lit', lit);
     if (!routeEl.classList.contains('is-ready')) requestAnimationFrame(() => requestAnimationFrame(() => routeEl.classList.add('is-ready')));
   }
   const sunWatch = new ResizeObserver(() => placeSun());
   sunWatch.observe(routeEl);
+  routeEl.addEventListener('scroll', placeSun, {capture: true, passive: true});
 
   // the step's art in the masthead: the next shot fades in over the last one once it has loaded
   function mastArt(step) {
