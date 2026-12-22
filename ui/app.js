@@ -32140,7 +32140,8 @@
         <div class="row" role="group" aria-label="${esc(T('Time of day'))}">
           ${WORLD_HOURS.map(h=>`<button type="button" class="btn small quiet" data-act="world-time" data-hour="${h}" aria-pressed="${t.hour===h && t.minute===0}"><bdi>${two(h)}:00</bdi></button>`).join('')}
           <button type="button" class="btn small quiet" data-act="world-time" data-hour="reset">${esc(T('Reset'))}</button>
-        </div>`);
+        </div>
+        <p class="callout warn" data-clock-rewind role="status" ${t.hour*60+t.minute < c.hour*60+c.minute ? '' : 'hidden'}>${esc(T('This moves the clock backwards on the same day. In-game timers may take longer to finish.'))}</p>`);
   }
   function panelWorld(s) {
     const w = S.world[s.file], d = draftOf(s.file).world, c = w.clock;
@@ -33022,13 +33023,17 @@
     const w = S.world[s.file], d = draftOf(s.file).world, c = w.clock;
     const what = el.dataset.world, v = Number(el.value);
     if (what === 'hour' || what === 'minute') {
-      // Validate both controls together so the second input cannot reinstate an invalid draft.
-      const clock = [$('#w-hour'), $('#w-min')];
-      const [hour,minute] = clock.map(x=>x.valueAsNumber);
-      const invalid = clock.map((x,i)=>!Number.isInteger(x.valueAsNumber) || x.valueAsNumber<0 || x.valueAsNumber>(i?59:23));
-      clock.forEach((x,i)=>x.setAttribute('aria-invalid',String(invalid[i])));
-      if (invalid.some(Boolean) || (hour===c.hour && minute===c.minute)) delete d.time;
-      else d.time = {hour,minute};
+      // An invalid field clears the draft. Read both visible inputs so editing its
+      // neighbour can't silently substitute the saved hour or minute.
+      const hour = $('#w-hour').valueAsNumber, minute = $('#w-min').valueAsNumber;
+      const hourOK = Number.isInteger(hour) && hour >= 0 && hour <= 23;
+      const minuteOK = Number.isInteger(minute) && minute >= 0 && minute <= 59;
+      $('#w-hour').setAttribute('aria-invalid', String(!hourOK));
+      $('#w-min').setAttribute('aria-invalid', String(!minuteOK));
+      if (!hourOK || !minuteOK || (hour === c.hour && minute === c.minute)) delete d.time;
+      else d.time = {hour, minute};
+      const warning = $('[data-clock-rewind]');
+      if (warning) warning.hidden = !d.time || hour * 60 + minute >= c.hour * 60 + c.minute;
       for (const btn of $$('[data-act="world-time"][aria-pressed]'))
         btn.setAttribute('aria-pressed',String(hour===Number(btn.dataset.hour) && minute===0));
       for (const x of $$('#w-hour, #w-min')) x.closest('.cell')?.classList.toggle('changed', !!d.time);   // the time picked shows as a change
