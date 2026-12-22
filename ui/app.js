@@ -17016,6 +17016,7 @@
     const mineStaged = Object.keys(g.bulletproof || {}).length + Object.keys(g.remove || {}).length + Object.keys(g.replace || {}).length
       + Object.keys(g.plates || {}).length + Object.values(g.upgrades || {}).reduce((a, x) => a + (x?.length || 0), 0)
       + Object.keys(g.sirens || {}).length + Object.keys(g.owners || {}).length + (g.moves || []).length
+      + Object.keys(g.condition || {}).length
       + Object.keys(g.untag || {}).length + Object.keys(g.untrack || {}).length + (g.tracker ? 1 : 0);
     const propStaged = Object.keys(g.give || {}).length;
     const addActive = !!(S.ga.replaceFor?.file === s.file || gaTarget(s.file, plan));
@@ -29571,6 +29572,8 @@
     // a tracker taken out of a car in a safehouse's parking (garage.py REMOVE TRACKER 1.56.0: experimental there)
     for (const k of Object.keys(g.untrack || {})) if ((G.vehicles || []).find(v => v.key === k)?.trackerExp) delete g.untrack[k];
     g.bulletproof = {};
+    g.condition = {};
+    gaBulkState().maintenance = [];
     gaExpSet(false);
     gaTidy(file);
   }
@@ -29641,6 +29644,17 @@
       const n = Object.keys(a.mods || {}).length, k = Object.keys(a.mm || {}).length;
       return {label: `Car Editor Studio: ${gaStandout(X, a)?.name || name(a.model)} (being added)`, value: '',
         newValue: [n ? `${n} slot${n === 1 ? '' : 's'}` : '', k ? `${k} merge${k === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}; }),
+    ...Object.entries(g.condition || {}).map(([key, x]) => {
+      const v = G.vehicles.find(car => car.key === key), c = v?.condition;
+      const before = [], after = [];
+      if (x.repair) { before.push(v?.repairCost ? '$' + nf.format(v.repairCost) : T('Damaged')); after.push(T('Repaired')); }
+      for (const [field, shortcut, kind] of [['fuelLevel', 'refuel', 'fuel'], ['dirtLevel', 'clean', 'dirt']]) {
+        if (!x[shortcut] && x[field] == null) continue;
+        before.push(gaLevelSummary({[field]: v?.conditionLevels?.[field]?.value ?? c?.[kind]}, field));
+        after.push(x[shortcut] ? T(shortcut === 'refuel' ? 'Fuel full' : 'Clean') : gaLevelSummary(x, field));
+      }
+      return {label: `Condition (experimental): ${v ? name(v.model) : key}`, value: before.join(', '), newValue: after.join(', ')};
+    }),
     ...Object.entries(g.owners || {}).map(([k, ow]) => { const v = (G.vehicles || []).find(x => x.key === k || gaLooseId(x) === k); return {label: `Registered to: ${v ? name(v.model) : k}`, value: gaOwnerLabel(v?.owner), newValue: gaOwnerLabel(ow)}; }),
     ...[...gaMoveSim(file).final].map(([from, to]) => { const v = (G.vehicles || []).find(x => x.spotId === from);
       return {label: `Vehicle moved (experimental): ${v ? name(v.model) : from}`, value: gaSpotWords(file, from), newValue: gaSpotWords(file, to)}; }),

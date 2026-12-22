@@ -29,6 +29,8 @@ function fixture() {
     S.garage[slot.file] = {vehicles:[live, {...live,key:'00001001',owner:'jason'},parked],
       properties:[], spots:[{id:'bay',property:'home',index:0}], mods:{},
       catalogue:[{model:live.model, name:'comet7', class:'Sports', label:'Comet'}]};
+    window.fleetReview = () => gaReview(slot.file);
+    window.disableExperimental = () => gaExpOff(slot.file);
     window.conditions = () => gaDraft(slot.file).condition;
     editor.paint();
   };
@@ -190,6 +192,7 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     await fld('owner').selectOption('lucia');
     await cmd('apply').click();
     assert.deepEqual(await page.evaluate(()=>conditions()),{'00001000':{dirtLevel:.375}});
+    assert.match(JSON.stringify(await page.evaluate(()=>fleetReview())), /Dirt 37.5%/);
     await fld('owner').selectOption('');
     await fld('action').selectOption('repair');
     await cmd('apply').click();
@@ -203,6 +206,14 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     await page.setViewportSize({width:390,height:844});
     await shot('fleet-narrow');
     assert(await q('.ga-fleet').evaluate(d=>d.scrollWidth <= d.clientWidth+1));
+    await cmd('all').click();
+    await cmd('apply').click();
+    await cmd('close').click();
+    await page.evaluate(()=>disableExperimental());
+    assert.deepEqual(await page.evaluate(()=>conditions()),{});
+    await page.evaluate(()=>editor.S.ga.exp=true);
+    await q('[data-act="ga-fleet"]').click();
+    assert(await cmd('undo').isDisabled());
     await cmd('all').click();
     await page.evaluate(()=>editor.S.slot='stale');
     await cmd('apply').click();
