@@ -6820,6 +6820,11 @@ def kept_folder(item):
         if not STATE.get('session') or STATE.get('localEdit'):
             raise Fail('no_session')
         return source_snapshot(Path(STATE['session']))
+    if re.fullmatch('[0-9a-f]{24}', item):
+        target = DATA / 'decrypted-edits' / item
+        if _inside(target, DATA) and any(e['id'] == item for e in local_edit_files()):
+            return target
+        raise Fail('bad_slot')
     found = None
     if STATE.get('console') and re.fullmatch(r'[0-9]{8}-[0-9]{6}', item):
         found = snapshot_history().get(item)
@@ -6941,7 +6946,7 @@ def local_edit_files():
             except (OSError, ValueError):
                 saved = None
             key = file_note_key(f.parents[1], f.name)
-            entries.append({'id': f.parents[1].name, 'name': f.name, 'modified': int(f.stat().st_mtime),
+            entries.append({'id': f.parents[1].name, 'name': f.name, 'modified': int(f.stat().st_mtime), 'size': f.stat().st_size,
                             'platform': source if source in ('ps5', 'xbox', 'victory', 'whiplash', 'pcport', 'vodka') else None, 'savedAt': saved,
                             'encrypted': (f.parents[1] / ENC_DIR / 'info.json').is_file(),
                             'noteKey': key, 'note': note_store().get(key)})      # 1.58.0 (#306): its own name and note
@@ -6986,6 +6991,84 @@ def _inside(target, root):
         return False
 
 
+# History labels describe one copy, unlike slot notes (which follow a slot).
+# Store them outside the saves and transfer folders. Never treat a damaged
+# index as an empty list of protections.
+HISTORY_ID = re.compile(r'(?:[0-9a-f]{24}|[0-9a-fA-F]{12}/[0-9]{8}-[0-9]{6}(?:/[0-9a-f]{24})?)')
+
+
+def history_notes():
+    path = DATA / 'save-history.json'
+    try:
+        if path.is_symlink():
+            raise ValueError()
+        data = json.loads(path.read_text('utf-8'))
+        rows = data['entries']
+        if data['v'] != 1 or not isinstance(rows, dict):
+            raise ValueError()
+        for key, row in rows.items():
+            if (not HISTORY_ID.fullmatch(key) or not isinstance(row, dict)
+                    or set(row) != {'name', 'note', 'protected', 'version'}
+                    or type(row['protected']) is not bool
+                    or not all(isinstance(row[k], str) for k in ('name', 'note', 'version'))
+                    or not re.fullmatch('[a-f0-9]{24}', row['version'])):
+                raise ValueError()
+        return rows
+    except FileNotFoundError:
+        return {}
+    except (OSError, KeyError, TypeError, ValueError, RecursionError):
+        raise Fail('history_unreadable') from None
+
+
+def write_history_notes(rows):
+    try:
+        write_whole(DATA / 'save-history.json', json.dumps({'v': 1, 'entries': rows}), sync=True)
+    except OSError as exc:
+        raise Fail('history_write_failed') from exc
+
+
+def update_history_note(body):
+    key = body.get('id')
+    if not isinstance(key, str) or not HISTORY_ID.fullmatch(key) or type(body.get('protected')) is not bool:
+        raise Fail('bad_slot')
+    try:
+        row = dict(name=slotnotes.clean(body['name'], slotnotes.NAME_MAX),
+                   note=slotnotes.clean(body['note'], slotnotes.NOTE_MAX),
+                   protected=body['protected'], version=secrets.token_hex(12))
+    except (KeyError, slotnotes.NoteError):
+        raise Fail('bad_slot') from None
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        folder = kept_folder(key)
+        if not _inside(folder, DATA):
+            raise Fail('bad_slot')
+        rows = history_notes()
+        if rows.get(key, {}).get('version', '') != body.get('version'):
+            raise Fail('selection_changed')
+        rows[key] = row
+        write_history_notes(rows)
+        return row
+
+
+def history_deletion(kind, target):
+    """Check under LOCK, before closing any open session or removing anything."""
+    if kind == 'edited':
+        key = target.name
+    else:
+        source = source_snapshot(target)
+        key = source.parent.parent.name + '/' + source.name
+        if kind == 'recovery':
+            key += '/' + target.name
+    rows = history_notes()
+    removed = [k for k in rows if k == key or k.startswith(key + '/')]
+    if any(rows[k]['protected'] for k in removed):
+        raise Fail('history_protected')
+    for k in removed:
+        del rows[k]
+    return rows if removed else None
+
+
 def delete_local_item(kind, item_id):
     """POST /api/local-delete (pull request #88, NexusRisen; loopback only, as every /api/local- path is): delete from
     this computer a file edited on its own ('edited', its 24-hex id), a download ('download': "<date>" with a PS5
@@ -7010,6 +7093,7 @@ def delete_local_item(kind, item_id):
                 raise Fail('bad_slot')
             if not _inside(target, DATA / ('decrypted-edits' if kind == 'edited' else 'consoles')):
                 raise Fail('bad_slot')
+            remaining = history_deletion(kind, target)
             target_res = target.resolve()
             if STATE.get('localEdit') and STATE.get('session') and Path(STATE['session']).resolve() == target_res:
                 STATE.update(LOCAL_PREVIOUS, localEdit=False)
@@ -7028,6 +7112,7 @@ def delete_local_item(kind, item_id):
                 raise Fail('bad_slot')
             if not _inside(target, DATA / ('decrypted-edits' if kind == 'edited' else 'consoles')):
                 raise Fail('bad_slot')
+            remaining = history_deletion(kind, target)
             target_res = target.resolve()
             if not STATE.get('localEdit') and STATE.get('session') and source_snapshot(Path(STATE['session'])).resolve() == target_res:
                 _clear_session_fields(STATE)
@@ -7054,6 +7139,7 @@ def delete_local_item(kind, item_id):
                 raise Fail('bad_slot')
             if not _inside(target, DATA / ('decrypted-edits' if kind == 'edited' else 'consoles')):
                 raise Fail('bad_slot')
+            remaining = history_deletion(kind, target)
             target_res = target.resolve()
             if not STATE.get('localEdit') and STATE.get('session') and Path(STATE['session']).resolve() == target_res:
                 _clear_session_fields(STATE)
@@ -7070,6 +7156,11 @@ def delete_local_item(kind, item_id):
                 pass
         try:
             shutil.rmtree(target)
+            if remaining is not None:
+                try:
+                    write_history_notes(remaining)
+                except Fail:
+                    log('The copy was deleted but its local history label could not be removed.')
         except OSError as exc:
             raise Fail('delete_failed', str(exc)) from exc
 
@@ -10858,7 +10949,12 @@ class H(BaseHTTPRequestHandler):
             mine = draft_keys()
             return self._send(200, {'drafts': draft_store().get([k for k in keys if k in mine])})
         if path == '/api/local-library':
-            return self._send(200, {'files': local_edit_files()})
+            files = local_edit_files()
+            try:
+                labels = history_notes()
+            except Fail:
+                labels = None  # still allow access to the saves
+            return self._send(200, {'files': files, 'history': labels})
         if path == '/api/local-history':
             with LOCK:
                 history = snapshot_history()
@@ -11527,6 +11623,8 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/local-close':
                 close_decrypted(body.get('selectionId'))
                 return self._send(200, public_state())
+            if path == '/api/local-history-note':
+                return self._send(200, update_history_note(body))
             if path == '/api/local-delete':
                 delete_local_item(body.get('kind'), body.get('id'))
                 return self._send(200, {'ok': True, 'state': public_state()})

@@ -3452,3 +3452,15 @@ Connected Storage journal is local runtime recovery data and contains no authent
 automatically retried. The existing local format APIs and PlayStation transfer endpoints keep their original meaning.
 Errors: `xbox_windows_required` (not Windows; refused before a job starts), `xbox_confirm_needed` (upload or restore
 without `"confirmed": true`), `bad_request` (an unknown action or folder), and the `xbox_` codes of the job.
+
+### Fork · Local Save History
+
+On loopback, GET `/api/local-library` includes the byte size of each edited file and
+a `history` object keyed by edit id or full download/recovery id (including the console).
+A null object means the local history index could not be read. Copies can still be opened.
+POST `/api/local-history-note` takes `{id, name, note, protected, version}` and returns
+the stored fields with a fresh version. Use the empty string for a new label. The version
+prevents an old dialog from overwriting a later protection change. This metadata lives in
+`save-history.json` in the app data folder, separate from slot notes and game data.
+Protection blocks removal from Save History, including deleting a download containing a
+protected recovery. It does not prevent edits, external file operations or a drive failure.
