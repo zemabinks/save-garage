@@ -40,7 +40,8 @@ function fixture() {
     S.consoles=[{name:'Secret PS5',host:'192.168.3.92',firmware:'12.00'}];
     S.ipTyped='192.168.3.92';
     main.innerHTML=viewPSConnect() + accountPicker([{id:'fake',name:'PrivatePSN'}]) +
-      pbWhere({account:'PrivateXbox',folder:'/Users/Secret/Home'}) +
+      savesWhere({savesFolder:'/Users/Secret/Downloads'}) +
+      pbWhere({account:'PrivateXbox',folder:'/Users/Secret/Home',live:['Private queue']}) +
       logBlock({log:[{m:'Private diagnostics'}]}) + '<div data-w3d-host><canvas></canvas></div>';
     main.querySelector('.log').open=true;
   };
@@ -209,7 +210,7 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     await page.reload();
     assert(!/A Day at the Beach/.test(await q('body').innerText()));
     await page.evaluate(()=>privacyDemo());
-    const sensitive = /Secret PS5|192\.168\.3\.92|PrivatePSN|PrivateXbox|Users\/Secret|Private diagnostics/;
+    const sensitive = /Secret PS5|192\.168\.3\.92|PrivatePSN|PrivateXbox|Users\/Secret|Private queue|Private diagnostics/;
     assert.doesNotMatch(await q('body').innerText(),sensitive);
     assert.equal(await q('[data-act=pick]').getAttribute('data-host'),'192.168.3.92');
     assert.equal(await q('#ip').inputValue(),'192.168.3.92');
@@ -241,6 +242,8 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     await q('#ap-close').click();
     assert.match(await q('body').innerText(),/Secret PS5/);
     assert.match(await q('body').innerText(),/Private diagnostics/);
+    assert.match(await q('body').innerText(),/Private queue/);
+    assert.match(await q('body').innerText(),/Secret\/Downloads/);
     await page.reload();
     assert.match(await q('body').innerText(),/A Day at the Beach/);
     const metrics=()=>page.evaluate(()=>{

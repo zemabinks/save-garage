@@ -1636,14 +1636,14 @@
   // 2 by default), close (a Close button), title / whyHtml / steps / fixHtml (the caller's own, in place of the code's)
   let pbSeq = 0;
   // the data folder's path (never translated) and the drive's free space, under Why, for disk_full and data_folder_denied
-  const pbWhere = p => (p.folder ? `<p class="pb-where"><span>Save Garage’s data folder:</span> <code dir="ltr" data-no-i18n><span data-private="paths" data-no-i18n>${esc(p.folder)}</span><span data-private-mask="paths" data-no-i18n>•••</span></code></p>` : '')
-    + (p.missing ? `<p class="pb-where"><span>The folder that wasn’t there:</span> <code dir="ltr" data-no-i18n><span data-private="paths" data-no-i18n>${esc(p.missing)}</span><span data-private-mask="paths" data-no-i18n>•••</span></code></p>` : '')
-    + (p.refusedPath ? `<p class="pb-where"><span>The file it was refused:</span> <code dir="ltr" data-no-i18n><span data-private="paths" data-no-i18n>${esc(p.refusedPath)}</span><span data-private-mask="paths" data-no-i18n>•••</span></code></p>` : '')
+  const pbWhere = p => (p.folder ? `<p class="pb-where"><span>Save Garage’s data folder:</span> <span data-private="paths"><code dir="ltr" data-no-i18n>${esc(p.folder)}</code></span><span data-private-mask="paths" data-no-i18n>•••</span></p>` : '')
+    + (p.missing ? `<p class="pb-where"><span>The folder that wasn’t there:</span> <span data-private="paths"><code dir="ltr" data-no-i18n>${esc(p.missing)}</code></span><span data-private-mask="paths" data-no-i18n>•••</span></p>` : '')
+    + (p.refusedPath ? `<p class="pb-where"><span>The file it was refused:</span> <span data-private="paths"><code dir="ltr" data-no-i18n>${esc(p.refusedPath)}</code></span><span data-private-mask="paths" data-no-i18n>•••</span></p>` : '')
     + (p.pathLength ? `<p class="pb-where"><span>Length of that path: ${nf.format(p.pathLength)} characters</span></p>` : '')
     + (p.free ? `<p class="pb-where"><span>Free space on that drive: ${esc(p.free)}</span></p>` : '') + pbFound(p.found)
     + pbVodka(p.vodka)
-    + (p.account ? `<p class="pb-where"><span>Xbox account checked:</span> <code dir="ltr" data-no-i18n><span data-private="accounts" data-no-i18n>${esc(p.account)}</span><span data-private-mask="accounts" data-no-i18n>•••</span></code></p>` : '')
-    + (p.live?.length ? `<p class="pb-where gs-live" data-private="diagnostics">${gsSpans(p.live)}</p>` : '');
+    + (p.account ? `<p class="pb-where"><span>Xbox account checked:</span> <span data-private="accounts"><code dir="ltr" data-no-i18n>${esc(p.account)}</code></span><span data-private-mask="accounts" data-no-i18n>•••</span></p>` : '')
+    + (p.live?.length ? `<p class="pb-where gs-live">${gsSpans(p.live)}</p>` : '');
   // vodkawrite-162: where a VODKA write was refused, or the version that doesn't read and the copy Save Garage kept
   // (error.vodka; paths never translated)
   const pbPath = (label, path) => path ? `<p class="pb-where" data-private="paths"><span>${label}</span> <code dir="ltr" data-no-i18n>${esc(path)}</code></p>` : '';
@@ -3178,7 +3178,7 @@
   }
   // where the downloads are kept on this computer, and its folder button (state.savesFolder, loopback only)
   const savesWhere = st => onThisComputer() && st?.savesFolder ? `<div class="saves-where"><p class="note"><span>Every download is kept in this folder, from every PS5, also after a restart:</span>
-      <code dir="ltr" data-no-i18n>${esc(st.savesFolder)}</code></p><div class="row">${folderButton('')}</div></div>` : '';
+      <span data-private="paths"><code dir="ltr" data-no-i18n>${esc(st.savesFolder)}</code></span><span data-private-mask="paths" data-no-i18n>•••</span></p><div class="row">${folderButton('')}</div></div>` : '';
   // the Connect and Download steps with no save open: the downloads already on this computer are safe and one click away
   // (1.57.0: after a restart, players saw an empty step and thought their saves were gone)
   const savesSafe = st => onThisComputer() && st?.savesHere && !st.hasSession && !returnFile
