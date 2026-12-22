@@ -211,7 +211,7 @@
     // that worked for players (CL_STEPS_H)
     const swap = edited.filter(x => (x.changes || []).some(c => (c?.feature === 'charlooks' && !['restore', 'sliders'].includes(c.look))
       || (c?.feature === 'mmchar' && c.label === 'Player model swap')));
-    const rows = edited.map(x => `<li><span><span class="k">${esc(name(x))}</span>: <span data-no-i18n>${esc(missionName(x))}</span></span>${S.overwrite ? '' : saved(x.editedAt || x.savedAt)}</li>`).join('');
+    const rows = edited.map(x => `<li><span><span class="k">${esc(name(x))}</span>: <span data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span></span>${S.overwrite ? '' : saved(x.editedAt || x.savedAt)}</li>`).join('');
     // 1.53.0: as numbered steps under What to do next, the save named by its slot, title and save time (players loaded
     // another save with Continue and thought the edit failed)
     return `<div class="panel stack load-guide next-steps"><h2 class="h3">What to do next</h2>
@@ -1633,17 +1633,17 @@
   // 2 by default), close (a Close button), title / whyHtml / steps / fixHtml (the caller's own, in place of the code's)
   let pbSeq = 0;
   // the data folder's path (never translated) and the drive's free space, under Why, for disk_full and data_folder_denied
-  const pbWhere = p => (p.folder ? `<p class="pb-where"><span>Save Garage’s data folder:</span> <code dir="ltr" data-no-i18n>${esc(p.folder)}</code></p>` : '')
-    + (p.missing ? `<p class="pb-where"><span>The folder that wasn’t there:</span> <code dir="ltr" data-no-i18n>${esc(p.missing)}</code></p>` : '')
-    + (p.refusedPath ? `<p class="pb-where"><span>The file it was refused:</span> <code dir="ltr" data-no-i18n>${esc(p.refusedPath)}</code></p>` : '')
+  const pbWhere = p => (p.folder ? `<p class="pb-where"><span>Save Garage’s data folder:</span> <code dir="ltr" data-no-i18n><span data-private="paths" data-no-i18n>${esc(p.folder)}</span><span data-private-mask="paths" data-no-i18n>•••</span></code></p>` : '')
+    + (p.missing ? `<p class="pb-where"><span>The folder that wasn’t there:</span> <code dir="ltr" data-no-i18n><span data-private="paths" data-no-i18n>${esc(p.missing)}</span><span data-private-mask="paths" data-no-i18n>•••</span></code></p>` : '')
+    + (p.refusedPath ? `<p class="pb-where"><span>The file it was refused:</span> <code dir="ltr" data-no-i18n><span data-private="paths" data-no-i18n>${esc(p.refusedPath)}</span><span data-private-mask="paths" data-no-i18n>•••</span></code></p>` : '')
     + (p.pathLength ? `<p class="pb-where"><span>Length of that path: ${nf.format(p.pathLength)} characters</span></p>` : '')
     + (p.free ? `<p class="pb-where"><span>Free space on that drive: ${esc(p.free)}</span></p>` : '') + pbFound(p.found)
     + pbVodka(p.vodka)
-    + (p.account ? `<p class="pb-where"><span>Xbox account checked:</span> <code dir="ltr" data-no-i18n>${esc(p.account)}</code></p>` : '')
-    + (p.live?.length ? `<p class="pb-where gs-live">${gsSpans(p.live)}</p>` : '');
+    + (p.account ? `<p class="pb-where"><span>Xbox account checked:</span> <code dir="ltr" data-no-i18n><span data-private="accounts" data-no-i18n>${esc(p.account)}</span><span data-private-mask="accounts" data-no-i18n>•••</span></code></p>` : '')
+    + (p.live?.length ? `<p class="pb-where gs-live" data-private="diagnostics">${gsSpans(p.live)}</p>` : '');
   // vodkawrite-162: where a VODKA write was refused, or the version that doesn't read and the copy Save Garage kept
   // (error.vodka; paths never translated)
-  const pbPath = (label, path) => path ? `<p class="pb-where"><span>${label}</span> <code dir="ltr" data-no-i18n>${esc(path)}</code></p>` : '';
+  const pbPath = (label, path) => path ? `<p class="pb-where" data-private="paths"><span>${label}</span> <code dir="ltr" data-no-i18n>${esc(path)}</code></p>` : '';
   function pbVodka(v) {
     if (!v) return '';
     if (v.code === 'vodka_unreadable') return (v.why ? `<p class="pb-where"><span>What’s wrong with it:</span> <span>${esc(ERR[v.why] || PLAT_DAMAGED)}</span></p>` : '')
@@ -2427,7 +2427,7 @@
     const html = st.localEdit ? [down,
       '<span class="pill"><span class="dot ok"></span>Editing a file on this computer</span>'].join('') : [
       down,
-      c ? `<span class="pill"><span class="dot ${st.paired ? 'ok' : 'wait'}"></span><b>${esc(c.name)}</b>${st.paired ? 'paired' : 'not paired'}</span>` : '<span class="pill"><span class="dot"></span>No PS5 selected</span>',
+      c ? `<span class="pill"><span class="dot ${st.paired ? 'ok' : 'wait'}"></span><b><span data-private="console" data-no-i18n>${esc(c.name)}</span><span data-private-mask="console" data-no-i18n>PS5</span></b>${st.paired ? 'paired' : 'not paired'}</span>` : '<span class="pill"><span class="dot"></span>No PS5 selected</span>',
       net?.ok ? '' : `<span class="pill"><span class="dot ${net ? 'bad' : 'wait'}"></span>${net ? 'Decryption service offline' : 'Checking the decryption service'}</span>`,   // said only when it isn't online: a calmer top bar
       sign ? `<button type="button" class="pill pill-btn" data-act="go" data-view="signin" title="Your GarlicSaves account"><span class="dot ${sign[0]}"></span>${sign[1]}</button>` : ''
     ].join('');
@@ -3041,7 +3041,7 @@
       const host = offlineId(id) ? id.split('/')[0] : st.console?.hostId;
       if (!host) return '';
       const name = names[host.toUpperCase()] || (st.console && st.console.hostId?.toUpperCase() === host.toUpperCase() ? st.console.name : '');
-      return `<span class="dl-tag ps5" data-no-i18n>${ic('console')}${esc(name || 'PS5 · ' + host.slice(-4))}</span>`;
+      return `<span class="dl-tag ps5" data-no-i18n>${ic('console')}<span data-private="console" data-no-i18n>${esc(name || 'PS5 · ' + host.slice(-4))}</span><span data-private-mask="console" data-no-i18n>PS5</span></span>`;
     };
     const tags = (date, id, now, key) => [now && '<span class="dl-tag now">Open now</span>', (sent.has(date) || sent.has(key)) && '<span class="dl-tag sent">Sent to the PS5</span>',
       raw.has(key) && '<span class="dl-tag raw">Not decrypted yet</span>', ps5Tag(id)].filter(Boolean);
@@ -3097,7 +3097,7 @@
               <span class="t"><span class="dl-tag raw">Not decrypted yet</span></span>${saved(left[name], newest)}</button>`).join('')}</div>` : '';
       box.innerHTML = names.length ? `<p class="note">Choose the save to edit.</p><div class="saves wrap">${names.map(name => `
             <button class="save" type="button" data-act="backup-slot" data-id="${esc(id)}" data-name="${esc(name)}">${label(name)}
-              <span class="t" data-no-i18n>${esc(slots[name] ? missionName({subtitle: slots[name]}) : name)}</span>${noteTag({note: notes?.[name]}, true)}${saved(times[name], newest)}</button>`).join('')}</div>${waitingHtml}${jobHere}`
+              <span class="t" data-no-i18n><span data-private="titles" data-no-i18n>${esc(slots[name] ? missionName({subtitle: slots[name]}) : name)}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>${noteTag({note: notes?.[name]}, true)}${saved(times[name], newest)}</button>`).join('')}</div>${waitingHtml}${jobHere}`
           : `<p class="note">This download isn’t decrypted yet. Its original save is safe in its folder on this computer. Retry decrypting it here, without your PS5.</p>
             <div class="row"><button class="btn small primary" type="button" data-act="retry-decrypt" data-id="${esc(id)}" ${off}>${ic('refresh')}Retry decrypting</button>${folderButton(id)}</div>${jobHere}`;
       renderJob();
@@ -3280,18 +3280,18 @@
     const idOf = x => slotIdOf(from === 'ps5' ? x.name || x.slot || '' : x.slot || x.name || '');
     const newest = newestOf(ok.map(x => ({savedAt: timeOf(x)})));
     const chip = x => `<button class="save" type="button" id="pf-save-${x.id}" data-act="${S.sendIntent ? 'plat-send' : 'plat-open'}" data-save="${x.id}" ${locked || running() ? 'disabled' : ''}>
-        <span class="k">${slotText(x.slot) || `<span data-no-i18n>${esc(x.name || '')}</span>`}${slotText(x.slot) ? slotIdTag(idOf(x)) : ''}</span><span class="t" data-no-i18n>${esc(x.title ? missionName({subtitle: x.title}) : x.path || x.name || x.slot || '')}</span>
+        <span class="k">${slotText(x.slot) || `<span data-no-i18n>${esc(x.name || '')}</span>`}${slotText(x.slot) ? slotIdTag(idOf(x)) : ''}</span><span class="t" data-no-i18n data-private="${x.title ? 'titles' : 'paths'}">${esc(x.title ? missionName({subtitle: x.title}) : x.path || x.name || x.slot || '')}</span>
         ${x.percent != null ? `<span class="pct" data-no-i18n>${esc(nf2.format(x.percent))}%</span>` : ''}${saved(timeOf(x), newest, unixIso(x.time) ? 'Saved' : 'File date')}</button>`;
     const why = saves.filter(x => !x.supported);
     return `<div class="found" tabindex="-1" aria-labelledby="found-h">
         <div class="found-head" id="found-h">${platTag(from)}<span class="found-kind">${kindText(f.kind, from)}</span>${otherPlatform(from) || froms.length ? riskTag('platform') : ''}</div>
-        ${f.fileName ? `<p class="found-file"><span class="fn" data-no-i18n>${esc(f.fileName)}</span></p>` : ''}
+        ${f.fileName ? `<p class="found-file"><span class="fn" data-no-i18n data-private="paths">${esc(f.fileName)}</span></p>` : ''}
         ${froms.length > 1 && ok.length ? `<fieldset class="plat-from"><legend>Where is it from?</legend>
           <div class="plat-picks">${froms.map(p => `<label class="plat-pick"><input type="radio" name="plat-from" id="pf-from-${p}" value="${p}" data-plat-from ${p === from ? 'checked' : ''}>${platTag(p)}</label>`).join('')}</div>
           <p class="note">The file alone can’t tell. You can still send the edited save to any platform.</p></fieldset>` : ''}
         ${locked ? `<div class="callout">These saves are encrypted by the game. Set up the key file to open them.</div><div class="keys-in" data-keys>${keysBody()}</div>` : ''}
         ${ok.length ? `<div class="found-saves"><p class="note">${S.sendIntent ? 'Choose the save to send to your PS5.' : 'Choose the save to edit.'}</p><div class="saves wrap">${ok.map(chip).join('')}</div></div>` : ''}
-        ${why.length ? `<ul class="found-why">${why.map(x => `<li><b>${slotText(x.slot) || `<span data-no-i18n>${esc(x.path || x.name || '')}</span>`}</b> <span>${esc(platErr(x.why || 'xbox_not_a_save'))}</span></li>`).join('')}</ul>` : ''}
+        ${why.length ? `<ul class="found-why">${why.map(x => `<li><b>${slotText(x.slot) || `<span data-no-i18n><span data-private="paths" data-no-i18n>${esc(x.path || x.name || '')}</span><span data-private-mask="paths" data-no-i18n>•••</span></span>`}</b> <span>${esc(platErr(x.why || 'xbox_not_a_save'))}</span></li>`).join('')}</ul>` : ''}
       </div>`;
   }
 
@@ -3530,7 +3530,7 @@
     const slot = platSlot(P, s, p);
     const titles = Object.fromEntries((base?.saves || []).filter(x => x.slot).map(x => [x.slot, x.title || '']));
     const busy = !!P.busy, off = busy || running() ? 'disabled' : '';
-    const slotPick = `<label class="plat-slot"><span>Save slot</span><select id="ps-${where}" data-plat-slot="${where}" ${off}>${STORY_SLOTS.map(x => `<option value="${x}" ${x === slot ? 'selected' : ''}>${esc(T(slotText(x)) + (x in titles ? ' · ' + (missionName({subtitle: titles[x]}) || x) : ''))}</option>`).join('')}</select></label>`;
+    const slotPick = `<label class="plat-slot"><span>Save slot</span><select id="ps-${where}" data-plat-slot="${where}" ${off}>${STORY_SLOTS.map(x => `<option value="${x}" ${x === slot ? 'selected' : ''}>${esc(T(slotText(x)) + (x in titles && !globalThis.SGPrivacy?.on('titles') ? ' · ' + (missionName({subtitle: titles[x]}) || x) : ''))}</option>`).join('')}</select></label>`;
     const unsaved = dirty(s) ? '<p class="note">Save your edits first: the download takes the save as it was last saved.</p>' : '';
     const keys = keysReady() ? '' : `<div class="keys-in"><p class="keys-why">Writing a save for this platform needs the key file.</p><div data-keys>${keysBody()}</div></div>`;
     const ready = keysReady() && !(withBase && !base);
@@ -3562,7 +3562,7 @@
     }
     const hows = `<fieldset class="plat-how"><legend>What to download</legend>${HOWS[dest].map(([k, title, help]) => `
         <label class="opt-row"><input type="radio" name="plat-how-${where}" id="ph-${where}-${k}" value="${k}" data-plat-how="${where}" ${k === how ? 'checked' : ''} ${off}><span class="opt-text"><span>${title}</span><small>${help}</small></span></label>`).join('')}</fieldset>`;
-    const basePick = withBase ? `<div class="plat-base">${base ? `<p class="plat-base-file" tabindex="-1"><span>Your saves:</span> <span class="fn" data-no-i18n>${esc(base.fileName)}</span></p>`
+    const basePick = withBase ? `<div class="plat-base">${base ? `<p class="plat-base-file" tabindex="-1"><span>Your saves:</span> <span class="fn" data-no-i18n data-private="paths">${esc(base.fileName)}</span></p>`
         : `<div class="callout">${dest === 'victory' ? 'Choose the zip of your saves first: in VIctory, press F1, then EXPORT SAVE, and choose the zip it puts in the Saves folder.'
           : 'Choose your backup first: the game’s 7952987A folder, or a zip of it.'}</div>`}
         ${P.busy === 'base' || P.busy === 'folder' ? '<p class="loading">Reading the file…</p>' : ''}
@@ -3587,7 +3587,7 @@
     const keeps = r.target === 'victory' && r.mode === 'profile' ? (n === 1 ? 'It keeps your other save and your VIctory profile as they were.' : n ? `It keeps your other ${nf.format(n)} saves and your VIctory profile as they were.` : '')
       : r.mode === 'alone' ? 'It holds this save only.' : r.mode === 'backup' ? 'Everything else in the backup stays as it is.' : r.mode === 'folder' ? 'It holds this save’s folder only.' : '';
     const url = '/api/platform/download?' + new URLSearchParams({id: r.id});
-    return `<div class="callout info plat-done" role="status" tabindex="-1"><div><span>Your download:</span> <span class="fn" data-no-i18n>${esc(r.name)}</span></div>
+    return `<div class="callout info plat-done" role="status" tabindex="-1"><div><span>Your download:</span> <span class="fn" data-no-i18n data-private="paths">${esc(r.name)}</span></div>
         ${keeps ? `<div>${keeps}</div>` : ''}${s.unchanged && r.target !== 'ps5-container' ? '<div>The save is as the game wrote it, byte for byte.</div>' : ''}
         <div><a class="link" href="${esc(url)}" download="${esc(r.name)}">Download it again</a></div></div>`;
   }
@@ -3649,7 +3649,7 @@
   function recoverIntoSlot(file, slot, selectionId) {
     if (!slot || !saveFilename(file.name)) return;
     const cross = (file.name === 'memory.dat') !== (slot.inner === 'memory.dat');
-    const pair = `\n${T(slotLabel(file.name))} (${file.name}) → ${T(slotLabel(slot.inner))}: ${missionName(slot)}`;
+    const pair = `\n${T(slotLabel(file.name))} (${file.name}) → ${T(slotLabel(slot.inner))}: ${globalThis.SGPrivacy?.on('titles') ? '•••' : missionName(slot)}`;
     if (!confirm(T('Replace this save’s story progress with your file? It keeps its own mission title on the PS5.') + pair)) return;
     if (cross && !confirm(T('This moves progress between the Autosave and a manual save. Continue in the game loads the Autosave. Go on?') + pair)) return;
     const query = new URLSearchParams({file: slot.file, source: file.name, selectionId});
@@ -3846,7 +3846,7 @@
     return `<section class="panel local-file" aria-labelledby="lf-h"><details class="lf-fold" data-keep="localFile" ${open ? 'open' : ''}>
       <summary class="lf-head"><h2 class="h3" id="lf-h">A save file on this computer</h2>${platTag(src)}${otherPlatform(src) ? riskTag('platform') : ''}<span class="lf-hint">Send, export or close</span>${ic('chevron-down')}</summary>
       <div class="lf-body">
-      ${at ? `<p class="detail lf-from"><span>${kindText(p.kind, src)}</span>${p.fileName ? ` <span class="fn" data-no-i18n>${esc(p.fileName)}</span>` : ''}</p>` : ''}
+      ${at ? `<p class="detail lf-from"><span>${kindText(p.kind, src)}</span>${p.fileName ? ` <span class="fn" data-no-i18n data-private="paths">${esc(p.fileName)}</span>` : ''}</p>` : ''}
       <p class="detail">${otherPlatform(src) ? 'You’re editing a copy on this computer. Save your edits, then choose where you’ll play it.' : 'You’re editing a decrypted copy, without the PS5.'}</p>
       ${S.state.encrypted ? `${encPanel(s)}<details class="other-save" data-keep="encOther" ${S.keep.encOther ? 'open' : ''}><summary>${ic('chevron-down')}Other ways to use this save</summary>` : ''}
       <fieldset class="plat-dest"><legend>Where you’ll play it</legend><div class="plat-picks">${['ps5', ...XBOX_FORMAT, ...vodkaDests()].map(d => destPick('local', d, platState('local').dest)).join('')}</div></fieldset>
@@ -3967,7 +3967,7 @@
   }
   const encDone = (x, st) => `<div class="callout${x.upToDate ? ' info' : ''} enc-done">
       ${x.upToDate ? '' : '<p><strong>Your saved edits changed since this file was made. Encrypt the save again.</strong></p>'}
-      <p><span>Encrypted for this PS5 account ID:</span> <span class="fn" data-no-i18n>${esc(x.account)}</span></p>
+      <p><span>Encrypted for this PS5 account ID:</span> <span class="fn" data-no-i18n><span data-private="accounts" data-no-i18n>${esc(x.account)}</span><span data-private-mask="accounts" data-no-i18n>•••</span></span></p>
       ${x.cloudRisk ? `<p class="note cloud-risk">${esc(CLOUD_RISK)}</p>` : ''}
       <div class="row"><a class="btn${x.upToDate ? ' primary' : ''}" href="/api/local-enc/download?${new URLSearchParams({selectionId: st.selectionId})}" download="${esc(x.name)}">${ic('download')}Download the encrypted file</a></div>
       <ol class="how plat-steps enc-steps"><li><strong>Close GTA VI on the PS5.</strong></li>
@@ -3995,8 +3995,8 @@
     const from = otherPlatform(returnFrom) ? returnFrom : null;
     const pick = slots.length ? `<div class="saves rf-saves" role="group" aria-label="Choose the save your file replaces">${slots.map(x => `
         <button class="save" type="button" data-act="return-pick" data-file="${esc(x.file)}" aria-pressed="${x.file === target?.file}">
-          <span class="k">${slotTag(x)}${slotIdTag(x)}</span>${pendingDec(x) && !missionName(x) ? '<span class="t dec-name">name shows once decrypted</span>' : `<span class="t" data-no-i18n>${esc(missionName(x))}</span>`}</button>`).join('')}</div>` : '';
-    const saveLine = x => `<span>${slotLabel(x.inner)}</span>${slotIdTag(x)}${missionName(x) ? `: <span data-no-i18n>${esc(missionName(x))}</span>` : ''}${noteTag(x)}`;
+          <span class="k">${slotTag(x)}${slotIdTag(x)}</span>${pendingDec(x) && !missionName(x) ? '<span class="t dec-name">name shows once decrypted</span>' : `<span class="t" data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>`}</button>`).join('')}</div>` : '';
+    const saveLine = x => `<span>${slotLabel(x.inner)}</span>${slotIdTag(x)}${missionName(x) ? `: <span data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>` : ''}${noteTag(x)}`;
     return `<section class="panel return-file" aria-labelledby="rf-h"><div class="lf-head"><h2 class="h3" id="rf-h">Send your edited file to the PS5</h2>${from ? `${platTag(from)}${riskTag('caution')}` : ''}</div>
       <p class="detail">${offer ? 'This download has one save.' : 'Choose the save your file replaces below.'} Your file takes that save’s place and keeps its mission title on the PS5. The other saves of this download go back as they are.</p>
       ${from ? `<p class="detail">Sending a save from an Xbox, VIctory or Whiplash with Data Transfer hasn’t been tested yet.</p>${journey('pick', from, true)}` : ''}
@@ -4049,14 +4049,14 @@
   const VODKA_WHERE = {windows: '%APPDATA%\\app.skuza.vodka\\data · %LOCALAPPDATA%\\larp\\data · data beside vodka.exe',
                        linux: '~/.local/share/vodka/data'};
   // a save's row: its slot, its title, and Open
-  const vodkaRow = (f, sv, off) => `<div class="field"><div class="name">${esc(slotText(sv.slot) || sv.slot)}<span class="help" data-no-i18n>${esc(missionName({subtitle: sv.title || sv.slot}))}</span>${!sv.supported && sv.why ? `<span class="help">${esc(platErr(sv.why))}</span>` : ''}</div>
+  const vodkaRow = (f, sv, off) => `<div class="field"><div class="name">${esc(slotText(sv.slot) || sv.slot)}<span class="help" data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName({subtitle: sv.title || sv.slot}))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>${!sv.supported && sv.why ? `<span class="help">${esc(platErr(sv.why))}</span>` : ''}</div>
       <div class="inputs"><button class="btn small" type="button" data-act="vodka-open" data-root="${esc(f.path)}" data-provider="${esc(sv.provider)}" data-slot="${esc(sv.slot)}" ${off || !sv.supported || !keysReady() ? 'disabled' : ''}>${ic(vodkaBusy === sv.slot ? 'spinner' : 'pc')}${vodkaBusy === sv.slot ? 'Opening the save…' : 'Open'}</button></div></div>`;
   function vodkaBody() {
     if (!vodka) return '<p class="loading" role="status">Looking for VODKA’s saves…</p>';
     const off = running() || vodkaBusy ? 'disabled' : '', folders = vodka.folders || [];
     const run = vodka.running ? '<div class="callout warn" role="status"><strong>VODKA is running.</strong> You can open its saves now. Close VODKA before you put a save back.</div>' : '';
     const keys = keysReady() ? '' : `<div class="keys-in"><p class="keys-why">Opening a VODKA save needs the key file, as for an Xbox save.</p><div data-keys>${keysBody()}</div></div>`;
-    const list = folders.length ? folders.map(f => `<div class="vodka-folder"><p class="detail"><span>VODKA’s save folder:</span> <span class="fn" data-no-i18n>${esc(f.path)}</span></p>
+    const list = folders.length ? folders.map(f => `<div class="vodka-folder"><p class="detail"><span>VODKA’s save folder:</span> <span class="fn" data-no-i18n><span data-private="paths" data-no-i18n>${esc(f.path)}</span><span data-private-mask="paths" data-no-i18n>•••</span></span></p>
         ${f.saves.length ? `<div class="fields">${f.saves.map(sv => vodkaRow(f, sv, off)).join('')}</div>`
           : '<p class="note">No story saves in this folder yet. Play VODKA and save once, then look again.</p>'}
         ${f.legacy?.length ? '<p class="note">Some saves are in VODKA’s older layout. Start VODKA once, so it updates them, then look again.</p>' : ''}</div>`).join('')
@@ -4066,7 +4066,7 @@
         <form data-form="vodka-folder" class="vodka-pick"><label class="note" for="vodka-path">Paste the path of VODKA’s data folder, the one that holds 7952987A.</label>
           <div class="row"><input id="vodka-path" type="text" spellcheck="false" autocomplete="off" data-no-i18n value="${esc(vodkaTyped)}" placeholder="${esc(where)}" ${off}>
             <button class="btn small" type="submit" ${off}>${ic('folder')}Use this folder</button></div></form>
-        ${where ? `<p class="note"><span>VODKA keeps its saves here unless you moved them:</span> <span class="fn" data-no-i18n>${esc(where)}</span></p>` : ''}
+        ${where ? `<p class="note"><span>VODKA keeps its saves here unless you moved them:</span> <span class="fn" data-no-i18n data-private="paths">${esc(where)}</span></p>` : ''}
         ${vodka.chosen ? '<button class="link" type="button" data-act="vodka-forget">Forget the folder I chose</button>' : ''}</details>`;
     return `${run}<ol class="how plat-steps"><li><strong>Open a save below. Edit it, then save your edits.</strong></li>
         <li><strong>Close VODKA. Then, under Where you’ll play it, choose VODKA and click Put it in VODKA’s saves.</strong></li>
@@ -4101,9 +4101,9 @@
     const has = f.saves.some(x => x.slot === o.slot), ready = keysReady() && !vodka.running;
     const r = P.result && P.result.target === 'vodka' && P.result.slot === o.slot ? P.result : null;
     const done = r ? `<div class="callout info plat-done" role="status" tabindex="-1"><div><strong>The save is in VODKA’s saves.</strong> <span data-no-i18n>${esc(r.slot)} · v${esc(r.version)}</span></div>
-        ${r.backup ? `<div><span>A copy of the save it replaced:</span> <span class="fn" data-no-i18n>${esc(r.backup)}</span></div>` : ''}<div>Start VODKA and load the save.</div></div>` : '';
+        ${r.backup ? `<div><span>A copy of the save it replaced:</span> <span class="fn" data-no-i18n data-private="paths">${esc(r.backup)}</span></div>` : ''}<div>Start VODKA and load the save.</div></div>` : '';
     return `<p class="detail">Save Garage puts this save into VODKA’s saves, in the slot you choose, as a new version. VODKA reads the newest version.</p>
-      <p class="detail"><span>VODKA’s save folder:</span> <span class="fn" data-no-i18n>${esc(f.path)}</span></p>
+      <p class="detail"><span>VODKA’s save folder:</span> <span class="fn" data-no-i18n><span data-private="paths" data-no-i18n>${esc(f.path)}</span><span data-private-mask="paths" data-no-i18n>•••</span></span></p>
       ${vodka.running ? `<div class="callout warn" role="status"><strong>VODKA is running.</strong> Close VODKA, then click Look again.</div><div class="row"><button class="btn small quiet" type="button" data-act="vodka-refresh">${ic('search')}Look again</button></div>` : ''}
       ${o.slotPick}<p class="note">${has ? 'This replaces the save in that slot. Save Garage keeps a copy of it in its own data folder first.' : 'That slot is empty in VODKA, so the save goes in as a new save.'}</p>
       <ol class="how plat-steps"><li><strong>Close VODKA, then click Put it in VODKA’s saves.</strong></li>
@@ -4192,8 +4192,8 @@
           <button class="btn ${found ? '' : 'primary'}" data-act="discover" ${S.searching ? 'disabled aria-busy="true"' : ''}>${ic(S.searching ? 'spinner' : 'search')}${S.searching ? 'Searching…' : 'Find my PS5'}</button>
         </div>
         ${S.searching ? st3Time('This takes a few seconds.') : ''}
-        ${list ? (list.length ? `<div class="fields st3-found">${list.map(c => `
-          <div class="field"><div class="name">${esc(c.name)}<span class="help">${esc(c.host)}, system software ${esc(fw(c.firmware))}</span></div>
+        ${list ? (list.length ? `<div class="fields st3-found">${list.map((c, i) => `
+          <div class="field"><div class="name"><span data-private="console" data-no-i18n>${esc(c.name)}</span><span data-private-mask="console" data-no-i18n>PS5 ${i + 1}</span><span class="help"><span data-private="console" data-no-i18n>${esc(c.host)}</span><span data-private-mask="console" data-no-i18n>•••</span>, system software ${esc(fw(c.firmware))}</span></div>
           <div class="inputs"><button class="btn primary small" data-act="pick" data-host="${esc(c.host)}">${ic('console')}Use this PS5</button></div></div>`).join('')}</div>`
           : empty('No PS5 answered. Check it is on and on the same network, or type its IP address.', 'console')) : ''}
         ${jobBox('connect')}
@@ -4277,7 +4277,7 @@
   function accountPicker(accounts) {
     const several = new Set(accounts.map(a => a.title)).size > 1;
     return `<div class="accounts"><strong>${several ? 'Which account and copy of GTA VI do you want to edit?' : 'Which account’s save do you want to edit?'}</strong>
-      <div class="row">${accounts.map(a => `<button class="btn primary acct" data-act="choose-account" data-owner="${esc(a.id)}"${a.title ? ` data-title="${esc(a.title)}"` : ''}>${ic('user')}<span class="acct-text"><span class="acct-name" data-no-i18n>${esc(a.name)}</span>
+      <div class="row">${accounts.map((a, i) => `<button class="btn primary acct" data-act="choose-account" data-owner="${esc(a.id)}"${a.title ? ` data-title="${esc(a.title)}"` : ''}>${ic('user')}<span class="acct-text"><span class="acct-name" data-no-i18n><span data-private="accounts" data-no-i18n>${esc(a.name)}</span><span data-private-mask="accounts" data-no-i18n>••• ${i + 1}</span></span>
         ${several ? gtaCopy(a.title, a.region) + saved(a.savedAt) : ''}</span></button>`).join('')}</div>
       <div class="detail">${several ? 'This PS5 has GTA VI from more than one PlayStation Store region, and each copy keeps its own saves. The edited saves go back to the copy they came from.'
         : 'These accounts each have a GTA VI save on this PS5.'}</div></div>`;
@@ -4452,7 +4452,7 @@
     if (g.signedIn && !busy) {
       return `
       <section class="title-card st3-head">${chip}<h1>Signed in to GarlicSaves</h1>
-        ${g.username ? `<p class="gs-account">GarlicSaves account: <strong data-no-i18n>${esc(g.username)}</strong>${g.priority === true ? ' <span class="chip gs-priority">Priority</span>' : ''}</p>` : ''}
+        ${g.username ? `<p class="gs-account">GarlicSaves account: <strong data-no-i18n><span data-private="accounts" data-no-i18n>${esc(g.username)}</span><span data-private-mask="accounts" data-no-i18n>•••</span></strong>${g.priority === true ? ' <span class="chip gs-priority">Priority</span>' : ''}</p>` : ''}
         ${g.accountCheck || gsPrioFrom(g) || g.configNote ? `<details class="sh-details gs-check"><summary>Show details</summary>${gsPrioFrom(g) ? `<p class="detail">${esc(gsPrioFrom(g))}</p>` : ''}${g.accountCheck ? `<pre data-no-i18n>${esc(g.accountCheck)}</pre>` : ''}${g.configNote ? `<pre data-no-i18n>${esc(g.configNote)}</pre>` : ''}</details>` : ''}
         <p>Save Garage needs your sign-in to pair, download, save edits and send saves back.</p></section>
       <div class="stack st3-body">
@@ -5095,7 +5095,7 @@
   const canRemoveSave = (s, st) => !!s && !st.localEdit && !!st.user && !isAuto(s) && !s.xboxContainer
     && /^sdimg_SAVEDATASARC[0-9]{4}$/.test(s.file || '') && (st.slots || []).length + (st.skipped || []).length > 1;
   const removeSaveBtn = (s, st) => canRemoveSave(s, st) ? `<div class="row remove-save-row"><button type="button" class="btn small quiet" data-act="remove-save" data-file="${esc(s.file)}" ${running() ? 'disabled' : ''}>${ic('trash')}Remove this save</button></div>` : '';
-  const removedLine = x => `${slotTag(x)}${x.subtitle ? ` <span data-no-i18n>${esc(missionName(x))}</span>` : ''}${saved(x.savedAt)}`;
+  const removedLine = x => `${slotTag(x)}${x.subtitle ? ` <span data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>` : ''}${saved(x.savedAt)}`;
   function removedList(st) {
     const out = st.removedSaves || [];
     if (!out.length || st.localEdit) return '';
@@ -5120,7 +5120,7 @@
     if (running() || !st?.selectionId || !file) return;
     const x = (st.slots || []).find(s => s.file === file) || (st.skipped || []).find(s => s.file === file);
     if (!x) return;
-    const name = label(x) + (x.subtitle ? ': ' + missionName(x) : '');
+    const name = label(x) + (x.subtitle && !globalThis.SGPrivacy?.on('titles') ? ': ' + missionName(x) : '');
     const msg = [T('Remove this save from what Save Garage sends to your PS5?'), name,
       T('Save Garage keeps it on this computer, in this download, and you can put it back at any time. Your original copies stay as they are.'),
       T('At the Send back step you delete the GTA VI save on your PS5, then send. The PS5 then has only the saves still listed here, so this save is gone from the PS5. If you turn on Try replacing without deleting the save on the PS5, it may stay there.')];
@@ -5165,7 +5165,7 @@
     // 100%; in a section it is a slim bar that stays at the top while the section scrolls.
     const head = `<section class="title-card save-head" aria-labelledby="save-h">
         <div class="sh-meta">${slotTag(s)}${slotIdTag(s)}${saved(s.savedAt, newest)}${s.modified ? '<span class="m">Edited</span>' : ''}</div>
-        ${pendingDec(s) ? `<h1 id="save-h">${esc(label(s))}</h1>` : `<h1 id="save-h" data-no-i18n>${esc(missionName(s))}</h1>`}
+        ${pendingDec(s) ? `<h1 id="save-h">${esc(label(s))}</h1>` : `<h1 id="save-h" data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(s))}</span><span data-private-mask="titles" data-no-i18n>•••</span></h1>`}
         ${noteBlock(s, 'head')}
         ${home ? removeSaveBtn(s, st) : ''}
         ${home ? saveInfo(s) + exportRow(s) : ''}
@@ -5180,7 +5180,7 @@
     const multi = (st.slots || []).length > 1;     // a file opened on its own is the only save: no row to choose from
     const row = `<div class="saves" role="group" aria-label="Choose a save">${manualFirst(sortedSlots(st)).map(x => `
         <button class="save" data-act="slot" data-file="${esc(x.file)}" aria-pressed="${x.file === s.file}">
-          <span class="k">${pickTag(x)}${slotIdTag(x)}</span>${decInfo(x) && !missionName(x) ? '<span class="t dec-name">name shows once decrypted</span>' : `<span class="t" data-no-i18n>${esc(missionName(x))}</span>`}${noteTag(x, true)}${x.xboxContainer && x.percent != null ? `<span>${nf2.format(x.percent)}%</span>` : ''}${saved(x.savedAt, newest)}${x.modified ? '<span class="m">Edited</span>' : ''}${decState(x)}</button>`).join('')}</div>`;
+          <span class="k">${pickTag(x)}${slotIdTag(x)}</span>${decInfo(x) && !missionName(x) ? '<span class="t dec-name">name shows once decrypted</span>' : `<span class="t" data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>`}${noteTag(x, true)}${x.xboxContainer && x.percent != null ? `<span>${nf2.format(x.percent)}%</span>` : ''}${saved(x.savedAt, newest)}${x.modified ? '<span class="m">Edited</span>' : ''}${decState(x)}</button>`).join('')}</div>`;
     // 1.56.0: a save not decrypted yet is decrypted when it is opened; until then its state takes the place of the tasks
     if (pendingDec(s) && !st.localEdit) return `${home ? head : sectionNav(sel)}${multi ? row : ''}${home ? removedList(st) : ''}
       ${returnFile ? returnPanel(s) : ''}
@@ -5227,7 +5227,7 @@
     const s = slotOf(S.slot);
     return `<div class="edit-nav" data-edit-nav>
         <div class="en-row"><button type="button" class="btn small quiet en-back" data-act="tab" data-tab="overview">${ic('chevron-right')}All tasks</button>
-          <span class="en-save">${slotTag(s)}${pendingDec(s) ? `<h1 class="en-t" id="save-h">${esc(label(s))}</h1>` : `<h1 class="en-t" id="save-h" data-no-i18n>${esc(missionName(s))}</h1>`}${noteTag(s)}${saved(s.savedAt)}${s.modified ? '<span class="m">Edited</span>' : ''}</span>
+          <span class="en-save">${slotTag(s)}${pendingDec(s) ? `<h1 class="en-t" id="save-h">${esc(label(s))}</h1>` : `<h1 class="en-t" id="save-h" data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(s))}</span><span data-private-mask="titles" data-no-i18n>•••</span></h1>`}${noteTag(s)}${saved(s.savedAt)}${s.modified ? '<span class="m">Edited</span>' : ''}</span>
           ${editActions(s)}</div>
         <div class="sections" role="tablist" aria-label="What to edit">${SECTIONS.filter(([id]) => id !== 'overview').map(([id, name, icon]) => `
           <button class="round" role="tab" id="tab-${id}" aria-selected="${sel === id}" aria-controls="panel" tabindex="${sel === id ? 0 : -1}" data-act="tab" data-tab="${id}"><span class="disc">${ic(icon)}<span class="tag" data-count="${id}"></span></span><span class="lbl">${name}</span></button>`).join('')}</div></div>`;
@@ -24936,8 +24936,8 @@
     }
     const size = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`;
     const rows = (I.parent != null && I.path ? [`<button type="button" class="st-opt st-imp-up" data-act="st-hq-go" data-p="${esc(I.parent)}"><span class="st-opt-n">${esc(T(I.zip ? 'Back to its folder' : 'Up one folder'))}</span></button>`] : [])
-      .concat((I.zips || []).map(z => `<button type="button" class="st-opt" data-act="st-hq-go" data-p="${esc(z.path)}"><span class="st-opt-n" data-no-i18n>${esc(z.name)}</span><span class="st-tag" data-no-i18n>ZIP · ${size(z.size)}</span></button>`))
-      .concat((I.folders || []).map(d => `<button type="button" class="st-opt" data-act="st-hq-go" data-p="${esc(d.path)}"><span class="st-opt-n" data-no-i18n>${esc(d.name)}</span>${ic('chevron-right')}</button>`));
+      .concat((I.zips || []).map(z => `<button type="button" class="st-opt" data-act="st-hq-go" data-p="${esc(z.path)}"><span class="st-opt-n" data-no-i18n><span data-private="paths" data-no-i18n>${esc(z.name)}</span><span data-private-mask="paths" data-no-i18n>•••</span></span><span class="st-tag" data-no-i18n>ZIP · ${size(z.size)}</span></button>`))
+      .concat((I.folders || []).map(d => `<button type="button" class="st-opt" data-act="st-hq-go" data-p="${esc(d.path)}"><span class="st-opt-n" data-no-i18n><span data-private="paths" data-no-i18n>${esc(d.name)}</span><span data-private-mask="paths" data-no-i18n>•••</span></span>${ic('chevron-right')}</button>`));
     const found = !I.path ? T('Pick the folder or zip file that holds the 3D car files.')
       : f && f.cars ? `${[['cars', 'cars'], ['parts', 'parts'], ['rims', 'rims']].filter(([k]) => f[k]).map(([k, w]) => `${nf.format(f[k])} ${T(w)}`).join(' · ')} · ${nf.format(f.files)} ${T('files')}`
       : f && f.files ? `${nf.format(f.files)} ${T('files')} · ${T('no whole car in here: part of a split zip? They are added to the files you already have.')}` : T(I.zip ? 'No 3D car files in this zip.' : 'No 3D car files in this folder.');
@@ -33108,7 +33108,7 @@
     else if (C.error) body = `<div class="callout danger" role="alert">${esc(ERR[C.error] || ERR.internal)}</div>`;
     else if (r) {
       const rows = r.slots.filter(x => x.flagged || x.repacked);
-      const name = x => { const sl = (st.slots || []).find(y => y.file === x.file) || {file: x.file, inner: x.file}; return `${esc(label(sl))}: <span data-no-i18n>${esc(missionName(sl))}</span>`; };
+      const name = x => { const sl = (st.slots || []).find(y => y.file === x.file) || {file: x.file, inner: x.file}; return `${esc(label(sl))}: <span data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(sl))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>`; };
       const total = r.totalBytes ? `<p class="note">Together the saves of this download take ${esc(cloudMb(r.totalBytes))}. The Autosave and all 15 manual saves take about ${esc(cloudMb(r.fullSetBytes))}, so a total like this isn’t too big in itself: the PS5 checks each save on its own when it downloads the cloud copy.</p>` : '';
       const list = rows.length ? `<ul class="cloud-list">${rows.map(x => `<li class="${!x.flagged ? 'is-done' : x.fixable ? 'is-fix' : 'is-bad'}"><strong>${name(x)}</strong>
           ${x.repacked && !x.flagged ? '<span>Already re-packed in this session. It goes back with the fixes of 1.49.0 and 1.50.0.</span>'
@@ -33354,18 +33354,18 @@
     const uploading = job.kind === 'upload' && job.status === 'running';
     const edited = (st.slots || []).filter(x => x.modified);
     const summary = edited.length ? `<div class="panel"><h2 class="h3">What’s being sent</h2>${clSkipNote(edited.flatMap(x => x.changes || []))}<ul class="review" style="max-height:none">${edited.map(x => { const ch = sentChanges(x.changes);
-      if (x.recovered && !ch.length) return `<li><span>${esc(missionName(x))}</span><span>your file from this computer</span></li>`;
+      if (x.recovered && !ch.length) return `<li><span><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span><span>your file from this computer</span></li>`;
       return ch.slice(0, 60).map(c => { const cl = clSent(c);   // a Character look: "Lucia will look like Mandy" (playas)
-        return cl ? [cl, clSentSliders(c)].filter(Boolean).map(l => `<li class="is-look"><span>${esc(missionName(x))}: ${esc(l.label)}</span><span>${esc(l.value)}</span></li>`).join('')
-          : `<li><span>${esc(missionName(x))}: ${esc(changeLabel(c))}</span><span>${c.count > 1 ? `${nf.format(c.count)} changes` : c.from === '' || c.from == null ? esc(fmtChange(c.to)) : `${esc(fmtChange(c.from))} to ${esc(fmtChange(c.to))}`}</span></li>`; }).join('')
-      + (ch.length > 60 ? `<li><span>${esc(missionName(x))}: and ${nf.format(ch.length - 60)} more changes</span><span></span></li>` : '') ||
-      `<li><span>${esc(missionName(x))}</span><span>edited</span></li>`; }).join('')}</ul></div>` : '';
+        return cl ? [cl, clSentSliders(c)].filter(Boolean).map(l => `<li class="is-look"><span><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span>: ${esc(l.label)}</span><span>${esc(l.value)}</span></li>`).join('')
+          : `<li><span><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span>: ${esc(changeLabel(c))}</span><span>${c.count > 1 ? `${nf.format(c.count)} changes` : c.from === '' || c.from == null ? esc(fmtChange(c.to)) : `${esc(fmtChange(c.from))} to ${esc(fmtChange(c.to))}`}</span></li>`; }).join('')
+      + (ch.length > 60 ? `<li><span><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span>: and ${nf.format(ch.length - 60)} more changes</span><span></span></li>` : '') ||
+      `<li><span><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span><span>edited</span></li>`; }).join('')}</ul></div>` : '';
     const all = sortedSlots(st), newest = newestOf(all);
     const total = Math.max((st.fileCount || 0) - (st.removedSaves || []).length, all.length);   // 1.60.1: less what isn't sent
     const allList = all.length ? `<div class="panel"><h2 class="h3">All ${total} saves are sent back</h2>
       <p class="detail">Everything the PS5 had for ${esc(st.user?.name || 'this account')} in GTA VI goes back, not only the save you edited. Edited saves carry your changes. The others are sent exactly as downloaded.</p>
       <details class="other-save" data-keep="sendList" ${S.keep.sendList ? 'open' : ''}><summary>${ic('chevron-down')}Show the saves</summary>
-      <ul class="review" style="max-height:none">${all.map(x => `<li><span>${esc(label(x))}${slotIdTag(x)}${missionName(x) ? `: ${esc(missionName(x))}` : ''}${noteTag(x)}${saved(x.savedAt, newest)}</span><span>${x.modified ? 'edited' : 'unchanged'}</span></li>`).join('')}${total > all.length ? `<li><span>${total - all.length} other file${total - all.length > 1 ? 's' : ''}</span><span>unchanged</span></li>` : ''}</ul></details></div>` : '';
+      <ul class="review" style="max-height:none">${all.map(x => `<li><span>${esc(label(x))}${slotIdTag(x)}${missionName(x) ? `: <span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span>` : ''}${noteTag(x)}${saved(x.savedAt, newest)}</span><span>${x.modified ? 'edited' : 'unchanged'}</span></li>`).join('')}${total > all.length ? `<li><span>${total - all.length} other file${total - all.length > 1 ? 's' : ''}</span><span>unchanged</span></li>` : ''}</ul></details></div>` : '';
     if (job.kind === 'restore' && job.status === 'running')
       return `<section class="title-card"><h1>${job.slotFile || Array.isArray(job.slotFiles) ? 'Undo this save’s edits' : 'Undo all edits'}</h1></section>${jobBox('restore')}`;
     if (st.backupReady === false)             // the originals or the edited library don't match their hashes (pull request #34)
@@ -33786,7 +33786,7 @@
     const own = fo?.own;
     const foBlock = !fo ? `<p class="detail">No personal worker is set on this install, so the decryption service does everything.</p>`
       : own ? `<div class="panel"><h2 class="h3">Your PS5</h2>
-          <dl class="kv"><dt>Address</dt><dd data-no-i18n>${esc(fo.host || 'set')}</dd>
+          <dl class="kv"><dt>Address</dt><dd data-no-i18n><span data-private="console" data-no-i18n>${esc(fo.host || 'set')}</span><span data-private-mask="console" data-no-i18n>•••</span></dd>
             <dt>Asked</dt><dd>${fo.use === 'first' ? 'First, before GarlicSaves' : 'When GarlicSaves is busy'}</dd>
             <dt>Keys it has served</dt><dd>${nf.format(own.keys || 0)}</dd>
             <dt>Saves it decrypted</dt><dd>${nf.format(own.decrypt || 0)}</dd>
@@ -33795,7 +33795,7 @@
             <dt>Decryption service now</dt><dd>${esc(gline)}</dd></dl>
           ${fo.crypto ? '' : '<p class="detail">Your PS5 gives the transfer keys only, so decrypting and encrypting saves stay with GarlicSaves.</p>'}</div>`
       : `<div class="panel"><h2 class="h3">Your worker</h2>
-          <dl class="kv"><dt>Worker</dt><dd data-no-i18n>${esc(fo.host || 'set')}</dd>
+          <dl class="kv"><dt>Worker</dt><dd data-no-i18n><span data-private="console" data-no-i18n>${esc(fo.host || 'set')}</span><span data-private-mask="console" data-no-i18n>•••</span></dd>
             <dt>Keys it has served</dt><dd>${nf.format(fo.localKeys || 0)}</dd>
             <dt>Decryption service now</dt><dd>${esc(gline)}</dd></dl>
           <p class="detail">Your worker answers key requests only when the decryption service is rate-limiting, busy or too slow. Everything else still goes to the service.</p></div>`;
@@ -35532,7 +35532,7 @@
     // 1.56.0: a save not decrypted yet is decrypted once it is picked here; Copy edits waits for it
     const waitFor = others.filter(x => S.copyTo[x.file] && pendingDec(x));
     const rows = others.map(x => `<label class="copy-to"><input type="checkbox" data-copy-to="${esc(x.file)}" ${S.copyTo[x.file] ? 'checked' : ''}>
-        <span class="copy-name">${slotTag(x)} <span data-no-i18n>${esc(missionName(x))}</span>${noteTag(x)}${x.modified ? ' <span class="m">Edited</span>' : ''}${saved(x.savedAt, newest)}${S.copyTo[x.file] && decrypting(x) ? ` ${decState(x) || '<span class="m dec-state">Decrypting this save…</span>'}` : ''}</span></label>${S.copyTo[x.file] && (x.decrypt === 'failed' || x.decryptStale) ? `<button type="button" class="btn small quiet" data-act="decrypt-slot" data-file="${esc(x.file)}">${ic('refresh')}Try again</button>` : ''}`).join('');
+        <span class="copy-name">${slotTag(x)} <span data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>${noteTag(x)}${x.modified ? ' <span class="m">Edited</span>' : ''}${saved(x.savedAt, newest)}${S.copyTo[x.file] && decrypting(x) ? ` ${decState(x) || '<span class="m dec-state">Decrypting this save…</span>'}` : ''}</span></label>${S.copyTo[x.file] && (x.decrypt === 'failed' || x.decryptStale) ? `<button type="button" class="btn small quiet" data-act="decrypt-slot" data-file="${esc(x.file)}">${ic('refresh')}Try again</button>` : ''}`).join('');
     return `<div class="copy-panel"><p><strong>Copy this save’s edits to:</strong> Each edit goes to the same thing in the other save: the bank, an ammo type, a stat or a World setting. Anything a save doesn’t have is left out. Garage cars go to the first free spot of each save. Plate changes stay with this save, and so do Equip item by hash and Outfit editor changes (they depend on what each save holds; the Outfit editor’s “Copy to another save” does that one slot at a time).</p>
       <div class="copy-list">${rows}</div>
       <div class="row"><button class="btn small" data-act="copy-all">Pick all</button><button class="btn small quiet" data-act="copy-cancel">Cancel</button>
@@ -35589,10 +35589,10 @@
   }
 
   // the save the bar is about: its slot badge and its title
-  const slotLine = s => `<span class="slot-line">${slotTag(s)} <span data-no-i18n>${esc(missionName(s))}</span>${noteTag(s)}</span>`;
+  const slotLine = s => `<span class="slot-line">${slotTag(s)} <span data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(s))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>${noteTag(s)}</span>`;
   // 1.57.0 (pendslot-157, pow4764: "Save edits and the send both stayed on the Autosave" after Manual save 4 was picked):
   // the save Save edits saves to, said next to the button in so many words, and the saves a send-back carries edits for
-  const saveToLine = s => `<span class="slot-line"><span class="slot-to">Saves to:</span> ${slotTag(s)} <span data-no-i18n>${esc(missionName(s))}</span>${noteTag(s)}</span>`;
+  const saveToLine = s => `<span class="slot-line"><span class="slot-to">Saves to:</span> ${slotTag(s)} <span data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(s))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>${noteTag(s)}</span>`;
   // edits saved to a save (state.slots[].modified) go back with it until its original is put back (/api/restore with its
   // slot): asked in the bar (S.saveAsk 'undo') or, on the Send back step, for each save sent with edits
   const UNDO_SAVED_ASK = 'The edits saved to this save are sent back with it. Undo them? Its original goes back, and it is sent unchanged.';

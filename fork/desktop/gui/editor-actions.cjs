@@ -19,6 +19,14 @@ function fixture() {
     stage(){ this.draft.money.bank = {label:'Bank',inv:1,idx:1,value:20,newValue:40}; renderPending(); }};
   renderRoute();
   editor.paint();
+  window.privacyDemo = () => {
+    S.consoles=[{name:'Secret PS5',host:'192.168.3.92',firmware:'12.00'}];
+    S.ipTyped='192.168.3.92';
+    main.innerHTML=viewPSConnect() + accountPicker([{id:'fake',name:'PrivatePSN'}]) +
+      pbWhere({account:'PrivateXbox',folder:'/Users/Secret/Home'}) +
+      logBlock({log:[{m:'Private diagnostics'}]}) + '<div data-w3d-host><canvas></canvas></div>';
+    main.querySelector('.log').open=true;
+  };
   window.fleet = () => {
     S.tab = 'garage'; S.ga.sub = 'mine'; S.ga.exp = true;
     const live = {key:'00001000',guid:'0000000000001000',radioEdit:true,radio:'00000000', where:'storage', storage:'personal', owner:'lucia', model:'440851d8',
@@ -67,6 +75,51 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     assert.deepEqual(errors,[]);
     const q=s=>page.locator(s);
     const shot=async n=>{if(process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,n+'.png')});};
+    const privacy = id => q('[name=ap-privacy][value="'+id+'"]');
+    await q('#ap-pill').click();
+    await privacy('enabled').check();
+    await privacy('titles').check();
+    await privacy('characters').check();
+    await shot('privacy');
+    await q('#ap-close').click();
+    assert(!/A Day at the Beach/.test(await q('body').innerText()));
+    await page.reload();
+    assert(!/A Day at the Beach/.test(await q('body').innerText()));
+    await page.evaluate(()=>privacyDemo());
+    const sensitive = /Secret PS5|192\.168\.3\.92|PrivatePSN|PrivateXbox|Users\/Secret|Private diagnostics/;
+    assert.doesNotMatch(await q('body').innerText(),sensitive);
+    assert.equal(await q('[data-act=pick]').getAttribute('data-host'),'192.168.3.92');
+    assert.equal(await q('#ip').inputValue(),'192.168.3.92');
+    assert.equal(await q('canvas').first().isVisible(),false);
+    const payload = await page.evaluate(async () => {
+      const field = document.querySelector('#ip');
+      field.closest('details').open = true;
+      field.focus(); field.select();
+      const clip = new DataTransfer();
+      field.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:clip}));
+      const report = SGForkFeedback.prepare({version:'1.67.0',view:'connect',platform:'MacIntel',
+        code:'pair_failed',stage:'connecting',log:field.value},{pair_failed:{}});
+      let copied;
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{copied=text;}}});
+      await SGForkFeedback.copy(report,document.createElement('button'),()=> '');
+      return {mask:getComputedStyle(field).webkitTextSecurity,field:clip.getData('text/plain'),report,copied};
+    });
+    assert.equal(payload.mask,'disc');
+    assert.equal(payload.field,'•••');
+    assert.equal(payload.copied,payload.report.text);
+    assert.doesNotMatch(JSON.stringify(payload),/pair_failed|connecting|macOS|192\.168/);
+    await q('#ap-pill').click();
+    await privacy('accounts').uncheck();
+    await q('#ap-close').click();
+    assert.match(await q('body').innerText(),/PrivatePSN/);
+    assert.doesNotMatch(await q('body').innerText(),/Secret PS5/);
+    await q('#ap-pill').click();
+    await privacy('enabled').uncheck();
+    await q('#ap-close').click();
+    assert.match(await q('body').innerText(),/Secret PS5/);
+    assert.match(await q('body').innerText(),/Private diagnostics/);
+    await page.reload();
+    assert.match(await q('body').innerText(),/A Day at the Beach/);
     const metrics=()=>page.evaluate(()=>{
       const bar=document.querySelector('#pending'), nav=document.querySelector('.edit-nav'), mast=document.querySelector('#mast');
       return {bar:bar.offsetHeight,header:nav.offsetHeight,mast:mast.offsetHeight, width:document.documentElement.scrollWidth,

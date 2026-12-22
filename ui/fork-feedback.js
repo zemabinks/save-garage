@@ -20,6 +20,9 @@
   // Only accept exact keys from the editor's static problem catalogue. Never use titles,
   // messages, console values, logs, route parameters or text copied from the page.
   function prepare({version, platform, view, garage, code, stage}, problems) {
+    if (window.SGPrivacy?.on('diagnostics')) {
+      platform = ''; code = ''; stage = ''; view = ''; garage = false;
+    }
     const build = typeof version === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,3}(-dev\.\d{1,4})?$/.test(version) ? version : '';
     const system = /^Mac/i.test(platform) ? 'macOS' : /^Win/.test(platform) ? 'Windows'
       : /^Android/.test(platform) ? 'Android' : /^Linux/.test(platform) ? 'Linux' : '';

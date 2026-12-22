@@ -53,6 +53,15 @@
     if (!action && result.installerProtocol !== 4) throw new Error('outdated');
     return result;
   };
+  function folderLabel(button, name, index) {
+    const label = document.createElement('span'), mask = document.createElement('span');
+    label.dataset.private = 'paths';
+    label.textContent = name;
+    mask.dataset.privateMask = 'paths';
+    mask.textContent = '••• ' + (index + 1);
+    button.append(label, mask);
+  }
+
   function makeDialog() {
     if (dialog) return dialog;
     dialog = document.createElement('dialog');
@@ -198,10 +207,16 @@
         picker.querySelector('[data-existing-library]').hidden = !current?.have?.cars || reuse;
         confirmButton.textContent = reuse ? 'Check and use this library' : 'Install here';
         const estimate = reuse ? 'Checking the installed pack needs no extra model storage' : `Up to ${bytes(view.requiredBytes)} needed`;
-        note.textContent = view.target ? `Install location: ${view.target} · ${estimate}${view.freeBytes == null ? '' : ' · ' + bytes(view.freeBytes) + ' available'}` : view.path ? 'This location is unavailable. Reconnect the drive or choose another folder.' : 'Choose a drive or folder.';
+        note.textContent = view.target ? '' : view.path ? 'This location is unavailable. Reconnect the drive or choose another folder.' : 'Choose a drive or folder.';
+        if (view.target) {
+          const location = document.createElement('span');
+          location.dataset.private = 'paths';
+          location.textContent = `Install location: ${view.target} · `;
+          note.append(location, estimate, view.freeBytes == null ? '' : ' · ' + bytes(view.freeBytes) + ' available');
+        }
         for (const item of view.folders) {
           const button = document.createElement('button'); button.type = 'button'; button.className = 'btn small quiet';
-          button.textContent = item.name; button.onclick = () => browse(item.path); list.append(button);
+          folderLabel(button, item.name, list.childElementCount); button.onclick = () => browse(item.path); list.append(button);
         }
         confirmButton.disabled = !view.target;
       } catch (error) {
@@ -314,12 +329,14 @@
         await act('import', {path: result.path});
       };
       const list = document.createElement('div'); list.className = 'cm-folder-list';
-      const add = (name, value) => {
+      const add = (name, value, parent = false) => {
         const button = document.createElement('button');
-        button.type = 'button'; button.className = 'btn small quiet'; button.textContent = name;
+        button.type = 'button'; button.className = 'btn small quiet';
+        if (parent) button.textContent = name;
+        else folderLabel(button, name, list.childElementCount);
         button.onclick = () => browse(value); list.append(button);
       };
-      if (result.parent !== null) add('Parent folder', result.parent || '');
+      if (result.parent !== null) add('Parent folder', result.parent || '', true);
       for (const entry of [...(result.zips || []), ...(result.folders || [])]) add(entry.name, entry.path);
       results.append(take, list);
       if (found) take.focus();
