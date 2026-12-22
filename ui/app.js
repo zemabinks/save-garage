@@ -9569,13 +9569,15 @@
     const sub = ['clothing', 'weapons', 'outfits', 'editor', 'barber', 'tools'].includes(W.sub) ? W.sub : 'clothing';
     const stage = sub === 'weapons' ? wdWeaponsStage(s, gunsHere)
       : sub === 'outfits' ? `<div class="group wd-stage-card">${ofMain(s, who)}</div>`
-      : sub === 'editor' ? `<div class="group wd-stage-card">${nw3Switch()}${nw3On() && !(OSH.file===s.file && OSH.open) ? nw3Html() : oeMain(s, who)}</div>`
+      : sub === 'editor' && OSH.file===s.file && OSH.open ? `<div class="group wd-stage-card">${oeMain(s, who)}</div>`
+      : sub === 'editor' ? `<div class="group wd-stage-card">${nw3Switch()}${nw3On() ? nw3Html() : oeMain(s, who)}</div>`
       : sub === 'tools' ? wdToolsStage(s, who)
       : sub === 'barber' ? `${clPromo(s, who, 'barber')}<div class="wd-barber">${wdBarberStage(s, who)}</div><div class="wd-eyes">${wdEyesStage(s, who)}</div><div class="cl-stage">${wdCharLooksStage(s, who)}</div>`
       : wdClothingStage(s, gunsHere);
     const presets = window.SGCharacterPresets && S.state?.selectionId && !window.SG_DEMO
       ? `<button class="btn small quiet" data-act="wd-presets">${ic('hanger')}<span>Character presets</span></button>` : '';
-    return head + wdExpPanel() + presets + creationButton() + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>` + wdSubTabs(s, gunsHere, sub)
+    return head + wdExpPanel() + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>`
+      + `<div class="row">${presets}${creationButton()}</div>` + wdSubTabs(s, gunsHere, sub)
       + (sub === 'editor' ? '' : wd3Who(s, who))
       + `<div class="wd3-sum-warn" id="wd3-sum-warn" aria-live="polite">${wdSummary(s, true)}</div>`
       + `<div class="wd-stage" id="wd-stage" role="tabpanel" aria-labelledby="wd-tab-${sub}">${stage}</div>`
