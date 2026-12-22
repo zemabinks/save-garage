@@ -256,3 +256,12 @@
 @media (prefers-reduced-motion: reduce) {
   .lm3 *, .lm3 *::before, .lm3 *::after { transition: none !important; animation: none !important; }
 }
+
+.lm3 .lm3-interiors { padding: 8px; border-block: 1px solid var(--m-line); }
+.lm3 .lm3-interiors summary { cursor: pointer; font-weight: 650; }
+.lm3 .lm3-interiors p { color: var(--m-dim); margin: 8px 0; line-height: 1.4; }
+.lm3 .lm3-interiors select { flex: 1 1 8rem; min-width: 0; max-width: 100%; background: var(--m-raised); color: inherit; border: 1px solid var(--m-line); border-radius: 8px; padding: 7px; }
+.lm3 .lm3-building-list { display: grid; gap: 4px; }
+.lm3 .lm3-building-list button { justify-content: space-between; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.lm3 .lm3-building-list button span:last-child { white-space: nowrap; color: var(--m-dim); font-variant-numeric: tabular-nums; }
+.lm3 .lm3-building-count { margin-inline: auto; font-size: .9em; }
