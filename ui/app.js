@@ -31809,13 +31809,21 @@
   // 1.53.0 (rd3): the World tab is "Lucia and Jason" on the Edit home, so it opens on them: two columns side by side, one
   // at a time on a phone (a Lucia or Jason switch), each field a calm card with one plain line, the control, and the
   // full text under Show details. Health, armour, the relationship, the time of day and the map follow.
+  const WORLD_HOURS = [0,6,12,18];
+  function worldClock(c,d) {
+    const t = d.time || c;
+    return worldField('Time of day', 'tested', `Now ${two(c.hour)}:${two(c.minute)} on ${c.day} ${monthName(c.month)} ${c.year} in the game. The date stays the same.`,
+      `<div class="cell narrow ${d.time ? 'changed' : ''}"><label for="w-hour">Hour</label><span class="with-unit"><input id="w-hour" type="number" min="0" max="23" step="1" value="${t.hour}" data-world="hour"></span><span class="pp3-range-note">0 to 23</span></div>
+        <div class="cell narrow ${d.time ? 'changed' : ''}"><label for="w-min">Minute</label><span class="with-unit"><input id="w-min" type="number" min="0" max="59" step="1" value="${two(t.minute)}" data-world="minute"></span><span class="pp3-range-note">0 to 59</span></div>
+        <div class="row" role="group" aria-label="${esc(T('Time of day'))}">
+          ${WORLD_HOURS.map(h=>`<button type="button" class="btn small quiet" data-act="world-time" data-hour="${h}" aria-pressed="${t.hour===h && t.minute===0}"><bdi>${two(h)}:00</bdi></button>`).join('')}
+          <button type="button" class="btn small quiet" data-act="world-time" data-hour="reset">${esc(T('Reset'))}</button>
+        </div>`);
+  }
   function panelWorld(s) {
     const w = S.world[s.file], d = draftOf(s.file).world, c = w.clock;
-    const t = d.time || {hour: c.hour, minute: c.minute};
     const hp = d.health ?? w.health;
-    const time = worldField('Time of day', 'tested', `Now ${two(c.hour)}:${two(c.minute)} on ${c.day} ${monthName(c.month)} ${c.year} in the game. The date stays the same.`,
-      `<div class="cell narrow ${d.time ? 'changed' : ''}"><label for="w-hour">Hour</label><span class="with-unit"><input id="w-hour" type="number" min="0" max="23" step="1" value="${t.hour}" data-world="hour"></span><span class="pp3-range-note">0 to 23</span></div>
-        <div class="cell narrow ${d.time ? 'changed' : ''}"><label for="w-min">Minute</label><span class="with-unit"><input id="w-min" type="number" min="0" max="59" step="1" value="${two(t.minute)}" data-world="minute"></span><span class="pp3-range-note">0 to 59</span></div>`);
+    const time = worldClock(c,d);
     const health = worldField('Health', 'tested', `Now ${nf2.format(w.health)}. Up to ${nf.format(w.healthMax)}; above 100 is overpowered health.`,
       `<div class="cell pp3-slide ${d.health != null ? 'changed' : ''}"><label for="w-hp">Health</label><span class="with-unit"><input id="w-hp" type="number" min="1" max="${w.healthMax}" step="any" value="${hp}" data-world="health" data-was="${esc(nf2.format(w.health))}">
           <button class="btn small" data-act="world-fill" data-what="health">Max</button></span>
@@ -32661,13 +32669,15 @@
     const w = S.world[s.file], d = draftOf(s.file).world, c = w.clock;
     const what = el.dataset.world, v = Number(el.value);
     if (what === 'hour' || what === 'minute') {
-      const t = {hour: d.time?.hour ?? c.hour, minute: d.time?.minute ?? c.minute};
-      t[what] = v;
-      const ok = el.value !== '' && Number.isInteger(v) && v >= 0 && v <= (what === 'hour' ? 23 : 59);
-      el.setAttribute('aria-invalid', ok ? 'false' : 'true');
-      if (!ok) { delete d.time; }
-      else if (t.hour === c.hour && t.minute === c.minute) delete d.time;
-      else d.time = t;
+      // Validate both controls together so the second input cannot reinstate an invalid draft.
+      const clock = [$('#w-hour'), $('#w-min')];
+      const [hour,minute] = clock.map(x=>x.valueAsNumber);
+      const invalid = clock.map((x,i)=>!Number.isInteger(x.valueAsNumber) || x.valueAsNumber<0 || x.valueAsNumber>(i?59:23));
+      clock.forEach((x,i)=>x.setAttribute('aria-invalid',String(invalid[i])));
+      if (invalid.some(Boolean) || (hour===c.hour && minute===c.minute)) delete d.time;
+      else d.time = {hour,minute};
+      for (const btn of $$('[data-act="world-time"][aria-pressed]'))
+        btn.setAttribute('aria-pressed',String(hour===Number(btn.dataset.hour) && minute===0));
       for (const x of $$('#w-hour, #w-min')) x.closest('.cell')?.classList.toggle('changed', !!d.time);   // the time picked shows as a change
     } else if (what === 'health') {
       const ok = el.value !== '' && v >= 1 && v <= w.healthMax;
@@ -37553,6 +37563,16 @@
       const z = Math.max(P.bounds.z[0], x.z - P.lift);    // the lift is added again when it is written
       for (const [a, v] of [['x', x.x], ['y', x.y], ['z', z]]) box.querySelector(`[data-tp="${a}"]`).value = r(v);
       onTeleport(box.querySelector('[data-tp="x"]'));
+      return;
+    }
+    if (a === 'world-time') {
+      const c = S.world[S.slot]?.clock, reset = b.dataset.hour==='reset', h = Number(b.dataset.hour);
+      const hour = $('#w-hour'), minute = $('#w-min');
+      if (!c || !hour || !minute || hour.disabled || minute.disabled || (!reset && !WORLD_HOURS.includes(h))) return;
+      hour.value = String(reset ? c.hour : h);
+      minute.value = reset ? two(c.minute) : '00';
+      onWorld(hour);
+      pp3Check(hour); pp3Check(minute);
       return;
     }
     if (a === 'world-fill' || a === 'world-undo') {

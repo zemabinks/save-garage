@@ -14,7 +14,11 @@ function fixture() {
   S.slot = slot.file;
   S.tab = 'money';
   S.manualView = S.shownView = 'edit';
-  window.editor = {S,slot,ofEquipment,characterPresets,renderPending,viewEdit,sectionNav,dirty, draft:draftOf(slot.file),
+  window.editor = {S,slot,ofEquipment,
+    clock(){
+      S.world[slot.file]={clock:{year:2026,month:7,day:19,hour:9,minute:37}};
+      main.innerHTML=worldClock(S.world[slot.file].clock,this.draft.world);
+    },characterPresets,renderPending,viewEdit,sectionNav,dirty, draft:draftOf(slot.file),
     paint(){ main.innerHTML = viewEdit(); renderPending(); },
     stage(){ this.draft.money.bank = {label:'Bank',inv:1,idx:1,value:20,newValue:40}; renderPending(); }};
   renderRoute();
@@ -78,6 +82,28 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     await page.evaluate(()=>document.fonts.ready);
     await require('./character-presets.cjs')(page);
     if (process.env.SG_PRESETS_ONLY) { assert.deepEqual(errors,[]); return; }
+    await page.evaluate(()=>editor.clock());
+    const setTime=h=>page.locator('[data-act="world-time"][data-hour="'+h+'"]').click();
+    const world=()=>page.evaluate(()=>editor.draft.world);
+    await setTime('0');
+    assert.deepEqual(await world(),{time:{hour:0,minute:0}});
+    await setTime('18');
+    assert.equal(await page.inputValue('#w-hour'),'18');
+    assert.equal(await page.inputValue('#w-min'),'00');
+    await page.fill('#w-min','24');
+    assert.deepEqual(await world(),{time:{hour:18,minute:24}});
+    await page.fill('#w-hour','25');
+    assert.deepEqual(await world(),{});
+    await page.fill('#w-min','13');
+    assert.deepEqual(await world(),{});
+    await setTime('6');
+    assert.deepEqual(await world(),{time:{hour:6,minute:0}});
+    assert.equal(await page.locator('#w-hour').getAttribute('aria-invalid'),'false');
+    await setTime('reset');
+    assert.deepEqual(await world(),{});
+    assert.equal(await page.inputValue('#w-min'),'37');
+    assert.deepEqual(await page.evaluate(()=>editor.S.world[editor.slot.file].clock),{year:2026,month:7,day:19,hour:9,minute:37});
+    await page.reload();
     const wheel = await page.evaluate(() => {
       const area = document.createElement('section');
       const view = {lucia:[{group:'hats',number:1,item:'00000023'},{group:'hats',number:2,item:null}],
