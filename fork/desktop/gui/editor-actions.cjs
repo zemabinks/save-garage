@@ -15,6 +15,14 @@ function fixture() {
   S.tab = 'money';
   S.manualView = S.shownView = 'edit';
   window.editor = {S,slot,ofEquipment,library:()=>creations(slot),
+    emergency(garage,key,on) {
+      S.tab='garage'; S.ga.sub='merge'; S.ga.exp=on;
+      S.garage[slot.file]=garage;
+      Object.assign(ST,{on:true,cat:'lights',tips:false});
+      S.ga.ge.sel='v:'+key;
+      editor.paint();
+    },
+    garageChanges:()=>gaEdit(gaDraft(slot.file)),
     weapons(){
       const weapons=[{inv:0,label:'Machete',name:'weaponspec_melee_machete_default',id:'ed6e6008',location:'stored'},
         {inv:1,label:'Machete',name:'weaponspec_melee_machete_default',id:'ed6e6008',location:'carried'},
@@ -98,6 +106,9 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     });
     await page.goto(base);
     await page.evaluate(()=>document.fonts.ready);
+    if (process.env.SG_EMERGENCY_ONLY) {
+      await require('./emergency.cjs')(page); assert.deepEqual(errors,[]); return;
+    }
     if (process.env.SG_LIBRARY_ONLY) {
       await require('./creations.cjs')(page); assert.deepEqual(errors,[]); return;
     }

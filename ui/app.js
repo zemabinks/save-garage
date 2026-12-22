@@ -21519,6 +21519,71 @@
     refresh.same = refresh.previous === html;
     return refresh.same ? '<aside class="st-strip"></aside>' : html;
   }
+  // A police appearance, a police specification and a roof bar have different save gates.
+  // Keep the Garage controls and their record checks. A preview or donor kit grants no access.
+  function stEmergencyCount(file,car) {
+    if (car.kind==='add') return Number(!!car.a?.policeSpec)+Number(!!car.a?.siren);
+    if (!car.v?.key || !(car.v.specEdit || car.v.sirenEdit)) return 0;
+    const g=gaDraft(file);
+    return Number(typeof g.specs?.[car.v.key]==='boolean')+Number(!!g.sirens?.[car.v.key]);
+  }
+  // An equipment change belongs to this vehicle alone. Restoring a whole Garage draft
+  // would also rewind unrelated changes made in Your garages.
+  function stEquipmentState(file,car) {
+    const g=gaDraft(file);
+    return JSON.stringify(car.kind==='car' ? [g.specs?.[car.v.key],g.sirens?.[car.v.key]]
+      : [car.a.policeSpec,car.a.siren,car.a.record]);
+  }
+  function stEquipmentEdit(apply) {
+    const s=slotOf(S.slot), car=s && geCar();
+    if (!car || car.kind==='model') return;
+    const {file}=s, before=stEquipmentState(file,car), identity=S.state.selectionId;
+    apply();
+    const after=stEquipmentState(file,car);
+    if (before===after) return;
+    ST.hist.push({file,car:car.id,identity,equipment:{before,after}});
+    if (ST.hist.length>100) ST.hist.shift();
+    ST.fut=[];
+    const undo=main.querySelector('.st-ur [data-act="st-undo"]'), redo=main.querySelector('.st-ur [data-act="st-redo"]');
+    if (undo) undo.disabled=false;
+    if (redo) redo.disabled=true;
+  }
+  function stEquipmentRestore(s,x,to) {
+    const {file}=s, g=gaDraft(file), {before,after}=x.equipment;
+    const car=geCars(s,gaPlan(file)).find(c=>c.id===x.car);
+    if (!car || car.kind==='model' || x.file!==file || x.identity!==S.state.selectionId ||
+        stEquipmentState(file,car)!==after) return;
+    const [spec,siren,record]=JSON.parse(before);
+    const set=(obj,k,v)=>{ if (v==null) delete obj[k]; else obj[k]=v; };
+    if (siren && !gaExpOn(file)) return;
+    if (car.kind==='car') {
+      const v=car.v;
+      if (siren && !v.sirenEdit) return;
+      if (spec!=null && (!v.specEdit || (spec && !v.specTested && !gaExpOn(file)))) return;
+      if ((spec??v.policeSpec) && Object.values(g.mm?.[v.key]||{}).some(m=>m?.factory)) return;
+      set(g.specs,v.key,spec); set(g.sirens,v.key,siren);
+    } else {
+      const a=car.a, m=gaIndex(S.garage[file]).byId.get(a.model);
+      if (!a.police || (spec && (!m?.policeSpec || (!m.policeSpecTested && !gaExpOn(file))))) return;
+      set(a,'policeSpec',spec); set(a,'siren',siren); set(a,'record',record);
+    }
+    to.push({...x,equipment:{before:after,after:before}});
+    ST.toast=null; gaTidy(file); gaRender();
+  }
+  function stEmergency(s, car, canWrite, X) {
+    const v = car.kind==='car' ? car.v : null, m = X.byId.get(car.model);
+    let controls = '';
+    if (v?.key && (v.sirenEdit || v.specEdit || m?.policeSpec)) {
+      controls = gaSpecCtl(s.file,v) + gaSirenCtl(s.file,v);
+    } else if (car.kind==='add' && canWrite && car.a.police) {
+      controls = (m?.policeSpec ? gaPickSpec(s.file, car.key, car.a, m) : '') + gaSirenCtl(s.file, null, car.key, car.a);
+    }
+    if (!controls) return '';
+    const key = 'stEmergency-' + car.id;
+    return `<details class="st-emergency" data-keep="${esc(key)}" ${S.keep?.[key]?'open':''}>
+      <summary>${esc(T('Police & emergency'))}</summary>
+      <div class="st-siren">${controls}</div></details>`;
+  }
   function stEditor(s, plan, refresh) {
     const E = S.ga.ge, cars = geCars(s, plan), X = gaIndex(S.garage[s.file]);
     if (!cars.length) { ST.on = false; return geEditor(s, plan); }
@@ -21535,7 +21600,7 @@
     const loaded = !!vw && GE.key.startsWith(car.id + '|');
     const canWrite = car.kind === 'car' ? !!car.v.modEdit : car.kind === 'add' ? car.a.record === 'donor' && !car.a.edition && !car.a.standout : false;
     const expOn = gaExpOn(s.file), live = (canWrite && expOn) || car.kind === 'model';
-    const counts = cars.map(c => c.kind === 'model' ? 0 : stCount(s, c));
+    const counts = cars.map(c => c.kind === 'model' ? 0 : stCount(s, c) + stEmergencyCount(s.file,c));
     const total = counts.reduce((sum,n) => sum+n, 0), edited = counts.filter(Boolean).length;
     const byCat = {}, every = [...info.slots, ...stExtraSlots(s, car)], cd = stCarData(car.model), no3d = new Set(cd?.n || []);
     for (const sl of every) { const g = stSlotGroup(sl); (byCat[stCatOf(g)] ||= []).push([g, sl]); }
@@ -21610,7 +21675,7 @@
           <p class="st-note">${PM_BADGE} ${esc(T(ST_MINE))}</p>`,
         paint: () => (sw.length ? `<h4 class="st-gh">${esc(T('Paint'))} <span class="st-only">${esc(T('Shown only, not written'))}</span></h4><div class="st-sw">${sw.map(c => `<button type="button" class="st-swb${c === paint ? ' is-on' : ''}" data-act="ge-paint" data-rgb="${c}" style="--sw:${c}" aria-label="${esc(`${T('Paint colour')} ${c}`)}" title="${c}"></button>`).join('')}</div>` : '') + geFinishUi(s.file, car, true),
         presets: () => stPreUi(s, car, live, X) + stPresetUi(s, car),
-        lights: () => `${car.kind === 'add' && canWrite ? `<div class="st-siren">${gaSirenCtl(s.file, null, car.key, car.a)}</div>` : ''}<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only, not written'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`,
+        lights: () => `${stEmergency(s, car, canWrite, X)}<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only, not written'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`,
         plate: () => stPlateUi(s, car),
         trunk: () => stTrunkUi(s, car),
         more: () => `${stStatsUi(s, car)}${stEvidenceUi(car)}<h4 class="st-gh">${PM_BADGE} ${esc(T('More tools'))}</h4><button type="button" class="st-row" data-act="st-exit" data-to="merge"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>${stDetails(s, car)}`,
@@ -23081,7 +23146,7 @@
       const cls = m?.class || '';
       const location = garage ? gaPropText(garage.prop) : c.kind === 'car' ? T('Personal vehicle') : c.where;
       const scope = garage ? 'g:' + garage.pid : c.kind;
-      const edited = c.kind !== 'model' && count(s, c) > 0;
+      const edited = c.kind !== 'model' && (count(s, c) > 0 || stEmergencyCount(s.file,c)>0);
       const hq = MMHQ.state === 'ok' && !!MMHQ.cars?.[c.model];
       const text = pmNorm([c.label, m?.text, m?.name, c.model, cls, c.where, location, who].join(' '));
       return {c, m, scope, location, cls, who, edited, recent: recent.has(c.id), hq, text};
@@ -23366,6 +23431,7 @@
       const from = a === 'st-undo' ? ST.hist : ST.fut, to = a === 'st-undo' ? ST.fut : ST.hist;
       const x = from.pop();
       if (!x) return;
+      if (x.equipment) return stEquipmentRestore(s,x,to);
       to.push(stSnap(x.file)); ST.toast = null;
       stRestore(x);
     }
@@ -25027,7 +25093,7 @@
     const loaded = !!vw && GE.key.startsWith(car.id + '|');
     const canWrite = car.kind === 'car' ? !!car.v.modEdit : car.kind === 'add' ? car.a.record === 'donor' && !car.a.edition && !car.a.standout : false;
     const live = (canWrite && gaExpOn(s.file)) || car.kind === 'model';
-    const counts = cars.map(c => c.kind === 'model' ? 0 : stCountHq(s, c));
+    const counts = cars.map(c => c.kind === 'model' ? 0 : stCountHq(s, c) + stEmergencyCount(s.file,c));
     const total = counts.reduce((sum,n) => sum+n, 0), edited = counts.filter(Boolean).length;
     const src = geSource(car);
     const CH = hq && hq !== 'wait' ? stChModel(s, car) : null;   // EXPCODES' FORK: EVERY CATEGORY
@@ -25175,7 +25241,7 @@
         // PR #391 (zema): a lamp tint the model's own lists leave out gets the Mod shop's row here; a slot the game
         // manages itself (locked) can't be opened from it, as the Mod shop's own list can't change it
         trunk: () => stTrunkUi(s, car),
-        lights: () => (car.kind === 'add' && canWrite ? gaSirenCtl(s.file, null, car.key, car.a) : '') + (CH ? stLightUi(s, car, CH, sl => car.v?.mods?.slots?.[sl.slot]?.locked ? row(sl).replace('data-act="st-open"', `data-act="st-open" disabled title="${esc(T(ERR.save_mod_slot_locked))}"`) : row(sl), standard) : '') +
+        lights: () => stEmergency(s, car, canWrite, X) + (CH ? stLightUi(s, car, CH, sl => car.v?.mods?.slots?.[sl.slot]?.locked ? row(sl).replace('data-act="st-open"', `data-act="st-open" disabled title="${esc(T(ERR.save_mod_slot_locked))}"`) : row(sl), standard) : '') +
           (CH && MMHQ.game?.tint ? '' : `<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div>`),
         plate: () => car.kind === 'car' && car.v.plateEdit && car.v.key ? `<h4 class="st-gh">${esc(T('Plate text'))}</h4><div class="st-plate">${gaPlateCtl(s.file, car.v, 'st-car')}</div>` : '',
         more: () => `${stAeroUi(s.file, car)}${CH ? stShellUi(s, car) : ''}${stStatsUi(s, car)}${stDetails(s, car)}${stKitLinksUi(CH, MMHQ.game, CH?.words ? mmHqTints(CH.words) : null, hq?.look?.colours, mmFitName)}${stPreviewUi(car, CH)}${stColourPackUi(car)}${stEvidenceUi(car, MMHQ)}<h4 class="st-gh">${PM_BADGE} ${esc(T('More tools'))}</h4><button type="button" class="st-row" data-act="st-exit" data-to="merge"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>`,
@@ -27644,6 +27710,7 @@
       const from = a === 'st-undo' ? ST.hist : ST.fut, to = a === 'st-undo' ? ST.fut : ST.hist;
       const x = from.pop();
       if (!x) return;
+      if (x.equipment) return stEquipmentRestore(s,x,to);
       to.push(x.car ? {...stSnapHq(x.file), car: x.car, pm: JSON.stringify(S.ga.ge.pm?.[x.car] || {})} : stSnapHq(x.file)); ST.toast = null;
       stRestoreHq(x);
     }
@@ -29304,7 +29371,7 @@
       if (reset || it === car.v.paintFinish.item) delete g.finish[car.v.key]; else g.finish[car.v.key] = it;
       gaTidy(s.file); gaRender(); return;
     }
-    if (a === 'ge-siren-reset') {
+    if (a === 'ge-siren-reset' || a === 'ga-siren-reset') {
       const car = geCar(), g = s && gaDraft(s.file);
       if (car?.kind === 'car') delete g.sirens[car.v.key]; else if (car?.kind === 'add') delete car.a.siren;
       gaTidy(s.file); gaRender(); return;
@@ -30128,6 +30195,11 @@
     g.radios = {};
     gaBulkState().radioUndo = [];
     gaBulkState().maintenance = [];
+    if (typeof ST!=='undefined' && ST.hist && ST.fut) {
+      ST.hist=ST.hist.filter(x=>!x.equipment);
+      ST.fut=ST.fut.filter(x=>!x.equipment);
+      ST.hk={};
+    }
     gaExpSet(false);
     gaTidy(file);
   }
@@ -37501,6 +37573,9 @@
     if (a.startsWith('mc-')) { mcAct(b); return; }   // EXPCODES' FORK: CHARACTER GLITCHES
     if (a.startsWith('st-')) { stAct(b); return; }   // EXPCODES' FORK: CAR EDITOR STUDIO
     if (a.startsWith('pm-')) { pmAct(b); return; }   // EXPCODES' FORK: PART MERGE
+    if ((a==='ga-siren-reset' || a==='ge-siren-reset') && b.closest('.st-emergency')) {
+      stEquipmentEdit(()=>geAct(b)); return;
+    }
     if (a.startsWith('ge-')) { geAct(b); return; }   // the Garage's 3D editor
     if (a.startsWith('ga-')) {                  // Garage
       const s = slotOf(S.slot), G = s && S.garage[s.file];
@@ -38551,6 +38626,10 @@
     if (el.dataset.pairRemember !== undefined && el.type === 'checkbox') {
       const on = el.checked;
       api('/api/pair/settings', {remember: on}).then(onState).catch(err => { el.checked = !on; problemToast(err, {title: PB_SETTING}); });
+      return;
+    }
+    if (el.closest('.st-emergency')) {
+      stEquipmentEdit(()=>Object.keys(el.dataset).some(k=>k.startsWith('geSiren')) ? geSelect(el) : onGarage(el));
       return;
     }
     if (el.dataset.gpSel !== undefined) gpSelect(el);

@@ -6630,3 +6630,10 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .st-pre-b:has([data-library]) { flex-wrap: wrap; }
 
 .creations [data-content] :is(p,span):empty { display: none; }
+
+.st .st-emergency { margin-bottom: var(--sg-space-3); min-width: 0; overflow-wrap: anywhere; }
+.st .st-emergency summary { font-weight: 650; cursor: pointer; padding: .8rem; border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-md); }
+.st .st-emergency .st-siren { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--sg-space-2); margin-top: var(--sg-space-2); }
+.st .st-emergency :is(.ga-mod-sec-head,.ga-owner-row) { flex-wrap: wrap; }
+.st .st-emergency :is(.ga-mod-sec,.ga-siren-field,select) { max-width: 100%; min-width: 0; }
+.st .st-emergency .ga-mod-note { white-space: normal; }
