@@ -1,4 +1,7 @@
 {
+"Equipment wheel slots": "Ячейки колеса снаряжения",
+"Read only. These slots do not identify outfits stored in a car trunk.": "Только для чтения. По этим ячейкам нельзя определить, какие наряды лежат в багажнике.",
+"Face covers": "Маски и повязки",
 "3D model listed": "3D-модель в каталоге",
 "Wear states in save": "Варианты ношения в сохранении",
 "Showing the standard model. Some HQ parts are not visible.": "Показана стандартная модель. Некоторые детали HQ не видны.",

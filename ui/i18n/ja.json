@@ -1,4 +1,7 @@
 {
+"Equipment wheel slots": "装備ホイールのスロット",
+"Read only. These slots do not identify outfits stored in a car trunk.": "表示専用です。車のトランクに保管した服装はここでは確認できません。",
+"Face covers": "顔を覆うもの",
 "3D model listed": "3Dモデル登録済み",
 "Wear states in save": "セーブ内の着用状態",
 "Showing the standard model. Some HQ parts are not visible.": "標準モデルを表示しています。一部のHQパーツは表示されません。",

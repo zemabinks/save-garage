@@ -14924,6 +14924,17 @@
   // the part's page: the intro (with the car trunk tip and the Discord's outfit showcase), the room left under the game's
   // limit of 10 (and a warning when a save has 11 filled), the actions, the ready-made outfits' cards, then the occupied
   // slots' clear/replace controls (below the cards, so the outfits are what people see first)
+  // Read only. These inventory entries are independent of saved clothing slots.
+  function ofEquipment(view, who) {
+    const rows = view?.[who];
+    if (!Array.isArray(rows) || !rows.length) return '';
+    const names = {hats:'Hats', glasses:'Glasses', masks:'Face covers'};
+    const list = rows.map(r => `<li>${esc(T(names[r.group]))} ${nf.format(r.number)} · ${r.item
+      ? `<code data-no-i18n>${esc(r.item)}</code>` : esc(T('Empty'))}</li>`).join('');
+    return wd3Fold('wd3-equipment-' + who, T('Equipment wheel slots'),
+      `<p class="note">${esc(T('Read only. These slots do not identify outfits stored in a car trunk.'))}</p><ul>${list}</ul>`);
+  }
+
   function ofMain(s, who) {
     const O = ofData(s.file), lim = ofLimit(s.file);
     const ps5 = w => O?.characters?.find(x => x.key === w)?.outfits.filter(o => o.src === 'leonida').length || 0;
@@ -14934,7 +14945,8 @@
         ${wd3Fold('wd3-of-about', 'How it works', `<p>Copies ready-made saved outfits into Lucia’s and Jason’s outfit slots: the outfits of two finished saves from other players, and ${nf.format(ps5('lucia') || 18)} of Lucia’s and ${nf.format(ps5('jason') || 7)} of Jason’s that were tested on a PS5. Each outfit goes into an empty outfit slot, up to the ${nf.format(lim)} the game shows, and a slot you already use can be emptied or replaced with any of them below.</p>
         <p class="note">Add an outfit to a car trunk (Add to trunk) to keep props like goggles, tanks, masks and bandanas.</p>
         <p class="note"><a href="${esc(dcInvite())}" data-sg-discord target="_blank" rel="noopener noreferrer">See every outfit in the Discord’s outfit showcase.${ic('external', 1)}</a></p>
-        <p class="note of-limit">The game shows ${nf.format(lim)} saved outfits per character (“${nf.format(lim)}/${nf.format(lim)} outfits created”), so Save Garage fills ${nf.format(lim)} of the ${nf.format(O?.slots || 11)} outfit slots at most, starting from the first empty one.</p>`)}</div>`;
+        <p class="note of-limit">The game shows ${nf.format(lim)} saved outfits per character (“${nf.format(lim)}/${nf.format(lim)} outfits created”), so Save Garage fills ${nf.format(lim)} of the ${nf.format(O?.slots || 11)} outfit slots at most, starting from the first empty one.</p>`)}
+        ${ofEquipment(O?.equipmentSlots, who)}</div>`;
     if (!O) return head + '<div class="callout">This part of the save can’t be read yet.</div>';
     const c = O.characters.find(x => x.key === who);
     if (!c || c.problem) return head + `<div class="callout danger">${esc(ERR['save_' + (c?.problem || 'outfits_layout')] || ERR.save_outfits_layout)}${c?.problemDetail ? `<br><span class="note" data-no-i18n>${esc(c.problemDetail)}</span>` : ''}</div>`;

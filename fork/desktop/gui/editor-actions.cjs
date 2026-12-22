@@ -14,7 +14,7 @@ function fixture() {
   S.slot = slot.file;
   S.tab = 'money';
   S.manualView = S.shownView = 'edit';
-  window.editor = {S,slot,renderPending,viewEdit,sectionNav,dirty, draft:draftOf(slot.file),
+  window.editor = {S,slot,ofEquipment,renderPending,viewEdit,sectionNav,dirty, draft:draftOf(slot.file),
     paint(){ main.innerHTML = viewEdit(); renderPending(); },
     stage(){ this.draft.money.bank = {label:'Bank',inv:1,idx:1,value:20,newValue:40}; renderPending(); }};
   renderRoute();
@@ -76,6 +76,20 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     });
     await page.goto(base);
     await page.evaluate(()=>document.fonts.ready);
+    const wheel = await page.evaluate(() => {
+      const area = document.createElement('section');
+      const view = {lucia:[{group:'hats',number:1,item:'00000023'},{group:'hats',number:2,item:null}],
+        jason:[{group:'masks',number:1,item:'ffffffff'}]};
+      area.innerHTML = editor.ofEquipment(view,'lucia');
+      return {text:area.textContent, writes:area.querySelectorAll('button,input,[data-action]').length,
+        missing:editor.ofEquipment(null,'lucia'), other:editor.ofEquipment(view,'jason')};
+    });
+    assert.match(wheel.text,/00000023/);
+    assert.match(wheel.text,/Empty/);
+    assert.doesNotMatch(wheel.text,/ffffffff/);
+    assert.match(wheel.other,/ffffffff/);
+    assert.equal(wheel.missing,'');
+    assert.equal(wheel.writes,0);
     assert.deepEqual(errors,[]);
     const q=s=>page.locator(s);
     const shot=async n=>{if(process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,n+'.png')});};
