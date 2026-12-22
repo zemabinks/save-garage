@@ -1,4 +1,13 @@
 {
+"Brightness": "Độ sáng",
+"Light direction": "Hướng sáng",
+"Reflections": "Phản chiếu",
+"Field of view": "Góc nhìn",
+"Transparent background for PNG": "Nền PNG trong suốt",
+"Save PNG": "Lưu PNG",
+"Full screen": "Toàn màn hình",
+"Full screen is unavailable.": "Không thể dùng toàn màn hình.",
+"Could not save this image.": "Không thể lưu ảnh này.",
 "Last confirmed": "Xác nhận gần nhất",
 "Stopped during": "Dừng khi",
 "Save selected": "Đã chọn bản lưu",

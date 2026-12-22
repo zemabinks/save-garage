@@ -6560,3 +6560,15 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .transfer-summary > div { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 .transfer-summary dt { flex: 0 1 11rem; color: var(--sg-text-2); }
 .transfer-summary dd { flex: 1 1 15rem; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Keep the vehicle visible while adjusting the actual showroom lighting. */
+.dialog.ge-photo { width: min(21rem, 100% - 2rem); margin-inline-end: 1rem; }
+.dialog.ge-photo::backdrop { background: transparent; }
+.ge-photo .dialog-box { gap: var(--sg-space-3); padding: var(--sg-space-4); }
+.ge-photo label:has(input[type=range]) { display: grid; grid-template-columns: 1fr auto; gap: .25rem .75rem; }
+.ge-photo input[type=range] { accent-color: var(--sg-coral); cursor: pointer; }
+.ge-photo output { font-variant-numeric: tabular-nums; }
+.ge-photo input[type=range], .ge-photo select { grid-column: 1/-1; width: 100%; min-width: 0; }
+@media (max-width: 700px) {
+  .dialog.ge-photo { margin: auto auto .5rem; max-height: 53dvh; }
+}

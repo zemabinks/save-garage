@@ -1,4 +1,13 @@
 {
+"Brightness": "Яркость",
+"Light direction": "Направление света",
+"Reflections": "Отражения",
+"Field of view": "Поле зрения",
+"Transparent background for PNG": "Прозрачный фон PNG",
+"Save PNG": "Сохранить PNG",
+"Full screen": "Полный экран",
+"Full screen is unavailable.": "Полный экран недоступен.",
+"Could not save this image.": "Не удалось сохранить изображение.",
 "Last confirmed": "Подтверждено последним",
 "Stopped during": "Остановка на этапе",
 "Save selected": "Сохранение выбрано",

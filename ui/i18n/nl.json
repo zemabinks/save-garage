@@ -1,4 +1,13 @@
 {
+"Brightness": "Helderheid",
+"Light direction": "Lichtrichting",
+"Reflections": "Reflecties",
+"Field of view": "Gezichtsveld",
+"Transparent background for PNG": "Transparante PNG-achtergrond",
+"Save PNG": "PNG opslaan",
+"Full screen": "Volledig scherm",
+"Full screen is unavailable.": "Volledig scherm niet beschikbaar.",
+"Could not save this image.": "Afbeelding opslaan mislukt.",
 "Last confirmed": "Laatst bevestigd",
 "Stopped during": "Gestopt bij",
 "Save selected": "Opgeslagen spel gekozen",

@@ -1,4 +1,13 @@
 {
+"Brightness": "Helligkeit",
+"Light direction": "Lichtrichtung",
+"Reflections": "Reflexionen",
+"Field of view": "Sichtfeld",
+"Transparent background for PNG": "Transparenter PNG-Hintergrund",
+"Save PNG": "PNG speichern",
+"Full screen": "Vollbild",
+"Full screen is unavailable.": "Vollbild ist nicht verfügbar.",
+"Could not save this image.": "Das Bild konnte nicht gespeichert werden.",
 "Last confirmed": "Zuletzt bestätigt",
 "Stopped during": "Gestoppt bei",
 "Save selected": "Spielstand ausgewählt",

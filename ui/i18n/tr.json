@@ -1,4 +1,13 @@
 {
+"Brightness": "Parlaklık",
+"Light direction": "Işık yönü",
+"Reflections": "Yansımalar",
+"Field of view": "Görüş alanı",
+"Transparent background for PNG": "Şeffaf PNG arka planı",
+"Save PNG": "PNG kaydet",
+"Full screen": "Tam ekran",
+"Full screen is unavailable.": "Tam ekran kullanılamıyor.",
+"Could not save this image.": "Görüntü kaydedilemedi.",
 "Last confirmed": "Son onaylanan",
 "Stopped during": "Durduğu aşama",
 "Save selected": "Kayıt seçildi",

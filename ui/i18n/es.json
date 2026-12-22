@@ -1,4 +1,13 @@
 {
+"Brightness": "Brillo",
+"Light direction": "Dirección de la luz",
+"Reflections": "Reflejos",
+"Field of view": "Campo de visión",
+"Transparent background for PNG": "Fondo transparente para PNG",
+"Save PNG": "Guardar PNG",
+"Full screen": "Pantalla completa",
+"Full screen is unavailable.": "Pantalla completa no disponible.",
+"Could not save this image.": "No se pudo guardar la imagen.",
 "Last confirmed": "Último paso confirmado",
 "Stopped during": "Se detuvo durante",
 "Save selected": "Partida seleccionada",

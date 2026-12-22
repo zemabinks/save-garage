@@ -1,4 +1,13 @@
 {
+"Brightness": "밝기",
+"Light direction": "빛 방향",
+"Reflections": "반사",
+"Field of view": "시야각",
+"Transparent background for PNG": "PNG 배경 투명하게",
+"Save PNG": "PNG 저장",
+"Full screen": "전체 화면",
+"Full screen is unavailable.": "전체 화면을 사용할 수 없습니다.",
+"Could not save this image.": "이미지를 저장하지 못했습니다.",
 "Last confirmed": "마지막 확인",
 "Stopped during": "중단된 단계",
 "Save selected": "저장 파일 선택됨",

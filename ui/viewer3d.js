@@ -1850,6 +1850,97 @@ export class Showroom extends Viewer {
     this.setQuality(this.quality);
   }
 
+  // Camera and light overrides belong to this viewer alone. Snapshot the room
+  // once, so a sequence of slider changes never compounds exposure or colour.
+  photoBase() {
+    return {exposure:this.renderer.toneMappingExposure, env:this.scene.environmentIntensity,
+      fov:this.camera.fov, key:this.key.position.clone(),
+      lights:[this.key, this.fill, this.rim].map(light => ({light, color:light.color.clone(), intensity:light.intensity}))};
+  }
+  restorePhoto() {
+    const base = this.photoOriginal;
+    if (!base) return;
+    this.renderer.toneMappingExposure = base.exposure;
+    this.scene.environmentIntensity = base.env;
+    this.key.position.copy(base.key);
+    this.camera.fov = base.fov;
+    this.camera.updateProjectionMatrix();
+    for (const {light, color, intensity} of base.lights) {
+      light.color.copy(color);
+      light.intensity = intensity;
+    }
+    this.photoOriginal = null;
+  }
+  setPhoto(settings, draw = true) {
+    if (!this.renderer || this.lost) return;
+    this.restorePhoto();
+    this.photo = null;
+    if (settings) {
+      const base = this.photoOriginal = this.photoBase();
+      const limit = (n, low, high, fallback) => Number.isFinite(n) ? THREE.MathUtils.clamp(n, low, high) : fallback;
+      const looks = {
+        neutral: [[0xffffff,1.1],[0xffffff,.75],[0xffffff,.85]],
+        daylight: [[0xffebce,2.1],[0xcae2ff,.85],[0xf5faff,1.1]],
+        night: [[0x83aaff,.65],[0x23dbff,1.25],[0xff3584,3.8]]
+      };
+      const mode = Object.hasOwn(looks,settings.mode) ? settings.mode : 'studio';
+      const exposure = limit(settings.exposure, 25, 200, 100);
+      const reflections = limit(settings.reflections, 0, 200, 100);
+      const angle = limit(settings.angle, -180, 180, 0);
+      const fov = limit(settings.fov, 20, 65, base.fov);
+      this.photo = {mode, exposure, reflections, angle, fov};
+      if (mode !== 'studio') base.lights.forEach(({light}, i) => {
+        const [colour, intensity] = looks[mode][i];
+        light.color.setHex(colour); light.intensity = intensity;
+      });
+      this.renderer.toneMappingExposure = base.exposure * exposure / 100;
+      this.scene.environmentIntensity = base.env * reflections / 100 * (mode === 'night' ? .22 : 1);
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+      this.photoDirection();
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    if (draw) this.render();
+  }
+  photoDirection() {
+    if (!this.photoOriginal) return;
+    const target = this.key.target.position;
+    this.key.position.copy(this.photoOriginal.key).sub(target)
+      .applyAxisAngle(new THREE.Vector3(0,1,0), THREE.MathUtils.degToRad(this.photo.angle)).add(target);
+  }
+  bdLook(on, base = false) {
+    const photo = this.photo;
+    this.restorePhoto();
+    super.bdLook(on, base);
+    if (photo) this.setPhoto(photo, false);
+  }
+  // Draw only the scene into the existing canvas. Snapshot before WebGL
+  // discards the frame, restoring the room even if PNG encoding fails.
+  async capturePNG(transparent = false) {
+    const r = this.renderer;
+    if (!r || this.lost || !this.vehicle) throw new ModelError('none');
+    const scene = this.scene, bg = scene.background, floor = this.floor.visible;
+    const room = this.bd?.root, visible = room?.visible;
+    const clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
+    try {
+      if (transparent) {
+        this.floor.visible = false;
+        if (room) room.visible = false;
+        scene.background = null;
+        r.setClearColor(0,0);
+      } else if (!bg) scene.background = new THREE.Color(0x181a21);
+      r.render(scene, this.camera);
+      return new Promise((resolve,reject) => r.domElement.toBlob(blob =>
+        blob ? resolve(blob) : reject(new ModelError('none')), 'image/png'));
+    } finally {
+      r.setClearColor(clear, alpha);
+      scene.background = bg;
+      this.floor.visible = floor;
+      if (room) room.visible = visible;
+      this.render();
+    }
+  }
+
   // THE STUDIO HALL (1.57.0): with "Studio hall" picked, the room is the hall built in code (garageRoom above, from
   // expcodes' fork), not the game's mod shop file; the hall then becomes what the paint reflects, seen from a car's
   // height in the hall's own light, as in his fork
@@ -3367,6 +3458,10 @@ export class Showroom extends Viewer {
       this.key.position.set(c.x + size.z * 0.5, y + size.z * 1.8, c.z + size.z * 0.8);
       this.key.target.position.copy(c);
       this.key.target.updateMatrixWorld();
+      if (this.photoOriginal) {
+        this.photoOriginal.key.copy(this.key.position);
+        this.photoDirection();
+      }
     }
     if (this.quality === 'hd') {
       const r = Math.max(size.x, size.z) * 1.5;

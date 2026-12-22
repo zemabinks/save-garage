@@ -1,4 +1,13 @@
 {
+"Brightness": "明るさ",
+"Light direction": "光の方向",
+"Reflections": "反射",
+"Field of view": "視野角",
+"Transparent background for PNG": "PNGの背景を透明にする",
+"Save PNG": "PNGを保存",
+"Full screen": "全画面",
+"Full screen is unavailable.": "全画面は利用できません。",
+"Could not save this image.": "画像を保存できませんでした。",
 "Last confirmed": "最後の確認",
 "Stopped during": "停止した段階",
 "Save selected": "セーブを選択済み",

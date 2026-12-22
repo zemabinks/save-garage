@@ -1,4 +1,13 @@
 {
+"Brightness": "السطوع",
+"Light direction": "اتجاه الضوء",
+"Reflections": "الانعكاسات",
+"Field of view": "مجال الرؤية",
+"Transparent background for PNG": "خلفية شفافة لملف PNG",
+"Save PNG": "حفظ PNG",
+"Full screen": "ملء الشاشة",
+"Full screen is unavailable.": "ملء الشاشة غير متاح.",
+"Could not save this image.": "تعذر حفظ الصورة.",
 "Last confirmed": "آخر خطوة مؤكدة",
 "Stopped during": "توقف أثناء",
 "Save selected": "تم اختيار الحفظ",

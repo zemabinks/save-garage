@@ -1,4 +1,13 @@
 {
+"Brightness": "Jasność",
+"Light direction": "Kierunek światła",
+"Reflections": "Odbicia",
+"Field of view": "Pole widzenia",
+"Transparent background for PNG": "Przezroczyste tło PNG",
+"Save PNG": "Zapisz PNG",
+"Full screen": "Pełny ekran",
+"Full screen is unavailable.": "Pełny ekran jest niedostępny.",
+"Could not save this image.": "Nie udało się zapisać obrazu.",
 "Last confirmed": "Ostatnie potwierdzenie",
 "Stopped during": "Zatrzymano na etapie",
 "Save selected": "Wybrano zapis",

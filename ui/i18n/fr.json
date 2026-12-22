@@ -1,4 +1,13 @@
 {
+"Brightness": "Luminosité",
+"Light direction": "Direction de la lumière",
+"Reflections": "Reflets",
+"Field of view": "Champ de vision",
+"Transparent background for PNG": "Fond transparent pour le PNG",
+"Save PNG": "Enregistrer le PNG",
+"Full screen": "Plein écran",
+"Full screen is unavailable.": "Plein écran indisponible.",
+"Could not save this image.": "Impossible d’enregistrer cette image.",
 "Last confirmed": "Dernière étape confirmée",
 "Stopped during": "Arrêt pendant",
 "Save selected": "Sauvegarde sélectionnée",

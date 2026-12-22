@@ -1,4 +1,13 @@
 {
+"Brightness": "亮度",
+"Light direction": "光照方向",
+"Reflections": "反射",
+"Field of view": "视野",
+"Transparent background for PNG": "PNG 透明背景",
+"Save PNG": "保存 PNG",
+"Full screen": "全屏",
+"Full screen is unavailable.": "无法使用全屏。",
+"Could not save this image.": "无法保存此图片。",
 "Last confirmed": "上次确认",
 "Stopped during": "停止于",
 "Save selected": "已选择存档",
