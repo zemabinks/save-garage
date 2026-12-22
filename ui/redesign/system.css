@@ -51,6 +51,20 @@ body:has(.edit-nav) #find-pill { display: none; }
   mask-image: none;
 }
 
+/* Use the available text width, including large print. Wider screens keep the
+   full wrapped task list. Compact screens expand it without horizontal scrolling. */
+.edit-nav { container: task-rail / inline-size; }
+.en-switch { min-width: 0; }
+.en-switch > [data-act="section-list"] { display: none; }
+@container task-rail (max-width: 40rem) {
+  .en-switch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sg-space-2); }
+  .en-switch > [data-act="section-list"] { display: inline-flex; }
+  .en-switch > [aria-expanded="true"] .icon { transform: rotate(180deg); }
+  .en-switch > [aria-expanded="false"] + .sections [aria-selected="false"] { display: none; }
+  .edit-nav .sections, .edit-nav .round { min-width: 0; max-width: 100%; }
+  .edit-nav .round .lbl { white-space: normal; overflow-wrap: anywhere; }
+}
+
 /* quiet pill chips, coral only on the active one, no dated glow */
 .edit-nav .round {
   min-height: 2.25rem;
