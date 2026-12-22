@@ -28378,6 +28378,13 @@
     if (!G) return;
     const car = geCars(s, gaPlan(s.file)).find(c => c.id === E.sel);
     if (!car) return;
+    // A previous request may still be decoding or waiting on the draft guard.
+    // Isolate its viewer as well as aborting fetches, since a decoder can finish late.
+    const load = GE.loading;
+    if (GE.busy && load && (load.file !== s.file || load.id !== car.id || load.model !== car.model)) {
+      GE.ctl?.abort(); GE.ctl = null; GE.busy = false; GE.loading = null;
+      geDrop(); GE.key = ''; GE.lsig = ''; GE.fail = '';
+    }
     if (ST.fitDrag && !ST.fitDrag.el.isConnected) ST.fitDrag = null;
     const hq = mmHqSpec(s.file, car, stOn ? ST.fitDrag : null);  // EXPCODES' FORK: HIGH-QUALITY CARS
     // A redraw reuses the previous canvas. Never leave it on a car that has
@@ -28418,6 +28425,7 @@
   async function geLoad(car, src, view, key, q, foreign = {}, tier = q === 'hd' ? 'hd' : 'web') {
     GE.ctl?.abort();
     const ctl = GE.ctl = new AbortController(), same = GE.key.split('|')[0] === car.id;
+    GE.loading = {file: S.slot, id: car.id, model: car.model};
     GE.busy = true; GE.err = false; GE.msg = 'Loading the 3D model…';
     const stY = () => { const l = main.querySelector('.st .st-list'); if (l) ST.y = l.scrollTop; };   // EXPCODES' FORK: the list stays where it is scrolled to
     stY(); geRefresh();
@@ -28477,7 +28485,7 @@
     } finally {
       if (progressFrame) cancelAnimationFrame(progressFrame);
       if (!drawn) done();
-      if (GE.ctl === ctl) { GE.busy = false; GE.ctl = null; }
+      if (GE.ctl === ctl) { GE.busy = false; GE.ctl = null; GE.loading = null; }
     }
     stY(); geRefresh();
   }

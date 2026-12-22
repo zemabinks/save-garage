@@ -33,7 +33,7 @@ function fixture() {
   G3D_MOD_SYNC = {};
   M3D_MOD = Promise.resolve({Showroom: class {
     setQuality() {} setWindowTint() {} resize() {} dispose() {}
-    loadVehicle() { return new Promise((ok, fail) => window.pending = {ok, fail}); }
+    loadVehicle(src, {signal}) { return new Promise((ok, fail) => window.pending = {ok, fail, signal}); }
   }});
   geSource = () => ({one: {}});
   window.studio = () => {
@@ -151,12 +151,15 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
     assert.equal(narrow[2], 630);
     await page.evaluate(() => refreshStudio());
     assert.deepEqual(await position(), narrow);
-    // A phone-sized viewport can select Simple quality and issue another load.
     if (await page.evaluate(() => busy())) {
       await page.waitForFunction(() => !!window.pending);
       await page.evaluate(() => { pending.ok(); window.pending = null; });
       await page.waitForFunction(() => !busy());
     }
+    // Keep an old request pending while the picker switches cars.
+    await page.locator('.st-car').nth(8).click();
+    await page.waitForFunction(() => !!window.pending);
+    await page.evaluate(() => { window.previousLoad = pending; });
     const finder = page.locator('[data-act="st-find-car"]');
     const picker = page.locator('dialog.st-finder');
     const entry = picker.locator('[data-pick-car]:visible');
@@ -196,7 +199,10 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
     assert.equal(await entry.count(), 1);
     await entry.click();
     assert.equal(await page.locator('.st-car[aria-pressed=true]').getAttribute('data-car'), 'v:00001003');
-    await page.waitForFunction(() => !!window.pending, null, {timeout: 3000});
+    assert(await page.evaluate(() => previousLoad.signal.aborted), 'previous vehicle load still active');
+    await page.waitForFunction(() => window.pending && pending !== previousLoad, null, {timeout: 3000});
+    await page.evaluate(() => previousLoad.ok());
+    assert(await page.evaluate(() => busy() && !pending.signal.aborted));
     await page.evaluate(() => pending.fail(new Error('synthetic unavailable model')));
     await page.waitForFunction(() => !busy(), null, {timeout: 3000});
     // A model finishing must not bounce a scrolled category rail back to the top.
