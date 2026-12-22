@@ -1,4 +1,11 @@
 {
+"Region status": "區域狀態",
+"Visited": "已到訪",
+"Not visited": "未到訪",
+"Revealed": "已揭示",
+"Not revealed": "未揭示",
+"Visit unknown": "到訪狀態未知",
+"Selecting a region only updates the region to leave.": "選取區域只會變更要保留的區域。",
 "View only. Distances are from the map centre. Entry is unverified.": "僅供檢視。距離從地圖中心算起。尚未確認能否進入。",
 "Refresh": "重新整理",
 "Checking…": "正在檢查…",

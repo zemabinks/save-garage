@@ -1,4 +1,11 @@
 {
+"Region status": "Статус регионов",
+"Visited": "Посещён",
+"Not visited": "Не посещён",
+"Revealed": "Открыт",
+"Not revealed": "Не открыт",
+"Visit unknown": "Нет данных о посещении",
+"Selecting a region only updates the region to leave.": "Меняется только регион, который нужно пропустить.",
 "View only. Distances are from the map centre. Entry is unverified.": "Только просмотр. Расстояния от центра карты. Вход не проверен.",
 "Refresh": "Обновить",
 "Checking…": "Проверка…",

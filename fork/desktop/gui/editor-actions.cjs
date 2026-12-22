@@ -15,6 +15,15 @@ function fixture() {
   S.tab = 'money';
   S.manualView = S.shownView = 'edit';
   window.editor = {S,slot,ofEquipment,
+    regions(){
+      S.world[slot.file]={fog:{regions:12,missing:4,known:16,mapTotal:16,visited:1,visitedMissing:2,
+        namedRegions:[{key:'capri',name:'Capri',revealed:false,visited:false},
+          {key:'ambrosia',name:'Ambrosia',revealed:true,visited:false},
+          {key:'grayson',name:'Grayson',revealed:true,visited:true},
+          {key:'belpoint',name:'Bel Point',revealed:false,visited:null},
+          {key:'bonanza',name:'Bonanza',revealed:false,visited:false}],leaveDefault:'capri'}};
+      main.innerHTML='<div class="pp3">'+mapGroup(slot)+'</div>';
+    },
     clock(){
       S.world[slot.file]={clock:{year:2026,month:7,day:19,hour:9,minute:37}};
       main.innerHTML=worldClock(S.world[slot.file].clock,this.draft.world);
@@ -103,6 +112,19 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     assert.deepEqual(await world(),{});
     assert.equal(await page.inputValue('#w-min'),'37');
     assert.deepEqual(await page.evaluate(()=>editor.S.world[editor.slot.file].clock),{year:2026,month:7,day:19,hour:9,minute:37});
+    await page.reload();
+    await page.evaluate(()=>editor.regions());
+    const regions=page.locator('.world-regions');
+    assert.equal(await regions.count(),1);
+    await regions.locator('summary').click();
+    assert.equal(await regions.locator('[data-region-pick]').count(),2);
+    await regions.locator('select').selectOption('unvisited');
+    assert.equal(await regions.locator('li:visible').count(),3);
+    await regions.locator('input').fill('Bon');
+    assert.equal(await regions.locator('li:visible').count(),1);
+    await regions.locator('li:visible button').click();
+    assert.equal(await page.inputValue('#w-fog-leave'),'bonanza');
+    assert.deepEqual(await world(),{});
     await page.reload();
     const wheel = await page.evaluate(() => {
       const area = document.createElement('section');

@@ -1,4 +1,11 @@
 {
+"Region status": "Estado de las regiones",
+"Visited": "Visitada",
+"Not visited": "Sin visitar",
+"Revealed": "Revelada",
+"Not revealed": "Sin revelar",
+"Visit unknown": "Visita desconocida",
+"Selecting a region only updates the region to leave.": "Solo cambia la región que se dejará sin revelar.",
 "View only. Distances are from the map centre. Entry is unverified.": "Solo vista. Distancias desde el centro del mapa. Acceso sin verificar.",
 "Refresh": "Actualizar",
 "Checking…": "Comprobando…",

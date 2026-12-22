@@ -1,4 +1,11 @@
 {
+"Region status": "地域の状態",
+"Visited": "訪問済み",
+"Not visited": "未訪問",
+"Revealed": "表示済み",
+"Not revealed": "未表示",
+"Visit unknown": "訪問状況不明",
+"Selecting a region only updates the region to leave.": "選択すると、残しておく地域のみが変わります。",
 "View only. Distances are from the map centre. Entry is unverified.": "表示専用です。距離は地図の中心からです。入れるかは未確認です。",
 "Refresh": "更新",
 "Checking…": "確認中…",

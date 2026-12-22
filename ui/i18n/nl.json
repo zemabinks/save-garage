@@ -1,4 +1,11 @@
 {
+"Region status": "Regiostatus",
+"Visited": "Bezocht",
+"Not visited": "Niet bezocht",
+"Revealed": "Onthuld",
+"Not revealed": "Niet onthuld",
+"Visit unknown": "Bezoek onbekend",
+"Selecting a region only updates the region to leave.": "Je wijzigt alleen de regio die wordt overgeslagen.",
 "View only. Distances are from the map centre. Entry is unverified.": "Alleen weergave. Afstanden vanaf het kaartmidden. Toegang niet gecontroleerd.",
 "Refresh": "Vernieuwen",
 "Checking…": "Controleren…",

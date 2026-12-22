@@ -6589,3 +6589,10 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .character-presets [data-cp-parts] label { grid-template-columns: auto minmax(0, 1fr); align-items: start; padding-block: .6rem; border-block-start: 1px solid var(--sg-line-1); }
 .character-presets .note { display: block; overflow-wrap: anywhere; }
 .character-presets [hidden] { display: none; }
+
+.world-regions .row { flex-wrap: wrap; margin-block: .6rem; }
+.world-regions .row > * { min-inline-size: 0; max-inline-size: 100%; }
+.world-regions input { flex: 1 1 10rem; }
+.world-regions ul { max-block-size: 22rem; overflow: auto; padding: 0; margin: 0; }
+.world-regions li:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; border-block-start: 1px solid var(--sg-line-1); padding: .5rem; overflow-wrap: anywhere; }
+.world-regions .note { display: block; }

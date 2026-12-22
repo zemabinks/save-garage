@@ -1,4 +1,11 @@
 {
+"Region status": "Bölge durumu",
+"Visited": "Ziyaret edildi",
+"Not visited": "Ziyaret edilmedi",
+"Revealed": "Açıldı",
+"Not revealed": "Açılmadı",
+"Visit unknown": "Ziyaret bilinmiyor",
+"Selecting a region only updates the region to leave.": "Seçim yalnızca atlanacak bölgeyi değiştirir.",
 "View only. Distances are from the map centre. Entry is unverified.": "Yalnızca görüntüleme. Mesafeler harita merkezinden ölçülür. Giriş doğrulanmadı.",
 "Refresh": "Yenile",
 "Checking…": "Denetleniyor…",

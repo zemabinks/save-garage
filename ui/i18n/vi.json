@@ -1,4 +1,11 @@
 {
+"Region status": "Trạng thái khu vực",
+"Visited": "Đã ghé",
+"Not visited": "Chưa ghé",
+"Revealed": "Đã mở",
+"Not revealed": "Chưa mở",
+"Visit unknown": "Không rõ đã ghé chưa",
+"Selecting a region only updates the region to leave.": "Thao tác này chỉ thay đổi khu vực được bỏ qua.",
 "View only. Distances are from the map centre. Entry is unverified.": "Chỉ xem. Khoảng cách tính từ tâm bản đồ. Chưa xác minh lối vào.",
 "Refresh": "Làm mới",
 "Checking…": "Đang kiểm tra…",

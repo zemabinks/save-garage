@@ -31903,6 +31903,37 @@
   // the map's fog of war: every region Save Garage knows, with each named region marked visited (fog.py); or all but
   // one named region the player hasn't visited and the map hasn't uncovered, left for the game to uncover (the trophy's
   // own moment)
+  // Discovery rows are observations from the open save. Picking a region only sets the existing selector.
+  function regionStatus(F,canPick) {
+    if (!F?.namedRegions?.length || F.problem) return '';
+    const options = [['all','All'],['unvisited','Not visited'],['visited','Visited'],['covered','Not revealed'],['revealed','Revealed'],['unknown','Visit unknown']];
+    const rows = F.namedRegions.map(r=>{
+      const visit = r.visited===true ? 'visited' : r.visited===false ? 'unvisited' : 'unknown';
+      const map = r.revealed ? 'revealed' : 'covered';
+      const words = options.filter(([k])=>k===visit || k===map).map(([,s])=>esc(T(s)));
+      const choose = canPick && visit==='unvisited' && map==='covered';
+      return `<li data-region-status="${visit} ${map}" data-region-name="${esc(r.name)}">
+        <span><b data-no-i18n>${esc(r.name)}</b><span class="note">${words.join(' · ')}</span></span>
+        ${choose?`<button type="button" class="btn quiet small" data-act="world-region" data-region-pick="${esc(r.key)}">${esc(T('Select'))}</button>`:''}</li>`;
+    });
+    return `<details class="world-regions pp3-more"><summary>${ic('chevron-down')}<span>${esc(T('Region status'))}</span></summary>
+      <p class="note">${esc(T('Selecting a region only updates the region to leave.'))}</p>
+      <div class="row"><input type="search" data-region-q placeholder="${esc(T('Search'))}" aria-label="${esc(T('Search'))}">
+        <select data-region-mode aria-label="${esc(T('Region status'))}">${options.map(([k,s])=>`<option value="${k}">${esc(T(s))}</option>`).join('')}</select>
+        <output>${rows.length} / ${rows.length}</output></div><ul>${rows.join('')}</ul></details>`;
+  }
+  function filterRegions(el) {
+    const box=el.closest('.world-regions'), mode=box.querySelector('select').value;
+    const q=box.querySelector('input').value.trim().toLowerCase();
+    const rows=box.querySelectorAll('li');
+    let shown=0;
+    for (const row of rows) {
+      row.hidden=!row.dataset.regionName.toLowerCase().includes(q) || (mode!=='all' && !row.dataset.regionStatus.split(' ').includes(mode));
+      if (!row.hidden) shown++;
+    }
+    box.querySelector('output').textContent=shown+' / '+rows.length;
+  }
+
   function mapGroup(s, time = '') {
     const F = S.world[s.file].fog, d = draftOf(s.file).world;
     let help = 'This part of the save can’t be read yet.', ctl = '', leave = '';
@@ -31928,7 +31959,7 @@
       leave = worldField('Reveal the map, but leave one region', 'fogLeave', lhelp, lctl, 'For the trophy The Goodtime State: the map is revealed except one region you pick, and the game uncovers that one when you go there.');
     }
     const line = !F || F.problem ? '' : F.known >= F.mapTotal ? 'Clears the fog of war, so the whole map shows.' : 'Clears the fog of war from the regions Save Garage knows.';
-    return `<section class="group pp3-group" aria-labelledby="pp3-map-h"><div class="section-head"><h3 id="pp3-map-h">Time of day and the map</h3></div><div class="pp3-cards">${time}${worldField('Reveal the map', 'tested', help, ctl, line)}${leave}</div></section>`;
+    return `<section class="group pp3-group" aria-labelledby="pp3-map-h"><div class="section-head"><h3 id="pp3-map-h">Time of day and the map</h3></div><div class="pp3-cards">${time}${worldField('Reveal the map', 'tested', help, ctl, line)}${leave}</div>${regionStatus(F,!d.fog?.leave)}</section>`;
   }
 
   // ---- radio tracks (radio.py) and phone contacts (phonecontacts.py), 1.55.0, both experimental. GET /api/world carries
@@ -37565,6 +37596,14 @@
       onTeleport(box.querySelector('[data-tp="x"]'));
       return;
     }
+    if (a === 'world-region') {
+      const pick = $('#w-fog-leave'), key = b.dataset.regionPick;
+      if (pick && Array.from(pick.options).some(o=>o.value===key)) {
+        pick.value=key;
+        pick.focus();
+      }
+      return;
+    }
     if (a === 'world-time') {
       const c = S.world[S.slot]?.clock, reset = b.dataset.hour==='reset', h = Number(b.dataset.hour);
       const hour = $('#w-hour'), minute = $('#w-min');
@@ -38083,6 +38122,7 @@
       if (f) { f.value = el.value; f.dispatchEvent(new Event('input', {bubbles: true})); }
       return;
     }
+    if (el.dataset.regionQ !== undefined) { filterRegions(el); return; }
     if (el.dataset.pp3Q !== undefined) { pp3Filter(el); return; }   // Stats and Save data: hide the rows that don't match
     if (el.dataset.edit && el.type !== 'checkbox') onEdit(el);
     if (el.dataset.world) onWorld(el);
@@ -38176,6 +38216,7 @@
     if (el.dataset.w3e !== undefined) { w3eChange(el); return; }        // the 3D editor's outfit, sort and filters
     if (el.id === 'ga-standout-garage') { S.ga.standoutGarage = el.value; S.ga.standoutSpot = ''; gaRender(); return; }
     if (el.id === 'ga-standout-spot') { S.ga.standoutSpot = el.value; return; }
+    if (el.dataset.regionMode !== undefined) { filterRegions(el); return; }
     if (el.dataset.worldProfile !== undefined) { onProfilePick(el); return; }   // World: the criminal profile pick
     if (el.dataset.worldProfileLevel !== undefined) { onProfileLevel(el); return; }   // World: the breaking-point level pick
     if (el.dataset.tpLevel !== undefined) {         // Teleport: street level, lowest level or upper floor, for the marker as it is and the next one

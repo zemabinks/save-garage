@@ -1,4 +1,11 @@
 {
+"Region status": "지역 상태",
+"Visited": "방문함",
+"Not visited": "방문 안 함",
+"Revealed": "공개됨",
+"Not revealed": "미공개",
+"Visit unknown": "방문 여부 불명",
+"Selecting a region only updates the region to leave.": "선택하면 남겨 둘 지역만 변경됩니다.",
 "View only. Distances are from the map centre. Entry is unverified.": "보기 전용입니다. 거리는 지도 중심 기준이며 출입 가능 여부는 미확인입니다.",
 "Refresh": "새로 고침",
 "Checking…": "확인 중…",
