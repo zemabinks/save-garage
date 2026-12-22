@@ -2484,7 +2484,7 @@ def start_job(kind, fn, slots=None, target=None):
     with LOCK:
         if JOB['status'] == 'running' or RESTART.is_set():      # nothing new starts while Save Garage restarts
             raise Fail('busy')
-        JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', needPower=False, progress=None, error=None, hint=None, accounts=None,
+        JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', lastConfirmed=None, needPower=False, progress=None, error=None, hint=None, accounts=None,
                    wait=None, log=[], accountSaid=False, slotFile=None, slotFiles=list(slots) if slots else None, target=target, slotIndex=None, slotCount=None, keyBusy=False, backup=[], crypto={},
                    skipped=None, saved=None,
                    started=time.time(), stageSince=time.time(), timings=[], startedMono=time.monotonic(), queueWait=None,
@@ -2654,6 +2654,13 @@ def reap_stale_job(now=None):
     CANCEL.set()                                # a worker still waiting somewhere stops at its next check
     kill_proc()
     return code
+
+
+def transfer_confirmed(event):
+    # Only reached after the worker observed an event or validated an artifact.
+    # A subsequent stage, a retry, or an optimistic progress value is not proof.
+    with LOCK:
+        JOB['lastConfirmed'] = event
 
 
 def stage(s, **kw):
@@ -6150,12 +6157,14 @@ def job_download(reuse=False):
     if r['nosave'] or not entries:
         raise Fail('no_gta_save')
     e = chosen_entry(entries, chosen, r.get('chosenTitle')); owner = e['owner']
+    transfer_confirmed('save_selected')
     uname = next((u['name'] for u in users if u['id'].lower() == owner.lower()), 'user')
     save_dir = lib / 'Saves' / owner / e['title']
     imgs = transfer_files(save_dir) if save_dir.is_dir() else []        # no folder: the PS5 sent no file of the save
     if not imgs:
         raise Fail('download_failed', 'no files')
     keep_originals(sess, imgs)
+    transfer_confirmed('originals_kept')
     (sess / 'download-entry.txt').write_text(str(e['id']), 'utf-8')
     try:
         if e['id'] not in r.get('reusedEntries', []):
@@ -8786,6 +8795,7 @@ def encrypt_for_send(sess):
         stage('preparing', slotFile=None, slotIndex=None, slotCount=None)
     if not backup_ready(sess, STATE['user']['id'], STATE['title'], STATE['entryId']):
         raise Fail('incomplete_backup')
+    transfer_confirmed('backup_checked')
     return len(todo)
 
 
@@ -8886,6 +8896,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
     completed = set()
     if not total:
         raise Fail('upload_incomplete', 'empty manifest')
+    transfer_confirmed('manifest_ready')
     env = {'DT_METADATA': str(up / 'generated-metadata.db'), 'DT_ASSETS': str(assets), 'DT_MANIFEST': str(up / 'generated-upload-manifest.json'),
            'DT_UPLOAD_KIND': 'save', 'DT_LOG': str(up / 'dt-source.log'), 'DT_PAIRING_PREFIX': str(prefix_path()), 'DT_EXPECTED_HOST_ID': c['hostId'],
            'DT_AUTO_POWER': '1', 'DT_PORT': str(DT_PORTS['command']), 'DT_DATA_PORT': str(DT_PORTS['data']),
@@ -9216,6 +9227,8 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
             waiting_for_data = not data_seen
         elif '[data] connection from' in low:
             data_seen = True
+            if not files:
+                transfer_confirmed('data_connected')
             waiting_for_data, disconnects, no_global_ipv6 = False, 0, False
             if (fell_back or auto_ipv4) and 'over IPv4' in connection_note(line):
                 remember_ipv4(c, worked=True)
@@ -9277,6 +9290,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
             if key not in completed:
                 completed.add(key)
                 files = len(completed)
+                transfer_confirmed('all_receipts' if files == total else 'some_receipts')
                 streaming = True
                 if files == total and all_at is None:
                     all_at = time.monotonic()

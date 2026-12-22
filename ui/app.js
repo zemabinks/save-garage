@@ -1683,7 +1683,7 @@
       : `<button type="button" class="btn small${primary ? ' primary' : ''}" data-act="${esc(f.act)}"${Object.entries(f.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}>${esc(f.label)}</button>`;
     const acts = [opts.noFix ? '' : opts.fixHtml || btn(p.fix, true), btn(p.fix2, !p.fix && !opts.fixHtml), p.help && !opts.noHelp ? helpLink(p.help[0], p.help[1], 'More help') : '',
       p.guide && !opts.noHelp ? guideLink(p.guide) : '',
-      p.tone !== 'warn' ? '<button type="button" class="btn small quiet" data-no-i18n data-act="fork-feedback" aria-haspopup="dialog">Report this issue</button>' : '',
+      p.tone !== 'warn' || ['upload_unconfirmed','upload_incomplete','upload_failed','download_failed'].includes(p.code) ? '<button type="button" class="btn small quiet" data-no-i18n data-act="fork-feedback" aria-haspopup="dialog">Report this issue</button>' : '',
       opts.close ? `<button type="button" class="btn small quiet" data-act="pb-close">Close</button>` : ''].filter(Boolean).join('');
     const raw = opts.raw ?? p.raw;
     return `<section class="pb-card pb-${p.tone === 'warn' ? 'warn' : 'bad'}${opts.compact ? ' pb-compact' : ''}" aria-labelledby="${id}" data-pb="${esc(p.key || p.code)}" tabindex="-1">
@@ -35167,6 +35167,25 @@
     try { localStorage.setItem('sg.jobAlerts', JA.on ? '1' : '0'); } catch { /* storage off: for this visit only */ }
     renderJob();
   }
+  // A file receipt is distinct from confirmation that the console finished.
+  // Never infer success from the previous step in the progress display.
+  const TRANSFER_CONFIRMED = {
+    save_selected: 'Save selected', originals_kept: 'Original files backed up',
+    backup_checked: 'Backup verified', manifest_ready: 'File list prepared',
+    data_connected: 'PS5 data connection established', some_receipts: 'Some file receipts verified',
+    all_receipts: 'All file receipts verified. Transfer completion is unconfirmed.'
+  };
+  function transferSummary(job) {
+    if (job.status !== 'error' || !['pair','download','redecrypt','upload','send-prep','recover','enc-open','enc-export'].includes(job.kind)) return '';
+    const confirmed = Object.hasOwn(TRANSFER_CONFIRMED, job.lastConfirmed) && TRANSFER_CONFIRMED[job.lastConfirmed];
+    const current = job.lastConfirmed === 'all_receipts' ? 'Transfer confirmation' :
+      job.stage === 'console_connected' ? 'PS5 connection' :
+      Object.hasOwn(STAGE, job.stage) && STAGE[job.stage];
+    if (!current && !confirmed) return '';
+    const line = (k, v) => v ? `<div><dt>${esc(T(k))}</dt><dd>${esc(T(v))}</dd></div>` : '';
+    return `<dl class="transfer-summary">${line('Last confirmed',confirmed)}${line('Stopped during',current)}</dl>`;
+  }
+
   function renderJob() {
     const st = S.state;
     if (!st) return;
@@ -35224,7 +35243,7 @@
         } else if (job.status === 'error') {
           const refusal = kinds.includes('upload') ? sendRefusal(job) : null;     // the PS5's refusal earlier in this send
           html = (kinds.includes('upload') ? sendFailedSafe(st, job) : '')
-            + (STAGES[job.kind] ? `<div class="job pl-job pl-job-failed">${pipeHead(job, '')}${stageList(job)}</div>` : '')
+            + (STAGES[job.kind] ? `<div class="job pl-job pl-job-failed">${pipeHead(job, '')}${stageList(job)}${transferSummary(job)}</div>` : '')
             + (refusal ? `<div class="job">${uploadNoFilesHelp(refusal.hint, refusal)}</div>` : '')
             + jobProblem({...job.error, slot: job.error?.slot || job.slotFile, log: job.log || []}, job.kind, 'job|' + (job.id ?? '') + '|' + (job.error?.code || ''))
             + closeOk(job, true);
@@ -36042,11 +36061,13 @@
     if (a === 'fork-feedback' || a === 'pb-copy') {
       const card = b.closest('.pb-card'), code = card?.dataset.pb, job = S.state?.job;
       const view = S.shownView === 'help' ? S.sideFrom : S.shownView;
+      const failedJob = card?.closest('.pb-job[data-pb-key^="job|"]') && job?.status === 'error' &&
+        card.closest('.pb-job').dataset.pbKey.startsWith('job|' + job.id + '|');
       const report = window.SGForkFeedback.prepare({
         version: S.state?.version || PAGE_VERSION, platform: navigator.userAgentData?.platform || navigator.platform,
         view, garage: view === 'edit' && S.tab === 'garage',
         code,
-        stage: card?.closest('.pb-job') && job?.status === 'error' ? job.stage : ''
+        stage: failedJob ? job.stage : '', confirmed: failedJob ? job.lastConfirmed : ''
       }, PB);
       if (a === 'pb-copy') {
         window.SGForkFeedback.copy(report, b, ic);

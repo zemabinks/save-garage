@@ -6555,3 +6555,8 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
   .dl-row:has(.history-note) .dl-card { grid-column: 1 / -1; }
   .dl-row:has(.history-note) .dl-del { width: auto; min-height: 2.75rem; }
 }
+
+.transfer-summary { display: grid; gap: var(--sg-space-2); margin: var(--sg-space-3) 0 0; }
+.transfer-summary > div { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.transfer-summary dt { flex: 0 1 11rem; color: var(--sg-text-2); }
+.transfer-summary dd { flex: 1 1 15rem; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
