@@ -155,7 +155,7 @@ async function api() { if (!calls) throw Error('offline'); return {editorExample
         js = (ROOT / 'ui/app.js').read_text('utf-8')
         start = js.index('  function renderMain() {')
         render = js[start:js.index('\n  }', start) + 4]
-        script = """
+        script = r"""
 const assert = require('node:assert/strict'), handlers = {};
 globalThis.window = {SGPlatformChoice: {getPlatform: () => 'xbox'}};
 globalThis.document = {addEventListener: (type, fn) => { handlers[type] = fn; }};
@@ -182,9 +182,10 @@ function check(step, previews) {
   assert.equal(writes, before, 'unchanged polls must leave focused controls in place');
 }
 check('connect', 1);
-handlers.change({target: {matches: s => s === '[data-xbox-ack]', checked: true}});
-check('connect', 1);
-assert(html.includes('data-xbox-ack checked'));
+// 1.68 removed the experimental checkbox. Polling still preserves Continue.
+assert(!html.includes('data-xbox-ack'));
+assert.match(html, /data-xbox-action="next" *>Continue<\/button>/);
+assert(html.includes('Keep a copy of your save before you send it back.'));
 check('signin', 1);
 check('download', 1);
 check('operations', 0);
