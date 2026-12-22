@@ -1,4 +1,7 @@
 {
+"Saved balances": "Сохранённые суммы",
+"Before edits. Includes blocked funds and excludes pending deposits.": "До правок. Включает заблокированные средства и исключает ожидающие зачисления.",
+"Pending deposits with no sender recorded": "Ожидающие зачисления без указанного отправителя",
 "Community creations": "Творения сообщества",
 "Local test only": "Только локальный тест",
 "Publish locally": "Опубликовать локально",

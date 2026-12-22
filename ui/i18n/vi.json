@@ -1,4 +1,7 @@
 {
+"Saved balances": "Số dư đã lưu",
+"Before edits. Includes blocked funds and excludes pending deposits.": "Trước chỉnh sửa. Bao gồm tiền bị khóa và không tính khoản gửi đang chờ.",
+"Pending deposits with no sender recorded": "Khoản gửi đang chờ không có thông tin người gửi",
 "Community creations": "Sáng tạo cộng đồng",
 "Local test only": "Chỉ thử nghiệm cục bộ",
 "Publish locally": "Đăng cục bộ",

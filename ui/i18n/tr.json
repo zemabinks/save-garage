@@ -1,4 +1,7 @@
 {
+"Saved balances": "Kayıtlı bakiyeler",
+"Before edits. Includes blocked funds and excludes pending deposits.": "Düzenleme öncesi. Bloke tutarlar dahil, bekleyen yatırmalar hariçtir.",
+"Pending deposits with no sender recorded": "Göndereni kaydedilmemiş bekleyen yatırmalar",
 "Community creations": "Topluluk içerikleri",
 "Local test only": "Yalnızca yerel test",
 "Publish locally": "Yerel olarak yayımla",

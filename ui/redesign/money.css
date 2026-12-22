@@ -183,3 +183,11 @@
   .mx-page .mg3-cards .mg3-card { grid-template-columns: 1fr; }
   .mx-page .mg3-cards .inputs { grid-column: 1; grid-row: auto; }
 }
+
+.mx-page .mx-balances > summary { display: grid; grid-template-columns: minmax(0,1fr) auto auto; white-space: normal; }
+.mx-balances > summary > span { overflow-wrap: anywhere; }
+.mx-balances dl > .mx-queued { border-inline-start-style: dotted; color: var(--sg-text-2); }
+.mx-balances > summary .fig { order: 2; overflow-wrap: anywhere; max-width: 38vw; }
+.mx-balances dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: var(--sg-space-3); }
+.mx-balances dl > div { border-inline-start: 2px solid var(--sg-line-2); padding-inline: var(--sg-space-3); overflow-wrap: anywhere; }
+.mx-balances dd { font-weight: 650; margin: 0; }

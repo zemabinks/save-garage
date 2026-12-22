@@ -5788,6 +5788,22 @@
   // BuckMe's tier, from the highest of the bank's own boxes the save has (money.scan's tier); the game calls the top one,
   // money.py's 'black', Premium (BuckMe's card on a PS5)
   const TIER = {standard: 'BuckMe tier: Standard', silver: 'BuckMe tier: Silver', gold: 'BuckMe tier: Gold', black: 'BuckMe tier: Premium'};
+  function balanceBreakdown(items) {
+    // Count each recorded balance only once. The ledger and stats overlap the inventory.
+    const accounts = new Set(), rows = new Set();
+    let total = 0;
+    for (const x of items) {
+      if (x.kind === 'other') continue;
+      if (!['bank','cash','savings','stash','pending'].includes(x.kind) ||
+          !Number.isSafeInteger(x.inv) || x.inv<0 || !Number.isSafeInteger(x.idx) || x.idx<0 ||
+          !Number.isSafeInteger(x.value) || x.value<0 || (x.kind==='cash' && x.inv>1)) return null;
+      const account = x.kind==='cash' ? 'cash'+x.inv : x.kind, row = x.inv+':'+x.idx;
+      if (accounts.has(account) || rows.has(row)) return null;
+      accounts.add(account); rows.add(row);
+      if (x.kind!=='pending') total+=x.value;
+    }
+    return accounts.size>Number(accounts.has('pending')) && Number.isSafeInteger(total) ? total : null;
+  }
   function panelMoney(s) {
     const items = (s.items || []).filter(x => x.kind !== 'other');
     const name = x => ({bank: 'Bank account', pending: 'BuckMe pending', savings: 'Family Savings', stash: 'Bed stash', cash: 'Cash, ' + (x.inv === 0 ? 'Lucia' : 'Jason')})[x.kind];
@@ -5874,11 +5890,18 @@
         ${pend ? `<li>${ic('time')}<span>BuckMe pending is money on its way. BuckMe shows it as pending, and the game pays it into the bank bit by bit, when there is room under the limit.</span></li>` : ''}
         <li>${ic('info')}<span>Cash or Family Savings of $0 isn’t stored in the save, so it isn’t listed here. Get a little in the game, save, and download again to edit it.</span></li></ul></section>`;
     const restCount = rest.length + missingCash.length;
+    const total = balanceBreakdown(items);
+    const breakdown = total===null || items.length<2 ? '' : `<details class="mx-fold mx-balances" data-keep="mgBalances" ${S.keep.mgBalances?'open':''}>
+      <summary>${ic('chevron-down')}<span>${esc(T('Saved balances'))}</span><b class="fig">$${nf.format(total)}</b></summary>
+      <div><p class="note">${esc(T('Before edits. Includes blocked funds and excludes pending deposits.'))}</p>
+      <dl>${items.map(x=>`<div class="${x.kind==='pending'?'mx-queued':''}"><dt>${esc(T(name(x)))}</dt><dd class="fig">$${nf.format(x.value)}</dd></div>`).join('')}</dl>
+      ${pend?.noSender===undefined?'':`<p class="note">${esc(T('Pending deposits with no sender recorded'))} · ${nf.format(pend.noSender)} / ${nf.format(pend.entries)}</p>`}</div>
+    </details>`;
     return `
       <div class="group mg3 mg3-money mx-page"><header class="mx-head"><p class="mx-eyebrow">Edit${testedBadge('money')}</p><h2 class="mx-title">Money</h2>
         <p class="mx-lead">Change how much money is in your bank and the other places money is kept.</p></header>
       ${!items.length ? empty('This save has no money balances to edit.', 'cash') + `<details class="mx-fold mx-learn"><summary>${ic('chevron-down')}<span>Why money might not show in the game</span></summary>${limits}</details>`
-        : `<section class="mx-primary">${bank ? card(bank) : ''}</section>
+        : `${breakdown}<section class="mx-primary">${bank ? card(bank) : ''}</section>
           ${restCount ? `<details class="mx-fold mx-more" data-keep="mgMoreMoney" ${S.keep['mgMoreMoney'] ? 'open' : ''}><summary>${ic('chevron-down')}<span>More places money is kept</span><em class="mx-count">${restCount}</em></summary>
             <div class="mg3-cards">${rest.map(card).join('')}${missingCash.map(noCashNote).join('')}</div></details>` : ''}
           <details class="mx-fold mx-learn" data-keep="mgWhyMoney" ${S.keep['mgWhyMoney'] ? 'open' : ''}><summary>${ic('chevron-down')}<span>Why money might not show in the game</span></summary>${limits}</details>`}</div>`;

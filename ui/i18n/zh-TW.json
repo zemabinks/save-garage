@@ -1,4 +1,7 @@
 {
+"Saved balances": "已儲存的餘額",
+"Before edits. Includes blocked funds and excludes pending deposits.": "編輯前的金額。包含遭凍結的資金，不含待處理的存款。",
+"Pending deposits with no sender recorded": "未記錄匯款人的待處理存款",
 "Community creations": "社群創作",
 "Local test only": "僅限本機測試",
 "Publish locally": "在本機發佈",

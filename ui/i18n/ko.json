@@ -1,4 +1,7 @@
 {
+"Saved balances": "저장된 잔액",
+"Before edits. Includes blocked funds and excludes pending deposits.": "수정 전 금액입니다. 동결된 자금은 포함하고 대기 중인 입금은 제외합니다.",
+"Pending deposits with no sender recorded": "송금인이 기록되지 않은 대기 중인 입금",
 "Community creations": "커뮤니티 작품",
 "Local test only": "로컬 테스트 전용",
 "Publish locally": "로컬에 게시",

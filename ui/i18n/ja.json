@@ -1,4 +1,7 @@
 {
+"Saved balances": "保存時の残高",
+"Before edits. Includes blocked funds and excludes pending deposits.": "編集前の金額です。使用できない資金を含み、保留中の入金は除きます。",
+"Pending deposits with no sender recorded": "送金者の記録がない保留中の入金",
 "Community creations": "コミュニティ作品",
 "Local test only": "ローカルテスト限定",
 "Publish locally": "ローカルで公開",

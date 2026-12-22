@@ -101,6 +101,31 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     if (process.env.SG_LIBRARY_ONLY) {
       await require('./creations.cjs')(page); assert.deepEqual(errors,[]); return;
     }
+    if (process.env.SG_BALANCES_ONLY) {
+      await page.evaluate(()=>{
+        editor.slot.items=[
+          {kind:'bank',inv:0,idx:1,value:150,max:10000,spendable:150},
+          {kind:'cash',inv:1,idx:1,value:20,max:500},
+          {kind:'pending',inv:0,idx:2,value:1234,max:5000,entries:3,noSender:1}
+        ];
+        editor.paint();
+      });
+      const summary=page.locator('.mx-balances summary');
+      await summary.click();
+      assert.equal(await summary.locator('.fig').textContent(),'$170');
+      assert.match(await page.locator('.mx-balances').textContent(),/1 \/ 3/);
+      if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,'balances.png')});
+      await page.setViewportSize({width:375,height:720});
+      await page.evaluate(async()=>{ SGAppearance.chooseSize('150'); await SGI18N.setLang('de',false); editor.paint(); });
+      await summary.waitFor();
+      if (!await summary.evaluate(el=>el.parentElement.open)) await summary.click();
+      await summary.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+      await page.evaluate(()=>document.fonts.ready);
+      assert(await page.locator('.mx-balances').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      assert(await summary.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,'balances-de.png')});
+      assert.deepEqual(errors,[]); return;
+    }
     await require('./character-presets.cjs')(page);
     if (process.env.SG_PRESETS_ONLY) { assert.deepEqual(errors,[]); return; }
     await page.evaluate(()=>editor.clock());

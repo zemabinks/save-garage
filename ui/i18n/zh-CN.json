@@ -1,4 +1,7 @@
 {
+"Saved balances": "已保存的余额",
+"Before edits. Includes blocked funds and excludes pending deposits.": "编辑前的金额。包括被冻结的资金，不包括待处理的存款。",
+"Pending deposits with no sender recorded": "未记录汇款人的待处理存款",
 "Community creations": "社区创作",
 "Local test only": "仅限本地测试",
 "Publish locally": "在本地发布",
