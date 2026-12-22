@@ -437,7 +437,7 @@ export function create(ctx = {}) {
             </div>
           </details>
           <details class="wd3-fold wdx-oc-fold wdx-oc-cautionfold"><summary>${icon('sign-caution')}<span>Warning: forcing a piece the game did not give you</span></summary>
-            <div class="wd3-fold-body">
+            <div class="wd3-fold-body" role="alert">
               <p>This can make the outfit not show in the game, load a default look or a wrong skin, not carry to a console, or in rare cases stop a save loading. It is best effort from community data, it changes the bytes in your save, and it is not tested on a console. Keep a backup first.</p>
             </div>
           </details>
