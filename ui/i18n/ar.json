@@ -1,4 +1,9 @@
 {
+"Checkpoint files": "ملفات نقاط الحفظ",
+"Checkpoint limit": "حد نقاط الحفظ",
+"Zero means unlimited. No copies are deleted automatically.": "الصفر يعني بلا حد. لا تُحذف النسخ تلقائيًا.",
+"Checkpoint limit reached. Review your copies or increase the limit in Save History.": "بلغت الحد. راجع النسخ أو ارفع الحد في سجل الحفظ.",
+"Could not read or save the checkpoint limit. Existing copies are unchanged.": "تعذرت قراءة الحد أو حفظه. لم تتغير النسخ الحالية.",
 "Saved balances": "الأرصدة المحفوظة",
 "Before edits. Includes blocked funds and excludes pending deposits.": "قبل التعديلات. يشمل الأموال المحجوزة ويستثني الإيداعات المعلقة.",
 "Pending deposits with no sender recorded": "إيداعات معلقة لم يُسجّل مرسلها",

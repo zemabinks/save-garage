@@ -214,7 +214,7 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     const shot=async n=>{if(process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,n+'.png')});};
     const addr='123456ABCDEF', session='20260710-120000', recovery=session+'/'+'b'.repeat(24);
     const entries = {console:addr, sessions:[session], sent:[session], recoveries:[{id:recovery,date:session,created:1783771200}]};
-    const library = {history:{},files:[{id:'a'.repeat(24),name:'SARC0001',platform:'xbox',size:8192,modified:1783857600,checkpoint:{original:false,changes:['cash']}}]};
+    const library = {capacity:{limit:0,revision:''},history:{},files:[{id:'a'.repeat(24),name:'SARC0001',platform:'xbox',size:8192,modified:1783857600,checkpoint:{original:false,changes:['cash']}}]};
     await page.route('**/api/local-history', route=>route.fulfill({json:entries}));
     await page.route('**/api/local-library', route=>route.fulfill({json:library}));
     await page.route('**/api/local-history-note', route=>{
@@ -223,6 +223,17 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
       return route.fulfill({json:library.history[id]});
     });
     await page.evaluate(()=>historyDemo());
+    await page.route('**/api/local-checkpoint-limit',route=>{
+      assert.deepEqual(route.request().postDataJSON(),{limit:10,revision:''});
+      return route.fulfill({json:{limit:10,revision:'a'.repeat(24)}});
+    });
+    const quota=q('.history-storage');
+    await quota.locator('summary').click();
+    await quota.locator('input').fill('10');
+    await quota.locator('button').click();
+    await quota.locator('summary',{hasText:'1 / 10'}).waitFor();
+    await shot('checkpoint-storage');
+    await quota.locator('summary').click();
     const results=q('.local-recent > .dl-list').first(), selects=q('.history-controls select');
     const search=q('.history-controls input');
     await selects.last().selectOption('old');

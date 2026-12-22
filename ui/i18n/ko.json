@@ -1,4 +1,9 @@
 {
+"Checkpoint files": "체크포인트 파일",
+"Checkpoint limit": "체크포인트 한도",
+"Zero means unlimited. No copies are deleted automatically.": "0은 무제한입니다. 복사본은 자동으로 삭제되지 않습니다.",
+"Checkpoint limit reached. Review your copies or increase the limit in Save History.": "한도에 도달했습니다. 저장 기록에서 복사본을 확인하거나 한도를 늘리세요.",
+"Could not read or save the checkpoint limit. Existing copies are unchanged.": "한도를 읽거나 저장할 수 없습니다. 기존 복사본은 변경되지 않았습니다.",
 "Saved balances": "저장된 잔액",
 "Before edits. Includes blocked funds and excludes pending deposits.": "수정 전 금액입니다. 동결된 자금은 포함하고 대기 중인 입금은 제외합니다.",
 "Pending deposits with no sender recorded": "송금인이 기록되지 않은 대기 중인 입금",

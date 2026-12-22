@@ -1,4 +1,9 @@
 {
+"Checkpoint files": "Kontrol noktası dosyaları",
+"Checkpoint limit": "Kontrol noktası sınırı",
+"Zero means unlimited. No copies are deleted automatically.": "Sıfır, sınır olmadığı anlamına gelir. Kopyalar otomatik olarak silinmez.",
+"Checkpoint limit reached. Review your copies or increase the limit in Save History.": "Sınıra ulaşıldı. Kayıt geçmişinde kopyaları inceleyin veya sınırı artırın.",
+"Could not read or save the checkpoint limit. Existing copies are unchanged.": "Sınır okunamadı veya kaydedilemedi. Mevcut kopyalar değişmedi.",
 "Saved balances": "Kayıtlı bakiyeler",
 "Before edits. Includes blocked funds and excludes pending deposits.": "Düzenleme öncesi. Bloke tutarlar dahil, bekleyen yatırmalar hariçtir.",
 "Pending deposits with no sender recorded": "Göndereni kaydedilmemiş bekleyen yatırmalar",

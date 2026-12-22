@@ -1,4 +1,9 @@
 {
+"Checkpoint files": "Controlepuntbestanden",
+"Checkpoint limit": "Limiet voor controlepunten",
+"Zero means unlimited. No copies are deleted automatically.": "Nul betekent onbeperkt. Kopieën worden nooit automatisch verwijderd.",
+"Checkpoint limit reached. Review your copies or increase the limit in Save History.": "Limiet bereikt. Controleer je kopieën of verhoog de limiet in de opslaggeschiedenis.",
+"Could not read or save the checkpoint limit. Existing copies are unchanged.": "De limiet kon niet worden gelezen of opgeslagen. Bestaande kopieën zijn ongewijzigd.",
 "Saved balances": "Opgeslagen saldi",
 "Before edits. Includes blocked funds and excludes pending deposits.": "Vóór bewerkingen. Inclusief geblokkeerd geld, exclusief openstaande stortingen.",
 "Pending deposits with no sender recorded": "Openstaande stortingen zonder geregistreerde afzender",

@@ -1,4 +1,9 @@
 {
+"Checkpoint files": "チェックポイントファイル",
+"Checkpoint limit": "チェックポイントの上限",
+"Zero means unlimited. No copies are deleted automatically.": "0 は無制限です。コピーは自動で削除されません。",
+"Checkpoint limit reached. Review your copies or increase the limit in Save History.": "上限に達しました。セーブ履歴でコピーを確認するか、上限を増やしてください。",
+"Could not read or save the checkpoint limit. Existing copies are unchanged.": "上限を読み込めないか保存できません。既存のコピーに変更はありません。",
 "Saved balances": "保存時の残高",
 "Before edits. Includes blocked funds and excludes pending deposits.": "編集前の金額です。使用できない資金を含み、保留中の入金は除きます。",
 "Pending deposits with no sender recorded": "送金者の記録がない保留中の入金",

@@ -6994,6 +6994,43 @@ def checkpoint_info(folder, data=None):
         raise Fail('invalid_recovery_file') from None
 
 
+def checkpoint_limit():
+    """The optional cap only applies to explicit new checkpoints. It never evicts files."""
+    path = DATA / 'checkpoint-limit.json'
+    try:
+        if path.is_symlink():
+            raise ValueError()
+        try:
+            if path.stat().st_size > 512 or not path.is_file():
+                raise ValueError()
+        except FileNotFoundError:
+            return {'limit': 0, 'revision': ''}
+        cfg = json.loads(path.read_text('utf-8'))
+        if (not isinstance(cfg, dict) or set(cfg) != {'limit', 'revision'} or type(cfg['limit']) is not int
+                or not 0 <= cfg['limit'] <= 10000 or not re.fullmatch('[a-f0-9]{24}', cfg['revision'])):
+            raise ValueError()
+        return cfg
+    except (OSError, ValueError, TypeError, RecursionError):
+        raise Fail('checkpoint_settings') from None
+
+
+def set_checkpoint_limit(body):
+    if (not isinstance(body, dict) or set(body) != {'limit', 'revision'}
+            or type(body['limit']) is not int or not 0 <= body['limit'] <= 10000):
+        raise Fail('bad_request')
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        if checkpoint_limit()['revision'] != body['revision']:
+            raise Fail('selection_changed')
+        cfg = {'limit': body['limit'], 'revision': secrets.token_hex(12)}
+        try:
+            write_whole(DATA / 'checkpoint-limit.json', json.dumps(cfg), sync=True)
+        except OSError as exc:
+            raise Fail('checkpoint_settings') from exc
+        return cfg
+
+
 def local_checkpoint(body):
     """Create one independent library entry without opening it or changing the session."""
     with LOCK:
@@ -7021,6 +7058,11 @@ def local_checkpoint(body):
                     or path.read_bytes() != data):
                 raise Fail('invalid_recovery_file')
             return {'id': identity, 'duplicate': True}
+        limit = checkpoint_limit()['limit']
+        if limit:
+            copies = {x['id'] for x in local_edit_files() if x['checkpoint']}
+            if len(copies) >= limit:
+                raise Fail('checkpoint_limit')
         changes = [] if original else [str(c.get('label') or c.get('kind') or '')[:120]
                                        for c in (slot.get('changes') or [])[:60]]
         info = {'v': 1, 'original': original, 'sha256': digest, 'changes': changes}
@@ -11096,7 +11138,11 @@ class H(BaseHTTPRequestHandler):
                 labels = history_notes()
             except Fail:
                 labels = None  # still allow access to the saves
-            return self._send(200, {'files': files, 'history': labels})
+            try:
+                capacity = checkpoint_limit()
+            except Fail:
+                capacity = None
+            return self._send(200, {'files': files, 'history': labels, 'capacity': capacity})
         if path == '/api/local-history':
             with LOCK:
                 history = snapshot_history()
@@ -11757,6 +11803,8 @@ class H(BaseHTTPRequestHandler):
                                saved_at=saves[name]['savedAt'], note_key=download_note_key(session, name),
                                from_download=backup)
                 return self._send(200, public_state())
+            if path == '/api/local-checkpoint-limit':
+                return self._send(200, set_checkpoint_limit(body))
             if path == '/api/local-checkpoint':
                 return self._send(200, local_checkpoint(body))
             if path == '/api/local-reopen':

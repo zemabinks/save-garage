@@ -625,6 +625,8 @@
     removed_folder: 'Save Garage couldn’t keep the list of removed saves in this download’s folder. Nothing changed.',
     // 1.60.0 (importsend-160): the save of the download a file goes into isn't decrypted yet; the engine starts its decrypt
     recover_not_decrypted: 'That save of the download isn’t decrypted yet. Save Garage is decrypting it now. Your file and its edits stay as they are.',
+    checkpoint_limit: 'Checkpoint limit reached. Review your copies or increase the limit in Save History.',
+    checkpoint_settings: 'Could not read or save the checkpoint limit. Existing copies are unchanged.',
     history_protected: 'This copy or a recovery inside it is protected. Remove protection before deleting it.',
     history_unreadable: 'Save History labels could not be read. You can still open saves. Deletion is disabled to protect your copies.',
     history_write_failed: 'The label could not be saved. Check free space and folder permissions.',

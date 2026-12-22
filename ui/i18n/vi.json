@@ -1,4 +1,9 @@
 {
+"Checkpoint files": "Tệp điểm lưu",
+"Checkpoint limit": "Giới hạn điểm lưu",
+"Zero means unlimited. No copies are deleted automatically.": "Số 0 là không giới hạn. Không bản sao nào bị tự động xóa.",
+"Checkpoint limit reached. Review your copies or increase the limit in Save History.": "Đã đạt giới hạn. Hãy xem lại các bản sao hoặc tăng giới hạn trong lịch sử lưu.",
+"Could not read or save the checkpoint limit. Existing copies are unchanged.": "Không thể đọc hoặc lưu giới hạn. Các bản sao hiện có không thay đổi.",
 "Saved balances": "Số dư đã lưu",
 "Before edits. Includes blocked funds and excludes pending deposits.": "Trước chỉnh sửa. Bao gồm tiền bị khóa và không tính khoản gửi đang chờ.",
 "Pending deposits with no sender recorded": "Khoản gửi đang chờ không có thông tin người gửi",

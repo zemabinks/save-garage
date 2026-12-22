@@ -51,6 +51,44 @@
     dialog.showModal();
   }
 
+  function checkpointStorage(tools,library,{api,T,errors},sizes) {
+    if (library.capacity===undefined) return;
+    const copies=(library.files||[]).filter(f=>f.checkpoint);
+    const used=copies.reduce((sum,f)=>sum+f.size,0);
+    const count=new Set(copies.map(f=>f.id)).size;
+    const details=document.createElement('details');
+    details.className='dl-more history-storage';
+    details.innerHTML=`<summary></summary>
+      <form class="row"><label><span>Checkpoint limit</span>
+      <input type="number" min="0" max="10000" required step="1"></label>
+      <button class="btn small" type="submit">Save</button></form>
+      <p class="note">Zero means unlimited. No copies are deleted automatically.</p>
+      <p class="note" role="status"></p>`;
+    tools.append(details);
+    const summary=details.querySelector('summary'), form=details.querySelector('form');
+    const input=form.querySelector('input'), save=form.querySelector('button'), status=details.querySelector('[role=status]');
+    let cfg=library.capacity;
+    const show=()=>{
+      const amounts=cfg?.limit ? count+' / '+cfg.limit : String(count);
+      summary.textContent=T('Checkpoint files')+' · '+amounts+' · '+sizes.format(used);
+      if (cfg) input.value=cfg.limit;
+      else { form.hidden=true; status.textContent=T(errors.checkpoint_settings); }
+    };
+    show();
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if (!cfg || save.disabled || !form.reportValidity()) return;
+      input.disabled=save.disabled=true;
+      status.textContent='';
+      try {
+        cfg=await api('/api/local-checkpoint-limit',{limit:input.valueAsNumber,revision:cfg.revision});
+        show(); status.textContent=T('Saved');
+      } catch (err) {
+        status.textContent=T(errors[err.code]||errors.checkpoint_settings);
+      } finally { input.disabled=save.disabled=false; }
+    };
+  }
+
   function mount(box, history, library, {api, T, ic, errors}) {
     const rows = [], labels = library.history || {};
     const files = new Map((library.files || []).map(f => [f.id, f]));
@@ -159,6 +197,7 @@
       unavailable.textContent = T(errors.history_unreadable);
       tools.append(unavailable);
     }
+    checkpointStorage(tools,library,{api,T,errors},sizes);
     const groups = [...box.children];
     const results = document.createElement('ul');
     results.className = 'dl-list';
@@ -174,8 +213,8 @@
       for (const row of ordered) {
         const label = window.SGPrivacy?.on('titles') ? {} : row.label;
         const slot = window.SGPrivacy?.on('titles') ? {} : row.file?.note;
-        const words = [row.file?.name, row.file?.platform || (row.file ? '' : 'PS5'), row.date.textContent,
-          row.item.querySelector('.dl-title')?.textContent, label.name, label.note, slot?.name, slot?.note];
+        const words = [window.SGPrivacy?.on('titles') ? '' : row.file?.name, row.file?.platform || (row.file ? '' : 'PS5'), row.date.textContent,
+          window.SGPrivacy?.on('titles') ? '' : row.item.querySelector('.dl-title')?.textContent, label.name, label.note, slot?.name, slot?.note];
         const shown = (!kind || kind === row.kind || (kind === 'protected' && row.label.protected) ||
           (kind === 'checkpoint' && row.file?.checkpoint?.original === false) ||
           (kind === 'original' && row.file?.checkpoint?.original) || (kind === 'sent' && row.sent)) && (!q || words.join(' ').toLocaleLowerCase().includes(q));

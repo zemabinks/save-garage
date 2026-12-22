@@ -1,4 +1,9 @@
 {
+"Checkpoint files": "检查点文件",
+"Checkpoint limit": "检查点上限",
+"Zero means unlimited. No copies are deleted automatically.": "0 表示不限制。不会自动删除副本。",
+"Checkpoint limit reached. Review your copies or increase the limit in Save History.": "已达到上限。请在存档历史中检查副本或提高上限。",
+"Could not read or save the checkpoint limit. Existing copies are unchanged.": "无法读取或保存上限。现有副本未更改。",
 "Saved balances": "已保存的余额",
 "Before edits. Includes blocked funds and excludes pending deposits.": "编辑前的金额。包括被冻结的资金，不包括待处理的存款。",
 "Pending deposits with no sender recorded": "未记录汇款人的待处理存款",

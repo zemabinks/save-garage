@@ -1,4 +1,9 @@
 {
+"Checkpoint files": "Файлы контрольных точек",
+"Checkpoint limit": "Лимит контрольных точек",
+"Zero means unlimited. No copies are deleted automatically.": "Ноль означает отсутствие лимита. Копии не удаляются автоматически.",
+"Checkpoint limit reached. Review your copies or increase the limit in Save History.": "Лимит достигнут. Проверьте копии или увеличьте лимит в истории сохранений.",
+"Could not read or save the checkpoint limit. Existing copies are unchanged.": "Не удалось прочитать или сохранить лимит. Существующие копии не изменены.",
 "Saved balances": "Сохранённые суммы",
 "Before edits. Includes blocked funds and excludes pending deposits.": "До правок. Включает заблокированные средства и исключает ожидающие зачисления.",
 "Pending deposits with no sender recorded": "Ожидающие зачисления без указанного отправителя",

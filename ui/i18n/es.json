@@ -1,4 +1,9 @@
 {
+"Checkpoint files": "Archivos de respaldo",
+"Checkpoint limit": "Límite de copias",
+"Zero means unlimited. No copies are deleted automatically.": "Cero significa sin límite. No se eliminan copias automáticamente.",
+"Checkpoint limit reached. Review your copies or increase the limit in Save History.": "Límite alcanzado. Revisa las copias o aumenta el límite en el historial de partidas.",
+"Could not read or save the checkpoint limit. Existing copies are unchanged.": "No se pudo leer o guardar el límite. Las copias existentes no han cambiado.",
 "Saved balances": "Saldos guardados",
 "Before edits. Includes blocked funds and excludes pending deposits.": "Antes de los cambios. Incluye fondos bloqueados y excluye depósitos pendientes.",
 "Pending deposits with no sender recorded": "Depósitos pendientes sin remitente registrado",

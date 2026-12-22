@@ -61,6 +61,33 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(list(self.source.parent.iterdir()), [self.source])
         self.assertEqual(self.file.read_bytes(), self.edited)
 
+    def test_capacity_stops_new_checkpoints_without_deleting_copies(self):
+        code, first = self.checkpoint()
+        self.assertEqual(code, 200)
+        storage = post('/api/local-checkpoint-limit', dict(limit=1, revision=''))
+        self.assertEqual(storage[0], 200, storage)
+        self.assertEqual(self.checkpoint()[1]['id'], first['id'])  # duplicate at capacity
+        code, error = self.checkpoint(original=True)
+        self.assertEqual(code, 409)
+        self.assertEqual(error['error'], 'checkpoint_limit')
+        self.assertEqual((self.source.parent / first['id'] / 'edited' / 'SARC0003').read_bytes(), self.edited)
+        self.assertEqual(post('/api/local-checkpoint-limit', dict(limit=0, revision=''))[0], 409)
+        revision = storage[1]['revision']
+        for limit in [True, -1, 10001, '3', 1.5]:
+            self.assertEqual(post('/api/local-checkpoint-limit', dict(limit=limit, revision=revision))[0], 409)
+        self.assertEqual(post('/api/local-checkpoint-limit', dict(limit=0, revision=revision))[0], 200)
+        self.assertEqual(self.checkpoint(original=True)[0], 200)
+        self.assertEqual(self.file.read_bytes(), self.edited)
+
+    def test_broken_settings_do_not_erase_protections_or_hide_copies(self):
+        code, first = self.checkpoint()
+        self.assertEqual(code, 200)
+        (app.DATA / 'checkpoint-limit.json').write_text('broken')
+        self.assertEqual(self.checkpoint(original=True)[0], 409)
+        self.assertIn(first['id'], [x['id'] for x in app.local_edit_files()])
+        self.assertEqual(post('/api/local-checkpoint-limit', dict(limit=0, revision=''))[0], 409)
+        self.assertEqual((app.DATA / 'checkpoint-limit.json').read_text(), 'broken')
+
     def test_substituted_valid_save_rejected(self):
         code, copy = self.checkpoint()
         self.assertEqual(code, 200, copy)
