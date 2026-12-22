@@ -5168,8 +5168,9 @@
         ${pendingDec(s) ? `<h1 id="save-h">${esc(label(s))}</h1>` : `<h1 id="save-h" data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(s))}</span><span data-private-mask="titles" data-no-i18n>•••</span></h1>`}
         ${noteBlock(s, 'head')}
         ${home ? removeSaveBtn(s, st) : ''}
-        ${home ? saveInfo(s) + exportRow(s) : ''}
-        ${home ? `${st.user?.name ? `<p>PS5 account: <strong>${esc(st.user.name)}</strong></p>` : ''}
+        ${home ? saveInfo(s) : ''}
+        ${home ? exportRow(s) : ''}
+        ${home ? `${st.user?.name ? `<p data-private="accounts">PS5 account: <strong>${esc(st.user.name)}</strong></p>` : ''}
         ${st.titleCopy?.several ? `<p>Game copy: <strong>${gtaCopy(st.titleCopy.title, st.titleCopy.region)}</strong></p>` : ''}
         ${pendingDec(s) ? '' : `<p>${moneySummary(s) || 'No money balances in this save'}.${overallOf(s) != null ? ` 100% completion: <strong>${nf2.format(overallOf(s))}%</strong>${afterOf(s) != null ? `, <strong class="gold">${nf2.format(afterOf(s))}%</strong> after your edits` : ''}.` : ''}${isAuto(s) ? ' Continue in the game loads this save.' : ''}${s.modified && !st.localEdit ? ' This save has edits waiting to be sent.' : ''}</p>`}` : ''}</section>`;
     // the Autosave, said plainly where it is chosen: edits to it were the ones players lost (1.52.0), a manual save keeps them
