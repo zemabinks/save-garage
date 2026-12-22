@@ -167,6 +167,20 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
     assert.equal(narrow[2], 630);
     await page.evaluate(() => refreshStudio());
     assert.deepEqual(await position(), narrow);
+    // A repeat refresh should not construct discarded copies of the live vehicle cards.
+    const parsedCards = await page.evaluate(() => {
+      const proto=Element.prototype, desc=Object.getOwnPropertyDescriptor(proto,'innerHTML');
+      let cards=0;
+      Object.defineProperty(proto,'innerHTML',{...desc,set(text) {
+        if (typeof text==='string' && text.includes('class="st-cars"')) cards++;
+        desc.set.call(this,text);
+      }});
+      try { refreshStudio(); } finally { Object.defineProperty(proto,'innerHTML',desc); }
+      return cards;
+    });
+    assert.equal(parsedCards,0);
+    assert.deepEqual(await position(),narrow);
+    assert.equal(await page.locator('.st-car[aria-pressed=true]').getAttribute('data-car'),picked[3]);
     if (await page.evaluate(() => busy())) {
       await page.waitForFunction(() => !!window.pending);
       await page.evaluate(() => { pending.ok(); window.pending = null; });

@@ -21492,7 +21492,15 @@
   const stCount = (s, car) => new Set([...Object.keys(gePicks(s.file, car)), ...Object.keys(geSwaps(s.file, car)),
     ...Object.entries(pmStore(s.file, car, false)).filter(([, m]) => m && !m.saved).map(([k]) => 'mm:' + k),
     ...(car.kind === 'car' && gaDraft(s.file).finish?.[car.v.key] ? ['paint:finish'] : [])]).size;
-  function stEditor(s, plan) {
+  // Compare the entire generated strip including the selected vehicle, art and labels.
+  // Cache only on the mounted element. A new editor or a changed strip always rebuilds it.
+  function stStrip(html, refresh) {
+    if (!refresh) return html;
+    refresh.html = html;
+    refresh.same = refresh.previous === html;
+    return refresh.same ? '<aside class="st-strip"></aside>' : html;
+  }
+  function stEditor(s, plan, refresh) {
     const E = S.ga.ge, cars = geCars(s, plan), X = gaIndex(S.garage[s.file]);
     if (!cars.length) { ST.on = false; return geEditor(s, plan); }
     if (!cars.some(c => c.id === E.sel)) E.sel = cars[0].id;
@@ -21502,14 +21510,14 @@
     const car = cars.find(c => c.id === E.sel);
     if (typeof stHqWay === 'function') {
       const hq = mmHqSpec(s.file, car);
-      if (stHqWay(car, hq)) return stEditorHq(s, cars, X, car, hq);
+      if (stHqWay(car, hq)) return stEditorHq(s, cars, X, car, hq, refresh);
     }
     const info = stInfo(s, car), vw = GE.viewer, src = geSource(car);
     const loaded = !!vw && GE.key.startsWith(car.id + '|');
     const canWrite = car.kind === 'car' ? !!car.v.modEdit : car.kind === 'add' ? car.a.record === 'donor' && !car.a.edition && !car.a.standout : false;
     const expOn = gaExpOn(s.file), live = (canWrite && expOn) || car.kind === 'model';
-    const total = cars.reduce((n, c) => n + (c.kind === 'model' ? 0 : stCount(s, c)), 0);
-    const edited = cars.filter(c => c.kind !== 'model' && stCount(s, c)).length;
+    const counts = cars.map(c => c.kind === 'model' ? 0 : stCount(s, c));
+    const total = counts.reduce((sum,n) => sum+n, 0), edited = counts.filter(Boolean).length;
     const byCat = {}, every = [...info.slots, ...stExtraSlots(s, car)], cd = stCarData(car.model), no3d = new Set(cd?.n || []);
     for (const sl of every) { const g = stSlotGroup(sl); (byCat[stCatOf(g)] ||= []).push([g, sl]); }
     // EXPCODES' FORK: a list none of whose options the 3D view can draw says so on its row
@@ -21592,7 +21600,7 @@
       const tail = k === 'paint' ? stCarbonUi(s, car, live) : k === 'wheels' ? stFitMove(s, car, X) : '';     // EXPCODES' FORK: FULL CARBON, after the part finishes; 1.57.0 FITMENT FROM OTHER CARS after the wheels
       panel = `<div class="st-list">${k === 'paint' || k === 'lights' || k === 'plate' ? extra + groups : groups + extra}${tail}${empty}</div>`;
     }
-    const strip = cars.map(c => { const n = c.kind === 'model' ? 0 : stCount(s, c);
+    const strip = cars.map((c,i) => { const n = counts[i];
       return `<button type="button" class="st-car${c.id === car.id ? ' is-on' : ''}" data-act="st-car" data-car="${esc(c.id)}" aria-pressed="${c.id === car.id}" title="${esc(`${c.label} · ${c.where}`)}">
         <span class="st-car-pic">${gaPicImg(c.kind === 'add' ? gaPickModel(X.byId.get(c.model), c.a) : X.byId.get(c.model), c.v)}</span>
         <span class="st-car-t"><span class="st-car-n" data-no-i18n>${esc(c.label)}</span><span class="st-car-s">${esc(c.where)}</span></span>${n ? '<span class="st-car-dot"></span>' : ''}</button>`; }).join('');
@@ -21615,7 +21623,7 @@
         ${typeof stHqBar === 'function' ? stHqBar(s, car, 'save', total) : ''}
         <button type="button" class="st-done" data-act="st-exit">${ic('check')}${esc(T('Done'))}</button>
       </header>
-      <aside class="st-strip" aria-label="${esc(T('Your cars'))}"><div class="st-strip-h"><b>${esc(T('Your cars'))}</b><span>${nf.format(cars.length)}</span></div><button type="button" class="st-allb st-find" data-act="st-find-car" aria-haspopup="dialog" title="${esc(T('Search vehicles'))}">${ic('search')}${esc(T('Search vehicles'))}</button><button type="button" class="st-allb${ST.all ? ' is-on' : ''}" title="${esc(T('All vehicles'))}" data-act="st-all" aria-pressed="${ST.all}">${ic('car')}${esc(T('All vehicles'))}<span>${nf.format(stVehicleIds().length)}</span></button><div class="st-cars">${strip}</div></aside>
+      ${stStrip(`<aside class="st-strip" aria-label="${esc(T('Your cars'))}"><div class="st-strip-h"><b>${esc(T('Your cars'))}</b><span>${nf.format(cars.length)}</span></div><button type="button" class="st-allb st-find" data-act="st-find-car" aria-haspopup="dialog" title="${esc(T('Search vehicles'))}">${ic('search')}${esc(T('Search vehicles'))}</button><button type="button" class="st-allb${ST.all ? ' is-on' : ''}" title="${esc(T('All vehicles'))}" data-act="st-all" aria-pressed="${ST.all}">${ic('car')}${esc(T('All vehicles'))}<span>${nf.format(stVehicleIds().length)}</span></button><div class="st-cars">${strip}</div></aside>`, refresh)}
       <section class="st-view">
         <div class="st-stage" data-ge3d-host data-no-i18n tabindex="0" role="img" aria-label="${esc(`${T('3D model')}: ${car.label}`)}"></div>
         <div class="st-cams" role="group" aria-label="${esc(T('View controls'))}">${cam('left', 'Turn left', '⟲')}${cam('in', 'Zoom in', ic('plus'))}${cam('reset', 'Reset view', ic('refresh'))}${cam('out', 'Zoom out', ic('minus'))}${cam('right', 'Turn right', '⟳')}<button type="button" data-act="ge-photo" aria-haspopup="dialog" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Photo mode'))}" title="${esc(T('Photo mode'))}">${ic('camera')}</button><button type="button" data-act="ge-spin" aria-pressed="${!!vw?.spin}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Turntable'))}" title="${esc(T('Turntable'))}">${ic('refresh')}</button>${vw?.hasSirens ? `<button type="button" data-act="ge-lights" aria-pressed="${!!vw.sirens.on}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Light bar'))}" title="${esc(T('Light bar'))}">${ic('sparkles')}</button>` : ''}<button type="button" class="st-solo" data-act="pm-solo" aria-pressed="${!!GE.solo}" ${loaded && !GE.busy ? '' : 'disabled'} title="${esc(T('Hide this car and show only the parts from other cars. Click one to hide or remove it.'))}">${esc(T(GE.solo ? 'Show car' : 'Parts only'))}</button></div>
@@ -24989,15 +24997,15 @@
     });
     return found;
   }
-  function stEditorHq(s, cars, X, car, hq) {
+  function stEditorHq(s, cars, X, car, hq, refresh) {
     const E = S.ga.ge;
     if (ST.help == null) { try { ST.help = localStorage.getItem('sg-st-help') === '1'; ST.swList = localStorage.getItem('sg-st-swlist') === '1'; } catch { ST.help = false; } }
     const info = stInfoHq(s, car), vw = GE.viewer;
     const loaded = !!vw && GE.key.startsWith(car.id + '|');
     const canWrite = car.kind === 'car' ? !!car.v.modEdit : car.kind === 'add' ? car.a.record === 'donor' && !car.a.edition && !car.a.standout : false;
     const live = (canWrite && gaExpOn(s.file)) || car.kind === 'model';
-    const total = cars.reduce((n, c) => n + (c.kind === 'model' ? 0 : stCountHq(s, c)), 0);
-    const edited = cars.filter(c => c.kind !== 'model' && stCountHq(s, c)).length;
+    const counts = cars.map(c => c.kind === 'model' ? 0 : stCountHq(s, c));
+    const total = counts.reduce((sum,n) => sum+n, 0), edited = counts.filter(Boolean).length;
     const src = geSource(car);
     const CH = hq && hq !== 'wait' ? stChModel(s, car) : null;   // EXPCODES' FORK: EVERY CATEGORY
     const base = CH ? stInfo(s, car) : info;
@@ -25151,7 +25159,7 @@
       }[k]?.() || '') + (k === 'paint' ? geFinishUi(s.file, car, true) : '') + (k === 'car' && CH ? stHandUiHq(s, car, CH, X) : '') + (k === 'car' ? stArmorUi(s, car) : '');
       panel = `<div class="st-list">${k === 'paint' || k === 'lights' || k === 'plate' || k === 'wheels' ? extra + groups : groups + extra}${!groups && !extra ? `<p class="st-note">${esc(T(info.slots.length ? 'Nothing to change here on this car.' : 'Looking up this car’s parts…'))}</p>` : ''}</div>`;
     }
-    const strip = cars.map(c => { const n = c.kind === 'model' ? 0 : stCountHq(s, c);
+    const strip = cars.map((c,i) => { const n = counts[i];
       return `<button type="button" class="st-car${c.id === car.id ? ' is-on' : ''}" data-act="st-car" data-car="${esc(c.id)}" aria-pressed="${c.id === car.id}" title="${esc(`${c.label} · ${c.where}`)}">
         <span class="st-car-pic">${gaPicImg(c.kind === 'add' ? gaPickModel(X.byId.get(c.model), c.a) : X.byId.get(c.model), c.v)}</span>
         <span class="st-car-t"><span class="st-car-n" data-no-i18n>${esc(c.label)}</span><span class="st-car-s">${esc(c.where)}${c.kind === 'car' && !c.v.modEdit ? ` · ${esc(T('shown only'))}` : ''}</span></span>${n ? '<span class="st-car-dot"></span>' : ''}</button>`; }).join('');
@@ -25171,7 +25179,7 @@
         <button type="button" class="st-save" data-act="save" ${dirty(s) ? '' : 'disabled'} title="${esc(T(dirty(s) ? 'Write every change into this save (Save edits to this save)' : 'Nothing to save: no change on a car the save can take'))}">${ic(dirty(s) || !total ? 'save' : 'check')}${esc(T(dirty(s) || !total ? 'Save' : 'Saved'))}</button>
         <button type="button" class="st-done" data-act="st-exit">${ic('check')}${esc(T('Done'))}</button>
       </header>
-      <aside class="st-strip" aria-label="${esc(T('Your cars'))}"><div class="st-strip-h"><b>${esc(T('Your cars'))}</b><span>${nf.format(cars.length)}</span></div><button type="button" class="st-allb st-find" data-act="st-find-car" aria-haspopup="dialog" title="${esc(T('Search vehicles'))}">${ic('search')}${esc(T('Search vehicles'))}</button><button type="button" class="st-allb${ST.all ? ' is-on' : ''}" title="${esc(T('All vehicles'))}" data-act="st-all" aria-pressed="${!!ST.all}">${ic('car')}${esc(T('All vehicles'))}<span>${nf.format(stVehicleIds().length)}</span></button><div class="st-cars">${strip}</div></aside>
+      ${stStrip(`<aside class="st-strip" aria-label="${esc(T('Your cars'))}"><div class="st-strip-h"><b>${esc(T('Your cars'))}</b><span>${nf.format(cars.length)}</span></div><button type="button" class="st-allb st-find" data-act="st-find-car" aria-haspopup="dialog" title="${esc(T('Search vehicles'))}">${ic('search')}${esc(T('Search vehicles'))}</button><button type="button" class="st-allb${ST.all ? ' is-on' : ''}" title="${esc(T('All vehicles'))}" data-act="st-all" aria-pressed="${!!ST.all}">${ic('car')}${esc(T('All vehicles'))}<span>${nf.format(stVehicleIds().length)}</span></button><div class="st-cars">${strip}</div></aside>`, refresh)}
       <section class="st-view">
         <div class="st-stage" data-ge3d-host data-no-i18n tabindex="0" role="img" aria-label="${esc(`${T('3D model')}: ${car.label}`)}"></div>
         ${ST.cat === 'discover' && ST.rz && !ST.g && !ST.all ? `<div class="st-rz"><div class="st-rz-host" data-rz-host aria-busy="true" data-no-i18n></div><span class="st-rz-cap">${esc(T('Randomizer'))} · ${nf.format(ST.rz.rows?.length || 0)} ${esc(T('random parts'))} · ${esc(T('click a part to put it on your car'))}</span></div>` : ''}
@@ -29143,7 +29151,10 @@
     const had = old.contains(document.activeElement) ? focusKey(document.activeElement) : null;
     // EXPCODES' FORK: a search box being typed in keeps its caret across the redraw (the studio's search over every vehicle)
     const caret = had && document.activeElement.matches?.('input[type="search"]') ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-    const t = document.createElement('div'); t.innerHTML = (S.ga.sub === 'merge' ? mmEditor : geEditor)(s, gaPlan(s.file));   // EXPCODES' FORK: Merge Cars
+    const strip = old.querySelector(':scope > .st-strip');
+    const refresh = {previous:strip?.stMarkup};
+    const t = document.createElement('div'), plan = gaPlan(s.file);
+    t.innerHTML = ST.on ? stEditor(s, plan, refresh) : (S.ga.sub === 'merge' ? mmEditor : geEditor)(s, plan);   // EXPCODES' FORK: Merge Cars
     const neu = t.firstElementChild, host = neu.querySelector('[data-ge3d-host]');
     if (GE.el && host) host.append(GE.el);
     // Loading a mesh must not close a catalog or interrupt a local file read.
@@ -29156,7 +29167,7 @@
     }
     // Keep the live strip and its thumbnails in place through loading, including
     // an in-progress trackpad scroll. The parts panel has its own navigation.
-    const strip = old.querySelector(':scope > .st-strip'), nextStrip = neu.querySelector(':scope > .st-strip');
+    const nextStrip = neu.querySelector(':scope > .st-strip');
     if (strip && nextStrip) {
       const cars = strip.querySelector('.st-cars'), top = cars.scrollTop, left = cars.scrollLeft;
       const scroll = ['.st-top', '.st-rail', '.st-cams'].map(selector => {
@@ -29167,7 +29178,8 @@
       for (const child of [...old.childNodes]) if (child !== strip) child.remove();
       while (neu.firstChild !== nextStrip) strip.before(neu.firstChild);
       while (neu.lastChild !== nextStrip) strip.after(neu.lastChild);
-      if (!strip.isEqualNode(nextStrip)) morph(strip, nextStrip);
+      if (!refresh.same && !strip.isEqualNode(nextStrip)) morph(strip, nextStrip);
+      strip.stMarkup = refresh.html;
       if (cars.scrollTop !== top) cars.scrollTop = top;
       if (cars.scrollLeft !== left) cars.scrollLeft = left;
       for (const [selector, y, x] of scroll) {
