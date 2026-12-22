@@ -92,3 +92,53 @@ class Community(unittest.TestCase):
             self.assertFalse(client.enabled())
             with self.assertRaises(ValueError):
                 self.call('browse')
+
+    def test_editor_bridge(self):
+        from test_recovery import app, post
+        local = '/api/creations'
+        service = '/api/local-community'
+        with patch.object(app, 'DATA', self.root):
+            meta = dict(name='Local', description='', author='', tags='', collection='Private', favorite=False)
+            status, created = post(local, dict(op='add', kind='outfit', value=self.code, meta=meta))
+            self.assertEqual(status, 200)
+            self.assertTrue(created['publisher'])
+            self.assertNotIn('x'*48, json.dumps(created))
+            status, published = post(service, dict(op='publish', entry=self.entry))
+            self.assertEqual(status, 200)
+            self.assertNotIn('Private', json.dumps(published))
+            with patch.dict(os.environ, SAVEGARAGE_COMMUNITY_OWNER=''):
+                self.assertFalse(post(local, dict(op='list'))[1]['publisher'])
+                reply = post(service, dict(op='browse'))[1]
+                self.assertFalse(reply['items'][0]['mine'])
+                self.assertNotIn('value', reply['items'][0])
+                self.assertIn('error', post(service, dict(op='publish', entry=self.entry))[1])
+            with patch.dict(os.environ, SAVEGARAGE_COMMUNITY_PORT=''):
+                self.assertIn('error', post(service, dict(op='browse'))[1])
+                self.assertEqual(post(local, dict(op='list'))[1], {'items': [created['item']]})
+            for endpoint in (local, service):
+                self.assertEqual(post(endpoint, dict(op='browse', query='a' * 170000))[1]['error'], 'bad_request')
+
+    def test_untrusted_reply(self):
+        item = self.call('publish', entry=self.entry)['item']
+        with patch.object(client.http.client, 'HTTPConnection') as transport:
+            response = transport.return_value.getresponse.return_value
+            response.status = 200
+            def answer(**fields):
+                response.read.return_value = json.dumps(dict(dict(version=1, items=[item], more=False),
+                                                            **fields)).encode()
+            answer(private='not a public field')
+            result = self.call('browse')
+            self.assertEqual(set(result), {'items', 'version', 'more'})
+            self.assertNotIn('value', result['items'][0])
+            for bad in [dict(version=True), dict(version=2), dict(more='yes'),
+                        dict(items=[dict(item, author='/Users/test/private')]),
+                        dict(items=[dict(item, count=-1)]), dict(items=[dict(item, target='12345678')])]:
+                with self.subTest(bad=list(bad)), self.assertRaises(ValueError):
+                    answer(**bad)
+                    self.call('browse')
+            answer(item=dict(item, id='d'*32))
+            with self.assertRaises(ValueError):
+                self.call('get', id=item['id'])
+            answer(item=dict(item, target='jason'))
+            with self.assertRaises(ValueError):
+                self.call('get', id=item['id'])

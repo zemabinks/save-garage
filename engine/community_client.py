@@ -80,28 +80,50 @@ def request(body):
         if response.status != 200 or len(raw) > MAX_REPLY:
             raise ValueError('community_rejected')
         result = json.loads(raw)
-        if not isinstance(result, dict) or result.get('version') != 1:
-            raise ValueError('community_version')
-        if command['op'] in ('publish', 'edit', 'get'):
-            item = result['item']
-            safe, target, count = entry({k: item[k] for k in (*PUBLIC, 'kind', 'value')})
-            result['item'] = {**summary(item), **safe, 'target':target, 'count':count}
-        if command['op'] == 'browse':
-            creations.require(isinstance(result['items'], list) and len(result['items']) <= 12)
-            result['items'] = [summary(x) for x in result['items']]
-        return result
+        return validated_reply(command, result)
     except (OSError, http.client.HTTPException, KeyError, TypeError, RecursionError) as err:
         raise ValueError('community_unavailable') from err
     finally:
         connection.close()
 
 
+def validated_reply(command, result):
+    """Return only the fields the editor consumes, even from a local service."""
+    check = creations.require
+    if not isinstance(result, dict) or type(result.get('version')) is not int or result['version'] != 1:
+        raise ValueError('community_version')
+    op = command['op']
+    if op == 'browse':
+        check(isinstance(result['items'], list) and len(result['items']) <= 12 and type(result['more']) is bool)
+        return dict(version=1, items=[summary(x) for x in result['items']], more=result['more'])
+    if op in ('delete', 'report'):
+        field = 'deleted' if op == 'delete' else 'reported'
+        check(result[field] is True)
+        return {'version': 1, field: True}
+    item = result['item']
+    fields = summary(item)
+    if op != 'publish':
+        check(fields['id'] == command['id'])
+    safe, target, count = entry({k: item[k] for k in (*PUBLIC, 'kind', 'value')})
+    check(fields['target'] == target and fields['count'] == count)
+    check(fields['hq'] == (safe['kind'] == 'preset' and not safe['value'].get('format')))
+    if op in ('publish', 'edit'):
+        check(fields['mine'] and safe == command['entry'])
+    return dict(version=1, item={**fields, **safe})
+
+
 def summary(x):
-    creations.require(isinstance(x, dict) and x['kind'] in KINDS and isinstance(x['target'], str) and
-                      re.fullmatch('lucia|jason|[a-f0-9]{8}', x['target']) and type(x['count']) is int)
+    check = creations.require
+    check(isinstance(x, dict) and x['kind'] in KINDS and isinstance(x['target'], str))
+    if x['kind'] in ('character', 'outfit'):
+        check(x['target'] in ('lucia', 'jason'))
+    else:
+        check(re.fullmatch('[a-f0-9]{8}', x['target']))
+    check(type(x['count']) is int and 0 <= x['count'] <= creations.LIMIT)
     validate({'op': 'get', 'id': x['id']})
     for k in PUBLIC:
-        creations.text(x[k], creations.FIELDS[k])
-    creations.require(type(x['mine']) is bool and type(x['hq']) is bool and
-                      all(type(x[k]) is int and 0 <= x[k] < 2**53 for k in ('published', 'modified')))
+        check(creations.text(x[k], creations.FIELDS[k]) == x[k] and not UNSAFE.search(x[k]))
+    check(x['name'] and type(x['mine']) is bool and type(x['hq']) is bool)
+    check(not x['hq'] or x['kind'] == 'preset')
+    check(all(type(x[k]) is int and 0 <= x[k] < 2**53 for k in ('published', 'modified')))
     return {k:x[k] for k in (*PUBLIC, 'kind', 'id', 'mine', 'published', 'modified', 'hq', 'target', 'count')}
