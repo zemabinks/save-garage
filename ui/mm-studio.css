@@ -548,6 +548,8 @@ body.st-open #toast { z-index: 960; }
 .st-scale input:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 .st-scale input:disabled { opacity:.5; cursor:default; }
 .st-scale-ends { grid-column:1 / -1; display:flex; justify-content:space-between; margin-top:-.28rem; font-size:.72rem; font-variant-numeric:tabular-nums; }
+.st-height-quick { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:.3rem; }
+.st-height-quick .st-chip { white-space:normal; overflow-wrap:anywhere; max-width:100%; min-height:2.25rem; }
 .st-scale-help, .st-scale-shift { grid-column:1 / -1; overflow-wrap:anywhere; }
 .st-scale-help { opacity:.84; }
 .st-scale-shift b { white-space:nowrap; }

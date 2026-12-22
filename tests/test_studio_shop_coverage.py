@@ -2305,6 +2305,9 @@ for(const [id,axis,tag] of [[0x5dabd1fe,'front','f'],[0xd2ba6a19,'rear','r'],[0x
   x.cur=opts[0];M.words=[x.cur];
   const html=stFitRange(s,car,M,x,'Height');
   assert(html.includes('value="60" data-st-scale="'+id+'"'));
+  for(const stop of [0,30,60]) assert(html.includes('data-height-stop="'+stop+'"'));
+  assert(html.includes('aria-pressed="true"'));
+  assert(html.includes('Air +0.05'));
   assert(html.includes(({f:'Front axle',r:'Rear axle',a:'Both axles'})[tag]));
   M.words.push(x.cur);assert.equal(scale(),null);M.words.pop();
   pending.specs={test:'00000000'};assert.equal(scale(),null);delete pending.specs;

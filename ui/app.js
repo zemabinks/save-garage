@@ -22911,6 +22911,17 @@
     if (b.dataset.act === 'st-cat' && b.dataset.cat === 'presets') { presetError = ''; ensureStudioPresets(); }
     const a = b.dataset.act, s = slotOf(S.slot);
     if (!s) return;
+    if (a === 'st-height') {
+      const el = b.closest('.st-scale')?.querySelector('[data-st-scale]');
+      if (!el || b.disabled || ST.fitDrag) return;
+      const drag = stFitStart(el), index = Number(b.dataset.heightStop);
+      if (!drag || ![0,30,60].includes(index) || !drag.stops[index] ||
+          String(drag.stops[index].w ?? '') !== b.dataset.heightWord) return;
+      el.value = index;
+      stFitTrial(el);
+      stFitEnd(true); // the same guarded option click, preview and Undo as the slider
+      return;
+    }
     if (a === 'st-find-car') { stFindCar(s, b); return; }
     if (a === 'st-standard-list') {
       if (stOpenStandardList(s.file, geCar(), b.dataset.slot)) geRefresh();
@@ -26218,6 +26229,7 @@
         const delta = signed(v), extra = air.length ? ' · ' + T('Air') + ' ' + signed(air[0][3]) : '';
         stops.set(n, {w, raw: delta + extra + ' · ' + w.toString(16).padStart(8, '0'), delta});
       }
+      if (stops.size !== 61) return null;
       return Array.from({length: 61}, (_, i) => stops.get(i - 30));
     }
     if (x.id === 0x45331854) {
@@ -26325,11 +26337,20 @@
     const axle = front || x.id === 0x5dabd1fe ? T('Front axle') : x.id === 0xd2ba6a19 ? T('Rear axle') : T('Both axles');
     const help = ride ? T('Height uses the game value. Air suspension is saved with the option where shown.')
       : front ? T('Primary / secondary spacing. Only primary spacing moves these wheels. A dash means no value.') : '';
+    // Endpoints and factory are actual entries, including each option's air value.
+    // These are shortcuts to the existing list, never a new suspension recipe.
+    const quick = ride ? [0,30,60].map(index => {
+      const option = stops[index], text = option.w == null ? T('Factory') : option.raw.split(' · ').slice(0,-1).join(' · ');
+      return `<button type="button" class="st-chip${index === i ? ' is-on' : ''}" data-act="st-height"
+        data-height-stop="${index}" data-height-word="${option.w ?? ''}" aria-pressed="${index === i}" title="${esc(option.raw)}"${off ? ' disabled' : ''}>
+        <bdi dir="auto">${esc(text)}</bdi></button>`;
+    }).join('') : '';
     return `<div class="st-scale">
       <label for="${id}">${esc(axle)} · ${esc(T('Game value'))}</label>
       <output for="${id}" data-fit-raw dir="ltr" data-no-i18n>${esc(p.raw)}</output>
       <input id="${id}" type="range" dir="ltr" min="0" max="${stops.length - 1}" step="1" value="${i}" data-st-scale="${x.id}" aria-label="${esc(name + ' · ' + axle)}" aria-valuetext="${esc(p.raw + ' · ' + p.delta)}"${off ? ' disabled' : ''}>
       <div class="st-scale-ends" dir="ltr" data-no-i18n><span>${stops[0].delta}</span><span>${front ? '' : '0'}</span><span>${stops.at(-1).delta}</span></div>
+      ${quick ? `<div class="st-height-quick" role="group" aria-label="${esc(name + ' · ' + axle)}">${quick}</div>` : ''}
       <span class="st-scale-shift">${esc(T(ride ? 'Ride height' : 'Preview change from factory'))} <b data-fit-delta dir="ltr" data-no-i18n>${p.delta}</b></span>
       <span class="st-scale-help">${help ? esc(help) + ' ' : ''}${esc(T('Experimental'))}${off ? ' · ' + esc(T(MM_X_OFF)) : ''}</span>
     </div>`;
