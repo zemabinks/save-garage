@@ -18450,7 +18450,7 @@
     const filter = (name, label, values) => `<label>${esc(T(label))}
       <select name="${name}"><option value="">${esc(T('All'))}</option>${choices(new Map(values))}</select></label>`;
     const actions = [['repair', 'Repair'], ['refuel', 'Refuel'], ['clean', 'Clean'], ['fuelLevel', 'Fuel'], ['dirtLevel', 'Dirt']];
-    const menu = radio ? '<option value="">—</option>' + choices(source.radioStations.map(x => [x.id,gaRadioName(source,x.id)]))
+    const menu = radio ? `<option value="">${esc(T('Select'))}</option>` + choices(source.radioStations.map(x => [x.id,gaRadioName(source,x.id)]))
         + choices([['reset',T('Reset')]]) : choices(actions.map(([k,l]) => [k,T(l)]));
     const scopes = new Map(rows.map(r => [r.scope, r.location]));
     const command = (name, label, cls = 'quiet small') => `<button type="button" class="btn ${cls}" data-fleet="${name}">${esc(T(label))}</button>`;
