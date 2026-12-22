@@ -1,0 +1,129 @@
+// Offline interaction test. Load the real editor with synthetic slots instead of starting polling.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {chromium} = require('playwright-core');
+const ui = path.resolve(__dirname, '../../../ui');
+const src = fs.readFileSync(path.join(ui, 'app.js'), 'utf8');
+const boot = src.lastIndexOf('  takeCarry();');
+assert(boot > 0);
+function fixture() {
+  const slot = {file:'sdimg_SAVEDATASARC0003', inner:'SARC0003', subtitle:'A Day at the Beach', savedAt:1697040000, items:[]};
+  S.state = {version:'1.67.0', hasSession:true, selectionId:'session-a', job:{status:'idle'}, console:{}, paired:true,
+    garlic:{signedIn:true}, slots:[slot], platform:{source:'ps5'}};
+  S.slot = slot.file;
+  S.tab = 'money';
+  S.manualView = S.shownView = 'edit';
+  window.editor = {S,slot,renderPending,viewEdit,sectionNav,dirty, draft:draftOf(slot.file),
+    paint(){ main.innerHTML = viewEdit(); renderPending(); },
+    stage(){ this.draft.money.bank = {label:'Bank',inv:1,idx:1,value:20,newValue:40}; renderPending(); }};
+  renderRoute();
+  editor.paint();
+}
+const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
+(async () => {
+  const browser = await chromium.launch(process.env.SG_CHROMIUM ? {executablePath:process.env.SG_CHROMIUM} : {channel:'chrome'});
+  try {
+    const page = await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+    page.setDefaultTimeout(4500);
+    const errors = [], downloads = [];
+    page.on('pageerror', e => { errors.push(e.message); console.error(e.stack); });
+    await page.addInitScript(()=>localStorage.setItem('sg-car-models-offered','1'));
+    const base = 'http://127.0.0.1:8123';
+    await page.route('**/*', async route=>{
+      const u = new URL(route.request().url());
+      if (u.origin !== base) return route.abort();
+      if (u.pathname === '/app.js') return route.fulfill({contentType:'text/javascript',body:app});
+      if (u.pathname === '/api/local-file') {
+        downloads.push(Object.fromEntries(u.searchParams));
+        return route.fulfill({contentType:'application/octet-stream',body:'synthetic'});
+      }
+      if (u.pathname.startsWith('/api/')) return route.fulfill({json:{}});
+      const file = path.resolve(ui,'.'+(u.pathname === '/' ? '/index.html' : u.pathname));
+      return file.startsWith(ui+path.sep) && fs.statSync(file,{throwIfNoEntry:false})?.isFile()
+        ? route.fulfill({path:file}) : route.fulfill({status:404,body:''});
+    });
+    await page.goto(base);
+    await page.evaluate(()=>document.fonts.ready);
+    assert.deepEqual(errors,[]);
+    const q=s=>page.locator(s);
+    const shot=async n=>{if(process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,n+'.png')});};
+    const metrics=()=>page.evaluate(()=>{
+      const bar=document.querySelector('#pending'), nav=document.querySelector('.edit-nav'), mast=document.querySelector('#mast');
+      return {bar:bar.offsetHeight,header:nav.offsetHeight,mast:mast.offsetHeight, width:document.documentElement.scrollWidth,
+        reserved:getComputedStyle(document.documentElement).getPropertyValue('--bar-h'), exports:document.querySelectorAll('[data-act="local-export"]').length};
+    });
+    console.log('clean',await metrics());
+    await shot('clean');
+    await page.evaluate(()=>editor.stage());
+    console.log('edited',await metrics());
+    await shot('edited');
+    await page.evaluate(()=>{delete editor.draft.money.bank;editor.renderPending();});
+    assert.equal(await q('.edit-nav [data-act="local-export"]').count(),1);
+    assert.equal(await q('#pending').isVisible(),false);
+    const exp = q('.edit-nav [data-act="local-export"]');
+    const find = q('.edit-nav [data-act="find-open"]');
+    await find.press('Enter');
+    await q('#find-q').fill('Money');
+    assert(await q('#find-list [data-find-i]').count());
+    await page.keyboard.press('Escape');
+    if (await q("#find-dialog").isVisible()) await page.keyboard.press("Escape");
+    await q('#find-dialog').waitFor({state:'hidden'});
+    assert(await find.evaluate(b=>b===document.activeElement));
+    await page.keyboard.press('Control+k');
+    await q('#find-dialog').waitFor();
+    await q('[data-find-close]').click();
+    const download = async button=>{
+      const file = page.waitForEvent('download');
+      await button.click();
+      assert.equal((await file).suggestedFilename(),'SARC0003');
+      assert.deepEqual(downloads.at(-1),{selectionId:'session-a',slot:'sdimg_SAVEDATASARC0003'});
+    };
+    await download(exp);
+    await page.evaluate(()=>editor.stage());
+    await exp.click();
+    assert.equal(await q('#export-question + p + .dialog-actions button').count(),3);
+    const answer=value=>q('dialog[open] [value="'+value+'"]').click();
+    await answer('cancel');
+    await exp.click();
+    await download(q('dialog[open] [value="last"]'));
+    assert(await page.evaluate(()=>editor.dirty(editor.slot)));
+    for(const field of ['selectionId','slot']) {
+      await exp.click();
+      await page.evaluate(field=>{(field==='slot'?editor.S:editor.S.state)[field]='changed';},field);
+      await answer('last');
+      await q('#export-question').waitFor({state:'detached'});
+      await page.evaluate(()=>{editor.S.slot=editor.slot.file;editor.S.state.selectionId='session-a';});
+    }
+    assert.equal(downloads.length,2);
+    await page.evaluate(()=>{const e=editor;e.slot.decrypt='waiting';});
+    assert(!(await page.evaluate(()=>editor.sectionNav('money'))).includes('local-export'));
+    await page.evaluate(()=>{delete editor.slot.decrypt;editor.S.editorPreview=true;});
+    assert(!(await page.evaluate(()=>editor.sectionNav('money'))).includes('local-export'));
+    await page.evaluate(()=>{editor.S.editorPreview=false; editor.S.state.localEdit=true;editor.S.tab='overview';editor.paint();});
+    assert.equal(await q('[data-act="local-export"]').count(),1);
+    await page.evaluate(()=>{editor.S.tab='money';editor.paint();});
+    assert.equal(await q('.edit-nav [data-act="local-return"]').count(),1);
+    await page.evaluate(()=>{editor.S.state.localEdit=false;editor.paint();});
+    // A successful single-slot patch must precede the download of the edited file.
+    await page.route(base+'/api/patch', async route=>{
+      const body=route.request().postDataJSON();
+      assert.equal(body.selectionId,'session-a');
+      assert.equal(body.slot,'sdimg_SAVEDATASARC0003');
+      assert.equal(body.money[0].newValue,40);
+      await route.fulfill({json:{job:7}});
+    });
+    await page.route(base+'/api/state',async route=>{
+      const state=await page.evaluate(()=>editor.S.state);
+      state.slots[0].modified=true;
+      state.job={id:7,kind:'patch',status:'done',slotFiles:[state.slots[0].file]};
+      await route.fulfill({json:state});
+    });
+    await exp.click();
+    const file=page.waitForEvent('download');
+    await answer('save');
+    assert.equal((await file).suggestedFilename(),'SARC0003');
+    assert.equal(downloads.length,3);
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});
