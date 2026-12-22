@@ -14,7 +14,7 @@ function fixture() {
   S.slot = slot.file;
   S.tab = 'money';
   S.manualView = S.shownView = 'edit';
-  window.editor = {S,slot,ofEquipment,
+  window.editor = {S,slot,ofEquipment,library:()=>creations(slot),
     weapons(){
       const weapons=[{inv:0,label:'Machete',name:'weaponspec_melee_machete_default',id:'ed6e6008',location:'stored'},
         {inv:1,label:'Machete',name:'weaponspec_melee_machete_default',id:'ed6e6008',location:'carried'},
@@ -98,6 +98,9 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     });
     await page.goto(base);
     await page.evaluate(()=>document.fonts.ready);
+    if (process.env.SG_LIBRARY_ONLY) {
+      await require('./creations.cjs')(page); assert.deepEqual(errors,[]); return;
+    }
     await require('./character-presets.cjs')(page);
     if (process.env.SG_PRESETS_ONLY) { assert.deepEqual(errors,[]); return; }
     await page.evaluate(()=>editor.clock());

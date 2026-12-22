@@ -9384,7 +9384,89 @@
   // title, as in the Garage and Guns (it was at the end of the section before)
   // Only portable wardrobe choices cross the file boundary. Keep Undo local to this exact draft.
   const characterUndo = new WeakMap();
-  async function characterPresets(s) {
+  // Creations keep portable choices separate from save IDs, staging and approval flags.
+  function creationButton(action='', id='') {
+    if (!window.SGCreations || S.editorPreview || window.SG_DEMO) return '';
+    return `<button type="button" class="${action.startsWith('studio')?'st-chip':'btn small quiet'}" data-library="${action}" data-ref="${esc(id)}">${esc(T(id?'Save to library':'My creations'))}</button>`;
+  }
+  function creationPreset(p) {
+    return {kind:'preset',name:p.name,value:{name:p.name,model:p.model,items:p.items,...(p.format?{format:p.format}:{})}};
+  }
+  function creations(s, initial=null) {
+    const file=s.file, session=S.state?.selectionId, tab=S.tab, who=S.wd.who, before=JSON.stringify(draftOf(file));
+    const valid=()=>session && S.state?.selectionId===session && S.slot===file && S.tab===tab &&
+      S.wd.who===who && !running() && JSON.stringify(draftOf(file))===before;
+    if (!valid() || S.editorPreview || window.SG_DEMO) return;
+    const G=S.garage[file], X=G?.catalogue ? gaIndex(G) : null;
+    const title=id=>['lucia','jason'].includes(id)?whoName(id):X?.byId.get(id)?.label||id;
+    const destination=x=>{
+      if (x.kind==='vehicle') return tab!=='garage'||ST.on ? 'Share & import' : '';
+      if (x.kind==='preset') {
+        if (!main.querySelector('[data-st-pre-in]')) return 'My presets';
+        if (x.hq && !main.querySelector('[data-library="studio-hq"]')) return 'Use high-quality models';
+        return '';
+      }
+      if (tab!=='wardrobe') return 'Wardrobe and gear';
+      return x.target===who ? '' : 'Different character';
+    };
+    window.SGCreations.open({T,esc,valid,title,destination,request:body=>api('/api/creations',body),
+      thumb(x) {
+        const model=X?.byId.get(x.target);
+        return model ? gaPicImg(model) : ic(x.kind==='outfit'||x.kind==='character'?'hanger':'car');
+      },
+      describe(x) {
+        if (x.kind==='character') return Object.keys(x.value.parts).map(k=>T(window.SGCharacterPresets.labels[k])).join(' · ');
+        if (x.kind==='outfit') return window.SGOutfitShare.decode(x.value).kits.map(([id])=>gnLocal(id)||id).join(' · ');
+        return nf.format(x.count)+' '+T('parts')+' · '+T('Experimental')+(x.kind==='vehicle'?' · '+T('Plate')+' · '+T('Name in the phone app'):'');
+      },
+      async decode(text) {
+        const code=stPreClean(text);
+        if (/^SGV[12]-/.test(code)) return {kind:'vehicle',value:code};
+        if (/^SG[12]-/.test(code)) return {kind:'outfit',value:code};
+        if (code.length>32768) throw Error();
+        if (/^SGP/.test(code)) {
+          const {p}=stPreRead(code);
+          if (!p) throw Error();
+          return creationPreset({...p,format:'standard'});
+        }
+        const {p}=await stPreReadHq(code);
+        return creationPreset(p);
+      },
+      code(x) {
+        if (x.kind==='character') return JSON.stringify(x.value);
+        if (x.kind==='preset') return x.hq?stPreCodeHq(x.value):stPreCode(x.value);
+        return x.value;
+      },
+      async preview(x) {
+        if (x.kind==='vehicle') {
+          S.ga.sub='share'; vshReset(file); VSH.text=x.value;
+          await vshRead(file,'code',x.value,true);
+        } else if (x.kind==='outfit') {
+          S.wd.sub='editor'; oshReset(file); OSH.open=true; OSH.text=x.value;
+          await oshRead(file,who,'code',x.value,Symbol(),true);
+        } else if (x.kind==='character') {
+          await characterPresets(s,x.value);
+        } else {
+          const input=main.querySelector('[data-st-pre-in]');
+          input.value=await this.code(x);
+          input.focus(); input.select();
+        }
+      }},initial);
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest?.('[data-library]');
+    if (!b) return;
+    const s=slotOf(S.slot), id=b.dataset.ref, action=b.dataset.library;
+    b.dataset.key=id;
+    if (!s || running()) return;
+    if (action==='outfit') return onShare('osh-library',b);
+    if (action==='vehicle') return onVsh('vsh-library',b);
+    if (!id) return creations(s);
+    const p=(action==='studio-hq'?stPreAllHq():stPreAll()).find(x=>x.id===id);
+    if (p) creations(s,creationPreset(action==='studio-hq'?p:{...p,format:'standard'}));
+  });
+
+  async function characterPresets(s, imported=null) {
     const cp = window.SGCharacterPresets, share = window.SGOutfitShare;
     const file = s.file, who = S.wd.who, selectionId = S.state.selectionId, draft = draftOf(file);
     const original = JSON.stringify(draft), experimental = wdExp(), r = S.items[file];
@@ -9428,7 +9510,7 @@
       return target+share.decode(v).kits.map(([id])=>gnLocal(id) || id).join(' · ');
     }
     const repaint = () => { oeAutoCheck(file); wdRender(true); };
-    cp.open({who,share,items,draft,slot,experimental,outfits,T,esc,valid,canUndo,describe,
+    cp.open({imported,library:p=>creations(s,{kind:'character',value:p,name:p.name}),who,share,items,draft,slot,experimental,outfits,T,esc,valid,canUndo,describe,
       fit:o=>oshFit(o,c,slot)[0],
       check(patch) {
         const proposed = draftList({...draft,...patch});
@@ -9467,13 +9549,13 @@
     const sub = ['clothing', 'weapons', 'outfits', 'editor', 'barber', 'tools'].includes(W.sub) ? W.sub : 'clothing';
     const stage = sub === 'weapons' ? wdWeaponsStage(s, gunsHere)
       : sub === 'outfits' ? `<div class="group wd-stage-card">${ofMain(s, who)}</div>`
-      : sub === 'editor' ? `<div class="group wd-stage-card">${nw3Switch()}${nw3On() ? nw3Html() : oeMain(s, who)}</div>`
+      : sub === 'editor' ? `<div class="group wd-stage-card">${nw3Switch()}${nw3On() && !(OSH.file===s.file && OSH.open) ? nw3Html() : oeMain(s, who)}</div>`
       : sub === 'tools' ? wdToolsStage(s, who)
       : sub === 'barber' ? `${clPromo(s, who, 'barber')}<div class="wd-barber">${wdBarberStage(s, who)}</div><div class="wd-eyes">${wdEyesStage(s, who)}</div><div class="cl-stage">${wdCharLooksStage(s, who)}</div>`
       : wdClothingStage(s, gunsHere);
     const presets = window.SGCharacterPresets && S.state?.selectionId && !window.SG_DEMO
       ? `<button class="btn small quiet" data-act="wd-presets">${ic('hanger')}<span>Character presets</span></button>` : '';
-    return head + wdExpPanel() + presets + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>` + wdSubTabs(s, gunsHere, sub)
+    return head + wdExpPanel() + presets + creationButton() + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>` + wdSubTabs(s, gunsHere, sub)
       + (sub === 'editor' ? '' : wd3Who(s, who))
       + `<div class="wd3-sum-warn" id="wd3-sum-warn" aria-live="polite">${wdSummary(s, true)}</div>`
       + `<div class="wd-stage" id="wd-stage" role="tabpanel" aria-labelledby="wd-tab-${sub}">${stage}</div>`
@@ -14225,7 +14307,7 @@
             ${c.barePreset ? `<p class="w3e-note">${ic('info')}<span>${esc(BARE_UPDATE_NOTE)}</span></p>` : ''}</div>
           <div class="w3e-adv-sec"><h5>Share</h5><p class="w3e-fine">Share this outfit as a code to paste in a chat, or as a file. Codes and files from others go in with Import a shared outfit, above the outfits.</p>
             <div class="w3e-adv-row"><button class="btn small quiet" data-act="osh-copy" data-key="oe:${who}:${esc(sel)}" ${t?.kits?.length && t.label !== '00000000' ? '' : 'disabled'}>${ic('copy')}<span>Copy code</span></button>
-              <button class="btn small quiet" data-act="osh-file" data-key="oe:${who}:${esc(sel)}" ${t?.kits?.length && t.label !== '00000000' ? '' : 'disabled'}>${ic('download')}<span>Download file</span></button>
+              ${creationButton('outfit',`oe:${who}:${sel}`)}<button class="btn small quiet" data-act="osh-file" data-key="oe:${who}:${esc(sel)}" ${t?.kits?.length && t.label !== '00000000' ? '' : 'disabled'}>${ic('download')}<span>Download file</span></button>
               <button class="btn small quiet" data-act="osh-open">${ic('upload')}<span>Import a shared outfit</span></button></div></div>
           ${exp || t?.allowUnwritten || dr.acknowledgeUnverified || dr.allowUntested || dr.allowSlotClash ? `<div class="w3e-adv-sec is-exp"><h5>Experimental ${riskTag('caution')}</h5>
             <label class="toggle exp-switch"><input type="checkbox" role="switch" data-oe="untested" aria-describedby="oe-untested-warn" ${dr.allowUntested ? 'checked' : ''}><span class="track" aria-hidden="true"></span> <span>Allow pieces with an untested way of wearing</span>${expMark()}</label>
@@ -14473,7 +14555,7 @@
     share_bad_file: 'That file isn’t a valid Save Garage outfit file, so it wasn’t read.',
     share_too_big: 'That file is too big for an outfit file (more than 50 outfits, or over 256 KB).'};
   const oshSays = code => oshErr[code] || oeErr[code] || 'Couldn’t read that outfit.';
-  function oshReset(file) { Object.assign(OSH, {file, open: false, text: '', err: null, detail: '', list: null, pick: 0, who: '', slot: '', allow: false, allowSet: false, autoAllow: null, check: null, checking: false, reading: null, src: ''}); }
+  function oshReset(file) { Object.assign(OSH, {file, manual:false, open: false, text: '', err: null, detail: '', list: null, pick: 0, who: '', slot: '', allow: false, allowSet: false, autoAllow: null, check: null, checking: false, reading: null, src: ''}); }
   // a piece's name for the file (display only: the importing page uses its own names)
   const oshPieceName = (who, id) => { try { return w3eNice(w3dName(id, who), who, id) || null; } catch { return null; } };
   const oshOutfit = (who, t, name) => ({character: who, label: t.label, flag: t.flag || 0, kits: t.kits.map(k => [k[0], k[1]]), name: name || '',
@@ -14507,7 +14589,7 @@
   // the Share control: Copy code and Download file, folded under one button
   const oshMenu = (key, label) => `<details class="osh-menu"><summary class="btn small quiet">${ic('send')}<span>Share</span></summary>
       <div class="osh-pop" role="group" aria-label="${esc(`${T('Share')}: ${label}`)}"><button type="button" class="btn small quiet" data-act="osh-copy" data-key="${esc(key)}">${ic('copy')}<span>Copy code</span></button>
-        <button type="button" class="btn small quiet" data-act="osh-file" data-key="${esc(key)}">${ic('download')}<span>Download file</span></button></div></details>`;
+        ${creationButton('outfit',key)}<button type="button" class="btn small quiet" data-act="osh-file" data-key="${esc(key)}">${ic('download')}<span>Download file</span></button></div></details>`;
   function oshClip(text) {
     const done = () => toast(T('Code copied. Paste it in a chat, or in Import a shared outfit in the Outfit editor.'), 'ok');
     const fallback = () => { const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.className = 'vh'; document.body.append(ta); ta.select();
@@ -14550,10 +14632,10 @@
     if (S.tab === 'wardrobe' && slotOf(S.slot)?.file === file) w3eKeepFocus(() => wdRender(true));
   }
   // a code or a file's text, read by the page and then by the engine (the engine's answer counts)
-  async function oshRead(file, who, kind, text, reading = Symbol()) {
+  async function oshRead(file, who, kind, text, reading = Symbol(), manual=false) {
     OSH.reading = reading;
     const SH = window.SGOutfitShare;
-    Object.assign(OSH, {err: null, detail: '', list: null, pick: 0, slot: '', allow: false, allowSet: false, autoAllow: null, check: null, checking: false, src: kind});
+    Object.assign(OSH, {manual, err: null, detail: '', list: null, pick: 0, slot: '', allow: false, allowSet: manual, autoAllow: null, check: null, checking: false, src: kind});
     try { kind === 'code' ? SH.decode(text) : SH.parseFile(text); }
     catch (e) { OSH.err = e.code || 'share_bad_file'; OSH.detail = e.detail || ''; wdRender(true); $('#osh-msg')?.focus({preventScroll: true}); return; }
     let r;
@@ -14564,7 +14646,7 @@
       OSH.list = r.outfits; OSH.who = who;
       OSH.pick = Math.max(0, r.outfits.findIndex(o => o.character === who));
       const c = oeChar(file, who), free = c ? oshSlots(c).find(sl => oeFree(file, who, c, sl)) : null;
-      OSH.slot = free?.slot || '';
+      OSH.slot = manual ? '' : free?.slot || '';
       oshCheck(file, who);
     }
     wdRender(true);
@@ -14574,7 +14656,7 @@
   function oshPanel(s, who, c) {
     const o = oshPicked(), dr = draftOf(s.file).outfitEditor?.[who] || {}, other = who === 'lucia' ? 'jason' : 'lucia';
     if (o && OSH.who !== who) {                                // switched character: its own free slot and its own check
-      OSH.who = who; OSH.slot = oshSlots(c).find(sl => oeFree(s.file, who, c, sl))?.slot || ''; OSH.check = null; OSH.checking = false;
+      OSH.who = who; OSH.slot = OSH.manual ? '' : oshSlots(c).find(sl => oeFree(s.file, who, c, sl))?.slot || ''; OSH.check = null; OSH.checking = false;
     }
     if (o && o.character === who && !OSH.check && !OSH.checking) oshCheck(s.file, who);
     const input = `<div class="osh-in"><label class="osh-lab" for="osh-code">Outfit code</label>
@@ -14635,7 +14717,7 @@
           <div class="w3e-save${block?.length ? ' is-bad' : ''}"><div class="w3e-save-txt" role="status" aria-live="polite">${verdict}</div></div>
           ${allowSw}${ackSw}
           <div class="row osh-put"><label class="ga-sel"><span>Put it in</span><select data-osh="slot"><option value="">${esc(T('Choose an outfit'))}</option>${opts}</select></label>
-            <button type="button" class="btn primary" data-act="osh-put" ${OSH.slot ? '' : 'disabled'}>${ic('plus')}<span>Put it in this outfit</span></button></div>
+            <button type="button" class="btn primary" data-act="osh-put" ${OSH.slot && (!OSH.manual || (!OSH.checking && ch?.slot===OSH.slot && !ch.refused)) ? '' : 'disabled'}>${ic('plus')}<span>Put it in this outfit</span></button></div>
           <p class="w3e-fine">Nothing is saved yet: it goes into the Outfit editor, where Save edits to this save writes it after the same check as any outfit.</p></div>`;
       }
     }
@@ -14649,11 +14731,14 @@
     if (!SH) { toast(T('Couldn’t load the share tools. Reload the page.'), 'error'); return; }
     if (OSH.file !== s.file) oshReset(s.file);
     const who = S.wd.who;
-    if (a === 'osh-copy' || a === 'osh-file') {
+    if (a === 'osh-library' || a === 'osh-copy' || a === 'osh-file') {
       const x = oshResolve(b.dataset.key);
       b.closest('details')?.removeAttribute('open');
       if (!oshCan(x)) { toast(T('Only an outfit with clothes and a name can be shared.')); return; }
       try {
+        if (a === 'osh-library') {
+          return creations(s,{kind:'outfit',name:x.name,value:SH.encode(x.who,x.t.kits,x.t.label,x.t.flag||0)});
+        }
         if (a === 'osh-copy') oshClip(SH.encode(x.who, x.t.kits, x.t.label, x.t.flag || 0));
         else { oshDownload([oshOutfit(x.who, x.t, x.name)], `${whoName(x.who)}-${x.name}`); toast(T('Outfit file saved to your downloads.'), 'ok'); }
       } catch (e) { toast(oshSays(e.code), 'error'); }
@@ -14672,6 +14757,11 @@
     if (a === 'osh-put') {
       const o = oshPicked(), c = oeChar(s.file, who);
       if (!o || !c || o.character !== who || !OSH.slot) return;
+      if (OSH.manual) {
+        const sl=oshSlots(c).find(x=>x.slot===OSH.slot);
+        if (!sl || OSH.checking || OSH.check?.slot!==OSH.slot || OSH.check.refused) return;
+        if (!oeFree(s.file,who,c,sl) && !confirm(T('Replace')+' '+oeSlotLabel(c,sl,s.file,who).name+'?')) return;
+      }
       const n = c.slots.findIndex(sl => sl.slot === OSH.slot) + 1;
       oeSet(s.file, who, OSH.slot, oshTarget(o, c, OSH.slot));
       (OE.sel[s.file] ||= {})[who] = OSH.slot;
@@ -16389,14 +16479,14 @@
   const vshSays = code => vshErr[code] || ERR['save_' + code] || ERR[code] || 'Couldn’t read that car.';
   const VSH_WHY_SHORT = {share_not_parked: 'Not parked in a garage', read_only: 'Story car', vehicle_active: 'Being driven',
     share_no_record: 'No parts record yet', model_held_back: 'Held back', share_edition_car: 'Edition car', share_edition_spot: 'Edition car'};
-  function vshReset(file) { Object.assign(VSH, {file, text: '', err: null, detail: '', cars: null, pick: 0, target: '', chosen: false, plate: '', name: null, trial: null, checking: false, added: {}}); }
+  function vshReset(file) { Object.assign(VSH, {readToken:null,file, text: '', err: null, detail: '', cars: null, pick: 0, target: '', chosen: false, plate: '', name: null, trial: null, checking: false, added: {}}); }
   const vshDraft = file => { const g = gaDraft(file); g.shared ||= {}; return g.shared; };
   // a shared pick's way into the plan: the spot it takes, or the spot of the car it replaces
   const vshAt = (g, spot) => Object.values(g.shared || {}).find(x => x.spot === spot || x.replace === spot) || null;
   // Share on a car: Copy code and Download file, folded under one button (as an outfit's)
   const vshMenu = (key, label) => `<details class="osh-menu vsh-menu"><summary class="btn small quiet">${ic('send')}<span>Share</span></summary>
       <div class="osh-pop" role="group" aria-label="${esc(`${T('Share')}: ${label}`)}"><button type="button" class="btn small quiet" data-act="vsh-copy" data-key="${esc(key)}">${ic('copy')}<span>Copy code</span></button>
-        <button type="button" class="btn small quiet" data-act="vsh-file" data-key="${esc(key)}">${ic('download')}<span>Download file</span></button></div></details>`;
+        ${creationButton('vehicle',key)}<button type="button" class="btn small quiet" data-act="vsh-file" data-key="${esc(key)}">${ic('download')}<span>Download file</span></button></div></details>`;
   const vshName = (G, words) => (words || []).map(h => (G.appNames || []).find(n => n.hash === h)?.text).filter(Boolean).join(' ');
   // WebKit needs the clipboard write to start in the click, before the share request
   // returns. Resolve the item only with the engine's code for the most recent click.
@@ -16507,12 +16597,16 @@
     if ($('#vsh-code') && slotOf(S.slot)?.file === file) gaRender();
   }
   // a code or a file's text, read by the engine against this save
-  async function vshRead(file, kind, text) {
-    Object.assign(VSH, {err: null, detail: '', cars: null, pick: 0, target: '', plate: '', name: null, trial: null, checking: false, added: {}});
+  async function vshRead(file, kind, text, manual=false) {
+    const session=S.state?.selectionId, token=VSH.readToken=Symbol();
+    Object.assign(VSH, {fromLibrary:false,err: null, detail: '', cars: null, pick: 0, target: '', plate: '', name: null, trial: null, checking: false, added: {}});
     let r;
     try { r = await api('/api/garage/import', kind === 'code' ? {file, code: text} : {file, text}); } catch (e) { r = {refused: e.code || 'request_failed'}; }
+    if (VSH.readToken!==token || S.state?.selectionId!==session || S.slot!==file || VSH.file!==file) return;
     if (r.refused || !Array.isArray(r.cars) || !r.cars.length) { VSH.err = r.refused || 'share_bad_file'; VSH.detail = r.detail || ''; }
-    else { VSH.cars = r.cars; vshChoose(file, 0); }
+    else { VSH.cars = r.cars;
+      if (manual) { VSH.fromLibrary=true; VSH.name=[...r.cars[0].car.name]; VSH.chosen=true; }
+      else vshChoose(file, 0); }
     gaRender();
     $('#vsh-msg')?.focus({preventScroll: true});
   }
@@ -16637,7 +16731,7 @@
     }).join('');
     return `<div class="group vsh"><div class="section-head"><h3>Import a shared car</h3>${riskTag('share')}
         <p>Paste a code someone shared (it starts with SGV2- or SGV1-), or open a vehicle file (.sgvehicle.json). You see the car and what Save Garage’s checks say about it in this save before anything changes. It goes in with its parts, upgrades, plate and phone-app name, under new identities of this save.</p></div>
-      ${input}${err}${prev}${pending}</div>
+      ${creationButton()}${input}${err}${prev}${pending}</div>
       <div class="group vsh"><div class="section-head"><h3>Share your cars</h3>${riskTag(ok.some(v => v.where === 'storage') ? 'experimental' : 'share')}
         <p>Share a parked, personal or phone-list vehicle with its own parts record. The code includes its saved build, plate and phone name. It leaves out identifiers, trackers and cargo.</p></div>
       ${ok.length > 1 ? `<div class="row"><button type="button" class="btn small" data-act="vsh-all">${ic('download')}<span>${esc(`Download all ${nf.format(ok.length)} as one file`)}</span></button></div>` : ''}
@@ -16649,7 +16743,8 @@
     if (!G || G.failed || G.problem) return;
     if (VSH.file !== s.file) vshReset(s.file);
     const X = gaIndex(G), g = gaDraft(s.file);
-    if (a === 'vsh-copy' || a === 'vsh-file' || a === 'vsh-all') {
+    if (a === 'vsh-library' || a === 'vsh-copy' || a === 'vsh-file' || a === 'vsh-all') {
+      const session=S.state?.selectionId;
       b.closest('details')?.removeAttribute('open');
       const keys = a === 'vsh-all' ? (G.vehicles || []).filter(v => v.shareable && v.key).map(v => v.key) : [b.dataset.key];
       // truckcode-160 (Discord thread 1581380635505991810): the car as this page shows it, with its Garage changes (a
@@ -16668,6 +16763,11 @@
       const extra = left.length ? ` ${T(r.edits && r.edits !== 'applied' ? 'Your changes in Save Garage couldn’t be added to it, so it is the car as the save holds it. Save shows which change is refused.'
           : 'Your changes take this car out of its garage spot, so it is the car as the save holds it.')}`
         : withEd ? ` ${T('It has your changes to this car in Save Garage.')}` : '';
+      if (a === 'vsh-library') {
+        if (session!==S.state?.selectionId || S.slot!==s.file) return;
+        if (!c.code || left.length) return toast(extra||T('Could not read this creation.'),'error');
+        return creations(s,{kind:'vehicle',value:c.code,name:c.label});
+      }
       if (a === 'vsh-copy') {
         const ok = await copied;
         if (id === vshCopyId) vshClip(c.code, extra, !!left.length, ok, b.closest('details')?.querySelector('summary'));
@@ -16686,6 +16786,7 @@
       if (!x || x.refused || !VSH.target || !VSH.trial || VSH.trial.refused) return;
       const e = vshEntry(x, VSH.target), uid = String(++g.seq), m = X.byId.get(x.car.model);
       const spot = e.spot || e.replace;
+      if (VSH.fromLibrary && e.replace && !confirm(T('Replace')+' '+(gaCarAt(s.file,spot).label||spot)+'?')) return;
       if (e.replace) { delete g.remove[spot]; delete g.replace[spot]; delete S.ga.open[`${s.file}:${spot}`]; const v = gaCarAt(s.file, spot).v; if (v?.key) { delete g.plates[v.key]; delete g.upgrades[v.key]; } }
       vshDraft(s.file)[uid] = {...e, uid, label: m?.label || x.check?.label || x.car.model, replaceLabel: e.replace ? gaCarAt(s.file, e.replace).label : '',
         appName: vshName(G, e.name || x.car.name)};
@@ -22855,13 +22956,13 @@
   function stPreUi(s, car, live, X) {
     const mine = stPreAll(), take = stPreTake(s, car, ''), nNow = take ? take.items.length : 0;
     const my = mine.map(p => `<div class="st-mg-on"><span class="st-row-n"><span data-no-i18n>${esc(p.name)}</span><small><span data-no-i18n>${esc(stCarName(X, p.model))}</span> · ${nf.format(p.items.length)} ${esc(T('parts'))}${p.shared ? ` · ${esc(T('from a code'))}` : ''}</small></span>
-        <span class="st-pre-b"><button type="button" class="st-chip" data-act="st-pre-apply" data-id="${esc(p.id)}" ${live ? '' : 'disabled'}>${ic('check')}${esc(T('Apply'))}</button><button type="button" class="st-chip" data-act="st-pre-code" data-id="${esc(p.id)}">${ic('tag')}${esc(T('Code'))}</button><button type="button" class="st-chip" data-act="st-pre-del" data-id="${esc(p.id)}" aria-label="${esc(T('Delete'))}" title="${esc(T('Delete'))}">${ic('trash')}</button></span></div>
+        <span class="st-pre-b"><button type="button" class="st-chip" data-act="st-pre-apply" data-id="${esc(p.id)}" ${live ? '' : 'disabled'}>${ic('check')}${esc(T('Apply'))}</button>${creationButton('studio',p.id)}<button type="button" class="st-chip" data-act="st-pre-code" data-id="${esc(p.id)}">${ic('tag')}${esc(T('Code'))}</button><button type="button" class="st-chip" data-act="st-pre-del" data-id="${esc(p.id)}" aria-label="${esc(T('Delete'))}" title="${esc(T('Delete'))}">${ic('trash')}</button></span></div>
         ${ST.preCode?.id === p.id ? `<textarea class="st-pre-code" readonly rows="3" data-no-i18n aria-label="${esc(T('Code'))}">${esc(ST.preCode.code)}</textarea>` : ''}`).join('');
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T('My presets'))} ${riskTag('experimental')}</h4>
       <p class="st-note">${esc(T(ST_PRE_NOTE))}</p>
       <div class="st-pre-f"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" aria-label="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
       ${my}
-      <div class="st-pre-f"><input type="text" data-st-pre-in placeholder="${esc(T('Paste a preset code'))}" aria-label="${esc(T('Paste a preset code'))}" autocomplete="off" spellcheck="false"><button type="button" class="st-chip" data-act="st-pre-import">${ic('download')}${esc(T('Import'))}</button></div>
+      ${creationButton('studio')}<div class="st-pre-f"><input type="text" data-st-pre-in placeholder="${esc(T('Paste a preset code'))}" aria-label="${esc(T('Paste a preset code'))}" autocomplete="off" spellcheck="false"><button type="button" class="st-chip" data-act="st-pre-import">${ic('download')}${esc(T('Import'))}</button></div>
       ${ST.storageError ? `<p class="st-note st-err" role="alert">${esc(ST.storageError)}</p>` : ''}${ST.preErr ? `<p class="st-note st-err" role="alert">${esc(T(ST_PRE_ERR[ST.preErr] || ST_PRE_ERR.bad))}</p>` : ''}${stBuiltinUi(s, car, live, X)}`;
   }
   // READY-MADE PRESETS (1.57.0, garagefeel; the idea is expcodes', read again from the game, see
@@ -26850,7 +26951,17 @@
   // the share code: SGT2.<deflated JSON, base64url> (SGT1. the same without deflate, where the browser has none)
   const stB64Hq = u8 => { let t = ''; for (const b of u8) t += String.fromCharCode(b); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   const stUnB64Hq = t => Uint8Array.from(atob(String(t).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-  const stPipe = async (u8, st) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(st)).arrayBuffer());
+  const stPipe = async (u8, st) => {
+    const reader=new Blob([u8]).stream().pipeThrough(st).getReader();
+    const out=new Uint8Array(256*1024);
+    let at=0;
+    for (;;) {
+      const {done,value}=await reader.read();
+      if (done) return out.subarray(0,at);
+      if (at+value.length>out.length) { await reader.cancel(); throw Error(); }
+      out.set(value,at); at+=value.length;
+    }
+  };
   // SGT3: packed bytes instead of text, about a third of SGT2's length. name, model, then per donor car its option
   // words (4 bytes each; the category is looked up from the car files when applied), then the categories set to "none"
   async function stPreCodeHq(p) {
@@ -26916,7 +27027,7 @@
     const mine = stPreAllHq(), set = pmStore(s.file, car, false);
     const nNow = M ? stPreTakeHq(s, car, hq)?.items.length || 0 : 0;
     const my = mine.map(p => `<div class="st-mg-on"><span class="st-row-n" data-no-i18n>${esc(p.name)}<small>${esc(stCarNameHq(X, p.model))} · ${nf.format(p.items.length)} ${esc(T('parts'))}${p.shared ? ` · ${esc(T('from a code'))}` : ''}</small></span>
-        <span class="st-pre-b"><button type="button" class="st-chip" data-act="st-pre-apply" data-id="${esc(p.id)}" ${M ? '' : 'disabled'}>${ic('check')}${esc(T('Apply'))}</button><button type="button" class="st-chip" data-act="st-pre-code" data-id="${esc(p.id)}">${ic('tag')}${esc(T('Code'))}</button><button type="button" class="st-chip" data-act="st-pre-del" data-id="${esc(p.id)}" aria-label="${esc(T('Delete'))}">${ic('trash')}</button></span></div>
+        <span class="st-pre-b"><button type="button" class="st-chip" data-act="st-pre-apply" data-id="${esc(p.id)}" ${M ? '' : 'disabled'}>${ic('check')}${esc(T('Apply'))}</button>${creationButton('studio-hq',p.id)}<button type="button" class="st-chip" data-act="st-pre-code" data-id="${esc(p.id)}">${ic('tag')}${esc(T('Code'))}</button><button type="button" class="st-chip" data-act="st-pre-del" data-id="${esc(p.id)}" aria-label="${esc(T('Delete'))}">${ic('trash')}</button></span></div>
         ${ST.preCode?.id === p.id ? `<textarea class="st-pre-code" readonly data-no-i18n style="height:${Math.min(300, Math.ceil(ST.preCode.code.length / 62) * 16 + 30)}px">${esc(ST.preCode.code)}</textarea>` : ''}`).join('')
       + ST_BUILTIN.filter(p => mmHqCar(p.model)).map(p => `<div class="st-mg-on" title="${esc(p.what)}"><span class="st-row-n" data-no-i18n>${esc(p.name)}<small>${esc(T('Ready-made'))} · ${esc(T('Experimental'))} · ${nf.format(p.items.length)} ${esc(T('parts'))}</small></span>
         <span class="st-pre-b"><button type="button" class="st-chip" data-act="st-pre-apply" data-id="${esc(p.id)}" ${M ? '' : 'disabled'}>${ic('check')}${esc(T('Apply'))}</button></span></div>`).join('');
@@ -26932,7 +27043,7 @@
       <p class="st-note">${esc(T('Save this car’s whole tune under a name, put it on another car in one click, or pass it on as a code. A part the other car has no list for goes on through Merge.'))}</p>
       <div class="st-pre-f"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
       ${my}
-      <div class="st-pre-f"><input type="text" data-st-pre-in placeholder="${esc(T('Paste a share code'))}" autocomplete="off" spellcheck="false"><button type="button" class="st-chip" data-act="st-pre-import">${ic('download')}${esc(T('Import'))}</button></div>
+      ${creationButton('studio-hq')}<div class="st-pre-f"><input type="text" data-st-pre-in placeholder="${esc(T('Paste a share code'))}" autocomplete="off" spellcheck="false"><button type="button" class="st-chip" data-act="st-pre-import">${ic('download')}${esc(T('Import'))}</button></div>
       ${looks ? `<h4 class="st-gh">${PM_BADGE} ${esc(T('One-click looks'))}</h4><p class="st-note">${esc(T('The looks from the Workbench: a click puts one on, another click takes it off. They add up.'))}</p>${looks}` : ''}`;
   }
   // ---- EXPCODES' FORK: LIVERIES OF OTHER VEHICLES THAT SHOW ON THIS CAR (Paint). A livery names no car: it is a picture laid

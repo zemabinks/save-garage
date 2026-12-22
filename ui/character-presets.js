@@ -148,7 +148,7 @@ if (typeof window !== 'undefined') window.SGCharacterPresets.open = function ope
     <label data-cp-source>${label('Outfit')}<select data-cp-outfit><option value="">${label('None')}</option>
       ${outfits.map((o,i)=>`<option value="${i}">${esc(o.name)}</option>`).join('')}</select></label>
     <div class="dialog-actions">${button('save','Save preset')}${button('duplicate','Duplicate')}${button('delete','Delete','quiet')}
-      ${button('import','Import')}${button('export','Export')}</div>
+      ${button('import','Import')}${button('export','Export')}${button('library','Save to library')}</div>
     <input type="file" accept=".json" data-cp-file hidden>
     <div data-cp-parts></div><p class="note" role="status"></p>
     <div class="dialog-actions">${button('check','Check compatibility')}${button('apply','Stage selected changes','primary')}
@@ -234,9 +234,10 @@ if (typeof window !== 'undefined') window.SGCharacterPresets.open = function ope
     try {
       if (action==='delete' && i>=0) {
         if (confirm(T('Delete this preset?'))) store(records.filter((_,n)=>n!==i),-1);
-      } else if (action==='save' || action==='duplicate' || action==='export') {
+      } else if (action==='save' || action==='duplicate' || action==='export' || action==='library') {
         if (!name.value.trim()) { name.focus(); return note('Enter a name'); }
         const p=rename(current);
+        if (action==='library') { ctx.library(p); return; }
         if (action==='export') {
           const a=document.createElement('a');
           a.download=who+'.sgcharacter.json';
@@ -272,7 +273,11 @@ if (typeof window !== 'undefined') window.SGCharacterPresets.open = function ope
     if (!Array.isArray(list) || list.length>200) throw new Error();
     records=list.map(p=>parse(JSON.stringify(p),share));
     if (records.some(p=>p.who!==who)) throw new Error();
-    show(-1);
+    if (ctx.imported) {
+      imported=parse(JSON.stringify(ctx.imported),share);
+      if (imported.who!==who) throw new Error();
+    }
+    show(imported?-2:-1);
   } catch {
     for (const b of dialog.querySelectorAll('button:not([data-cp="close"])')) b.disabled=true;
     note('Could not read the presets. Stored data was left unchanged.');
