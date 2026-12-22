@@ -45,7 +45,13 @@
           <select data-type aria-label="${label('Type')}"><option value="">${label('All')}</option>${Object.entries(types).map(([k,v])=>`<option value="${k}">${label(v)}</option>`).join('')}</select>
           <label><input type="checkbox" data-star> ${label('Favorites')}</label>
           ${button('import','Import','')}${button('discover','Community creations')}
-        </div><div data-rows></div>
+        </div>
+        <div class="row" data-pages hidden>
+          ${button('first','First page')}${button('previous','Previous')}
+          <span dir="ltr" data-range aria-live="polite"></span>
+          ${button('forward','Next')}${button('last','Last page')}
+        </div>
+        <div data-rows></div>
       </section>
       <section data-content hidden></section>
       <input type="file" accept=".json,application/json" hidden data-file>
@@ -58,11 +64,20 @@
     const note = msg=>{ el('[role=status]').textContent=msg ? T(msg) : ''; };
     const date = time=>new Date(time).toLocaleString();
     const target = x=>ctx.title(x.target);
-    function listing() {
+    const perPage=24;
+    let offset=0, end=0;
+    function listing(focus) {
       const term=el('[data-search]').value.trim().toLowerCase(), type=el('[data-type]').value;
-      const matches=rows.filter(x=>(!type||x.kind===type) && (!el('[data-star]').checked||x.favorite) &&
-        [x.name,x.description,x.tags,x.author,x.collection,x.target,target(x)].join(' ').toLowerCase().includes(term));
-      browser.querySelector('[data-rows]').innerHTML=matches.map(x=>`<button type="button" data-id="${esc(x.id)}" class="lib-row">
+      const stars=el('[data-star]').checked;
+      const matches=rows.filter(x=>(!type||x.kind===type) && (!stars||x.favorite) && (!term||x.search.includes(term)));
+      const index=focus ? matches.findIndex(x=>x.id===focus) : -1;
+      end=Math.max(0,Math.floor((matches.length-1)/perPage)*perPage);
+      offset=index>=0 ? Math.floor(index/perPage)*perPage : Math.min(end,Math.max(0,offset));
+      el('[data-pages]').hidden=end===0;
+      el('[data-lib=previous]').disabled=el('[data-lib=first]').disabled=!offset;
+      el('[data-lib=forward]').disabled=el('[data-lib=last]').disabled=offset===end;
+      el('[data-range]').textContent=`${offset+1}–${Math.min(offset+perPage,matches.length)} / ${matches.length}`;
+      browser.querySelector('[data-rows]').innerHTML=matches.slice(offset,offset+perPage).map(x=>`<button type="button" data-id="${esc(x.id)}" class="lib-row">
         <span class="lib-thumb">${ctx.thumb(x)}</span>
         <span><strong data-no-i18n>${x.favorite?'★ ':''}${esc(x.name)}</strong>
         <small>${label(types[x.kind])} · ${esc(target(x))}${x.hq?' · MM-HQ':''}</small>
@@ -77,7 +92,10 @@
     }
     async function list(focus) {
       rows=(await request({op:'list'})).items;
-      item=null; page(); listing();
+      for (const x of rows) {
+        x.search=[x.name,x.description,x.tags,x.author,x.collection,x.target,target(x)].join(' ').toLowerCase();
+      }
+      item=null; page(); listing(focus);
       (focus && [...dialog.querySelectorAll('[data-id]')].find(x=>x.dataset.id===focus) || el('[data-search]')).focus();
     }
     const back=button('back','My creations');
@@ -191,6 +209,13 @@
       const k=b.dataset.lib;
       if (k==='close') return dialog.close();
       run(async()=>{
+        if (b.closest('[data-pages]')) {
+          offset=({first:0,previous:offset-perPage,forward:offset+perPage,last:end})[k];
+          listing();
+          el('[data-rows] button')?.focus({preventScroll:true});
+          el('[data-pages]').scrollIntoView({block:'nearest'});
+          return;
+        }
         if (b.dataset.remote) return communityDetail((await community({op:'get',id:b.dataset.remote})).item);
         if (k==='find') {
           query=el('[data-query]').value.trim();
@@ -261,7 +286,7 @@
         }
       });
     });
-    browser.addEventListener('input',listing);
+    browser.addEventListener('input',()=>{ offset=0; listing(); });
     file.addEventListener('change',()=>run(async()=>{
       const f=file.files[0]; file.value='';
       if (!f || f.size>limit) throw Error();

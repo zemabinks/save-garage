@@ -1,4 +1,6 @@
 {
+"First page": "首页",
+"Last page": "末页",
 "Checkpoint files": "检查点文件",
 "Checkpoint limit": "检查点上限",
 "Zero means unlimited. No copies are deleted automatically.": "0 表示不限制。不会自动删除副本。",

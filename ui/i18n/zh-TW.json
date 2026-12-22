@@ -1,4 +1,6 @@
 {
+"First page": "第一頁",
+"Last page": "最後一頁",
 "Checkpoint files": "檢查點檔案",
 "Checkpoint limit": "檢查點上限",
 "Zero means unlimited. No copies are deleted automatically.": "0 代表無上限。不會自動刪除副本。",

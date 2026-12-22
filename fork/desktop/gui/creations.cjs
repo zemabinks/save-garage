@@ -129,6 +129,37 @@ for line in sys.stdin:
     await page.locator('#vsh-code').waitFor();
     assert.equal(await page.inputValue('#vsh-code'),vehicle);
     assert.equal(await draft(),before);
+    // Exercise the full shelf limit without writing hundreds of duplicate records.
+    await page.reload();
+    await page.route('**/api/creations',async route=>{
+      if(route.request().postDataJSON().op!=='list') return route.fallback();
+      child.stdin.write(JSON.stringify(['/api/creations',{op:'list'}])+'\n');
+      const data=await next();
+      const fillers=Array.from({length:500-data.items.length},(_,i)=>({
+        ...data.items[0],name:'Build '+i,id:i.toString(16).padStart(32,'0'),favorite:false
+      }));
+      return route.fulfill({json:{...data,items:fillers.concat(data.items)}});
+    });
+    const start=Date.now();
+    await page.evaluate(()=>{fleet(); editor.library();});
+    await page.locator('.lib-row').first().waitFor();
+    console.log('500 entries, first view ms',Date.now()-start,'rows',await page.locator('.lib-row').count());
+    assert.equal(await page.locator('.lib-row').count(),24);
+    await b('forward').click();
+    assert.match(await page.locator('.lib-row').first().innerText(),/Build 24/);
+    await b('previous').click();
+    await page.fill('[data-search]','build 494'); await count(1);
+    await page.fill('[data-search]',''); await count(24);
+    await page.check('[data-star]'); await count(1);
+    await page.uncheck('[data-star]'); await count(24);
+    await b('last').click(); await count(20);
+    const last=page.locator('.lib-row').last();
+    const id=await last.getAttribute('data-id');
+    await last.click(); await b('back').click(); await last.waitFor(); await count(20);
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),id);
+    assert(await page.locator('.creations').evaluate(e=>e.scrollWidth<=e.clientWidth));
+    await b('first').click(); await count(24);
+    if(process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,'full.png')});
     console.log('Library passed storage, reload, rename, duplicate, delete, export, reimport, filters, four types and draft safety.');
   } catch(e) {
     console.error((await page.locator('.creations').allTextContents()).join().slice(-440));

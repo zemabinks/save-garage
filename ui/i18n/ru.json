@@ -1,4 +1,6 @@
 {
+"First page": "Первая страница",
+"Last page": "Последняя страница",
 "Checkpoint files": "Файлы контрольных точек",
 "Checkpoint limit": "Лимит контрольных точек",
 "Zero means unlimited. No copies are deleted automatically.": "Ноль означает отсутствие лимита. Копии не удаляются автоматически.",
