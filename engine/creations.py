@@ -108,7 +108,8 @@ def vehicle_review(value):
         return {'refused': str(exc)}
     summary = vehicleshare.summary(car)
     return dict(label=info['label'], parts=summary['parts'], installed=summary['installed'],
-                upgrades=summary['upgrades'], notes=vehicleshare.notes(car), words=summary['words'])
+                upgrades=summary['upgrades'], notes=vehicleshare.notes(car), words=summary['words'],
+                partIds=car['words'])
 
 
 def detail(item, value):

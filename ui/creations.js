@@ -99,6 +99,7 @@
       (focus && [...dialog.querySelectorAll('[data-id]')].find(x=>x.dataset.id===focus) || el('[data-search]')).focus();
     }
     const back=button('back','My creations');
+    const model=(x,key)=>ctx.hasView(x)?button(key,'View in 3D'):'';
     function details(x) {
       item=x;
       const can=ctx.destination(x);
@@ -109,7 +110,7 @@
         <p class="note">${label('Created')} ${esc(date(x.created))} · ${label('Modified')} ${esc(date(x.modified))}</p>
         <p>${esc(ctx.describe(x))}</p>${ctx.vehicle(x.vehicle)}
         <p class="note">${label(can||'Check compatibility')}</p>
-        <div class="row">${back}${can?'':button('open','Preview in editor','primary')}
+        <div class="row">${back}${model(x,'show')}${can?'':button('open','Preview in editor','primary')}
           ${button('favorite',x.favorite?'★ '+T('Favorites'):'Favorites')}
           ${button('edit','Edit')}${button('duplicate','Duplicate')}${button('copy','Copy code')}
           ${button('export','Export')}${canPublish&&!x.vehicle?.refused?button('review','Publish locally'):''}${button('delete','Delete')}</div>
@@ -169,7 +170,7 @@
         <p data-no-i18n>${esc(x.description)}</p><p data-no-i18n>${esc(x.tags)}</p>
         <p class="note">${label('Created')} ${esc(date(x.published))} · ${label('Modified')} ${esc(date(x.modified))}</p>
         <p>${esc(ctx.describe(x))}</p>${ctx.vehicle(x.vehicle)}<p class="note">${label(ctx.destination(x)||'Check compatibility')}</p>
-        <div class="row">${button('discover','Discover')}${ctx.destination(x)?'':button('try','Preview in editor')}
+        <div class="row">${button('discover','Discover')}${model(x,'show-public')}${ctx.destination(x)?'':button('try','Preview in editor')}
           ${button('receive','Save to library','primary')}
           ${button('public-code','Copy code')}${x.mine?button('withdraw','Delete'):button('report','Report')}</div>
         <textarea data-code readonly hidden rows="4" aria-label="${label('Code')}"></textarea>`);
@@ -228,6 +229,10 @@
         if (k==='discover') return discover(communityPage);
         if (k==='next') return discover(communityPage+1);
         if (k==='prev') return discover(communityPage-1);
+        if (k==='show'||k==='show-public') {
+          if (!ctx.valid()) return note('The save or draft changed. Reopen this panel.');
+          return ctx.show(k==='show'?item:remote,b);
+        }
         if (k==='review') return review(item);
         if (k==='cancel-review') { prepared=null; return details(item); }
         if (k==='publish' && prepared) {

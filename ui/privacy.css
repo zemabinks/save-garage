@@ -13,7 +13,7 @@
 [data-privacy~="diagnostics"] :is([data-private="diagnostics"], details.log, .pb-raw, .log-keys, .gs-live),
 [data-privacy~="titles"] :is([data-private="titles"], .sn-name, .sn-note),
 [data-privacy~="characters"] :is(.npcf-img, .npcf-big),
-[data-privacy~="characters"] :is([data-w3d-host], [data-b3d-host], [data-oe-npc-host], .npcf) :is(canvas, img, video) {
+[data-privacy~="characters"] :is([data-character-view], [data-w3d-host], [data-b3d-host], [data-oe-npc-host], .npcf) :is(canvas, img, video) {
   display: none !important;
 }
 [data-private-mask] { display: none; }

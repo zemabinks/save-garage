@@ -7315,12 +7315,14 @@
     const host = (() => { try { return new URL(S.models3d?.assets?.base || '').host; } catch { return ''; } })();
     const d = m3dDlg = document.createElement('dialog');
     d.className = 'dialog lightbox m3d';
+    if (kind==='outfit'||kind==='garment') d.dataset.characterView='';
     d.setAttribute('aria-labelledby', 'm3d-title');
     d.setAttribute('aria-describedby', 'm3d-sub m3d-keys');
-    const veh = r.from === 'assets' && kind === 'vehicle';
+    const build = kind === 'vehicle' && Array.isArray(info.partIds) && r.garage;
+    const veh = !build && r.from === 'assets' && kind === 'vehicle';
     const wearable = kind === 'garment' && r.from === 'assets' && r.item && !!w3dChar(r.who);
     let turning = kind === 'garment' && motionOK(), wear = wearable && info.wear === '1';
-    const gv = veh ? r.garage : null;
+    const gv = build || (veh ? r.garage : null);
     const configs = gv ? Object.keys(gv.configs) : veh ? Object.keys(r.configs || {}) : [];
     // a game configuration look opens on its own configuration (info.config, data-config on its 3D button)
     const gvFirst = gv ? (/^\d{1,3}$/.test(info.config || '') && gv.configs[info.config] ? info.config
@@ -7348,7 +7350,7 @@
       ${veh && (r.paint?.length || gv) ? `<div class="m3d-opts"><label class="m3d-opt">Paint colour <input type="color" value="${esc(gv?.configs[gvFirst]?.paint || '#b01818')}" data-m3d-paint aria-describedby="m3d-paint-note" disabled></label>` : veh && configs.length ? '<div class="m3d-opts">' : ''}${veh && configs.length ? `<label class="m3d-opt">Configuration <select data-m3d-config disabled>${gv ? '' : '<option value="">Standard</option>'}${configs.map(c => `<option value="${esc(c)}" data-no-i18n${c === gvFirst ? ' selected' : ''}>${esc(c)}${gv?.configs[c].emergency ? ' · ' + esc(T('Police or emergency')) : ''}</option>`).join('')}</select></label>` : ''}${veh && (r.paint?.length || gv || configs.length) ? '</div>' : ''}
       ${veh && (r.paint?.length || gv) ? `<p class="note m3d-paint-note" id="m3d-paint-note">${esc(T(M3D_PAINT_NOTE))}</p>` : ''}
       ${r.from === 'assets' ? `<div class="m3d-opts">${m3dQualitySel('m3d-opt', 'data-m3d-q')}</div>${m3dWhyNote()}` : ''}
-      ${r.from === 'assets' ? `<p class="note m3d-src">${esc(T('Model from Save Garage 3D assets'))} <span data-no-i18n>(${esc(host)})</span>.</p>` : ''}
+      ${r.from === 'assets' ? `<p class="note m3d-src">${esc(T('Model from Save Garage 3D assets'))}${host?` <span data-no-i18n>(${esc(host)})</span>`:''}.</p>` : ''}
       <div class="m3d-foot"></div>
     </div>`;
     const stage = d.querySelector('.m3d-stage'), msg = d.querySelector('.m3d-msg'), spin = d.querySelector('.m3d-status');
@@ -7370,7 +7372,7 @@
     async function run() {
       d.querySelector('[data-m3d="retry"]')?.remove();
       if (!r.src && !r.outfit && !gv) return fail('none');
-      let done = () => {};
+      let done = () => {}, incomplete = false;
       // each run its own stop: a new run (another quality, the wear switch, Try again) stops the one before
       runCtl?.abort();
       const rc = runCtl = new AbortController(), sig = rc.signal;
@@ -7407,12 +7409,23 @@
           if (C.hair && !(g.hair && g.slot === 'hair')) await viewer.setSlot('base-hair', m3dTier(C.hair), {defer: true, ...opts});
           await viewer.setSlot('piece', m3dTier(g.src), {layer: g.layer, hides: g.hides, tint: g.tint, defer: true, ...opts});
           viewer.cull(); viewer.frame(); viewer.highlight(null);
+        } else if (build) {
+          // A portable build contains game IDs only. Resolve each piece through
+          // this app's manifest. Keep configuration overrides out of this view.
+          const mod = await g3dModule();
+          if (sig.aborted || viewer !== v0) { done(); return; }
+          const cfg = mod.closestConfig(gv, info.partIds);
+          const mods = mod.modsFromWords(gv, cfg, info.partIds);
+          const asm = mod.assemble(gv, cfg, viewer.quality, {mods, words:info.partIds});
+          if (!asm) throw Object.assign(Error(), {code:'none'});
+          incomplete = !!asm.missing?.length;
+          await viewer.loadAssembly(asm, opts);
         } else if (gv) await viewer.loadAssembly((await g3dModule()).assemble(gv, gvFirst, viewer.quality), opts);
         else if (veh) await viewer.loadVehicle(r.src, {paint: r.paint, ...opts});
         else if (r.from === 'assets' && r.tint) { viewer.clear(); await viewer.setSlot('piece', r.src, {tint: r.tint, ...opts}); }
         else await viewer.show(r.src, opts);
         if (sig.aborted || viewer !== v0) { done(); return; }
-        spin.hidden = true; ready(true); say(lostMsg); spun();
+        spin.hidden = true; ready(true); say(lostMsg || (incomplete ? 'Some parts picked have no 3D model yet, so the car is shown without them.' : '')); spun();
         m3dDrawn(done);
       } catch (e) {
         done();
@@ -9432,8 +9445,33 @@
       if (tab!=='wardrobe') return 'Wardrobe and gear';
       return x.target===who ? '' : 'Different character';
     };
+    // No model URLs or generated markup from a creation. Outfit views require
+    // every garment on the correct body. Never synthesize missing clothes.
+    const modelInfo=x=>{
+      const A=S.models3d?.manifest;
+      if (!A) return null;
+      if (x.kind==='vehicle' && x.vehicle?.partIds?.length && m3dFor('vehicle',x.target)?.garage) {
+        return {kind:'vehicle',key:x.target,title:x.name,partIds:x.vehicle.partIds,
+          sub:x.vehicle.label+' · '+T('3D preview')+' · '+T('Closest configuration. Some parts and colours may differ.')};
+      }
+      if (globalThis.SGPrivacy?.on('characters')) return null;
+      const code=x.kind==='outfit'?x.value:x.kind==='character'?x.value.parts?.outfit:null;
+      if (!code || !['lucia','jason'].includes(x.target)) return null;
+      const outfit=window.SGOutfitShare.decode(code);
+      const ids=outfit.kits.map(([id])=>id);
+      if (outfit.character!==x.target || !ids.length) return null;
+      const available=w3dChar(x.target) ? id=>w3dItem(x.target,id) : id=>A.bases?.[x.target]&&A.garments?.[id];
+      if (!ids.every(available)) return null;
+      return {kind:'outfit',key:ids.join(','),who:x.target,title:x.name,
+        sub:whoName(x.target)+' · '+T('Outfit')+' · '+T('3D preview')};
+    };
     window.SGCreations.open({T,esc,valid,title,destination,request:body=>api('/api/creations',body),
       community:body=>api('/api/local-community',body),
+      hasView:x=>!!modelInfo(x),
+      show(x,button) {
+        const info=modelInfo(x);
+        if (info) openM3d(info,button);
+      },
       thumb(x) {
         const model=X?.byId.get(x.target);
         return model ? gaPicImg(model) : ic(x.kind==='outfit'||x.kind==='character'?'hanger':'car');

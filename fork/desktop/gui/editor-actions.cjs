@@ -14,7 +14,7 @@ function fixture() {
   S.slot = slot.file;
   S.tab = 'money';
   S.manualView = S.shownView = 'edit';
-  window.editor = {S,slot,ofEquipment,library:()=>creations(slot),
+  window.editor = {S,slot,m3dModule,ofEquipment,library:()=>creations(slot),
     emergency(garage,key,on) {
       S.tab='garage'; S.ga.sub='merge'; S.ga.exp=on;
       S.garage[slot.file]=garage;
@@ -83,7 +83,7 @@ function fixture() {
 }
 const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
 (async () => {
-  const browser = await chromium.launch(process.env.SG_CHROMIUM ? {executablePath:process.env.SG_CHROMIUM} : {channel:'chrome'});
+  const browser = await chromium.launch(process.env.SG_CHROMIUM ? {executablePath:process.env.SG_CHROMIUM,args:process.env.SG_CREATION_VIEW?['--enable-unsafe-swiftshader']:[]} : {channel:'chrome'});
   try {
     const page = await browser.newPage({viewport:{width:1280,height:720},reducedMotion:'reduce'});
     page.setDefaultTimeout(4500);
@@ -106,6 +106,9 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     });
     await page.goto(base);
     await page.evaluate(()=>document.fonts.ready);
+    if (process.env.SG_CREATION_VIEW) {
+      await require('./creation-showroom.cjs')(page); assert.deepEqual(errors,[]); return;
+    }
     if (process.env.SG_EMERGENCY_ONLY) {
       await require('./emergency.cjs')(page); assert.deepEqual(errors,[]); return;
     }
