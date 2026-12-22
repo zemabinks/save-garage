@@ -110,6 +110,25 @@ class ExampleModels(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which('node'), 'node unavailable')
 class ExampleTransport(unittest.TestCase):
+    def test_examples_do_not_offer_local_creation_storage(self):
+        js = (ROOT / 'ui/app.js').read_text('utf-8')
+        start = js.index('  function creationButton(')
+        script = js[start:js.index('\n  }', start)+4] + """
+const assert = require('node:assert/strict'), S={editorPreview:false};
+const T = t=>t, esc = t=>t;
+globalThis.SGCreations={};
+assert.match(creationButton(), /My creations/);
+for (const flag of ['SG_EDITOR_EXAMPLE','SG_DEMO']) {
+  globalThis[flag]=true;
+  assert.equal(creationButton(),'');
+  assert.equal(creationButton('vehicle','test'),'');
+  globalThis[flag]=false;
+}
+S.editorPreview=true;
+assert.equal(creationButton(),'');
+"""
+        subprocess.run([shutil.which('node')], input=script, text=True, timeout=30, check=True)
+
     def test_only_a_loaded_example_stops_polling(self):
         js = (ROOT / 'ui/app.js').read_text('utf-8')
         start = js.index('  async function poll()')

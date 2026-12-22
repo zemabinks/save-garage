@@ -9432,7 +9432,7 @@
     const file=s.file, session=S.state?.selectionId, tab=S.tab, who=S.wd.who, before=JSON.stringify(draftOf(file));
     const valid=()=>session && S.state?.selectionId===session && S.slot===file && S.tab===tab &&
       S.wd.who===who && !running() && JSON.stringify(draftOf(file))===before;
-    if (!valid() || S.editorPreview || window.SG_DEMO) return;
+    if (!valid() || S.editorPreview || window.SG_EDITOR_EXAMPLE || window.SG_DEMO) return;
     const G=S.garage[file], X=G?.catalogue ? gaIndex(G) : null;
     const title=id=>['lucia','jason'].includes(id)?whoName(id):X?.byId.get(id)?.label||id;
     const destination=x=>{
@@ -9539,7 +9539,7 @@
     const cp = window.SGCharacterPresets, share = window.SGOutfitShare;
     const file = s.file, who = S.wd.who, selectionId = S.state.selectionId, draft = draftOf(file);
     const original = JSON.stringify(draft), experimental = wdExp(), r = S.items[file];
-    if (!cp || !share || !r || !['lucia','jason'].includes(who) || running() || !selectionId) return;
+    if (window.SG_EDITOR_EXAMPLE || window.SG_DEMO || !cp || !share || !r || !['lucia','jason'].includes(who) || running() || !selectionId) return;
     const valid = () => S.state?.selectionId === selectionId && S.slot === file && S.wd.who === who &&
       S.items[file] === r && !running() && wdExp() === experimental && draftOf(file) === draft &&
       JSON.stringify(draft) === original;
@@ -9623,10 +9623,11 @@
       : sub === 'tools' ? wdToolsStage(s, who)
       : sub === 'barber' ? `${clPromo(s, who, 'barber')}<div class="wd-barber">${wdBarberStage(s, who)}</div><div class="wd-eyes">${wdEyesStage(s, who)}</div><div class="cl-stage">${wdCharLooksStage(s, who)}</div>`
       : wdClothingStage(s, gunsHere);
-    const presets = window.SGCharacterPresets && S.state?.selectionId && !window.SG_DEMO
+    const presets = window.SGCharacterPresets && S.state?.selectionId && !window.SG_DEMO && !window.SG_EDITOR_EXAMPLE
       ? `<button class="btn small quiet" data-act="wd-presets">${ic('hanger')}<span>Character presets</span></button>` : '';
+    const library = creationButton();
     return head + wdExpPanel() + `<h3 class="wd3-step-h wd3-what-h">What do you want to do?</h3>`
-      + `<div class="row">${presets}${creationButton()}</div>` + wdSubTabs(s, gunsHere, sub)
+      + (presets || library ? `<div class="row">${presets}${library}</div>` : '') + wdSubTabs(s, gunsHere, sub)
       + (sub === 'editor' ? '' : wd3Who(s, who))
       + `<div class="wd3-sum-warn" id="wd3-sum-warn" aria-live="polite">${wdSummary(s, true)}</div>`
       + `<div class="wd-stage" id="wd-stage" role="tabpanel" aria-labelledby="wd-tab-${sub}">${stage}</div>`
@@ -23103,7 +23104,7 @@
   }
   const ST_PRE_NOTE = 'Save this car’s parts under a name, put them on another car in one click, or pass them on as a code (it starts with SGP). A part the other car’s list doesn’t have is left out. Applying goes through the Mod shop, so a parked car needs Experimental on.';
   function creationButton(action='', id='') {
-    if (!globalThis.SGCreations || S.editorPreview || globalThis.SG_DEMO) return '';
+    if (!globalThis.SGCreations || S.editorPreview || globalThis.SG_EDITOR_EXAMPLE || globalThis.SG_DEMO) return '';
     return `<button type="button" class="${action.startsWith('studio')?'st-chip':'btn small quiet'}" data-library="${action}" data-ref="${esc(id)}">${esc(T(id?'Save to library':'My creations'))}</button>`;
   }
   function stPreUi(s, car, live, X) {
