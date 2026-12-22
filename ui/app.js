@@ -33837,7 +33837,7 @@
     const all = sortedSlots(st), newest = newestOf(all);
     const total = Math.max((st.fileCount || 0) - (st.removedSaves || []).length, all.length);   // 1.60.1: less what isn't sent
     const allList = all.length ? `<div class="panel"><h2 class="h3">All ${total} saves are sent back</h2>
-      <p class="detail">Everything the PS5 had for ${esc(st.user?.name || 'this account')} in GTA VI goes back, not only the save you edited. Edited saves carry your changes. The others are sent exactly as downloaded.</p>
+      <p class="detail">Everything the PS5 had for <span data-private="accounts" data-no-i18n>${esc(st.user?.name || 'this account')}</span><span data-private-mask="accounts" data-no-i18n>•••</span> in GTA VI goes back, not only the save you edited. Edited saves carry your changes. The others are sent exactly as downloaded.</p>
       <details class="other-save" data-keep="sendList" ${S.keep.sendList ? 'open' : ''}><summary>${ic('chevron-down')}Show the saves</summary>
       <ul class="review" style="max-height:none">${all.map(x => `<li><span>${esc(label(x))}${slotIdTag(x)}${missionName(x) ? `: <span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span>` : ''}${noteTag(x)}${saved(x.savedAt, newest)}</span><span>${x.modified ? 'edited' : 'unchanged'}</span></li>`).join('')}${total > all.length ? `<li><span>${total - all.length} other file${total - all.length > 1 ? 's' : ''}</span><span>unchanged</span></li>` : ''}</ul></details></div>` : '';
     if (job.kind === 'restore' && job.status === 'running')
