@@ -109,6 +109,8 @@ assert.deepEqual(plan(), base);
         code = """
 const assert = require('node:assert/strict');
 const signature = pieces => SIGNATURE;
+const label = {}, main = {querySelector(q){assert.equal(q,'[data-st-paint-layers]');return label}};
+const stPaintCoverage = car => 'mapped '+car.id;
 function route(GE, car, hq, lookOn, m3dQuality, geLoad, cargo=null, stOn=true, ST={}) {
 MOUNT
 }
@@ -136,6 +138,7 @@ assert.deepEqual(action(first, next), ['load']);
 assert.deepEqual(action(next, first), ['load']);
 assert.deepEqual(action(first, build([...base], first.lsig)), []);
 assert.deepEqual(action(first, build([...base], 'other-paint')), ['relook']);
+assert.equal(label.textContent,'mapped sample');
 // A cutaway is offered only for the already loaded, inspected assembly.
 function offered(plan, {busy=false, hover=false, studio=true, covered=true}={}) {
   const cargo={hidden:true}, car={id:'sample',model:'50a8bee2'};
