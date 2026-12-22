@@ -1336,18 +1336,38 @@ html:has(.wdx-shell[data-wdx-full="true"]) { overflow: hidden; }
 .cl-sl-share { align-items: center; gap: .5rem; margin: .5rem 0 0; }
 .cl-sl-share label { font-weight: 650; }
 .cl-sl-code { flex: 1 1 16rem; min-width: 0; max-width: 34rem; font-family: var(--sg-font-mono); font-size: .8125rem; }
-.cl-sl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: .15rem 1.5rem; margin: .5rem 0; }
+.cl-sl-list { container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: .15rem 1.5rem; margin: .5rem 0; }
 .cl-sl-g { grid-column: 1 / -1; margin-top: .6rem; font-weight: 650; color: var(--sg-text-1); }
 .cl-sl { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 2.6rem 4.6rem auto; align-items: center; gap: .5rem; min-height: 2.25rem; }
-.cl-sl label { color: var(--sg-text-2); text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cl-sl input[type="range"] { width: 100%; min-width: 0; }
+.cl-sl label { color: var(--sg-text-2); text-transform: capitalize; }
+.cl-sl input[type="range"] { width: 100%; min-width: 0; margin-inline: 0; }
 .cl-sl-v { font-variant-numeric: tabular-nums; text-align: end; color: var(--sg-text-3); }
 .cl-sl.is-on .cl-sl-v { color: var(--sg-text-1); font-weight: 650; }
-.cl-sl-n { font-size: .72rem; color: var(--sg-text-3); white-space: nowrap; }
+.cl-sl-n { font-size: .72rem; color: var(--sg-text-3); }
 .cl-sl-x { min-width: 2rem; padding-inline: .35rem; }
 /* 1.60.0 (slidehelp): what the slider changes, a line under its row; on a narrow screen only its title and what a
    screen reader says (aria-describedby), so the list stays short */
 .cl-sl-d { grid-column: 1 / -1; margin: -.3rem 0 .35rem; font-size: .75rem; line-height: 1.35; color: var(--sg-text-3); }
+/* Keep the track usable with large text or a docked viewer. Size from the
+   actual list width so the same control also works inside Wardrobe. */
+.cl-sl :is(label, output, .cl-sl-n) { min-width: 0; overflow-wrap: anywhere; }
+@container (max-width: 25rem) {
+  .cl-sl { grid-template-columns: minmax(0, 1fr) minmax(0, 2.6rem) auto; }
+  .cl-sl label { grid-area: 1 / 1; }
+  .cl-sl-v { grid-area: 1 / 2; }
+  .cl-sl-x { grid-area: 1 / 3; }
+  .cl-sl input[type="range"] { grid-row: 2; grid-column: 1 / -1; min-height: 1.5rem; }
+  .cl-sl-n { grid-row: 3; grid-column: 1 / -1; }
+  .cl-sl-n:empty { display: none; }
+}
+@container (max-width: 10rem) {
+  .cl-sl { grid-template-columns: minmax(0, 1fr) auto; }
+  .cl-sl label { grid-column: 1 / -1; }
+  .cl-sl-v { grid-area: 2 / 1; text-align: start; }
+  .cl-sl-x { grid-area: 2 / 2; }
+  .cl-sl input[type="range"] { grid-row: 3; }
+  .cl-sl-n { grid-row: 4; }
+}
 .cl-sl-scale { margin: .5rem 0 0; }
 @media (max-width: 600px) {
   .cl-sl-d { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }

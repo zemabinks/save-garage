@@ -113,6 +113,35 @@ const base = 'http://127.0.0.1:8123';
         assert(fits,'Wardrobe warning must wrap at '+width+'px');
       }
     }
+    // A docked character preview can leave the sliders very little space,
+    // even on desktop. Exercise a populated row and its keyboard path.
+    await page.evaluate(()=>{
+      document.body.innerHTML=`<div class="bs-view"><div class="cl-sl-list"><div class="cl-sl">
+        <label for="slider">Largeur en haut</label><input id="slider" type="range" min="0" max="10" value="4">
+        <output class="cl-sl-v">+0.4</output><span class="cl-sl-n">Dans la sauvegarde</span>
+        <button class="btn small quiet cl-sl-x" type="button">×</button></div></div></div>`;
+    });
+    for (const [width,scale] of [[218,1.25],[236,2],[520,1.5],[940,2]]) {
+      await page.setViewportSize({width:1024,height:768});
+      const result=await page.evaluate(({width,scale})=>{
+        document.documentElement.style.fontSize=16*scale+'px';
+        document.querySelector('.cl-sl-list').style.width=width+'px';
+        const row=document.querySelector('.cl-sl'), box=row.getBoundingClientRect();
+        const elements=[...row.children];
+        const rects=elements.map(e=>e.getBoundingClientRect());
+        const fits=rects.every(r=>r.left>=box.left-1 && r.right<=box.right+1);
+        const overlap=rects.some((a,i)=>rects.slice(i+1).some(b=>
+          a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top));
+        const clipped=elements.some(e=>!e.matches('button') && e.scrollWidth>e.clientWidth+1);
+        return {fits,overlap,clipped,track:rects[1].width};
+      },{width,scale});
+      console.log('Body slider',width,scale,result);
+      assert(result.fits && !result.overlap && !result.clipped && result.track>=96);
+    }
+    await page.locator('#slider').press('ArrowRight');
+    assert.equal(await page.inputValue('#slider'),'5');
+    await page.keyboard.press('Tab');
+    assert(await page.locator('.cl-sl-x:focus').count());
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(err=>{ console.error(err); process.exitCode = 1; });
