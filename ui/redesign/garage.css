@@ -272,3 +272,20 @@
 .st-finder [data-star][aria-pressed=true] .icon { fill: currentColor; }
 .st-find-pic { flex: none; width: min(16vw, 4rem); }
 .st-find-pic .ge-card-pic { width: 100%; height: auto; max-height: 3rem; object-fit: contain; }
+
+.dialog.ga-fleet { width: min(52rem, 96vw); }
+.ga-fleet .dialog-box { gap: var(--sg-space-3); padding: var(--sg-space-4); overflow-wrap: anywhere; }
+.ga-fleet-line { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ga-fleet-line > :last-child { margin-inline-start: auto; }
+.ga-fleet-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: .65rem; }
+.ga-fleet-options label { min-width: 0; font-size: var(--sg-text-label); color: var(--sg-text-2); }
+.ga-fleet-options select, .ga-fleet-options input { display: block; width: 100%; margin-top: .25rem; }
+.ga-fleet ul { padding: 0; list-style: none; max-height: 43vh; overflow-y: auto; overscroll-behavior: contain; }
+.ga-fleet li label { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; padding: .6rem .25rem; gap: .6rem; border-top: 1px solid var(--sg-line-1); cursor: pointer; }
+.ga-fleet li:has(:checked) { background: var(--sg-surface-2); }
+.ga-fleet small, .ga-fleet [data-result] { display: block; font-size: var(--sg-text-label); color: var(--sg-text-2); }
+.ga-fleet [data-result].is-change { font-weight: 650; color: var(--sg-text-1); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .ga-fleet li label { grid-template-columns: auto minmax(0, 1fr); }
+  .ga-fleet [data-result] { grid-column: 2; }
+}

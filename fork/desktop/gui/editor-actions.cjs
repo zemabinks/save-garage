@@ -19,6 +19,19 @@ function fixture() {
     stage(){ this.draft.money.bank = {label:'Bank',inv:1,idx:1,value:20,newValue:40}; renderPending(); }};
   renderRoute();
   editor.paint();
+  window.fleet = () => {
+    S.tab = 'garage'; S.ga.sub = 'mine'; S.ga.exp = true;
+    const live = {key:'00001000', where:'storage', storage:'personal', owner:'lucia', model:'440851d8',
+      conditionEdit:true, condition:{damaged:true, fuel:.25, dirt:.5}, repairCost:400,
+      conditionLevels:{fuelLevel:{min:0,max:1,value:.25},dirtLevel:{min:.3,max:.75,value:.5}}};
+    const parked = {...live, key:'00001002', where:'garage', spotId:'bay', condition:null,
+      conditionEdit:false, conditionWhy:'parked', conditionLevels:undefined};
+    S.garage[slot.file] = {vehicles:[live, {...live,key:'00001001',owner:'jason'},parked],
+      properties:[], spots:[{id:'bay',property:'home',index:0}], mods:{},
+      catalogue:[{model:live.model, name:'comet7', class:'Sports', label:'Comet'}]};
+    window.conditions = () => gaDraft(slot.file).condition;
+    editor.paint();
+  };
 }
 const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
 (async () => {
@@ -160,6 +173,40 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     await answer('save');
     assert.equal((await file).suggestedFilename(),'SARC0003');
     assert.equal(downloads.length,3);
+    await page.reload();
+    await page.evaluate(()=>fleet());
+    const cmd = name=>q('[data-fleet="'+name+'"]');
+    const fld = name=>q('.ga-fleet [name="'+name+'"]');
+    await q('[data-act="ga-fleet"]').click();
+    assert(await cmd('apply').isDisabled());
+    await cmd('all').click();
+    assert.match(await q('.ga-fleet [role=status]').innerText(),/2 of 3/);
+    await fld('action').selectOption('dirtLevel');
+    await fld('level').fill('26');
+    assert(await cmd('apply').isDisabled());
+    await fld('level').fill('37.5');
+    assert.match(await q('.ga-fleet ul').innerText(), /50% → 37.5%/);
+    await shot('fleet');
+    await fld('owner').selectOption('lucia');
+    await cmd('apply').click();
+    assert.deepEqual(await page.evaluate(()=>conditions()),{'00001000':{dirtLevel:.375}});
+    await fld('owner').selectOption('');
+    await fld('action').selectOption('repair');
+    await cmd('apply').click();
+    assert.deepEqual(await page.evaluate(()=>conditions()),{'00001000':{dirtLevel:.375,repair:true},'00001001':{repair:true}});
+    await cmd('undo').click();
+    assert.deepEqual(await page.evaluate(()=>conditions()),{'00001000':{dirtLevel:.375}});
+    await cmd('close').click();
+    await q('[data-act="ga-fleet"]').click();
+    await cmd('undo').click();
+    assert.deepEqual(await page.evaluate(()=>conditions()),{});
+    await page.setViewportSize({width:390,height:844});
+    await shot('fleet-narrow');
+    assert(await q('.ga-fleet').evaluate(d=>d.scrollWidth <= d.clientWidth+1));
+    await cmd('all').click();
+    await page.evaluate(()=>editor.S.slot='stale');
+    await cmd('apply').click();
+    assert.deepEqual(await page.evaluate(()=>conditions()),{});
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -17554,6 +17554,7 @@
         <p id="ga-plate-help">Select Change this car to change a parked car’s plate or add Turbo, Transmission and Nitrous, tested on a PS5. A plate takes up to 3 letters or numbers on each side of the state emblem. New body parts and liveries are in the Car Editor Studio.</p></div>
       <p class="note">${esc(T(GA_TAG_NOTE))}</p>
       ${gaBulkPlates(s)}
+      ${G.vehicles?.length ? `<button type="button" class="btn small" data-act="ga-fleet" aria-haspopup="dialog">${esc(T('Repair, refuel and clean'))}${riskTag('experimental')}</button>` : ''}
       ${gaBuildPresets(s)}
       <div class="ga-mine-bar">
         <span class="search ga-mine-search">${ic('search')}<input type="search" id="ga-mine-q" placeholder="Search your vehicles, plates or garages" aria-label="Search your vehicles" value="${esc(S.ga.mineQ || '')}" data-ga-mine-q><kbd class="kbd" data-no-i18n aria-hidden="true">/</kbd></span>
@@ -18135,6 +18136,208 @@
     root.querySelector('[data-gb="clear"]').disabled = !raw;
     PlateGallery.render(root, text, mmHqOn() ? MMHQ : null);
   }
+  // Review only. Eligibility comes from each record, never the vehicle class
+  // or another example of the same model. Keep the two shortcuts paired with
+  // their numeric fields so undo cannot accidentally keep both.
+  function gaFleetPlan(file, targets, field, pct) {
+    const g = gaDraft(file), exp = gaExpOn(file), seen = new Set(), duplicate = new Set();
+    for (const {v} of targets) { if (seen.has(v.key)) duplicate.add(v.key); seen.add(v.key); }
+    return targets.map(({v, going, a}) => {
+      const key = v.key, c = v.condition, before = g.condition[key] || {};
+      const skip = reason => ({key, reason});
+      if (!exp) return skip('Turn on Experimental to repair, refuel and clean this car. Not tested on a PS5.');
+      if (going) return skip('Will be removed');
+      if (a || !key) return skip(GA_COND_WHY.no_record);
+      if (duplicate.has(key)) return skip(GA_COND_WHY.shared);
+      if (!c || !v.conditionEdit || v.conditionWhy) return skip(GA_COND_WHY[v.conditionWhy] || GA_COND_WHY.layout);
+      const fields = gaConditionFields(field);
+      if (!fields) return skip(GA_COND_WHY.layout);
+      const [action, level] = fields, repair = action === 'repair', fuel = action === 'refuel';
+      const info = v.conditionLevels?.[level], original = info?.value ?? (fuel ? c.fuel : c.dirt);
+      if (!repair && !gaLevelValid(original)) return skip(GA_COND_WHY.layout);
+      if (level && field === level) {
+        if (!info || !gaLevelValid(info.min) || !gaLevelValid(info.max) || !gaLevelValid(info.value) ||
+            info.min >= info.max) return skip(GA_COND_WHY.layout);
+        const low = gaLevelPct(info.min), high = gaLevelPct(info.max);
+        if (!Number.isFinite(pct) || pct < low || pct > high)
+          return {...skip('One of the new values is outside the allowed range.'), range: low + '–' + high + '%'};
+      }
+      const show = patch => {
+        if (repair) {
+          if (patch.repair || (!c.damaged && !v.repairCost)) return T('No damage');
+          return T(c.damaged ? 'Damaged' : 'Repair bill') + (v.repairCost ? ' · $' + nf.format(v.repairCost) : '');
+        }
+        const value = patch[action] ? (fuel ? 1 : 0) : (patch[level] ?? original);
+        return gaLevelPct(value) + '%';
+      };
+      const after = {...before};
+      gaChangeCondition(after, v, field, field === level ? pct : true);
+      const changed = fields.some(f => before[f] !== after[f]);
+      const old = show(before), next = show(after);
+      if (!changed || (repair && !c.damaged && !v.repairCost) ||
+          (!repair && field === action && before[level] == null && original === (fuel ? 1 : 0)))
+        return skip('Nothing to do');
+      return {key, model: v.model, fields, old, next, before: {...before}, after, change: true};
+    });
+  }
+
+  function gaFleetStage(file, review) {
+    const changes = review.filter(row => row.change), g = gaDraft(file);
+    if (!gaExpOn(file) || !changes.length || changes.some(r =>
+      JSON.stringify(g.condition[r.key] || {}) !== JSON.stringify(r.before))) return 0;
+    for (const r of changes) {
+      r.revision = gaConditionRevision(g, r.key, r.fields[0]);
+      if (gaCondOk(r.after)) g.condition[r.key] = {...r.after}; else delete g.condition[r.key];
+    }
+    const stack = gaBulkState().maintenance ||= [];
+    stack.push(changes);
+    if (stack.length > 50) stack.shift();
+    return changes.length;
+  }
+
+  function gaFleetUndo(file, targets) {
+    if (!gaExpOn(file)) return 0;
+    const g = gaDraft(file), batch = gaBulkState().maintenance?.pop() || [];
+    const current = new Map(targets.filter(c => !c.going && !c.a && c.v.conditionEdit).map(c => [c.v.key, c.v]));
+    let restored = 0;
+    for (const {key, model, fields, before, after, revision} of batch) {
+      const cur = {...g.condition[key]}, car = current.get(key);
+      if (!car || car.model !== model || gaConditionRevision(g, key, fields[0]) !== revision ||
+          fields.some(f => cur[f] !== after[f])) continue;
+      for (const f of fields) {
+        if (before[f] === undefined) delete cur[f]; else cur[f] = before[f];
+      }
+      if (gaCondOk(cur)) g.condition[key] = cur; else delete g.condition[key];
+      restored++;
+    }
+    return restored;
+  }
+
+  function gaFleetRows(file) {
+    const plan = gaPlan(file), g = gaDraft(file);
+    return gbTargets(file, {}, plan).filter(c => !c.a).map(c => {
+      const {v} = c, spot = plan.spots.get(v.spotId), garage = spot?.garage;
+      const scope = garage ? 'g:' + garage.pid : 'loose';
+      const location = garage ? gaPropText(garage.prop) : T('Not in a garage');
+      const id = v.key || gaLooseId(v), owner = id && Object.hasOwn(g.owners, id) ? g.owners[id] : v.owner;
+      const who = owner == null ? '' : gaOwnerOk(owner) || 'shared';
+      const detail = [location, spot && T(`Spot ${spot.index + 1}`), who && T(gaOwnerLabel(who)), v.plate].filter(Boolean).join(' · ');
+      return {...c, scope, location, who, detail, going: c.going || !!g.remove[gaLooseId(v)]};
+    });
+  }
+
+  function gaFleetDialog(s, from) {
+    const file = s.file, source = S.garage[file], state = gaBulkState(), rows = gaFleetRows(file);
+    const saved = () => JSON.stringify(slotOf(file)?.applied?.garage || null);
+    const revision = saved(), session = S.state?.selectionId;
+    if (state.maintenanceSource !== source || state.maintenanceSaved !== revision || state.maintenanceSession !== session) {
+      state.maintenance = [];
+      state.maintenanceSource = source;
+      state.maintenanceSaved = revision;
+      state.maintenanceSession = session;
+    }
+    const current = () => S.slot === file && S.state?.selectionId === session && S.garage[file] === source && gaBulkState() === state && saved() === revision;
+    const d = document.createElement('dialog');
+    d.className = 'dialog ga-fleet';
+    d.setAttribute('aria-labelledby', 'fleet-title');
+    const choices = values => [...values].filter(([key]) => key).map(([key, text]) =>
+      `<option value="${esc(key)}">${esc(text)}</option>`).join('');
+    const filter = (name, label, values) => `<label>${esc(T(label))}
+      <select name="${name}"><option value="">${esc(T('All'))}</option>${choices(new Map(values))}</select></label>`;
+    const actions = [['repair', 'Repair'], ['refuel', 'Refuel'], ['clean', 'Clean'], ['fuelLevel', 'Fuel'], ['dirtLevel', 'Dirt']];
+    const scopes = new Map(rows.map(r => [r.scope, r.location]));
+    const command = (name, label, cls = 'quiet small') => `<button type="button" class="btn ${cls}" data-fleet="${name}">${esc(T(label))}</button>`;
+    d.innerHTML = `<div class="dialog-box">
+      <div class="ga-fleet-line"><h2 id="fleet-title">${esc(T('Repair, refuel and clean'))}</h2>${command('close','Close')}</div>
+      <p class="note">${riskTag('experimental')}${gaExpOn(file) ? '' : ' ' + esc(T('Turn on Experimental at the top of this tab.'))}</p>
+      <details><summary>${esc(T('Garage'))} · ${nf.format(scopes.size)}</summary>
+        <div class="ga-fleet-line">${[...scopes].map(([value,label]) =>
+          `<label><input type="checkbox" name="scope" value="${esc(value)}" checked> ${esc(label)}</label>`).join('')}</div>
+      </details>
+      <div class="ga-fleet-options">
+        ${filter('cls', 'Class', rows.map(r => [r.cls, T(r.cls)]))}
+        ${filter('owner', 'Registered to', rows.map(r => [r.who, T(gaOwnerLabel(r.who))]))}
+        <label>${esc(T('Condition'))}<select name="action">${choices(actions.map(([k,l]) => [k,T(l)]))}</select></label>
+        <label hidden data-level><span></span> %<input type="number" min="0" max="100" step="any" name="level" inputmode="decimal" required></label>
+      </div>
+      <div class="ga-fleet-line">${command('all','Select all')}${command('none','Select none')}<span role="status"></span></div>
+      <ul>${rows.map((r,i) => `<li><label><input type="checkbox" data-row="${i}"><span><b data-no-i18n>${esc(gbName(r))}</b>
+        <small data-no-i18n>${esc(r.detail)}</small></span><span data-result></span></label></li>`).join('')}</ul>
+      <p class="note">${esc(T('Nothing is written until you save the changes.'))} <b data-feedback aria-live="polite"></b></p>
+      <div class="ga-fleet-line">${command('undo','Undo','')}${command('apply','Apply','primary')}</div>
+    </div>`;
+    const field = name => d.querySelector('[name="' + name + '"]');
+    const list = d.querySelector('ul'), boxes = [...list.querySelectorAll('input')];
+    const action = field('action'), level = field('level'), status = d.querySelector('[role=status]');
+    const selected = () => boxes.map(b => b.checked && !b.closest('li').hidden);
+    const review = targets => gaFleetPlan(file, targets, action.value, level.valueAsNumber);
+    let shown;
+    const render = () => {
+      const allowed = new Set([...d.querySelectorAll('[name=scope]:checked')].map(b => b.value));
+      const cls = field('cls').value, who = field('owner').value;
+      const numeric = action.value.endsWith('Level');
+      d.querySelector('[data-level]').hidden = !numeric;
+      d.querySelector('[data-level] span').textContent = action.selectedOptions[0].textContent;
+      shown = review(rows);
+      let picked = 0, doing = 0, skipped = 0;
+      for (const [i,r] of rows.entries()) {
+        const li = list.children[i], x = shown[i];
+        li.hidden = !allowed.has(r.scope) || !!(cls && r.cls !== cls) || !!(who && r.who !== who);
+        const info = li.querySelector('[data-result]');
+        info.textContent = x.change ? x.old + ' → ' + x.next
+          : x.range && !level.value ? x.range : T(x.reason) + (x.range ? ' · ' + x.range : '');
+        info.classList.toggle('is-change', !!x.change);
+        if (!li.hidden && boxes[i].checked) {
+          picked++;
+          if (x.change) doing++;
+          else if (x.reason !== 'Nothing to do') skipped++;
+        }
+      }
+      status.textContent = T('{0} of {1} cars change').replace('{0}', nf.format(doing)).replace('{1}', nf.format(picked))
+        + ' · ' + T('Skipped') + ' ' + nf.format(skipped);
+      d.querySelector('[data-fleet=apply]').disabled = !doing || (numeric && !level.validity.valid);
+      d.querySelector('[data-fleet=undo]').disabled = !gaExpOn(file) || !state.maintenance.length;
+    };
+    d.oninput = e => {
+      e.stopPropagation();
+      if (!current()) { d.close(); return; }
+      if (e.target === action) level.value = '';
+      render();
+    };
+    d.onkeydown = e => e.stopPropagation();
+    d.onclick = e => {
+      const cmd = e.target.closest('[data-fleet]')?.dataset.fleet;
+      if (e.target === d || cmd === 'close') { d.close(); return; }
+      if (!cmd) return;
+      if (!current()) { d.close(); return; }
+      if (cmd === 'all' || cmd === 'none') {
+        for (const b of boxes) if (!b.closest('li').hidden) b.checked = cmd === 'all';
+        render(); return;
+      }
+      if (!gaExpOn(file)) return;
+      const live = gaFleetRows(file);
+      let changed;
+      if (cmd === 'apply') {
+        const fresh = review(live), pick = selected();
+        if (live.length !== rows.length || live.some((r,i) => r.v !== rows[i].v || r.detail !== rows[i].detail)
+            || JSON.stringify(shown) !== JSON.stringify(fresh)) { d.close(); return; }
+        changed = gaFleetStage(file, fresh.filter((_,i) => pick[i]));
+        if (!changed) return;
+      } else if (cmd === 'undo') changed = gaFleetUndo(file, live);
+      else return;
+      gaTidy(file); gaRender();
+      render();
+      d.querySelector('[data-feedback]').textContent = T(cmd === 'undo' ? 'Undo' : 'Changed') + ' · ' + nf.format(changed);
+    };
+    d.onclose = () => {
+      d.remove();
+      if (current()) (from.isConnected ? from : main.querySelector('[data-act="ga-fleet"]'))?.focus({preventScroll: true});
+    };
+    render();
+    document.body.append(d);
+    d.showModal();
+  }
+
   function gaBulkPlates(s) {
     const file = s.file, G = S.garage[file], B = GB();
     if (!G?.vehicles?.length && !Object.keys(gaDraft(file).add || {}).length) return '';
@@ -21514,33 +21717,41 @@
     const other = row.querySelector(el.type === 'range' ? 'input[type=number]' : 'input[type=range]');
     if (other) other.value = el.value;
   }
+  const gaConditionFields = f => f === 'repair' ? ['repair']
+    : f === 'refuel' || f === 'fuelLevel' ? ['refuel', 'fuelLevel']
+    : f === 'clean' || f === 'dirtLevel' ? ['clean', 'dirtLevel'] : null;
+  const gaConditionTouches = new WeakMap();
+  const gaConditionRevision = (g, key, action) => gaConditionTouches.get(g)?.get(key + ':' + action) || 0;
+  function gaChangeCondition(cur, v, f, value) {
+    const [action, level] = gaConditionFields(f);
+    if (f === level) {
+      if (value == null || Math.fround(value / 100) === Math.fround(v.conditionLevels[f].value)) delete cur[f];
+      else cur[f] = value / 100;
+      delete cur[action];
+    } else if (value) {
+      cur[action] = true;
+      if (level) {
+        delete cur[level];
+        if (v.conditionLevels?.[level]?.value === (action === 'refuel' ? 1 : 0)) delete cur[action];
+      }
+    } else delete cur[action];
+  }
   function gaSetCondition(g, v, f, el) {
-    const cur = {...(g.condition[v.key] || {})};
-    if (f === 'fuelLevel' || f === 'dirtLevel') {
+    const fields = gaConditionFields(f);
+    if (!fields) return false;
+    const [action, level] = fields, cur = {...g.condition[v.key]};
+    if (f === level) {
       const info = v.conditionLevels?.[f];
       if (!info) return false;
-      const shortcut = f === 'fuelLevel' ? 'refuel' : 'clean';
-      if (el) {
-        const pct = el.valueAsNumber;
-        if (!Number.isFinite(pct) || !el.validity.valid || pct < gaLevelPct(info.min) || pct > gaLevelPct(info.max)) {
-          el.reportValidity();
-          return false;
-        }
-        const value = pct / 100;
-        if (Math.fround(value) === Math.fround(info.value)) delete cur[f];
-        else cur[f] = value;
-      } else delete cur[f];
-      delete cur[shortcut];
-    } else {
-      if (!['repair', 'refuel', 'clean'].includes(f) || !el) return false;
-      if (el.checked) {
-        cur[f] = true;
-        if (f === 'refuel') delete cur.fuelLevel;
-        if (f === 'clean') delete cur.dirtLevel;
-        if (f === 'refuel' && v.conditionLevels?.fuelLevel?.value === 1) delete cur.refuel;
-        if (f === 'clean' && v.conditionLevels?.dirtLevel?.value === 0) delete cur.clean;
-      } else delete cur[f];
-    }
+      if (el && (!Number.isFinite(el.valueAsNumber) || !el.validity.valid ||
+          el.valueAsNumber < gaLevelPct(info.min) || el.valueAsNumber > gaLevelPct(info.max))) {
+        el.reportValidity();
+        return false;
+      }
+    } else if (!el) return false;
+    gaChangeCondition(cur, v, f, f === level ? el?.valueAsNumber : el.checked);
+    if (!gaConditionTouches.has(g)) gaConditionTouches.set(g, new Map());
+    gaConditionTouches.get(g).set(v.key + ':' + action, gaConditionRevision(g, v.key, action) + 1);
     if (gaCondOk(cur)) g.condition[v.key] = cur; else delete g.condition[v.key];
     return true;
   }
@@ -36747,6 +36958,7 @@
         }
         if (!gaAdd(s.file, b.dataset.id, b.dataset.police === '1', b.dataset.variant || '', b.dataset.pspec === '1')) toast('No free spot. Give a garage under Garages and properties first.'); gaRender(); return;
       }
+      if (a === 'ga-fleet') { gaFleetDialog(s, b); return; }
       if (a === 'ga-level-reset') {
         const v = (S.garage[s.file]?.vehicles || []).find(x => x.key === b.dataset.key);
         if (v?.conditionEdit && gaSetCondition(gaDraft(s.file), v, b.dataset.field, null)) {
