@@ -16821,6 +16821,7 @@
       // truckcode-160 (Discord thread 1581380635505991810): the car as this page shows it, with its Garage changes (a
       // Studio merge, a livery, a part), not as the save was opened: the engine applies the same edit Save sends
       const edit = gaCount(g) ? gaEdit(g) : null;
+      const libraryDraft = a === 'vsh-library' ? JSON.stringify(edit) : null;
       const request = api('/api/garage/share', {file: s.file, ...(a === 'vsh-all' ? {keys} : {key: keys[0]}), ...(edit ? {garage: edit} : {})})
         .catch(e => ({refused: e.code || 'request_failed'}));
       const id = a === 'vsh-copy' ? ++vshCopyId : 0;
@@ -16835,7 +16836,11 @@
           : 'Your changes take this car out of its garage spot, so it is the car as the save holds it.')}`
         : withEd ? ` ${T('It has your changes to this car in Save Garage.')}` : '';
       if (a === 'vsh-library') {
-        if (session!==S.state?.selectionId || S.slot!==s.file) return;
+        if (session!==S.state?.selectionId || S.slot!==s.file || !b.isConnected ||
+            document.querySelector('dialog.creations[open]')) return;
+        const now = gaDraft(s.file);
+        if (libraryDraft !== JSON.stringify(gaCount(now) ? gaEdit(now) : null))
+          return toast(T('The save or draft changed. Reopen this panel.'),'error');
         if (!c.code || left.length) return toast(extra||T('Could not read this creation.'),'error');
         return creations(s,{kind:'vehicle',value:c.code,name:c.label});
       }

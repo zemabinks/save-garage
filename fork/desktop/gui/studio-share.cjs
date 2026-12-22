@@ -40,6 +40,18 @@ function fixture() {
     main.innerHTML = stEditor(s, gaPlan(s.file));
     geMount();
   };
+  window.libraryBuild = async stale => {
+    S.state.selectionId='share-test';
+    const g=gaDraft(s.file);
+    g.owners={[cars[0].key]:'jason'};
+    const b=main.querySelector('[data-library="vehicle"][data-ref="00001001"]');
+    b.dataset.key=b.dataset.ref;
+    const task=onVsh('vsh-library',b);
+    if (stale) delete g.owners;
+    await task;
+    delete g.owners;
+    return !!document.querySelector('dialog.creations');
+  };
   window.seedFinder = () => {
     const draft = gaDraft(s.file);
     draft.owners = {[cars[0].key]: 'jason'};
@@ -137,6 +149,22 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
     assert.deepEqual(await page.evaluate(() => copied), ['SGV2-00002001', 'SGV2-00001001']);
     assert.equal(await page.locator('#vsh-code').inputValue(), 'keep this import');
 
+    let shared;
+    await page.route('**/api/garage/share',async route=>{
+      shared=route.request().postDataJSON();
+      await route.fulfill({json:{cars:[{code:'SGV2-test',label:'Comet',withEdits:true}]}});
+    });
+    await page.route('**/api/creations',route=>route.fulfill({json:{item:{
+      kind:'vehicle',target:'440851d8',count:1,value:'SGV2-test',version:1
+    }}}));
+    assert.equal(await page.evaluate(()=>libraryBuild(true)),false,'stale share must not open');
+    assert.equal(await page.evaluate(()=>libraryBuild(false)),true);
+    assert(shared.garage && JSON.stringify(shared.garage).includes('jason'));
+    await page.locator('[data-field=name]').waitFor();
+    await page.locator('[data-lib=close]').click();
+    await page.locator('dialog.creations').waitFor({state:'detached'});
+    await page.unroute('**/api/garage/share');
+    await page.unroute('**/api/creations');
     await page.evaluate(() => studio());
     await page.waitForFunction(() => !!window.pending);
     const list = page.locator('.st-cars');
