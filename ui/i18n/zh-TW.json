@@ -1,4 +1,10 @@
 {
+"Weapon inventory": "武器清單",
+"Location": "位置",
+"Carried": "隨身攜帶",
+"In storage": "已存放",
+"Location unknown": "位置未知",
+"Carried weapons are on the wheel. The active weapon is unknown.": "隨身武器顯示在武器輪盤上。目前使用的武器未知。",
 "Region status": "區域狀態",
 "Visited": "已到訪",
 "Not visited": "未到訪",

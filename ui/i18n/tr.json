@@ -1,4 +1,10 @@
 {
+"Weapon inventory": "Silah envanteri",
+"Location": "Konum",
+"Carried": "Üzerinde",
+"In storage": "Depoda",
+"Location unknown": "Konum bilinmiyor",
+"Carried weapons are on the wheel. The active weapon is unknown.": "Taşınan silahlar çarkta görünür. Etkin silah bilinmiyor.",
 "Region status": "Bölge durumu",
 "Visited": "Ziyaret edildi",
 "Not visited": "Ziyaret edilmedi",

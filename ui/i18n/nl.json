@@ -1,4 +1,10 @@
 {
+"Weapon inventory": "Wapeninventaris",
+"Location": "Locatie",
+"Carried": "Bij je",
+"In storage": "Opgeslagen",
+"Location unknown": "Locatie onbekend",
+"Carried weapons are on the wheel. The active weapon is unknown.": "Meegenomen wapens staan op het wapenwiel. Het actieve wapen is onbekend.",
 "Region status": "Regiostatus",
 "Visited": "Bezocht",
 "Not visited": "Niet bezocht",

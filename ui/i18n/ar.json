@@ -1,4 +1,10 @@
 {
+"Weapon inventory": "مخزون الأسلحة",
+"Location": "الموقع",
+"Carried": "محمول",
+"In storage": "مخزن",
+"Location unknown": "الموقع غير معروف",
+"Carried weapons are on the wheel. The active weapon is unknown.": "تظهر الأسلحة المحمولة على العجلة. السلاح النشط غير معروف.",
 "Region status": "حالة المناطق",
 "Visited": "تمت الزيارة",
 "Not visited": "لم تتم الزيارة",

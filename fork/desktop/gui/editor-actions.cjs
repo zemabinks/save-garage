@@ -15,6 +15,14 @@ function fixture() {
   S.tab = 'money';
   S.manualView = S.shownView = 'edit';
   window.editor = {S,slot,ofEquipment,
+    weapons(){
+      const weapons=[{inv:0,label:'Machete',name:'weaponspec_melee_machete_default',id:'ed6e6008',location:'stored'},
+        {inv:1,label:'Machete',name:'weaponspec_melee_machete_default',id:'ed6e6008',location:'carried'},
+        {inv:1,label:'Hillinger Heathen',name:'weaponspec_pistol_1',id:'1cdd313e',location:'stored'},
+        {inv:0,id:'1234abcd'}];
+      main.innerHTML=weaponInventory(slot,weapons);
+      filterInventory(main.querySelector('.mg3-carried'));
+    },
     regions(){
       S.world[slot.file]={fog:{regions:12,missing:4,known:16,mapTotal:16,visited:1,visitedMissing:2,
         namedRegions:[{key:'capri',name:'Capri',revealed:false,visited:false},
@@ -125,6 +133,27 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     assert.equal(await regions.locator('li:visible').count(),1);
     await regions.locator('li:visible button').click();
     assert.equal(await page.inputValue('#w-fog-leave'),'bonanza');
+    assert.deepEqual(await world(),{});
+    await page.reload();
+    await page.evaluate(()=>editor.weapons());
+    const inv=page.locator('.mg3-carried');
+    await inv.locator('summary').click();
+    const invRows=inv.locator('[data-weapon-id]:visible');
+    assert.equal(await invRows.count(),4);
+    await inv.locator('[data-weapon="location"]').selectOption('stored');
+    assert.equal(await invRows.count(),2);
+    await inv.locator('[data-weapon="inv"]').selectOption('0');
+    assert.equal(await invRows.count(),1);
+    assert.match(await invRows.innerText(),/Lucia.*In storage/);
+    await inv.locator('[data-weapon="category"]').selectOption('0');
+    assert.equal(await invRows.count(),0);
+    await inv.locator('[data-weapon="category"]').selectOption('');
+    await inv.locator('[data-weapon="location"]').selectOption('');
+    await inv.locator('[data-weapon="q"]').fill('0X1234ABCD');
+    assert.match(await invRows.innerText(),/Location unknown/);
+    await page.evaluate(()=>editor.weapons());
+    assert.equal(await inv.locator('[data-weapon="inv"]').inputValue(),'0');
+    assert.equal(await inv.locator('[data-weapon="q"]').inputValue(),'0X1234ABCD');
     assert.deepEqual(await world(),{});
     await page.reload();
     const wheel = await page.evaluate(() => {

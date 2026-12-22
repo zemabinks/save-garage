@@ -1,4 +1,10 @@
 {
+"Weapon inventory": "Инвентарь оружия",
+"Location": "Место",
+"Carried": "При себе",
+"In storage": "На хранении",
+"Location unknown": "Место неизвестно",
+"Carried weapons are on the wheel. The active weapon is unknown.": "Оружие при себе отображается в колесе. Активное оружие неизвестно.",
 "Region status": "Статус регионов",
 "Visited": "Посещён",
 "Not visited": "Не посещён",

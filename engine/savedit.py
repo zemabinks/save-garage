@@ -821,13 +821,38 @@ def weapon_label(name):
     return text[:1].upper() + text[1:]
 
 
+def _weapon_locations(inv, who):
+    """Read the recorded location, not the active weapon. See guns.py WHERE ADDED GUNS GO."""
+    import guns
+    try:
+        view = guns._view(inv, who)
+        locs = guns._column(inv[guns.K_WEAPONS][guns.LOCATIONS], False)
+        result = {}
+        for row in view['rows']:
+            if row['list'] != 3:
+                continue
+            h = row['item']
+            loc = locs[row['pos']]
+            status = 'unknown'
+            if h not in result and -(2**31) <= loc <= M32:
+                if loc & M32 == guns.INVENTORY_ID[who]:
+                    status = 'carried'
+                elif loc == 0 and row['slot'] == guns.OWNED_SLOT:
+                    status = 'stored'
+            result[h] = status
+        return result
+    except (money.SaveError, ValueError, TypeError, KeyError, IndexError):
+        return {}
+
+
 def weapons(sec_txt):
-    """Weapons in each protagonist's weapon list: [{inv, id, name, label, kind}]. inv 0 = Lucia, inv 1 = Jason.
+    """Weapons in each protagonist's weapon list: [{inv, id, name, label, kind, location}]. inv 0 = Lucia, inv 1 = Jason.
     label is what the game calls the weapon; kind is the type of weapon when the label doesn't say it; type the
     weapon's weapontypes key (1.57.0, for the page's type tag), or None."""
     root = json.loads(sec_txt)['$0x7a47cb05']['$0xd3f59a5e']['$0x789bdd41']
     out = []
     for n in range(min(2, len(root))):
+        locations = _weapon_locations(root[n], ('lucia', 'jason')[n])
         seen = set()
         for it in _arr((root[n].get('$0xc500ddf4') or {}).get('$0xbe8e255c')):
             h = it & M32
@@ -844,7 +869,7 @@ def weapons(sec_txt):
             elif kind.split(' ')[0].lower() in label.lower().replace(' ', ''):
                 kind = ''
             out.append({'inv': n, 'id': '%08x' % h, 'name': name, 'label': label, 'kind': kind,
-                        'type': weapontypes.type_of(h)})      # 1.57.0: the type tag (display only)
+                        'location': locations.get(h, 'unknown'), 'type': weapontypes.type_of(h)})      # 1.57.0: the type tag (display only)
     return out
 
 

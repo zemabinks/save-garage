@@ -1,4 +1,10 @@
 {
+"Weapon inventory": "武器一覧",
+"Location": "場所",
+"Carried": "携行中",
+"In storage": "保管中",
+"Location unknown": "場所不明",
+"Carried weapons are on the wheel. The active weapon is unknown.": "携行中の武器はホイールに表示されます。使用中の武器は不明です。",
 "Region status": "地域の状態",
 "Visited": "訪問済み",
 "Not visited": "未訪問",

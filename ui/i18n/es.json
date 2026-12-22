@@ -1,4 +1,10 @@
 {
+"Weapon inventory": "Inventario de armas",
+"Location": "Ubicación",
+"Carried": "Encima",
+"In storage": "Guardada",
+"Location unknown": "Ubicación desconocida",
+"Carried weapons are on the wheel. The active weapon is unknown.": "Las armas que llevas aparecen en la rueda. Se desconoce el arma activa.",
 "Region status": "Estado de las regiones",
 "Visited": "Visitada",
 "Not visited": "Sin visitar",

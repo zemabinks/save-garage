@@ -1,4 +1,10 @@
 {
+"Weapon inventory": "Kho vũ khí",
+"Location": "Vị trí",
+"Carried": "Mang theo",
+"In storage": "Cất giữ",
+"Location unknown": "Không rõ vị trí",
+"Carried weapons are on the wheel. The active weapon is unknown.": "Vũ khí mang theo nằm trên vòng chọn. Không rõ vũ khí đang dùng.",
 "Region status": "Trạng thái khu vực",
 "Visited": "Đã ghé",
 "Not visited": "Chưa ghé",

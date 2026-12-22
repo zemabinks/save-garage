@@ -1,4 +1,10 @@
 {
+"Weapon inventory": "무기 목록",
+"Location": "위치",
+"Carried": "휴대 중",
+"In storage": "보관 중",
+"Location unknown": "위치 불명",
+"Carried weapons are on the wheel. The active weapon is unknown.": "휴대 중인 무기는 휠에 표시됩니다. 현재 사용 중인 무기는 알 수 없습니다.",
 "Region status": "지역 상태",
 "Visited": "방문함",
 "Not visited": "방문 안 함",

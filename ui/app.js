@@ -2832,6 +2832,7 @@
     if (view === 'send' && prepAuto(st, job)) sendPrep();   // the save ready before the delete step, too (1.57.0, encfirst-157)
     if (view === 'edit' && S.tab === 'garage') gaBulletproofMount(main);
     if (main.querySelector('[data-wd-check]')) wdcMount();           // an earlier clothing edit missing from this download (wardrobecheck.py)
+    if (S.tab === 'ammo') filterInventory(main.querySelector('.mg3-carried'));
     if (S.gunQ && main.querySelector('[data-gun-scope]')) gunsFilter();   // the Guns tab's search stays applied (1.57.0)
     if (newView && motionOK()) { main.classList.remove('is-entering'); void main.offsetWidth; main.classList.add('is-entering'); }   // a new screen rises in
     if (view === 'edit' && S.tab === 'teleport' && main.querySelector('[data-tpm-host]')) tpMount();   // the 3D map, moved into this drawing
@@ -5921,9 +5922,6 @@
     const block = (inv, who) => {
       const rows = by(inv);
       if (!rows.length) return '';
-      const carried = (d.weapons || []).filter(w => w.inv === inv), named = carried.filter(w => w.label), unnamed = carried.length - named.length;
-      const fold = carried.length ? `<details class="plat-more mg3-carried" data-keep="mg3Carried-${inv}" ${S.keep['mg3Carried-' + inv] ? 'open' : ''}><summary><span class="pm-text"><span>Weapons carried</span><span class="mg3-count">${nf.format(carried.length)}</span></span></summary>
-          <div class="plat-more-body">${mg3Grouped(named, w => w.name, gunTile, 'weapons', `mg3-c${inv}`)}${unnamed ? `<p class="note">${unnamed === 1 ? '1 more isn’t identified yet.' : `${nf.format(unnamed)} more aren’t identified yet.`}</p>` : ''}</div></details>` : '';
       const cards = rows.map(a => {
         const id = `mg3-a-${a.inv}-${a.idx}`;
         return `<div class="field mg3-card mg3-ammo"><div class="mg3-card-head"><span class="mg3-name" id="${id}">${esc(a.label)}</span></div>
@@ -5935,7 +5933,7 @@
             <p class="mg3-wait">${ic('check')}<span>Changed. Press Save edits to keep it.</span></p></div>`;
       }).join('');
       return `<section class="group mg3-who" aria-labelledby="mg3-ammo-${inv}"><div class="section-head"><h3 id="mg3-ammo-${inv}">${person(inv ? 'jason' : 'lucia', who)}</h3><div class="head-actions"><button class="btn small" data-act="fillall" data-scope="ammo-${inv}" ${toFill(inv) ? '' : 'disabled'}>Refill all</button></div></div>
-        <div class="mg3-cards">${cards}</div>${fold}</section>`;
+        <div class="mg3-cards">${cards}</div></section>`;
     };
     const any = toFill(0) + toFill(1);
     const hero = d.ammo.length ? `<div class="mg3-hero"><button class="btn primary mg3-big" data-act="mg3-ammo-all" ${any ? '' : 'disabled'}>${ic('ammo')}<span>Fill all ammo</span></button>
@@ -5945,6 +5943,7 @@
         <p class="mg3-lead">Fill up Lucia’s and Jason’s ammo, and give them guns they don’t have yet.</p></div>
       ${hero}
       ${d.ammo.length ? block(0, 'Lucia') + block(1, 'Jason') : empty('Neither character is carrying ammo in this save.', 'ammo')}
+      ${weaponInventory(s,d.weapons)}
       ${expFold('mammo', 'Missing ammo', consCount(draftOf(s.file).missingAmmo || {}), missingAmmoSection(s, d))}
       ${gunsSection(s, d)}</div>`;
   }
@@ -5960,6 +5959,56 @@
     if (parts.length < 2) return `<ul class="${cls}">${list.map(render).join('')}</ul>`;
     return parts.map(([title, gs], i) => `<div class="mg3-wgroup"><p class="mg3-wtype" id="${idp}-${i}">${title} <span class="mg3-count">${nf.format(gs.length)}</span></p>
       <ul class="${cls}" aria-labelledby="${idp}-${i}">${gs.map(render).join('')}</ul></div>`).join('');
+  }
+
+  // Inventory is independent of ammunition and of the separate lists of weapons that can be added.
+  const weaponFilters = new WeakMap();
+  const weaponPlaces = {carried:'Carried',stored:'In storage',unknown:'Location unknown'};
+  function weaponInventory(s,weapons) {
+    if (!weapons?.length) return '';
+    const f = weaponFilters.get(draftOf(s.file)) || {};
+    const rows = weapons.filter(g=>g.inv===0 || g.inv===1).map(g=>{
+      const category=MG3_WTYPES.findIndex(([,re])=>re.test(g.name || '?'));
+      const location=Object.hasOwn(weaponPlaces,g.location)?g.location:'unknown';
+      return {...g,category,location,label:g.label || '0x'+g.id};
+    });
+    const picker = (key,title,options) => `<label>${esc(T(title))}<select data-weapon="${key}">
+      <option value="">${esc(T('All'))}</option>
+      ${options.map(([id,text])=>`<option value="${id}" ${String(id)===f[key]?'selected':''}>${esc(T(text))}</option>`).join('')}</select></label>`;
+    return `<details class="group mg3-carried plat-more" data-keep="weaponInventory" ${S.keep.weaponInventory?'open':''}>
+      <summary><span class="pm-text"><span>Weapon inventory</span><span class="mg3-count" aria-live="polite">${nf.format(rows.length)}</span></span></summary>
+      <div class="plat-more-body"><p class="note">Carried weapons are on the wheel. The active weapon is unknown.</p>
+        <div class="row inventory-filters">
+          <label>${esc(T('Search'))}<input type="search" data-weapon="q" value="${esc(f.q || '')}"></label>
+          ${picker('inv','Character',[[0,'Lucia'],[1,'Jason']])}
+          ${picker('category','Category',MG3_WTYPES.map(([name],i)=>[i,name]).filter(([i])=>rows.some(g=>g.category===i)))}
+          ${picker('location','Location',Object.entries(weaponPlaces))}
+        </div>
+        <p class="note" data-inventory-empty hidden>No weapon matches. Clear the search.</p>
+        ${mg3Grouped(rows,w=>w.name,gunTile,'weapons','weapon-inventory')}
+      </div></details>`;
+  }
+  function filterInventory(root) {
+    if (!root || !S.slot) return;
+    const f=Object.fromEntries([...root.querySelectorAll('[data-weapon]')].map(e=>[e.dataset.weapon,e.value]));
+    weaponFilters.set(draftOf(S.slot),f);
+    const q=f.q.trim().toLowerCase(), hash=/^(?:0x)?([0-9a-f]{8})$/.exec(q);
+    const match=q && !hash && window.SGSearch?.compile(q,{partial:true});
+    const rows=root.querySelectorAll('[data-weapon-id]');
+    let n=0;
+    for (const row of rows) {
+      const d=row.dataset;
+      const text=!q || (hash ? d.weaponId===hash[1] : match ? match.test(row._gq ||= SGSearch.prep(d.gq))>0 : d.gq.toLowerCase().includes(q));
+      row.hidden=!text || ['inv','category','location'].some(k=>f[k] && d[k]!==f[k]);
+      if (!row.hidden) n++;
+    }
+    for (const group of root.querySelectorAll('.mg3-wgroup')) {
+      const count=group.querySelectorAll('[data-weapon-id]:not([hidden])').length;
+      group.hidden=!count;
+      group.querySelector('.mg3-count').textContent=nf.format(count);
+    }
+    root.querySelector('summary .mg3-count').textContent=nf.format(n)+' / '+nf.format(rows.length);
+    root.querySelector('[data-inventory-empty]').hidden=!!n;
   }
 
   // Consumables on their own tab (issue #84, asked for by Cy9oz): the pocket boosters Lucia and Jason carry. The section
@@ -6193,7 +6242,10 @@
     const pic = w
       ? `<button type="button" class="pic pic-btn" data-act="art-preview" data-kind="weapon" data-src="art/weapons/${esc(w[1])}" data-title="${esc(g.label)}" data-sub="${esc(g.kind || '')}" aria-label="${esc(T(`Preview ${g.label}`))}">${weaponPic(g.name, g.label)}</button>`
       : `<span class="pic is-fallback">${weaponPic(g.name, g.label)}</span>`;
-    return `<li data-gq="${esc(gunHay(g))}">${pic}<span class="nm">${esc(g.label)}</span>${wtTag(g.type)}${g.kind ? `<span class="kind">${esc(g.kind)}</span>` : ''}</li>`;
+    const inventory = Number.isInteger(g.category) && Object.hasOwn(weaponPlaces,g.location);
+    const attrs = inventory ? ` data-weapon-id="${esc(g.id)}" data-inv="${g.inv}" data-location="${g.location}" data-category="${g.category}"` : '';
+    const info = inventory ? `<span class="kind" data-no-i18n>${g.inv?'Jason':'Lucia'} · ${esc(T(weaponPlaces[g.location]))}</span>` : '';
+    return `<li data-gq="${esc(gunHay(g))}"${attrs}>${pic}<span class="nm">${esc(g.label)}</span>${wtTag(g.type)}${g.kind ? `<span class="kind">${esc(g.kind)}</span>` : ''}${info}</li>`;
   };
   const gunItem = (who, g, on, mode = 'verified') => {
     const w = weaponArt(g.name, g.label);
@@ -38144,6 +38196,7 @@
       clearTimeout(S.ttT);
       S.ttT = setTimeout(() => { const m = $('#tt-items'), s = slotOf(S.slot); if (m && s) m.innerHTML = ttList(s, S.wd.who); }, 160);
     }
+    if (el.dataset.weapon !== undefined) { filterInventory(el.closest('.mg3-carried')); return; }
     if (el.dataset.gunQ !== undefined) { S.gunQ = el.value; gunsFilter(); return; }   // the Guns tab's search (1.57.0)
     if (el.dataset.wdQ !== undefined) {
       S.wd.q = el.value; S.wd.limit = WD_PAGE;
