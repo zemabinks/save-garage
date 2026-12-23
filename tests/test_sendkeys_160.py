@@ -403,9 +403,25 @@ class TheSendBackWaitsBeforeThePS5Step(Harness):
 
     def test_a_rate_limited_sign_in_isnt_refused_at_the_start_any_more(self):
         self.peek = [OPEN]
-        with patch.object(app.G, 'limited_until', time.monotonic() + 0.2):
+        # Slow fixture setup used to consume the entire 200 ms limit. End the
+        # simulated limit only after the send has actually waited for it.
+        cancel = threading.Event()
+        wait = cancel.wait
+        observed = []
+
+        def wait_for_limit(timeout=None):
+            stopped = wait(timeout)
+            if app.JOB.get('keyGate'):
+                observed.append(app.JOB['keyGate']['why'])
+                self.assertEqual(self.spawned, [])
+                app.G.limited_until = 0.0
+            return stopped
+
+        with patch.object(app.G, 'limited_until', time.monotonic() + 60), \
+                patch.object(app, 'CANCEL', cancel), patch.object(cancel, 'wait', wait_for_limit):
             stages, logs, error = self.send([])
-        self.assertIn('key_gate', stages)
+        self.assertEqual(observed, ['limited'])
+        self.assertLess(stages.index('key_gate'), stages.index('waiting_console'))
         self.assertEqual(len(self.spawned), 1)
 
     def test_open_queue_doesnt_wait(self):
