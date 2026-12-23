@@ -84,7 +84,7 @@
           <p class="note" data-cm-pack></p>
           <button type="button" class="btn small quiet" data-cm-cache hidden>Remove cached ZIP</button>
           <button type="button" class="btn small quiet" data-cm-discard hidden>Discard partial download</button>
-          <p class="note">Car Editor Studio is maintained by <a href="https://github.com/zemabinks" target="_blank" rel="noopener">Zema</a>. Originally created by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. Game models and artwork remain the property of their respective owners.</p>
+          <p class="note">Car Editor Studio is maintained by <a href="https://github.com/zemabinks" target="_blank" rel="noopener">zema</a>. Originally created by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. Game models and artwork remain the property of their respective owners.</p>
         </details>
       </div>
       <div data-cm-source hidden>
