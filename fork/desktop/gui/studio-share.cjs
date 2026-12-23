@@ -344,6 +344,16 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
     assert(await page.evaluate(() => busy() && !pending.signal.aborted));
     await page.evaluate(() => pending.fail(new Error('synthetic unavailable model')));
     await page.waitForFunction(() => !busy(), null, {timeout: 3000});
+    // A mesh can finish between pointer down and up, especially on first open.
+    await page.setViewportSize({width:1680, height:940});
+    for (const cat of ['car','lights','body']) {
+      const button = page.locator('.st-rail [data-cat="'+cat+'"]');
+      await button.hover();
+      await page.mouse.down();
+      await page.evaluate(() => refreshStudio());
+      await page.mouse.up();
+      assert.equal(await button.getAttribute('aria-pressed'),'true','lost '+cat+' click during refresh');
+    }
     // A model finishing must not bounce a scrolled category rail back to the top.
     await page.setViewportSize({width: 1024, height: 768});
     const rail = page.locator('.st-rail');

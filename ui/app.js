@@ -29734,9 +29734,24 @@
         return [selector, node?.scrollTop, node?.scrollLeft];
       });
       old.className = neu.className;
-      for (const child of [...old.childNodes]) if (child !== strip) child.remove();
+      // A mesh can finish between mouse down and up. Detaching even an
+      // identical section button cancels its click, so keep its ancestors too.
+      const rail = old.querySelector(':scope > .st-panel > .st-rail');
+      const nextRail = neu.querySelector(':scope > .st-panel > .st-rail');
+      const panel = rail && rail.isEqualNode(nextRail) ? rail.parentNode : null;
+      for (const child of [...old.childNodes]) if (child !== strip && child !== panel) child.remove();
       while (neu.firstChild !== nextStrip) strip.before(neu.firstChild);
-      while (neu.lastChild !== nextStrip) strip.after(neu.lastChild);
+      let after = strip;
+      for (const child of [...neu.childNodes].slice(1)) {
+        if (panel && child === nextRail.parentNode) {
+          while (rail.nextSibling) rail.nextSibling.remove();
+          while (nextRail.nextSibling) panel.append(nextRail.nextSibling);
+          after = panel;
+        } else {
+          after.after(child);
+          after = child;
+        }
+      }
       if (!refresh.same && !strip.isEqualNode(nextStrip)) morph(strip, nextStrip);
       strip.stMarkup = refresh.html;
       if (cars.scrollTop !== top) cars.scrollTop = top;
