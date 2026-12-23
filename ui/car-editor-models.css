@@ -36,13 +36,11 @@
 .cm-details[open] summary, .cm-details button { margin-block-end: .65rem; }
 .cm-details .btn { margin-block-start: .5rem; }
 .cm-choices { display: grid; gap: .65rem; margin-block-start: .85rem; }
-.cm-provider { display: flex; flex-wrap: wrap; align-items: center; padding: .25rem; border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-md); background: var(--sg-surface-2); }
+.cm-provider { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem .5rem; padding: 1rem; border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-md); background: var(--sg-surface-2); }
 .cm-provider[hidden] { display: none; }
-.cm-provider > :first-child { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; flex: 1 1 16rem; padding: .75rem; border: 0; border-radius: var(--sg-radius-md); text-align: start; color: var(--sg-text-1); background: transparent; font: inherit; cursor: pointer; }
-.cm-provider > :first-child:is(:hover, :focus-visible) { background: var(--sg-surface-3); color: var(--sg-text-accent); }
-.cm-provider [data-cm-link] { margin-inline: .25rem; }
-.cm-choices span { color: var(--sg-text-accent); font-size: var(--sg-text-label); font-weight: 600; }
-.cm-choices small { flex: 1 0 100%; font-size: var(--sg-text-small); color: var(--sg-text-2); }
+.cm-provider-info { flex: 1 1 100%; }
+.cm-provider-info small { display: block; margin-block-start: .25rem; font-size: var(--sg-text-small); color: var(--sg-text-2); }
+.cm-provider .btn { padding-inline: .75rem; }
 .cm-models .cm-picker { margin: 0 0 .5rem; padding: 0; border: 0; }
 .cm-picker input, .cm-path input { padding: .6rem .75rem; background: var(--sg-input-bg); color: var(--sg-text-1); border-radius: var(--sg-radius-sm); border: 1px solid var(--sg-line-control); }
 .cm-picker .note { margin-block: .75rem; }
@@ -50,5 +48,6 @@
 .cm-models .cm-folder-list .btn { justify-content: flex-start; }
 @media (max-width: 32rem) {
   .cm-models .cm-actions .btn { flex: 1 1 100%; }
+  .cm-provider .btn { flex-grow: 1; }
   .cm-models .cm-head { gap: .5rem; }
 }

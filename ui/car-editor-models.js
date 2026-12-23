@@ -91,11 +91,13 @@
         <p class="note" data-cm-size></p>
         <div class="cm-choices">
           <div class="cm-provider">
-            <button type="button" data-cm-alternative><strong>MEGA.nz</strong><span>In app</span><small>MEGA transfer limits may apply.</small></button>
+            <div class="cm-provider-info"><strong>MEGA.nz</strong><small>MEGA transfer limits may apply.</small></div>
+            <button type="button" class="btn small primary" data-cm-alternative aria-label="Download from MEGA.nz"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download</button>
             <button type="button" class="btn small quiet" data-cm-link="manualUrl" aria-label="Copy MEGA.nz link" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy link</button>
           </div>
           <div class="cm-provider">
-            <button type="button" data-cm-auto><strong>Ra1nbox</strong><span>In app</span><small>Download directly from the model server.</small></button>
+            <div class="cm-provider-info"><strong>Ra1nbox</strong><small>Direct from the model server.</small></div>
+            <button type="button" class="btn small primary" data-cm-auto aria-label="Download from Ra1nbox"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download</button>
             <button type="button" class="btn small quiet" data-cm-link="url" aria-label="Copy Ra1nbox link" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy link</button>
           </div>
         </div>

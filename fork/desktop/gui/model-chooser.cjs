@@ -5,7 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright-core');
 const root = path.resolve(__dirname, '../../..');
-const header = fs.readFileSync(path.join(root,'ui/index.html'),'utf8').match(/<header\b[^>]*id="mast"[^>]*>[\s\S]*?<\/header>/)[0];
+const index = fs.readFileSync(path.join(root,'ui/index.html'),'utf8');
+const icons = index.match(/<symbol id="i-(?:copy|download)"[\s\S]*?<\/symbol>/g).join('');
+const header = index.match(/<header\b[^>]*id="mast"[^>]*>[\s\S]*?<\/header>/)[0];
 const base = 'http://127.0.0.1:7018';
 const alias = String.raw`C:\Users\Test Å\Downloads`;
 const zip = alias + '\\mm-hq.ZIP';
@@ -38,6 +40,7 @@ async function run() {
         return r.fulfill({contentType:'text/html',body:`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
           <link href="/ui/tokens.css" rel="stylesheet"><link href="/ui/styles.css" rel="stylesheet">
           <link href="/ui/appearance.css" rel="stylesheet"><link href="/${version}/car-editor-models.css" rel="stylesheet">
+          <svg width="0" height="0" aria-hidden="true">${icons}</svg>
           ${version === 'old' ? '<div class="mast-side"></div>' : header}<script src="/${version}/car-editor-models.js"></script></html>`});
       }
       if (!url.pathname.startsWith('/api/mymods/hq')) {
@@ -119,6 +122,8 @@ async function run() {
     await click('[data-cm-zip]');await snap('download'); await checkLinks();
     for (const selector of ['[data-cm-auto]', '[data-cm-alternative]']) {
       assert.equal(await q(selector).evaluate(el=>el.tagName),'BUTTON');
+      assert.equal(await q(selector).innerText(),'Download');
+      assert.match(await q(selector).getAttribute('aria-label'),/^Download (from MEGA.nz|from Ra1nbox)$/);
       assert.equal(await q(selector).getAttribute('href'),null);
     }
     await page.keyboard.press('Escape');
