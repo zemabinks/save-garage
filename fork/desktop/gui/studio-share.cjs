@@ -234,7 +234,19 @@ const app = source.slice(0, boot) + '(' + fixture.toString() + ')();})();';
     await page.locator('dialog.creations').waitFor({state:'detached'});
     await page.unroute('**/api/garage/share');
     await page.unroute('**/api/creations');
-    await page.evaluate(() => studio());
+    // A transform on the entering page changes the containing block of fixed Studio.
+    // Probe the first layout before the animation can finish or a resize can mask it.
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    const opening = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      main.classList.add('is-entering');
+      void main.offsetWidth;
+      studio();
+      const bounds = main.querySelector('.st').getBoundingClientRect();
+      return [bounds.left, bounds.top, bounds.width - innerWidth, bounds.height - innerHeight];
+    });
+    assert.deepEqual(opening, [0, 0, 0, 0], 'Studio must fill the viewport immediately');
+    await page.emulateMedia({reducedMotion: 'reduce'});
     await page.waitForFunction(() => !!window.pending);
     const list = page.locator('.st-cars');
     const car = page.locator('.st-car').nth(19);

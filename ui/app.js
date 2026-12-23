@@ -29519,6 +29519,9 @@
     const cargo = ST.ch === 0xf225a922 && main.querySelector('[data-st-cargo]');
     if (cargo) cargo.hidden = true;
     const host = main.querySelector('[data-ge3d-host]'), stOn = !!main.querySelector('.st');   // EXPCODES' FORK: CAR EDITOR STUDIO
+    // The entry animation makes main the containing block for fixed Studio.
+    // End it before the first frame so controls stay under the pointer.
+    if (stOn) main.classList.remove('is-entering');
     document.body.classList.toggle('st-open', stOn);
     if (stOn && (MMHQ.state === 'wait' || main.querySelector('[data-st-ask]'))) return;
     rzMount();                                           // EXPCODES' FORK: the randomizer's own small view
