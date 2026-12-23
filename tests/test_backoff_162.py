@@ -340,7 +340,13 @@ class FreeWait(Base):
     def test_busy_all_along_sends_no_save_and_looks_less_often(self):
         # A background status check and the initial failover can each ask before the wait starts
         # if the first answer ages past PLACE_FRESH. Measure every HTTP look during the wait itself.
-        waiting = []
+        waiting, scheduled = [], []
+
+        class ObservedBackoff(garlic.Backoff):
+            def next(self):
+                delay = super().next()
+                scheduled.append(delay)
+                return delay
 
         def busy(t):
             if 'wait' in self.phases():
@@ -355,7 +361,7 @@ class FreeWait(Base):
         wait_seconds = 4.5
         r = self.router(self.garlic(gs, wait=wait_seconds), self.relay(), gs.stats)
         t0 = time.monotonic()
-        with self.assertRaises(garlic.FreeWaitOver):
+        with patch.object(garlic, 'Backoff', ObservedBackoff), self.assertRaises(garlic.FreeWaitOver):
             self.run_encrypt(r)
         self.assertGreaterEqual(time.monotonic() - t0, wait_seconds - 0.05)
         self.assertEqual(Relay.seen, [])                                 # not one save sent to the busy backup
@@ -366,7 +372,16 @@ class FreeWait(Base):
         gaps = [b - a for a, b in zip(waiting, waiting[1:])]
         every = garlic.FailoverGarlic.BACKUP_EVERY / fw.K
         self.assertTrue(all(g >= every * 0.95 for g in gaps), gaps)
-        self.assertGreater(gaps[-1], gaps[0] * 1.6, gaps)                # backing off
+        # A slow HTTP reply inflates the interval between request starts.
+        # Check growth on the actual scheduled delays and verify that each
+        # subsequent HTTP request waited at least that long. The first
+        # scheduled delay precedes waiting[0].
+        self.assertGreaterEqual(len(scheduled), len(waiting))
+        for i, gap in enumerate(gaps, 1):
+            nominal = every * min(2 ** i, r.BACKUP_CAP)
+            self.assertGreaterEqual(scheduled[i], nominal)
+            self.assertLessEqual(scheduled[i], nominal * (1 + r.BACKUP_JITTER))
+            self.assertGreaterEqual(gap, scheduled[i] * 0.95, (gaps, scheduled))
         self.assertLess(len(looks), 3.0 / every)                         # fewer looks than a 30 s rhythm made saves
         said = [x for p, x in self.events if p == 'busy']
         self.assertTrue(said)
