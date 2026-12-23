@@ -50,7 +50,10 @@ const url = process.argv[2];
     await stable('connect');
     await preview.locator('button').click();
     await p.locator('dialog[open] [data-example-close]').click();
-    await p.locator('[data-xbox-ack]').check();
+    // 1.68 presents the backup warning directly above Continue.
+    assert.equal(await p.locator('[data-xbox-ack]').count(), 0);
+    assert.match(await page('connect').innerText(), /Keep a copy of your save before you send it back\./);
+    assert(await p.locator('[data-xbox-action="next"]').isEnabled());
     await p.locator('[data-xbox-action="next"]').click();
     await stable('signin');
     await p.locator('[data-xbox-go="download"]:enabled').first().click();
