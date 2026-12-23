@@ -102,24 +102,27 @@ async function run() {
     assert.equal(await opener.count(), 1, '3D models must be available in the editor header');
     await opener.press('Enter');
     await q('.cm-models[open]').waitFor();
-    await checkLinks();
+    assert.equal(await q('[data-cm-link]:visible').count(),0);
     await click('.cm-details summary');
     assert(await q('.cm-details a[href="https://github.com/zemabinks"]').isVisible());
     assert(await q('.cm-details a[href="https://github.com/expcodes/save-garage"]').isVisible());
     await page.keyboard.press('Escape');
     await load({...fresh, pack:{...pack, manualUrl:null}});
-    assert(await q('[data-cm-link="manualUrl"]').isDisabled());
+    await click('[data-cm-download]');
+    assert(await q('[data-cm-link="manualUrl"]').isHidden());
+    assert(await q('[data-cm-link="url"]').isVisible());
     await page.setViewportSize({width:360,height:650});
-    await load(fresh); await snap('links-small'); await checkLinks();
+    await load(fresh); await click('[data-cm-download]'); await snap('links-small'); await checkLinks();
     await page.setViewportSize({width:980,height:735});
     await load(installed); await snap('installed');await noOverflow();
     assert.match(await q('.cm-progress').innerText(),/184 vehicles ready/);
-    await click('[data-cm-zip]');await snap('download');
+    await click('[data-cm-zip]');await snap('download'); await checkLinks();
     for (const selector of ['[data-cm-auto]', '[data-cm-alternative]']) {
       assert.equal(await q(selector).evaluate(el=>el.tagName),'BUTTON');
       assert.equal(await q(selector).getAttribute('href'),null);
     }
     await page.keyboard.press('Escape');
+    assert.equal(await q('[data-cm-link]:visible').count(),0);
     assert(await q('[data-cm-zip]').evaluate(b=>b===document.activeElement));
     await click('[data-cm-download]');await q('.cm-destination [data-cm-confirm]:enabled').waitFor();
     await click('.cm-destination [data-back]');assert.equal(count('download'),0);

@@ -79,11 +79,6 @@
           <button type="button" class="btn small quiet" data-cm-diagnostics hidden>Copy diagnostic information</button>
         </div>
         <div class="note cm-copy" role="status"></div>
-        <div class="cm-links" role="group" aria-label="Copy model download link">
-          <button type="button" class="btn small quiet" data-cm-link="manualUrl" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy MEGA.nz link</button>
-          <button type="button" class="btn small quiet" data-cm-link="url" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy Ra1nbox link</button>
-        </div>
-        <div class="note cm-link-status" role="status"></div>
         <details class="cm-details">
           <summary>Storage and credits</summary>
           <p class="note" data-cm-pack></p>
@@ -95,9 +90,16 @@
       <div data-cm-source hidden>
         <p class="note" data-cm-size></p>
         <div class="cm-choices">
-          <button type="button" data-cm-alternative><strong>MEGA.nz</strong><span>In app</span><small>MEGA transfer limits may apply.</small></button>
-          <button type="button" data-cm-auto><strong>Ra1nbox</strong><span>In app</span><small>Download directly from the model server.</small></button>
+          <div class="cm-provider">
+            <button type="button" data-cm-alternative><strong>MEGA.nz</strong><span>In app</span><small>MEGA transfer limits may apply.</small></button>
+            <button type="button" class="btn small quiet" data-cm-link="manualUrl" aria-label="Copy MEGA.nz link" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy link</button>
+          </div>
+          <div class="cm-provider">
+            <button type="button" data-cm-auto><strong>Ra1nbox</strong><span>In app</span><small>Download directly from the model server.</small></button>
+            <button type="button" class="btn small quiet" data-cm-link="url" aria-label="Copy Ra1nbox link" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy link</button>
+          </div>
         </div>
+        <div class="note cm-link-status" role="status"></div>
         <div class="cm-actions"><button type="button" class="btn" data-cm-browse>Import models</button></div>
       </div>
       <div class="cm-picker" hidden></div>`;
@@ -198,10 +200,10 @@
       else chooseDestination(provider);
     };
     const mega = source.querySelector('[data-cm-alternative]');
-    mega.hidden = !pack.manualUrl;
+    mega.closest('.cm-provider').hidden = !pack.manualUrl;
     mega.onclick = () => select('mega');
     source.querySelector('[data-cm-auto]').onclick = () => select('rainbox');
-    source.querySelector('.cm-choices > :not([hidden])').focus();
+    source.querySelector('.cm-provider:not([hidden]) > button').focus();
   }
 
   async function chooseDestination(source = 'rainbox') {
