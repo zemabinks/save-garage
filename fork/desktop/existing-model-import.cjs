@@ -194,7 +194,11 @@ async function run() {
         await editor.locator('#tab-body').click();
         await editor.locator('.bs-view input[data-cl-slider]').first().waitFor();
         await editor.locator('#tab-npcswap').click();
-        const hash = editor.locator('[data-ah-hash]');
+        // A fresh example starts with the custom hash controls folded.
+        const panel = editor.locator('details#ns-hash');
+        await panel.locator(':scope > summary').click();
+        const hash = panel.locator('[data-ah-hash]');
+        await hash.waitFor({state:'visible'});
         await hash.fill('0xabcdef12');
         await editor.locator('[data-ah-form] button[type="submit"]').click();
         await editor.locator('.ah-res-h code').filter({hasText:'0xABCDEF12'}).waitFor();
