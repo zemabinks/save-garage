@@ -77,13 +77,41 @@ async function run() {
       await q('.cm-picker input').click();assert.equal(count('pick-folder'),0);
       assert.equal(await q('.cm-picker [data-cm-file]').count(),0);
     }
+    const checkLinks = async () => {
+      assert.equal(await q('[data-cm-link]').count(),2);
+      await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,
+        value:{writeText:async text=>{window.copied=text;}}}));
+      for (const [source, url] of [['MEGA.nz',pack.manualUrl],['Ra1nbox',pack.url]]) {
+        await page.getByRole('button',{name:'Copy '+source+' link'}).click();
+        assert.equal(await page.evaluate(()=>window.copied),url);
+        assert.equal(await q('.cm-link-status').innerText(),source+' link copied.');
+      }
+      await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw new Error('denied');};});
+      await click('[data-cm-link="manualUrl"]');
+      const field = q('.cm-link-status input');
+      assert.equal(await field.inputValue(),pack.manualUrl);
+      assert(await field.evaluate(e=>e.readOnly && document.activeElement===e &&
+        e.selectionStart===0 && e.selectionEnd===e.value.length));
+      await noOverflow();
+      assert.equal(count('download'),0);
+      assert.equal(count('import'),0);
+    };
     // An installed library skips the first-run offer. The real navigation must still open setup.
     await page.goto(base);
     const opener = q('#mast [data-cm-open]');
     assert.equal(await opener.count(), 1, '3D models must be available in the editor header');
     await opener.press('Enter');
     await q('.cm-models[open]').waitFor();
+    await checkLinks();
+    await click('.cm-details summary');
+    assert(await q('.cm-details a[href="https://github.com/zemabinks"]').isVisible());
+    assert(await q('.cm-details a[href="https://github.com/expcodes/save-garage"]').isVisible());
     await page.keyboard.press('Escape');
+    await load({...fresh, pack:{...pack, manualUrl:null}});
+    assert(await q('[data-cm-link="manualUrl"]').isDisabled());
+    await page.setViewportSize({width:360,height:650});
+    await load(fresh); await snap('links-small'); await checkLinks();
+    await page.setViewportSize({width:980,height:735});
     await load(installed); await snap('installed');await noOverflow();
     assert.match(await q('.cm-progress').innerText(),/184 vehicles ready/);
     await click('[data-cm-zip]');await snap('download');

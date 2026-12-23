@@ -79,12 +79,17 @@
           <button type="button" class="btn small quiet" data-cm-diagnostics hidden>Copy diagnostic information</button>
         </div>
         <div class="note cm-copy" role="status"></div>
+        <div class="cm-links" role="group" aria-label="Copy model download link">
+          <button type="button" class="btn small quiet" data-cm-link="manualUrl" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy MEGA.nz link</button>
+          <button type="button" class="btn small quiet" data-cm-link="url" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy Ra1nbox link</button>
+        </div>
+        <div class="note cm-link-status" role="status"></div>
         <details class="cm-details">
           <summary>Storage and credits</summary>
           <p class="note" data-cm-pack></p>
           <button type="button" class="btn small quiet" data-cm-cache hidden>Remove cached ZIP</button>
           <button type="button" class="btn small quiet" data-cm-discard hidden>Discard partial download</button>
-          <p class="note">Car Editor Studio by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. Game models and artwork remain the property of their respective owners.</p>
+          <p class="note">Car Editor Studio is maintained by <a href="https://github.com/zemabinks" target="_blank" rel="noopener">Zema</a>. Originally created by <a href="https://github.com/expcodes/save-garage" target="_blank" rel="noopener">expcodes</a>. Game models and artwork remain the property of their respective owners.</p>
         </details>
       </div>
       <div data-cm-source hidden>
@@ -111,6 +116,28 @@
     dialog.querySelector('[data-cm-discard]').onclick = () => {
       if (confirm('Discard the partial download? You will need to download it again.')) act('discard');
     };
+    for (const button of dialog.querySelectorAll('[data-cm-link]')) {
+      button.onclick = async () => {
+        const key = button.dataset.cmLink, link = current?.pack?.[key];
+        if (!link) return;
+        const name = key === 'manualUrl' ? 'MEGA.nz' : 'Ra1nbox';
+        const note = dialog.querySelector('.cm-link-status');
+        const result = document.createElement('span');
+        note.replaceChildren(result);
+        try {
+          await navigator.clipboard.writeText(link);
+          result.textContent = name + ' link copied.';
+        } catch {
+          if (!result.isConnected) return;
+          const field = document.createElement('input');
+          field.readOnly = true;
+          field.value = link;
+          field.setAttribute('aria-label', name + ' download link');
+          result.append('Copy the selected ' + name + ' link manually.', field);
+          field.select();
+        }
+      };
+    }
     dialog.querySelector('[data-cm-diagnostics]').onclick = async () => {
       const note = dialog.querySelector('.cm-copy');
       try {
@@ -146,6 +173,7 @@
     picker.hidden = true; picker.replaceChildren();
     dialog.querySelector('#cm-title').textContent = 'Studio 3D models';
     dialog.querySelector('.cm-copy').replaceChildren();
+    dialog.querySelector('.cm-link-status').replaceChildren();
     dialog.scrollTop = 0;
     if (focus && dialog.open) returnTo?.focus();
   }
@@ -352,6 +380,9 @@
     const label = update ? '3D models · update available' : j.ready || j.packState === 'local' ? '3D models · installed' : '3D models';
     document.querySelectorAll('[data-cm-open]').forEach(button => button.textContent = label);
     if (!dialog) return;
+    for (const button of dialog.querySelectorAll('[data-cm-link]')) {
+      button.disabled = !j.pack?.[button.dataset.cmLink];
+    }
     const idle = !failure && !running && !['error', 'cancelled'].includes(j.state);
     const installed = j.packState === 'current' && j.ready;
     const space = dialog.querySelector('[data-cm-space]');
