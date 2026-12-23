@@ -349,11 +349,15 @@ class FreeWait(Base):
 
         Relay.status = staticmethod(busy)
         gs = fw.FreeQueue(opens=math.inf, answer=503)
-        r = self.router(self.garlic(gs, wait=3.0), self.relay(), gs.stats)
+        # At maximum jitter the first three delays alone take 2.625 s. Two
+        # 235 ms status replies can push the third look beyond 3 s. Leave room
+        # for the replies and scheduling, keeping the original request budget.
+        wait_seconds = 4.5
+        r = self.router(self.garlic(gs, wait=wait_seconds), self.relay(), gs.stats)
         t0 = time.monotonic()
         with self.assertRaises(garlic.FreeWaitOver):
             self.run_encrypt(r)
-        self.assertGreaterEqual(time.monotonic() - t0, 2.95)            # never sooner than the queue-wait setting
+        self.assertGreaterEqual(time.monotonic() - t0, wait_seconds - 0.05)
         self.assertEqual(Relay.seen, [])                                 # not one save sent to the busy backup
         self.assertEqual(Relay.posts, [])
         looks = Relay.looks
