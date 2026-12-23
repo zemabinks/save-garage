@@ -23,7 +23,7 @@ let replaced = false, mounted = false;
 const old = {contains: () => false, querySelector: () => strip, childNodes: [strip],
              replaceWith() { replaced = true; }};
 const next = {};
-const view = {firstChild: next, lastChild: next, querySelector: q => q.includes('strip') ? next : null};
+const view = {firstChild: next, lastChild: next, childNodes: [next], querySelector: q => q.includes('strip') ? next : null};
 const main = {querySelector: () => old};
 const document = {createElement: () => ({firstElementChild: view})};
 function morph(current, incoming) {
