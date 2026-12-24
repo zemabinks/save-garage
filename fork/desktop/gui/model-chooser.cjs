@@ -6,7 +6,7 @@ const path = require('node:path');
 const {chromium} = require('playwright-core');
 const root = path.resolve(__dirname, '../../..');
 const index = fs.readFileSync(path.join(root,'ui/index.html'),'utf8');
-assert(index.includes('>zema’s Save Garage contributions · unofficial</span>'));
+assert(index.includes('>zema’s Save Garage fork · unofficial</span>'));
 assert.match(index, /href="https:\/\/github\.com\/zemabinks\/save-garage"[^>]*>zema’s fork on GitHub<\/a>/);
 const icons = index.match(/<symbol id="i-(?:copy|download)"[\s\S]*?<\/symbol>/g).join('');
 const header = index.match(/<header\b[^>]*id="mast"[^>]*>[\s\S]*?<\/header>/)[0];

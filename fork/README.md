@@ -2,7 +2,7 @@
 
 This is zema’s contribution and development fork of [NotHGM/save-garage](https://github.com/NotHGM/save-garage). Work here develops, tests and prepares improvements for eventual upstream integration. Official authorship, releases and support remain with NotHGM. The owner authorized clearly unofficial development downloads on 10 December 2026; [distribution details](desktop/README.md) document their separate name/icon, isolated data and verification.
 
-The personal app keeps the **Development build** name, a subtitle saying **zema’s Save Garage contributions · unofficial**, and a neutral code icon. It clearly states that it is modified and is not made, checked or supported by NotHGM. The mandatory attribution, all copyright and credits, and [official support](https://savegarage.dev/support) stay visible.
+The personal app keeps the **Development build** name, a subtitle saying **zema’s Save Garage fork · unofficial**, and a neutral code icon. It clearly states that it is modified and is not made, checked or supported by NotHGM. The mandatory attribution, all copyright and credits, and [official support](https://savegarage.dev/support) stay visible.
 
 [NOTICE](../NOTICE) requires a different name and logo for distributed modified versions. Clean upstream and independent contribution source branches preserve the original branding for review and eventual integration. They are not independent application distributions; do not package or distribute them under the official marks. Fork-only identification belongs only in the development/maintenance branches. No trademark permission or exception is inferred from keeping a source contribution branch.
 

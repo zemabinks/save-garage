@@ -143,7 +143,7 @@ UPDATER = fork_release.create({version!r}, DATA, CFG, G.proxy, sys.modules[__nam
         _options(sys.argv[1:])""")
     p.write_text(main_text, encoding='utf-8', newline='\n')
     p = target / 'ui/index.html'
-    s = p.read_text(encoding='utf-8').replace('Unofficial development build — Save Garage contributions', DISPLAY + ' — unofficial Save Garage contributions')
+    s = p.read_text(encoding='utf-8').replace('Unofficial development build — Save Garage fork', DISPLAY + ' — unofficial Save Garage fork')
     s = change(s, '<strong>Development build</strong>', '<strong>' + DISPLAY + '</strong>')
     p.write_text(s, encoding='utf-8', newline='\n')
     p = target / 'ui/app.js'
