@@ -11488,7 +11488,7 @@ class H(BaseHTTPRequestHandler):
             if model.parent != folder:
                 return self._send(404, {'error': 'not_found'})
             if name in mmhq.MADE and not (name == 'index.json' and parse_qs(url.query).get('installed') == ['1']):
-                model = mmhq.studio_index(DATA, folder, name)
+                model = mmhq.studio_index(folder.parent, folder, name)
             if model is None or not model.is_file():
                 return self._send(404, {'error': 'not_found'})
             ctype = mimetypes.guess_type(name)[0] or 'application/octet-stream'
@@ -11887,7 +11887,7 @@ class H(BaseHTTPRequestHandler):
                         except folder_picker.PickerError as exc:
                             raise Fail(str(exc))
                     elif path.endswith('/locations'):
-                        result = car_models.locations(DATA, body.get('path'))
+                        result = car_models.locations(DATA, body.get('path'), mode=body.get('mode', 'install'))
                     elif path.endswith('/clear-archive'):
                         result = car_models.clear_archive(DATA)
                     elif path.endswith('/cancel'):
@@ -11895,7 +11895,7 @@ class H(BaseHTTPRequestHandler):
                     elif path.endswith('/discard'):
                         result = car_models.discard_partial(DATA)
                     elif path.endswith('/import'):
-                        result = car_models.start_import(str(body.get('path') or ''), DATA)
+                        result = car_models.start_import(str(body.get('path') or ''), DATA, destination=body.get('destination'))
                     else:
                         result = mmhq.ls(str(body.get('path') or ''))
                     return self._send(200, result)

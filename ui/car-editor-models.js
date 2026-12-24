@@ -16,7 +16,7 @@
     download_client: 'The system download client could not be started. Try the other source.',
     storage_permission: 'Cannot write here. Check permissions or choose another folder.',
     storage_failed: 'The app could not write the model files. Check that the storage drive is connected and writable, then retry.',
-    disk_space: 'There is not enough free space for this model pack. Free some space and try again.',
+    disk_space: 'The selected model drive needs more space. Choose another storage folder or free up space there.',
     too_large: 'This archive is larger than the supported model pack limits.',
     cancelled: 'Model setup is paused. Download checkpoints and your existing models are kept.',
     bad_zip: 'This zip could not be read. Choose an undamaged model archive.',
@@ -109,7 +109,7 @@
     dialog.querySelector('[data-cm-close]').onclick = () => dialog.close();
     dialog.querySelector('[data-cm-back]').onclick = () => home(true);
     dialog.querySelector('[data-cm-download]').onclick = () => {
-      if (!current.resumeBytes && current.packState === 'current') chooseDestination();
+      if (!current.resumeBytes && current.packState === 'current') downloadTo('rainbox', false);
       else sources(false);
     };
     dialog.querySelector('[data-cm-zip]').onclick = () => sources(true);
@@ -194,12 +194,11 @@
   function sources(manual) {
     const source = dialog.querySelector('[data-cm-source]'), pack = current.pack;
     page(source, 'Choose download source', dialog.querySelector(manual ? '[data-cm-zip]' : '[data-cm-download]'));
-    const intent = manual ? 'Save a verified ZIP in the model cache.' : 'Choose a folder to download and install the models.';
+    const intent = manual ? 'Choose a drive to save the ZIP without installing.' : 'Choose a folder to download and install the models.';
     source.querySelector('[data-cm-size]').textContent = `${pack.cars} vehicles · ${bytes(pack.bytes)} ZIP. ${intent}`;
     const select = provider => {
       home(true);
-      if (manual) act('download', {source: provider, archiveOnly: true});
-      else chooseDestination(provider);
+      downloadTo(provider, manual);
     };
     const mega = source.querySelector('[data-cm-alternative]');
     mega.closest('.cm-provider').hidden = !pack.manualUrl;
@@ -208,7 +207,13 @@
     source.querySelector('.cm-provider:not([hidden]) > button').focus();
   }
 
-  async function chooseDestination(source = 'rainbox') {
+  async function downloadTo(source, archiveOnly) {
+    const destination = await chooseDestination(archiveOnly ? 'archive' : 'install');
+    if (destination) act('download', {destination, source, archiveOnly});
+  }
+
+  async function chooseDestination(mode) {
+    const archive = mode === 'archive', importing = mode === 'import';
     const picker = document.createElement('dialog');
     picker.className = 'cm-dialog cm-destination';
     picker.setAttribute('aria-label', 'Choose model storage');
@@ -217,8 +222,15 @@
       <form class="cm-path"><label>Folder <input type="text" autocomplete="off" spellcheck="false"></label><button class="btn small quiet">Go</button><button type="button" class="btn small quiet" data-native hidden>Browse…</button></form>
       <div class="cm-actions"><button type="button" class="btn small quiet" data-places>Drives and places</button><button type="button" class="btn small quiet" data-up>Parent folder</button><button type="button" class="btn small quiet" data-default>Use default</button></div>
       <div class="cm-folder-list" aria-label="Folders"></div><p class="note" role="status"></p><div class="cm-actions"><button class="btn primary" data-cm-confirm disabled>Install here</button><button class="btn quiet" data-back>Cancel</button></div>`;
+    picker.querySelector('p').textContent = archive ? 'Choose where to save the ZIP. Your installed models will stay in place.'
+      : importing ? 'Choose where to extract and keep the models. The source stays in place.'
+      : 'The download, temporary files and installed models will use this drive.';
     document.body.append(picker);
-    picker.addEventListener('close', () => picker.remove(), {once: true});
+    let selected = null;
+    const closed = new Promise(resolve => picker.addEventListener('close', () => {
+      picker.remove();
+      resolve(selected);
+    }, {once: true}));
     picker.showModal();
     const input = picker.querySelector('input'), note = picker.querySelector('[role=status]');
     const confirmButton = picker.querySelector('[data-cm-confirm]'), up = picker.querySelector('[data-up]');
@@ -230,27 +242,28 @@
       const list = picker.querySelector('.cm-folder-list'); list.replaceChildren();
       note.textContent = 'Reading folders…';
       try {
-        const view = await request('locations', path === undefined ? {} : {path});
+        const view = await request('locations', {mode, path});
         if (!picker.open || turn !== serial) return;
+        if (view.target && view.mode !== mode) throw new Error('outdated');
         folder = view; defaultPath = view.default || defaultPath; input.value = view.path;
         if (typeof view.nativePicker === 'boolean') nativeButton.hidden = !view.nativePicker;
         up.disabled = view.parent == null;
-        const reuse = view.requiredBytes === 0;
-        picker.querySelector('[data-existing-library]').hidden = !current?.have?.cars || reuse;
-        confirmButton.textContent = reuse ? 'Check and use this library' : 'Install here';
-        const estimate = reuse ? 'Checking the installed pack needs no extra model storage' : `Up to ${bytes(view.requiredBytes)} needed`;
+        const reuse = mode === 'install' && view.requiredBytes === 0;
+        picker.querySelector('[data-existing-library]').hidden = archive || !current?.have?.cars || reuse;
+        confirmButton.textContent = archive ? 'Save ZIP here' : importing ? 'Import here' : reuse ? 'Check and use this library' : 'Install here';
+        const estimate = importing ? 'Space checked before extraction' : reuse ? 'Checking the installed pack needs no extra model storage' : `Up to ${bytes(view.requiredBytes)} needed`;
         note.textContent = view.target ? '' : view.path ? 'This location is unavailable. Reconnect the drive or choose another folder.' : 'Choose a drive or folder.';
         if (view.target) {
           const location = document.createElement('span');
           location.dataset.private = 'paths';
-          location.textContent = `Install location: ${view.target} · `;
+          location.textContent = `${archive ? 'ZIP cache' : 'Install location'}: ${archive ? view.archivePath : view.target} · `;
           note.append(location, estimate, view.freeBytes == null ? '' : ' · ' + bytes(view.freeBytes) + ' available');
         }
         for (const item of view.folders) {
           const button = document.createElement('button'); button.type = 'button'; button.className = 'btn small quiet';
           folderLabel(button, item.name, list.childElementCount); button.onclick = () => browse(item.path); list.append(button);
         }
-        confirmButton.disabled = !view.target;
+        confirmButton.disabled = !view.target || (archive && !view.archivePath);
       } catch (error) {
         if (turn === serial) note.textContent = errors[error.message] || 'Could not open this folder.';
       }
@@ -282,10 +295,11 @@
     up.onclick = () => browse(folder.parent);
     confirmButton.onclick = () => {
       if (!folder?.target || input.value !== folder.path) return;
-      const destination = folder.path; picker.close(); act('download', {destination, source});
+      selected = folder.path; picker.close();
     };
     await browse();
     if (picker.open && folder?.nativePicker) await pickFolder();
+    return closed;
   }
   function showPicker() {
     const picker = dialog.querySelector('.cm-picker');
@@ -356,9 +370,13 @@
         // Cancelling a second picker leaves the previous preview valid.
         if (!take.isConnected || input.value !== result.path || pickingImport) return;
         take.disabled = true;
+        const destination = await chooseDestination('import');
+        if (!take.isConnected || input.value !== result.path) return;
+        take.disabled = false;
+        if (!destination) return;
         home(false);
         dialog.querySelector('[data-cm-close]').focus();
-        await act('import', {path: result.path});
+        await act('import', {path: result.path, destination});
       };
       const list = document.createElement('div'); list.className = 'cm-folder-list';
       const add = (name, value, parent = false) => {
@@ -481,7 +499,7 @@
     paint();
     if (refresh) await poll();
   }
-  globalThis.SG_CAR_MODELS = {open};
+  globalThis.SG_CAR_MODELS = {open, chooseDestination};
   const controls = document.querySelector('#mast .nav-foot');
   if (controls) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'mast-pill';

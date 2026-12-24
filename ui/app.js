@@ -25971,8 +25971,11 @@
   async function stImpRun() {
     const I = ST.imp;
     if (!I || I.view !== 'pick' || !I.path) return;
+    const path = I.path;
+    const destination = await globalThis.SG_CAR_MODELS.chooseDestination('import');
+    if (!destination || ST.imp !== I || I.path !== path || I.view !== 'pick') return;
     I.err = ''; I.detail = ''; I.view = 'run'; I.job = {state: 'running', stage: 'scan', done: 0, total: 0}; stImpPaint();
-    try { I.job = await api('/api/mymods/hq/import', {path: I.path}); }
+    try { I.job = await api('/api/mymods/hq/import', {path, destination}); }
     catch (e) { if (ST.imp === I) { I.view = 'pick'; I.err = ST_IMP_ERR[e.code] || ST_IMP_ERR.failed; stImpPaint(); } return; }
     if (ST.imp === I) stImpPoll();
   }
