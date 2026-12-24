@@ -4271,7 +4271,7 @@ def cached(key, fn):
     """fn() for this session, built once: the page asks for the same data from several places at once (four GET
     /api/items when Wardrobe and gear opened, each building it, 1.53.0), so a second request for a key being built
     waits for that build instead of starting its own."""
-    k = ('editor-example' if len(key) > 1 and key[1] == '__editor_example__SARC0001' else STATE['session'],) + key
+    k = ('editor-example' if len(key) > 1 and key[1] in ('__editor_example__SARC0001', '__editor_example__SARC0002') else STATE['session'],) + key
     got = CACHE.get(k, _MISSING)
     if got is not _MISSING:
         return got
@@ -11222,7 +11222,10 @@ class H(BaseHTTPRequestHandler):
         if path.startswith('/api/editor-example/'):
             try:
                 import editor_example
-                return self._send(200, editor_example.response(sys.modules[__name__], path[len('/api/editor-example/'):], parse_qs(url.query)))
+                private = TOKEN and REQUEST.loopback and SHELL == 'macos/1.0' and not WEBEDIT
+                return self._send(200, editor_example.response(
+                    sys.modules[__name__], path[len('/api/editor-example/'):], parse_qs(url.query),
+                    private_root=DATA if private else None))
             except KeyError:
                 return self._send(404, {'error': 'not_found'})
             except Exception as e:

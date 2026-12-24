@@ -88,6 +88,53 @@ class ExampleModels(unittest.TestCase):
                 self.assertNotIn(key, slot)
         json.dumps(state)
 
+    def test_only_authenticated_local_mac_preview_uses_the_private_snapshot(self):
+        import tempfile
+        h = app.H.__new__(app.H)
+        h.client_address = ('127.0.0.1', 12345)
+        h.path = '/api/editor-example/state?file=../../unrelated'
+        h.headers = email.message.Message()
+        h.headers['Host'] = 'localhost'
+        h._send = lambda code, payload: (code, payload)
+        with tempfile.TemporaryDirectory() as td, patch.object(app, 'DATA', Path(td)), \
+             patch.object(app, 'SHELL', 'macos/1.0'), patch.object(app, 'TOKEN', 'preview-test'), \
+             patch.object(app, 'WEBEDIT', False), patch.object(app, 'CACHE', {}), \
+             patch.object(app, 'slot_by_file', side_effect=AssertionError('live slot lookup')):
+            source = Path(td) / 'private-preview.noindex' / 'SARC0002'
+            source.parent.mkdir()
+            source.write_bytes(E.example_bytes())
+            self.assertEqual(h._get()[0], 403)
+            h.headers['X-SaveGarage-Token'] = 'preview-test'
+            for key, value in [('TOKEN', ''), ('SHELL', '')]:
+                with patch.object(app, key, value):
+                    self.assertEqual(h._get()[1]['slots'][0]['inner'], 'SARC0001')
+            code, state = h._get()
+            self.assertEqual(code, 200)
+            self.assertEqual(state['slots'][0]['inner'], 'SARC0002')
+            self.assertTrue(state['privatePreview'])
+            self.assertNotIn(td, json.dumps(state))
+            self.assertFalse(state['readyToUpload'])
+            source.unlink()  # All readers must keep the same immutable snapshot.
+            h.path = '/api/editor-example/garage'
+            self.assertTrue(h._get()[1]['vehicles'])
+            self.assertTrue(all(k[0] == 'editor-example' for k in app.CACHE))
+
+    def test_missing_invalid_or_linked_preview_uses_builtin_example(self):
+        import tempfile
+        for kind in ('missing', 'invalid', 'linked'):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                source = root / 'private-preview.noindex' / 'SARC0002'
+                source.parent.mkdir()
+                if kind == 'invalid':
+                    source.write_bytes(b'broken')
+                if kind == 'linked':
+                    (root / 'other').write_bytes(E.example_bytes())
+                    source.symlink_to(root / 'other')
+                state = E.response(app, 'state', {}, private_root=root)
+                self.assertEqual(state['slots'][0]['inner'], 'SARC0001')
+                self.assertFalse(state.get('privatePreview'))
+
     def test_example_endpoint_never_accepts_a_post(self):
         h = app.H.__new__(app.H)
         h.client_address, h.path, h.command, h.request_version = ('127.0.0.1', 12345), '/api/editor-example/patch', 'POST', 'HTTP/1.1'

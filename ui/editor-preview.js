@@ -17,12 +17,16 @@
       const opener = document.activeElement, overflow = document.body.style.overflow;
       const d = dialog = document.createElement('dialog');
       d.className = 'ep-frame';
-      d.setAttribute('aria-label', 'Full editor preview with a built-in example');
-      d.innerHTML = `<div class="ep-frame-bar"><p><strong>Editor preview</strong><span>Built-in example · changes cannot be saved or sent</span></p><button class="btn small" type="button" data-example-close>Leave preview</button></div><iframe title="Full Edit page — built-in example" src="/?editor-example=1" sandbox="allow-scripts allow-same-origin"></iframe>`;
+      d.setAttribute('aria-label', 'Full editor preview');
+      d.innerHTML = `<div class="ep-frame-bar"><p><strong>Editor preview</strong><span>Built-in example · changes cannot be saved or sent</span></p><button class="btn small" type="button" data-example-close>Leave preview</button></div><iframe title="Full Edit page preview" src="/?editor-example=1" sandbox="allow-scripts allow-same-origin"></iframe>`;
       d.querySelector('[data-example-close]').onclick = () => d.close();
       const frame = d.querySelector('iframe');
       const openModels = event => {
         if (!d.open || event.origin !== location.origin || event.source !== frame.contentWindow) return;
+        if (event.data?.type === 'sg-private-preview') {
+          d.querySelector('.ep-frame-bar span').textContent = 'Dev Test Save · SARC0002 · changes cannot be saved or sent';
+          return;
+        }
         if (event.data?.type === 'sg-model-installer-open') window.SG_CAR_MODELS?.open();
         if (event.data?.type !== 'sg-studio-presets' || !event.ports[0]) return;
         const {change} = event.data, port = event.ports[0];

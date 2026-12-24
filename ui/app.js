@@ -2157,6 +2157,9 @@
   }
 
   function onState(st) {
+    if (globalThis.SG_EDITOR_EXAMPLE && st?.privatePreview && parent !== window) {
+      parent.postMessage({type: 'sg-private-preview'}, location.origin);
+    }
     pageVersion ||= st.version;                  // an engine that doesn't version the URLs: the first version this page saw
     if (st.version && st.version !== pageVersion && !st.update?.restarting && reloadForVersion(st)) return;
     if (S.restarting && (S.restarting.down || st.version !== S.restarting.from) && !st.update?.restarting) {
@@ -38686,7 +38689,7 @@
   // can't start a second save, which the engine refused as busy and the bar then kept saying.
   function saveCurrentSlot(checked = false) { return saveSlot(S.slot, {checked}); }
   function saveSlot(file, opts = {}) {
-    if (globalThis.SG_EDITOR_EXAMPLE) { toast('Built-in example: changes cannot be saved or sent.', 'info'); return false; }
+    if (globalThis.SG_EDITOR_EXAMPLE) { toast('Editor preview: changes cannot be saved or sent.', 'info'); return false; }
     if (opts.exportTarget && !stillSelected(opts.exportTarget)) {
       if (opts.again) { S.saving = null; renderPending(); }
       return false;
