@@ -1,11 +1,11 @@
-name: Development downloads
+name: 1.69 x64 release checks
 on:
   workflow_dispatch:
     inputs:
       version:
         description: Unofficial build version (upstream version followed by -dev.N)
         required: true
-        default: 1.64.0-dev.1
+        default: 1.69.0-dev.1
       live_models:
         description: Verify the full model download when the publisher archive is available
         type: boolean
@@ -37,6 +37,12 @@ jobs:
     timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 90 || 60 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 918579544521f55ff6d35e4481ce5604ee0ce2a9
+          persist-credentials: false
+      - name: Verify the exact release source
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "918579544521f55ff6d35e4481ce5604ee0ce2a9"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
@@ -60,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-26-intel, macos-15, ubuntu-22.04]
+        os: [windows-2022, macos-26-intel, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -68,7 +74,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          ref: 918579544521f55ff6d35e4481ce5604ee0ce2a9
           persist-credentials: false
+      - name: Verify the exact release source
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "918579544521f55ff6d35e4481ce5604ee0ce2a9"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
@@ -96,14 +106,18 @@ jobs:
           # Keep source and upgrade checks on 26 and use 15 for the Intel export and package checks.
           - os: macos-15-intel
             name: macos-x64
-          - os: macos-15
-            name: macos-arm64
           - os: ubuntu-22.04
             name: linux-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 918579544521f55ff6d35e4481ce5604ee0ce2a9
+          persist-credentials: false
+      - name: Verify the exact release source
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "918579544521f55ff6d35e4481ce5604ee0ce2a9"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
@@ -161,3 +175,36 @@ jobs:
             build_out/fork/native-installed-check/*.json
             build_out/fork/native-installed-check/*.log
             build_out/fork/stage/fork-build.json
+
+  regressions:
+    if: github.repository == 'zemabinks/save-garage'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 918579544521f55ff6d35e4481ce5604ee0ce2a9
+          persist-credentials: false
+      - name: Verify the exact release source
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "918579544521f55ff6d35e4481ce5604ee0ce2a9"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
+      - name: Compile and exercise the native Windows editor window
+        shell: bash
+        env:
+          NATIVE_BUILD_VERSION: ${{ inputs.version }}
+        run: |
+          set -o pipefail
+          python fork/desktop/windows-source-check.py "$NATIVE_BUILD_VERSION" 2>&1 | tee native-window-source-check.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: platform-regressions-windows-2022
+          path: |
+            native-window-source-check.txt
+            build_out/fork-native-check/evidence/
