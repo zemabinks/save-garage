@@ -16,6 +16,14 @@ def section(start, end):
     return APP[i:APP.index(end, i)]
 
 
+# These fixtures have no donor record. Use the actual 1.69 slot lookup and
+# swatch validation helpers. test_addbuild_169 covers the donor API.
+BUILD = ("const gaBuild = () => null;\n" +
+         section('  const stBuildOf =', '  function gaBuild(') +
+         section('  const stBuildCat =', '  function gePicks('))
+HEX = next(line for line in APP.splitlines() if line.startswith('  const mmHex =')) + '\n'
+
+
 class ShopCoverage(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
@@ -532,7 +540,7 @@ const render=()=>stLivUi({},car,{},{});
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_selected_kit_references_are_read_only(self):
-        code = section('  function stKitLinksUi(', '  function stShopExtras(')
+        code = HEX + section('  function stKitLinksUi(', '  function stShopExtras(')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'),T=String,esc=x=>String(x).replaceAll('<','&lt;');
 let stEvidence=null;
@@ -607,7 +615,7 @@ assert.equal(info.now({...sl,options:['11111112']}),null);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_reference_scopes_are_separate(self):
-        code = next(line for line in APP.splitlines() if line.startswith('  const esc =')) + section('  let stEvidence =', '  function stEvidenceUi(')
+        code = HEX + next(line for line in APP.splitlines() if line.startswith('  const esc =')) + section('  let stEvidence =', '  function stEvidenceUi(')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'),T=String,nf=new Intl.NumberFormat('en');
 const data={format:'sg-inspect-v1',build:null,labels:{'12345678deadbeef':'<label>'},slots:{},
@@ -765,7 +773,7 @@ stHqWay(car,null);assert.deepEqual(ST.hist,[2]);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_cross_view_draft_replacement(self):
-        code = section('  const stCh = (s, car, slot)', '  // borrowed fitment')
+        code = BUILD + section('  const stCh = (s, car, slot)', '  // borrowed fitment')
         code += section('  function stChPutHq(', "  // ---- EXPCODES' FORK: SEARCH EVERY VEHICLE")
         code += section('  function mmFlat(', "  // EXPCODES' FORK: an added car")
         subprocess.run(['node'], input=code + """
@@ -1021,7 +1029,7 @@ assert.equal(stChTxt('Restore Tires',0x2c29ea96),'Restore Tires');
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_factory_options_need_saved_part_and_experimental(self):
-        code = section('  function stExtraSlots(', '  // a slot\'s name on the page') + section(
+        code = BUILD + section('  function stExtraSlots(', '  // a slot\'s name on the page') + section(
             '  const stRecWords =', '  // borrowed fitment')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'), s={file:'test'}, store={}, draft={};
@@ -1529,7 +1537,7 @@ assert.match(gaPlateSources({...v,plateWord:'11111111'}),/removes that word/);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_factory_windscreen_replaced_by_tint_or_kit(self):
-        code = section('  const stLightSaved =', '  // what is on now:') + section(
+        code = BUILD + section('  const stLightSaved =', '  // what is on now:') + section(
             '  function stLightPick(', '  // Use swatches only')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict');
@@ -1830,7 +1838,7 @@ assert(!store['mg:lt:pPc']);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_paint_search_matches_catalogue_ids_and_swatch_values_only(self):
-        code = section('  function stLightList(', '  // what the 3D view draws of them')
+        code = HEX + section('  function stLightList(', '  // what the 3D view draws of them')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'), ST={light:'pPc'}, T=x=>x==='Copper'?'Kupfer':x, ic=()=>'', nf=new Intl.NumberFormat('en');
 const ST_LIGHT=[['Lamps','',[['lf','Front']]]],ST_PAINT_GRP=['Paint','',[['pPc','Primary']]],ST_DOOR_GRP=['Door','',[]];
@@ -2275,7 +2283,7 @@ assert(Math.abs(normal.material.opacity-.908)<1e-10);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_suspension_reset_restores_only_linked_tyres(self):
-        code = section('  function stChPick(', "  // ---- EXPCODES' FORK: SEARCH EVERY VEHICLE")
+        code = BUILD + section('  function stChPick(', "  // ---- EXPCODES' FORK: SEARCH EVERY VEHICLE")
         code += section('  function mmFlat(', "  // EXPCODES' FORK: an added car's Mod-shop")
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict');
@@ -2839,7 +2847,7 @@ assert(!html.includes('data-w="10"'));
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_headrest_replacement_across_merge_hq_and_standard(self):
-        code = section('  const stCh = (s, car, slot)', '  // borrowed fitment')
+        code = BUILD + section('  const stCh = (s, car, slot)', '  // borrowed fitment')
         code += section('  function stChPutHq(', "  // ---- EXPCODES' FORK: SEARCH EVERY VEHICLE")
         code += section('  function stMgPickHq(', "  // EXPCODES' FORK: FULL CARBON")
         code += section('  function mmFlat(', "  // EXPCODES' FORK: an added car")
@@ -3234,7 +3242,7 @@ v.mods.slots[slot].locked=false;draft.specs={k:'police'};assert.deepEqual(slots(
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_inspector_comparison_matches_order_counts_and_spec(self):
-        code = next(line for line in APP.splitlines() if line.startswith('  const esc =')) + section('  let stEvidence =', '  function stEvidenceUi(')
+        code = HEX + next(line for line in APP.splitlines() if line.startswith('  const esc =')) + section('  let stEvidence =', '  function stEvidenceUi(')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'),T=String,nf=new Intl.NumberFormat('en');
 const a='11111111', b='22222222', c='33333333', m='aaaaaaaa', spec='12345678', other='12345679';
@@ -3629,7 +3637,7 @@ exp=false;pick('964ccf15');assert.deepEqual(store,{});
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_ride_height_hq_replacement_keeps_other_saved_axles(self):
-        code = section('  function stFitClashHq(', "  // EXPCODES' FORK: SUSPENSION SETUP FROM ANOTHER CAR.")
+        code = BUILD + section('  const stRecWords =', '  const stCh =') + section('  function stFitClashHq(', "  // EXPCODES' FORK: SUSPENSION SETUP FROM ANOTHER CAR.")
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict');
 const store={'ch:suspension_front':{ch:'suspension_front',put:['e0bac66b']},
@@ -3697,7 +3705,7 @@ assert.deepEqual(store,{});
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_factory_power_preserves_slot_across_shop_and_hq(self):
-        code = section('  const stCh = (s, car, slot)', '  // borrowed fitment')
+        code = BUILD + section('  const stCh = (s, car, slot)', '  // borrowed fitment')
         code += section('  function stChPutHq(', "  // ---- EXPCODES' FORK: SEARCH EVERY VEHICLE")
         code += section('  function mmFlat(', "  // EXPCODES' FORK: an added car")
         subprocess.run(['node'], input=code + """

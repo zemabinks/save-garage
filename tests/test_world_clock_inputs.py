@@ -21,15 +21,26 @@ const input = (world, value) => ({dataset:{world}, value,
   get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); },
   setAttribute(k,v) { this[k] = v; }, closest() { return null; }});
 const hour = input('hour','9'), minute = input('minute','35');
-const $ = id => ({'#w-hour':hour,'#w-min':minute})[id];
-const $$ = selector => selector === '#w-hour, #w-min' ? [hour,minute] : [];
+const $ = id => ({'#w-hour':hour, '#w-min':minute})[id], $$ = () => [hour,minute];
 function edit(field, value) { field.value = value; onWorld(field); }
+edit(hour,'12');
+assert.deepEqual(draft.world.time, {hour:12,minute:35});
 edit(hour,'24');
+assert.equal(draft.world.time, undefined);
 edit(minute,'17');
 assert.equal(draft.world.time, undefined);
 assert.equal(hour['aria-invalid'], 'true');
 edit(hour,'23');
 assert.deepEqual(draft.world.time, {hour:23,minute:17});
+assert.equal(hour['aria-invalid'], 'false');
+for (const value of ['', '-1', '2.5']) {
+  edit(hour,value);
+  edit(minute,'59');
+  assert.equal(draft.world.time, undefined);
+  assert.equal(hour['aria-invalid'], 'true');
+}
+edit(hour,'23');
+assert.deepEqual(draft.world.time, {hour:23,minute:59});
 for (const value of ['', '60', '-1', '1.5']) {
   edit(minute,value);
   edit(hour,'0');
@@ -37,6 +48,7 @@ for (const value of ['', '60', '-1', '1.5']) {
   assert.equal(minute['aria-invalid'], 'true');
 }
 edit(minute,'00');
+assert.equal(minute['aria-invalid'], 'false');
 assert.deepEqual(draft.world.time, {hour:0,minute:0});
 edit(hour,'9');
 edit(minute,'35');

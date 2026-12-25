@@ -27,7 +27,7 @@ const geSelect = x => calls.push(x), pmDropEmpty = () => {}, gaTidy = () => {}, 
 let M;
 const stChModel = () => M;
 const car = {kind: 'car', id: 'car', v: {key: 'car', mods: {words: ['00000001']}}};
-""" + cut('  function stChPick(', '  // ---- EXPCODES\' FORK: SEARCH EVERY VEHICLE.') + \
+""" + cut('  const stBuildOf =', '  function gePicks(') + cut('  function stChPick(', '  // ---- EXPCODES\' FORK: SEARCH EVERY VEHICLE.') + \
             cut('  const stBpSnap =', '  const stSame =') + cut('  function stSnapHq(', '  function stActHq(')
         result = subprocess.run([NODE, '-e', code + '\n' + body], text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)

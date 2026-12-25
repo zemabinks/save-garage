@@ -138,6 +138,7 @@ class WardrobeOtherClothing(unittest.TestCase):
         self.assertIn('role="alert"', fold)
         self.assertIn(WARN_BODY, fold[fold.index('</summary>'):])
         self.assertIn('.wdx-oc-cautionfold > summary { color: var(--sg-sign-red-text)', OTHER_CSS)
+        self.assertIn("wdx-oc-cautionfold\"><summary>${icon('sign-caution')}<span>" + WARN_HEAD, OTHER)
 
 
 class SkinOrFullBehindExperimental(unittest.TestCase):

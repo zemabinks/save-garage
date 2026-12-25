@@ -379,10 +379,10 @@ class Page(unittest.TestCase):
             return js[start:js.index(b, start)]
 
         runtime = (take('  const joaat = ', '  // a mods set') +
-                   take('  function gePicks(', '  // PARTS FROM OTHER CARS') +
+                   take('  const stBuildOf =', '  // PARTS FROM OTHER CARS') +
                    take('  function geSelect(', '  function geKey(') +
                    take('  const stAddWrites =', "  // EXPCODES' FORK: PARTS ALREADY IN THE SAVE") +
-                   take('  function mmHqWords(', '  // a finish by its name') +
+                   take('  const mmHex =', '\n') + take('  function mmHqWords(', '  // a finish by its name') +
                    take('  const ST_LIGHT = [', "  // EXPCODES' FORK: BODY PAINT AS THE SAVE"))
         slots = [sl for sl in garage._mod_catalogue(J('comet7')) if sl['slot'].startswith('light_tint_')]
         self.assertEqual(len(slots), 2)
@@ -448,10 +448,11 @@ assert.match(legacy,/Lamp tint[\s\S]*light_tint_front[\s\S]*light_tint_rear/);
             return js[start:js.index(b, start)]
 
         script = (take('  const joaat = ', '  // a mods set') +
-                  take('  function mmHqWords(', '  // a finish by its name') +
+                  take('  const mmHex =', '\n') + take('  function mmHqWords(', '  // a finish by its name') +
                   take('  const ST_LIGHT = [', "  // EXPCODES' FORK: BODY PAINT AS THE SAVE"))
         script += r"""
 const assert = require('node:assert/strict');
+const stBuildOf = car => (car.kind === 'car' ? car.v?.mods?.words || null : null), stBuildPart = () => null, stBuildCat = () => [];   // 1.69.0: an added car's build (tests/test_addbuild_169.py)
 const T = String, esc = String, ic = () => '', PM_BADGE = '';
 const front = {slot:'light_tint_front'}, rear = {slot:'light_tint_rear'};
 const car = {kind:'car', v:{mods:{words:['87781935','c92ebbd3'], slots:{

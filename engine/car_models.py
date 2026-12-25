@@ -313,11 +313,23 @@ def _activate(data):
         updater.write_json(Path(data) / 'model-location.json', {'folder': str(target)})
 
 
+def _cached_archive(path, data):
+    # The archive-only action can put our own ZIP inside the default data folder.
+    # Require the exact cache location and verify the open archive before import.
+    archive = Path(data) / 'car-editor' / 'cache' / PACK['name']
+    return Path(path) == archive and archive.is_file() and not any(
+        p.is_symlink() for p in (archive, archive.parent, archive.parent.parent))
+
+
 def _install(path, data, expected=None, *, target=None):
     with mmhq.LOCK:
         mmhq.JOB.update(state='running', stage='scan', done=0, total=0, error='', result=None)
     _update(state='installing', stage='scan')
-    mmhq._run(str(path), target if target is not None else store(data), expected, known_pack=PACK if expected is None else None)
+    mmhq._run(str(path), target if target is not None else store(data), expected,
+              known_pack=PACK if expected is None else None,
+              # Only the download path supplies a verified pack from our own cache.
+              data=data if expected is None else None,
+              require_pin=expected is None and _cached_archive(path, data))
     result = mmhq.job_status()
     with LOCK:
         DIAGNOSTIC.update(stage=result.get('stage'), installationVerified=result['state'] == 'done')
@@ -392,6 +404,8 @@ def start_download(data, proxy='', destination=None, source='rainbox', archive_o
 
 
 def start_import(path, data, destination=None):
+    if mmhq._inside(path, data) and not _cached_archive(path, data):
+        raise mmhq.ImportError_('cant_read')
     with LOCK:
         if DOWNLOAD['state'] in ('running', 'installing') or mmhq.job_status()['state'] == 'running':
             raise mmhq.ImportError_('busy')

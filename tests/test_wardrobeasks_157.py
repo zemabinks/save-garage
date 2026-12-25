@@ -85,7 +85,7 @@ class Codes(unittest.TestCase):
         for c in ('', '   ', 'xyz!', '0x12345G78', 'g', 'name with spaces', None, 12345678):
             with self.subTest(c=c):
                 self.assertEqual(code(lambda: C.lookup(c)), 'bad_code')
-        for c in ('0x123', '123456789', '9abc_def'):
+        for c in ('0x123', '123456789', '9abc_def'):                                 # 1.68.0: only hex digits, but not 8 of them
             with self.subTest(c=c):
                 self.assertEqual(code(lambda: C.lookup(c)), 'incomplete_code')
 

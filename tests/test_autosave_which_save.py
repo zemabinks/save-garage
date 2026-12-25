@@ -166,6 +166,7 @@ class Page(unittest.TestCase):
         nav = JS[JS.index('  function sectionNav(sel) {'):JS.index('  // reading part of the save')]
         self.assertIn('${slotTag(s)}', nav)
         self.assertIn('${editActions(s)}', nav)
+        self.assertIn('Edits saved on this computer</span>${slotLine(s)}<small>', bar)
         # 1.57.0 (pendslot-157): unsaved edits of a download's save say the save they go to, badge and all
         self.assertEqual(bar.count('${st.localEdit ? slotLine(s) : saveToLine(s)}<small>'), 1)
         self.assertNotIn('<small><span data-no-i18n>${esc(missionName(s))}', bar)
