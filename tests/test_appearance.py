@@ -685,6 +685,8 @@ class InTheBrowser(unittest.TestCase):
 
     def test_fold_pending_edits(self):
         bar = self.M['pending']
+        self.assertEqual(bar['initial']['expanded'], 'false' if bar['open']['height'] > 560 / 3 else 'true')
+        self.assertEqual(bar['initial']['room'], bar['initial']['height'])
         self.assertEqual(bar['open']['expanded'], 'true')
         self.assertTrue(bar['open']['save'])
         self.assertLess(bar['folded']['height'], bar['open']['height'])

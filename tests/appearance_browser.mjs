@@ -604,7 +604,10 @@ for (const [width, size] of [[320, '100'], [390, '150'], [1280, '100']]) {
     expanded: el.querySelector('#pending-title')?.getAttribute('aria-expanded'),
     focused: document.activeElement.id === 'pending-title', save: !!el.querySelector('[data-act="save"]')
   }));
-  const result = out.pending = { open: await measure() };
+  // Studio folds the first edit when the bar would take over a third of the screen.
+  const initial = await measure();
+  if (initial.expanded === 'false') await toggle.press('Enter');
+  const result = out.pending = { initial, open: await measure() };
   if (await toggle.count()) {
     await toggle.press('Enter');
     result.folded = await measure();
