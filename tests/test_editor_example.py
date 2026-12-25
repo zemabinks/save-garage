@@ -3,6 +3,7 @@
 import email.message
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -110,10 +111,16 @@ class ExampleModels(unittest.TestCase):
                     self.assertEqual(h._get()[1]['slots'][0]['inner'], 'SARC0001')
             code, state = h._get()
             self.assertEqual(code, 200)
+            self.assertFalse(state['readyToUpload'])
+            if os.name == 'nt':
+                # A simulated Mac shell cannot provide POSIX no-follow directory opens.
+                self.assertEqual(state['slots'][0]['inner'], 'SARC0001')
+                self.assertFalse(state['privatePreview'])
+                self.assertNotIn(td, json.dumps(state))
+                return
             self.assertEqual(state['slots'][0]['inner'], 'SARC0002')
             self.assertTrue(state['privatePreview'])
             self.assertNotIn(td, json.dumps(state))
-            self.assertFalse(state['readyToUpload'])
             source.unlink()  # All readers must keep the same immutable snapshot.
             h.path = '/api/editor-example/garage'
             self.assertTrue(h._get()[1]['vehicles'])
