@@ -39,3 +39,32 @@ assert(mounted);
 """
         result = nodescript.run(['node', '-e', script, str(ui)], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_local_hq_vehicles_without_a_publisher_manifest(self):
+        ui = pathlib.Path(__file__).resolve().parents[1] / 'ui' / 'app.js'
+        script = r"""
+const assert = require('node:assert/strict');
+const src = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const clip = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
+const local = clip('  function stVehicleIds()', '  function stAllCars(X)');
+const list = clip('  const stCarNameHq =', "// EXPCODES' FORK: MERGE IN 3D.");
+const MMHQ = {cars: {aabbccdd: 'car1', '11223344': 'car2', bad: 'never', 'eeeeeeee': ''}};
+let garage = {}, available = true, enabled = true;
+const pmGarage = () => garage, mmHqIndex = () => available, mmHqOn = () => enabled;
+const S = {ga:{ge:{sel:''}}}, X = {byId:new Map([['11223344',{label:'Second vehicle'}]])};
+const esc = s => s, T = esc, ic = esc, nf = {format:esc};
+const render = () => eval(local + list + ';stAllCarsHq(X)');
+const ids = () => [...render().matchAll(/data-m="([a-f0-9]+)"/g)].map(m => m[1]).sort();
+assert.deepEqual(ids(), ['11223344','aabbccdd']);
+assert(render().includes('Second vehicle'));
+assert.equal((render().match(/class="st-tag"/g) || []).length, 2);
+garage = {aabbccdd:{name:'First'}, '33333333':{name:'Third'}};
+assert.deepEqual(ids(), ['11223344','33333333','aabbccdd']);
+available = false;
+assert.deepEqual(ids(), ['33333333','aabbccdd']);
+available = true;
+enabled = false;
+assert.deepEqual(ids(), ['33333333','aabbccdd']);
+"""
+        result = nodescript.run(['node', '-e', script, str(ui)], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)

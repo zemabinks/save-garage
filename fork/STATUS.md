@@ -1,10 +1,23 @@
 # Development checkpoint
 
+## 1.66.0 · Studio model downloads
+
+Both providers use the in-app installer. Keep one pinned MM-HQ ZIP and the original Ra1nbox URL available to older releases. Check both choices, cross-provider resume, checksum rejection, cache-only downloads and previous-library upgrades before release. The mirror supplies a public file ID and the decryption key stays in the client. Never record ticket URLs in checkpoints or diagnostics.
+
 ## Fork feedback · next build
 
 Help and error cards open the fork’s public GitHub forms. Copy details uses only approved diagnostic fields.
 Keep the form IDs aligned with ui/fork-feedback.js and the category headings with .github/feedback.py.
 Run node fork/desktop/gui/feedback.cjs after installing its pinned test dependency. No change to saves or updates.
+
+## Pre-release regression checks
+
+The draft tests include Give tools. Vicki’s hair and full-look checks use the 1.64.0 native bun tint.
+The Xbox checks exercise both preview and save preparation. The busy relay test measures every status request
+during the free wait separately from startup probes and still limits the total number of requests.
+Intel packaging runs the browser export checks on macOS 15. The hosted macOS 26 Intel browser stalled
+after the first download event. Source and upgrade checks still run on 26. The export test now identifies
+any download that fails to finish within the browser action timeout.
 
 ## Save Garage 1.64.0
 

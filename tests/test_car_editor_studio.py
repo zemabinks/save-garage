@@ -84,6 +84,121 @@ console.log(JSON.stringify(store));
 
 @unittest.skipUnless(NODE, 'Node.js is not installed')
 class StudioMount(unittest.TestCase):
+    def test_cargo_inspection_requires_the_measured_surface_and_five_local_pieces(self):
+        viewer = (Path(__file__).resolve().parents[1] / 'ui/viewer3d.js').read_text()
+        start = viewer.index('  mmCargoSurface(model)')
+        code = 'const view = {' + viewer[start:viewer.index('  mmInspectCargo(', start)] + '};\n' + r"""
+const assert = require('node:assert/strict');
+function node(parent, name, userData={}) {
+  const x = {name,parent,userData,visible:true,children:[],traverseVisible(f){
+    if (!this.visible) return;
+    f(this); this.children.forEach(o=>o.traverseVisible(f));
+  }};
+  if(parent) parent.children.push(x);
+  return x;
+}
+const root=node(null,'vehicle'), body=node(root,'body',{sgRole:'body',mmFile:'bison3800.glb'});
+view.vehicle={root};
+const part=(p,id)=>node(p,'model',{sgRole:'part',mmAsset:'part_'+id,mmFile:'part_'+id+'.glb'});
+const bed=part(node(body,'mod_bed_attach'),'20962d8929221c11'), bone=node(bed,'body_storage');
+const material={userData:{shader:'fc34f08b',key:'fdf6695f'}};
+const surface=n=>Object.assign(node(bed,'bison3800_pickup_hi_ft_l0_m0_g'+n), {
+  isMesh:true,material,geometry:{attributes:{position:{count:4}},index:{count:6}}
+});
+const other=surface(8),target=surface(7), match=()=>view.mmCargoSurface('50a8bee2');
+assert.equal(match(), null);
+const loads=['12310bae9694800b_7e7770d9cb0b','9939e5142547944a_a8a2b8a552e8',
+             '174ca28e8ad1e572_a8a093216c75','ebcc372a48897914_fbaac3ab0bb4','22b94362c205b65e_fdfe5724bacd']
+             .map(id=>part(bone,id));
+assert.equal(match(),target);
+assert.equal(view.mmCargoSurface('ab092c04'),null);
+for(const [obj,k,v] of [
+  [material.userData,'shader','changed'], [target.geometry.index,'count',12],
+  [target,'visible',false], [other,'name',target.name], [bed.userData,'mmHq',{from:'other'}],
+  [loads[1],'userData',loads[2].userData], [loads[3].userData,'mmFile','other.glb'],
+  [bone,'name','other'], [body.userData,'mmFile','ganado.glb'], [view,'mmSoloOn',true]
+]){
+  const old=obj[k]; obj[k]=v;
+  assert.equal(match(),null,k);
+  obj[k]=old; assert.equal(match(),target);
+}
+assert(other.visible && target.visible);
+"""
+        subprocess.run([NODE, '-e', code], check=True)
+
+    def test_cargo_cutaway_is_a_view_action_only_for_the_active_storage_word(self):
+        code = r"""
+const assert = require('node:assert/strict');
+const S={slot:0}, slotOf=()=>({file:'fixture'}), geCar=()=>({id:'mine',model:'50a8bee2'});
+const ST={ch:0xf225a922,hist:[],fut:[]}, T=String;
+let cur=0x7ab50e20, calls=0;
+const stChModel=()=>({cats:[{id:ST.ch,cur}]});
+const viewer={mmInspectCargo(model,done) {
+  assert.equal(model,'50a8bee2'); calls++;
+  this.mmEndCargo=()=>{this.mmEndCargo=null;done()};
+  return true;
+}};
+const GE={viewer,key:'mine|hq:body',hqNow:true};
+const btn={dataset:{act:'st-cargo'},isConnected:true,closest:()=>({hidden:false}),
+  setAttribute(k,v){assert.equal(k,'aria-pressed');this.pressed=v}};
+""" + cut('  function stActHq(', "    if (a === 'st-chopen')") + "}\n" + r"""
+const click=()=>stActHq(btn);
+GE.busy=true; click(); GE.busy=false;
+ST.pv={}; click(); ST.pv=null;
+cur=null; click(); cur=0x7ab50e20;
+btn.isConnected=false; click(); btn.isConnected=true;
+GE.key='other|hq:body'; click(); GE.key='mine|hq:body';
+assert.equal(calls,0);
+click(); assert.equal(calls,1); assert.equal(btn.pressed,'true');
+click(); assert.equal(calls,1); assert.equal(btn.pressed,'false');
+assert.deepEqual(ST.hist,[]); assert.deepEqual(ST.fut,[]);
+"""
+        subprocess.run([NODE, '-e', code], check=True)
+
+    def test_missing_model_cannot_keep_a_previous_vehicle_or_finish_its_load(self):
+        code = r"""
+const assert = require('node:assert/strict');
+const ST = {on:true}, MMHQ = {state:'ready'};
+const E = {want:true, sel:'tiptruck', cfg:{}};
+const S = {slot:0,ga:{sub:'merge',ge:E},garage:{save:{}},models3d:{manifest:{}}};
+const car = {id:E.sel, kind:'model', model:'02e19879'};
+const GE = {hdMiss:new Set()}, host = {}, msg = {classList:{remove(){}}};
+const main = {querySelector:s => s === '[data-ge3d-host]' ? host
+  : s === '.st' && ST.on ? {} : s === '.ge-msg, .st-msg' ? msg : null};
+const document = {body:{classList:{toggle(){}}}};
+const requestAnimationFrame = f => f(), T=String;
+const rzMount = () => {}, pmPin = () => {}, pmApply = () => {}, pmThumbs = () => {}, mmCarsKeep = () => {};
+const G3D_MOD_SYNC = {}, slotOf = () => ({file:'save'}), gaPlan = () => ({}), geCars = () => [car];
+const geSlots = () => [], geView = () => ({}), geForeign = () => ({}), pmList = () => [];
+let hq = null, loads = 0;
+const mmHqSpec = () => hq, m3dQuality = () => 'web', stHdOn = () => false;
+const geLoad = (_,src) => {assert.equal(src.one, 'available'); loads++};
+""" + cut('  function m3dFor(', '  // a garment') + cut('  function geSource(', '  // the Mod shop (1.51.0)') + \
+            cut('  async function geMount(', '  async function geLoad(') + cut('  const geDrop = ', '  // the WebGL context lost') + r"""
+(async () => {
+ for (const [studio,state,loading,failed] of [[true,'none'],[false,'none'],[true,'manifest',true],
+                                             [true,'hq'],[true,'failed',false,true]]) {
+  const ctl = new AbortController();
+  let disposed=0, detached=0;
+  Object.assign(GE, {viewer:{dispose(){disposed++}},el:{parentNode:host,remove(){detached++}},
+    key:'mesa|hq:previous',busy:true,ctl,fail:'old',msg:'Loading…',err:true});
+  ST.on=studio; S.models3d={manifest:{},loading,failed}; hq=state==='hq'?'wait':null;
+  await geMount(); await geMount();
+  assert(ctl.signal.aborted,state);
+  assert.deepEqual([disposed,detached,GE.viewer,GE.el,GE.key,GE.busy,GE.ctl,GE.fail,GE.err],
+                   [1,1,null,null,'',false,null,'',false],state);
+  assert.equal(msg.textContent,loading||hq?'Looking for a 3D model…':'No 3D model yet.');
+  assert(E.want);
+ }
+ assert.equal(loads,0);
+ S.models3d={manifest:{vehicles:{[car.model]:{src:'available'}}}};
+ await geMount();
+ assert.equal(loads,1);
+})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+        result = subprocess.run([NODE, '-e', code], text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_switching_inline_and_studio_reloads_without_hq_models(self):
         code = r"""
 const ST = {on:true};
@@ -202,12 +317,69 @@ async function load(blue) {
 })().catch(err => {console.error(err); process.exitCode = 1;});
 """)
 
+    def test_bundled_preview_bytes_are_exact_and_optional(self):
+        source = (cut('  const MMHQ = ', '  const mmHqLabel =') +
+                  cut('  let stPreviewMap =', '  function stPreviewUi(') +
+                  cut('  const stColourFiles =', '  let stColourRead ='))
+        self.exercise(source, """
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const esc = s => s, T = esc, mmFitRelabel = () => {};
+let status = 200, length = '3', body = new Uint8Array(3), reads = 0, calls = 0;
+const fetch = async (url, opts) => {
+  calls++;
+  if (url.endsWith('opts.json')) return {ok:true,json:async()=>({})};
+  assert.equal(opts.redirect,'error');
+  return {ok:status===200,headers:{get:()=>length},arrayBuffer:async()=>{reads++;return body.buffer}};
+};
+let refresh = () => {};
+function geRefresh(){refresh()}
+(async()=>{
+  const read = () => stBundledBytes('sgpreview_map.json',n=>n===3);
+  assert.equal((await read()).byteLength,3);
+  for (const invalid of [null,'','0','4','-3','3.0','3e0']) {
+    length=invalid;
+    assert.equal(await read(),null);
+  }
+  assert.equal(reads,1);
+  length='3'; status=404;
+  assert.equal(await read(),null);
+  assert.equal(reads,1);
+  status=200;
+  for (const size of [2,4]) {
+    body=new Uint8Array(size);
+    assert.equal(await read(),null);
+  }
+  const model=stColourFiles.keys().next().value;
+  const name='sgpreview_'+model+'.json';
+  MMHQ.cars={[model]:'fixture'};
+  MMHQ.files=new Set([name]);
+  const loaded=new Promise(done=>{refresh=done});
+  assert.equal(mmHqData('fixture'),null);
+  await loaded;
+  assert(mmHqData('fixture').optCat instanceof Map);
+  assert(!MMHQ.colourPack);
+  if (globalThis.crypto?.subtle) {
+    stRegisterColourPack({model});
+    const card=stColourPackUi({model});
+    assert(card.includes('data-local-art-clear'));
+    assert(!card.includes('data-local-art-file'));
+  }
+  const n=calls;
+  MMHQ.files=new Set();
+  await stBundledColours('fixture', MMHQ.data);
+  assert.equal(calls,n);
+  await tick();
+})().catch(err=>{console.error(err);process.exitCode=1;});
+""")
     def test_a_replaced_library_cannot_publish_late_metadata(self):
         source = (cut('  const MMHQ = ', '  const mmHqCar =') +
                   cut('  const MM_TYRE_DECAL = ', '  const mmPrTint =') +
                   cut('  const STS = ', '  function stsMine(') +
                   cut('  function stImpLoaded()', '  globalThis.addEventListener'))
         self.exercise(source, """
+let stPreviewMap = {old:true}, stPreviewRead = 0, stColourRead = 0;
+let stEvidence = {}, stPlateSuggestions = {}, stEvidenceRead = 0;
+MMHQ.inspection = "old";
 const pending = [], fetch = () => new Promise(resolve => pending.push(resolve));
 const geRefresh = () => {}, GE = {}, RZ = {}, rzDrop = () => {}, M3D_MOD = null;
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -222,6 +394,13 @@ function load() {
   load();
   STS.byWord = new Map([[42, [0]]]);
   stImpLoaded();
+  assert.equal(stPreviewMap,null);
+  assert.equal(stPreviewRead,1);
+  assert.equal(stColourRead,1);
+  assert.equal(stEvidenceRead,1);
+  assert.equal(stEvidence,null);
+  assert.equal(stPlateSuggestions,null);
+  assert.equal(MMHQ.inspection,null);
   load();
   respond(3, {cars:{current:'car'},studioIndex:2,files:[MM_PR_TYRE]});
   respond(4, {cars:['current'],words:[],lists:[],cats:[],has:[]});

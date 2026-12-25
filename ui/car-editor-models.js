@@ -4,14 +4,16 @@
   const example = !!globalThis.SG_EDITOR_EXAMPLE;
   const errors = {
     checksum: 'The downloaded ZIP did not match the expected SHA-256 checksum. Please retry.',
-    download_failed: 'Download interrupted. Try MEGA.nz or resume later.',
-    download_tls: 'The secure connection to the model server could not be verified. Check your computer’s date, time and system updates, or try MEGA.nz.',
-    download_proxy: 'The configured network proxy could not be reached. Check the proxy connection, or try MEGA.nz.',
-    download_dns: 'The model server’s address could not be found. Check your internet connection, or try MEGA.nz.',
-    download_timeout: 'The model server did not respond in time after retrying. Try again, or try MEGA.nz.',
-    download_http: 'The model server refused the download or is temporarily unavailable. Try again later, or try MEGA.nz.',
-    model_source_unavailable: 'Ra1nbox did not return a ZIP. Try MEGA.nz or import a local ZIP. Existing models and valid download checkpoints are kept.',
-    download_client: 'The system download client could not be started. Try MEGA.nz.',
+    mega_quota: 'MEGA transfer limit reached. Resume with Ra1nbox or try MEGA later.',
+    mega_unavailable: 'MEGA could not provide this model ZIP. Choose Ra1nbox or try again later.',
+    download_failed: 'Download interrupted. Resume from either source.',
+    download_tls: 'The secure connection to the model server could not be verified. Check your computer’s date, time and system updates, or switch sources.',
+    download_proxy: 'The configured network proxy could not be reached. Check the proxy connection, or switch sources.',
+    download_dns: 'The model server’s address could not be found. Check your internet connection, or switch sources.',
+    download_timeout: 'The model server did not respond in time after retrying. Try again, or switch sources.',
+    download_http: 'The model server refused the download or is temporarily unavailable. Try again later, or switch sources.',
+    model_source_unavailable: 'The server did not return a ZIP. Switch sources or import a local ZIP. Existing models and valid download checkpoints are kept.',
+    download_client: 'The system download client could not be started. Try the other source.',
     storage_permission: 'Cannot write here. Check permissions or choose another folder.',
     storage_failed: 'The app could not write the model files. Check that the storage drive is connected and writable, then retry.',
     disk_space: 'There is not enough free space for this model pack. Free some space and try again.',
@@ -79,23 +81,20 @@
       <div data-cm-source hidden>
         <p class="note" data-cm-size></p>
         <div class="cm-choices">
-          <a data-cm-alternative target="_blank" rel="noopener noreferrer"><strong>MEGA.nz</strong><span>Often faster</span><small>Download in your browser, then import the ZIP.</small></a>
-          <button type="button" data-cm-auto><strong>Ra1nbox</strong><span>Automatic</span><small>Choose a folder. The app downloads and installs the models.</small></button>
-          <a data-cm-rainbox target="_blank" rel="noopener noreferrer"><strong>Ra1nbox</strong><span>Direct ZIP</span><small>Download directly from the model server.</small></a>
+          <button type="button" data-cm-alternative><strong>MEGA.nz</strong><span>In app</span><small>MEGA transfer limits may apply.</small></button>
+          <button type="button" data-cm-auto><strong>Ra1nbox</strong><span>In app</span><small>Download directly from the model server.</small></button>
         </div>
-        <div class="cm-actions"><button type="button" class="btn" data-cm-browse>Import models</button>
-          <a class="btn quiet" data-cm-direct target="_blank" rel="noopener noreferrer">Direct ZIP ↗</a></div>
+        <div class="cm-actions"><button type="button" class="btn" data-cm-browse>Import models</button></div>
       </div>
       <div class="cm-picker" hidden></div>`;
     document.body.append(dialog);
     dialog.querySelector('[data-cm-close]').onclick = () => dialog.close();
     dialog.querySelector('[data-cm-back]').onclick = () => home(true);
     dialog.querySelector('[data-cm-download]').onclick = () => {
-      if (current.resumeBytes || current.packState === 'current') chooseDestination();
+      if (!current.resumeBytes && current.packState === 'current') chooseDestination();
       else sources(false);
     };
     dialog.querySelector('[data-cm-zip]').onclick = () => sources(true);
-    dialog.querySelector('[data-cm-auto]').onclick = () => { home(true); chooseDestination(); };
     dialog.querySelector('[data-cm-cache]').onclick = () => {
       if (confirm('Remove the cached model ZIP? Your installed models will stay available.')) act('clear-archive');
     };
@@ -154,22 +153,21 @@
   function sources(manual) {
     const source = dialog.querySelector('[data-cm-source]'), pack = current.pack;
     page(source, 'Choose download source', dialog.querySelector(manual ? '[data-cm-zip]' : '[data-cm-download]'));
-    source.querySelector('[data-cm-size]').textContent = `${pack.cars} vehicles · ${bytes(pack.bytes)} ZIP`;
+    const intent = manual ? 'Save a verified ZIP in the model cache.' : 'Choose a folder to download and install the models.';
+    source.querySelector('[data-cm-size]').textContent = `${pack.cars} vehicles · ${bytes(pack.bytes)} ZIP. ${intent}`;
+    const select = provider => {
+      home(true);
+      if (manual) act('download', {source: provider, archiveOnly: true});
+      else chooseDestination(provider);
+    };
     const mega = source.querySelector('[data-cm-alternative]');
-    if (manual) source.querySelector('[data-cm-size]').textContent = `Download the ${bytes(pack.bytes)} ZIP in your browser, then import it here.`;
-    mega.querySelector('small').hidden = manual;
-    source.querySelector('[data-cm-rainbox] small').hidden = manual;
     mega.hidden = !pack.manualUrl;
-    if (pack.manualUrl) mega.href = pack.manualUrl;
-    source.querySelector('[data-cm-auto]').hidden = manual;
-    for (const link of source.querySelectorAll('[data-cm-rainbox], [data-cm-direct]')) {
-      link.href = pack.url;
-      link.hidden = link.hasAttribute('data-cm-direct') ? manual : !manual;
-    }
+    mega.onclick = () => select('mega');
+    source.querySelector('[data-cm-auto]').onclick = () => select('rainbox');
     source.querySelector('.cm-choices > :not([hidden])').focus();
   }
 
-  async function chooseDestination() {
+  async function chooseDestination(source = 'rainbox') {
     const picker = document.createElement('dialog');
     picker.className = 'cm-dialog cm-destination';
     picker.setAttribute('aria-label', 'Choose model storage');
@@ -237,7 +235,7 @@
     up.onclick = () => browse(folder.parent);
     confirmButton.onclick = () => {
       if (!folder?.target || input.value !== folder.path) return;
-      const destination = folder.path; picker.close(); act('download', {destination});
+      const destination = folder.path; picker.close(); act('download', {destination, source});
     };
     await browse();
     if (picker.open && folder?.nativePicker) await pickFolder();
@@ -367,6 +365,7 @@
       progress.setAttribute('aria-label', stages[j.stage] || 'Model setup'); message.append(progress);
     } else if (j.state === 'error' || j.state === 'cancelled') line.textContent = errors[j.error] || errors.failed;
     else if (!current) line.textContent = 'Checking your model library…';
+    else if (j.stage === 'cached' && j.archivePath && j.cachedArchive) line.textContent = `Verified ZIP saved to ${j.archivePath}`;
     else if (update) line.textContent = `Update available · ${j.have.cars} vehicles installed`;
     else if (j.packState === 'local') line.textContent = `Local library · ${j.have.cars} vehicles`;
     else if (j.ready) line.textContent = `Installed · ${j.have.cars} vehicles ready`;
@@ -404,7 +403,7 @@
       if (pending !== task) return;
       current = j;
       failure = '';
-      if ((wasRunning || action === 'download' || action === 'import') && j.state === 'done' && j.ready) {
+      if ((wasRunning || action === 'download' || action === 'import') && j.state === 'done' && j.stage !== 'cached' && j.ready) {
         globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed'));
       }
       return j;
@@ -431,10 +430,10 @@
     if (refresh) await poll();
   }
   globalThis.SG_CAR_MODELS = {open};
-  const mast = document.querySelector('.mast-side');
-  if (mast) {
+  const controls = document.querySelector('#mast .nav-foot');
+  if (controls) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'mast-pill';
-    button.dataset.cmOpen = ''; button.textContent = '3D models'; button.addEventListener('click', open); mast.prepend(button);
+    button.dataset.cmOpen = ''; button.textContent = '3D models'; button.addEventListener('click', open); controls.prepend(button);
   }
   if (example) {
     window.addEventListener('message', event => { if (event.source === parent && event.origin === location.origin && event.data?.type === 'sg-models-installed') globalThis.dispatchEvent(new CustomEvent('sg-car-models-installed')); });

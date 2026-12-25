@@ -259,6 +259,13 @@ class StudioMergeWiring(unittest.TestCase):
 
     def test_every_rendered_action_is_handled(self):
         handled = set(re.findall(r"'(st-[a-z0-9-]+)'", self._fn_body('stAct'))) | set(re.findall(r"'(ge-[a-z0-9-]+)'", self._fn_body('geAct')))
+        # HQ has its own dispatcher. Keep checking the bridge and the exact action branch.
+        studio = self._fn_body('stAct')
+        self.assertIn('ST.hqWay ||', studio)
+        self.assertIn("typeof stActHq === 'function') { stActHq(b); return; }", studio)
+        hq = self._fn_body('stActHq')
+        self.assertIn("if (a === 'st-shell-finish')", hq)
+        handled.update(re.findall(r"if \(a === '(st-[a-z0-9-]+)'\)", hq))
         rendered = set(re.findall(r'data-act="((?:st|ge)-[a-z0-9-]+)"', self.app))
         self.assertEqual(sorted(rendered - handled), [])
 

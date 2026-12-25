@@ -2054,6 +2054,21 @@ export class Showroom extends Viewer {
     const onBody = i => !!nodes.get(sane(pieces[i].mount));
     const altKey = p => `${p.asset || ''}|${p.from || ''}|${p.grp || ''}`;
     const placed = new Set(pieces.map((p, i) => (onBody(i) ? altKey(p) : null)).filter(Boolean));
+    // A borrowed shifter head can list two attachment names for the same choice.
+    // Keep the head on the body bone when the other name is absent or an
+    // untransformed child of that bone. Separate mounts still get their own part.
+    const duplicateHead = (p, at) => {
+      if (p.mount !== 'mod_shifter_head_attach' || !p.donor?.url || !p.asset || !p.from || !p.src?.url ||
+          p.matrix || p.parentMount || p.skin || p.whole || p.origin) return false;
+      const head = nodes.get('shifter_head');
+      if (!head || (at && (at.parent !== head || at.position.lengthSq() !== 0 ||
+          at.quaternion.w !== 1 || at.scale.x !== 1 || at.scale.y !== 1 || at.scale.z !== 1))) return false;
+      const [from, word] = String(p.grp || '').split(':');
+      if (from !== p.from || !/^\d+$/.test(word) || p.grp !== `${from}:${word}:${p.mount}`) return false;
+      return pieces.some((q, k) => objs[k + 1] && q.mount === 'shifter_head' &&
+        q.grp === `${from}:${word}:shifter_head` && q.from === from && q.donor?.url === p.donor.url &&
+        q.asset === p.asset && q.src?.url === p.src.url && !q.matrix && !q.parentMount && !q.skin && !q.whole && !q.origin);
+    };
     const fitted = [];
     const inParts = (name, self) => { for (const f of fitted) if (f !== self) { const n = f.getObjectByName(name); if (n && n !== f) return n; } return null; };
     order.sort((x, y) => (onBody(x) ? 0 : 1) - (onBody(y) ? 0 : 1) || (pieces[x].parentMount ? 1 : 0) - (pieces[y].parentMount ? 1 : 0));
@@ -2082,6 +2097,7 @@ export class Showroom extends Viewer {
       // car lands wherever this car has it (a skull from a pick-up's bed stands over a sports car's rear). With no
       // mount point of that name on this car or its fitted parts it hangs on the car's root, as the game does (mmNoMount)
       if (!at && (p.donor || p.origin)) at = inParts(sane(p.mount), o);
+      if (duplicateHead(p, at)) { disposeTree(o); objs[i + 1] = null; return; }
       if (!at && (p.donor || p.origin) && placed.has(altKey(p))) { disposeTree(o); objs[i + 1] = null; return; }   // another copy of it found its bone
       if (at) { at.add(o); fitted.push(o); if (p.donor || p.origin) placed.add(altKey(p)); }
       else if (p.donor || p.origin) { (nodes.get('chassis') || b).add(o); fitted.push(o); o.userData.mmNoMount = String(p.mount || ''); }
@@ -2117,7 +2133,7 @@ export class Showroom extends Viewer {
     // opened on the car's back)
     car.rotation.y = Math.PI;
     this.root.add(car);
-    this.vehicle = {root: car, paint: ['#paint'], colour: null};
+    this.vehicle = {root: car, paint: ['#paint'], colour: null, hq: true};
     this.dress(car);
     this.filter(car);
     this.mmLookState = null;
@@ -2325,6 +2341,18 @@ export class Showroom extends Viewer {
     if (!this.vehicle?.root || !look) return;
     this.mmApplyLook(look, true);
   }
+  // A native pattern follows painted UV2 surfaces only. Stop at the nearest piece,
+  // so an accessory cannot borrow an outer attachment's identity.
+  mmPatternSurface(o, dec) {
+    if (dec.from || Array.isArray(o.material) || matName(o.material) !== 'paint_P#paint'
+        || !o.geometry.getAttribute('uv2')) return false;
+    let piece = o;
+    while (piece && !piece.userData.sgRole) piece = piece.parent;
+    const data = piece?.userData;
+    if (!data || data.mmHq || data.sgForeign) return false;
+    return data.sgRole === 'body' || (data.sgRole === 'part' && dec.stockBed === true
+      && data.mmAsset === 'part_1b9ed2f74831c1d8');
+  }
   mmApplyLook(look, draw = true) {
     const car = this.vehicle?.root;
     if (!car || !look) return;
@@ -2347,16 +2375,55 @@ export class Showroom extends Viewer {
       if (!inv[asset]) { inv[asset] = {...look.zones}; for (const [r, zs] of Object.entries(look.partZones[asset])) for (const z of zs) inv[asset][z] = r; }
       return inv[asset];
     };
-    // the livery (the first decal of the record's livery picks): its texture over the paint of the zones it lists
-    const dec = (look.decals || []).find(x => x?.asset && Array.isArray(x.layout));
-    const decZones = new Set(dec ? dec.layout[6] || [] : []);
-    if (dec && this.mmDecUrl !== dec.asset) {
-      this.mmDecUrl = dec.asset;
-      this.mmDecTex?.dispose();
-      this.mmDecTex = new THREE.TextureLoader().load('mm-hq/' + dec.asset, () => this.render());
-      this.mmDecTex.flipY = false;
-      this.mmDecTex.colorSpace = THREE.SRGBColorSpace;
+    // Keep the first selected design. A body livery may supply two
+    // textures with the same placement and explicit lower/upper keys.
+    const decals = (look.decals || []).filter(x => x?.asset && Array.isArray(x.layout));
+    let dec = decals[0], lower = null;
+    const pair = dec?.group === 'livery.liveries.body_livery' && /^(\d+)\.(lower|upper)$/.exec(dec.key);
+    if (pair) {
+      const layers = decals.filter(x => x.group === dec.group && x.from === dec.from
+        && (x.key === pair[1] + '.lower' || x.key === pair[1] + '.upper'));
+      if (layers.length === 2 && layers[0].key !== layers[1].key && layers[0].asset !== layers[1].asset
+          && JSON.stringify(layers[0].layout) === JSON.stringify(layers[1].layout)) {
+        lower = layers.find(x => x.key.endsWith('.lower'));
+        dec = layers.find(x => x.key.endsWith('.upper'));
+      }
     }
+    const decZones = new Set(dec ? dec.layout[6] || [] : []);
+    const decalTexture = (old, url, next, solid = null, local = null) => {
+      if (url === next && (old?.userData?.patternRGB ?? null) === solid
+          && (old?.userData?.localArt ?? null) === local) return old;
+      old?.dispose();
+      if (!next) return null;
+      let tex;
+      if (solid) {
+        const rgb = parseInt(solid, 16);
+        tex = new THREE.DataTexture(new Uint8Array([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255]), 1, 1);
+        tex.userData.patternRGB = solid;
+        tex.needsUpdate = true;
+      } else {
+        tex = new THREE.TextureLoader().load(local || 'mm-hq/' + next, () => this.render());
+        if (local) tex.userData.localArt = local;
+      }
+      tex.flipY = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    const solid = dec?.group === 'livery.liveries.patterns' && !dec.from && dec.solidRGB === dec.colour
+      && typeof dec.solidRGB === 'string' && /^[0-9a-f]{6}$/.test(dec.solidRGB)
+      ? dec.solidRGB : null;
+    const localGroup = look.localArt?.pattern ? 'livery.liveries.patterns' : 'livery.liveries.body_livery';
+    const local = dec?.group === localGroup && !dec.from && !lower && !solid
+      && look.localArt?.asset === dec.asset && look.localArt?.url?.startsWith('data:image/png;base64,')
+      ? look.localArt.url : null;
+    this.mmDecTex = decalTexture(this.mmDecTex, this.mmDecUrl, dec?.asset, solid, local);
+    this.mmDecUrl = dec?.asset;
+    this.mmDecLowerTex = decalTexture(this.mmDecLowerTex, this.mmDecLowerUrl, lower?.asset);
+    this.mmDecLowerUrl = lower?.asset;
+    // Body zones can also occur on lamps. Keep the lamp film and light
+    // colours independent of the body artwork, even on a multi-material mesh.
+    const skipBodyArt = m => dec?.group === 'livery.liveries.body_livery'
+      && /^(?:lamp_lens|light_head|light_tail|light_indicator)$/.test(matName(m));
     const decXf = dec ? [Number(dec.layout[1]) || 1, Number(dec.layout[2]) || 1, Number(dec.layout[3]) || 0, Number(dec.layout[4]) || 0] : [1, 1, 0, 0];
     car.traverse(o => {
       if (!o.isMesh || !o.geometry) return;
@@ -2390,7 +2457,15 @@ export class Showroom extends Viewer {
       // each vertex's material (for its base colour and paint layer)
       const vm = new Int16Array(n).fill(0);
       if (g.groups.length) for (const gr of groups) for (let i = gr.start; i < gr.start + gr.count; i++) vm[g.index ? g.index.getX(i) : i] = gr.materialIndex || 0;
+      // Whole-shell carbon is a finish on primary body paint. Mixed meshes,
+      // glass, trim, donor pieces and separately painted zones keep their own finish.
+      const shellKey = look.shellFinish && role === 'body' && !rz && o.name.endsWith('@bodyshell')
+        && mats.length === 1 && /^(?:paint_P|paint_P#paint)$/.test(matName(mats[0])) ? look.shellFinish : null;
       const zones = zonesOf(asset);
+      // A local colour preview has evidence only on native body paint with UV2.
+      const receivesDecal = local ? role === 'body' && this.mmPatternSurface(o, dec)
+        : dec?.group === 'livery.liveries.patterns' ? this.mmPatternSurface(o, dec)
+        : role === 'body' && !mats.every(skipBodyArt);
       const cols = new Float32Array(n * 3), fin = new Float32Array(n * 3), decw = new Float32Array(n), fxs = new Float32Array(n * 4), spc = new Float32Array(n * 3);
       for (const m of mats) if (m && !m.userData.mmBase) m.userData.mmBase = m.color ? m.color.clone() : new THREE.Color(1, 1, 1);
       for (let i = 0; i < n; i++) {
@@ -2400,8 +2475,9 @@ export class Showroom extends Viewer {
         else if (z) {
           const zi = Math.round((zw ? z.getW(i) : z.getZ(i)) * 255), region = zones[zi];
           key = region ? look.regions[region] ?? null : meshKey;
-          if (role === 'body' && decZones.has(zi)) decw[i] = 1;
+          if (receivesDecal && decZones.has(zi)) decw[i] = 1;
         }
+        if (shellKey && (key == null || key === LAYER.P)) key = shellKey;
         if (key == null) key = layerOf(m) || meshLayer;
         let c = colOf(key) || colOf(look.regions[key]);
         if (!c) c = layerOf(m) ? colOf(layerOf(m)) : null;
@@ -2428,9 +2504,10 @@ export class Showroom extends Viewer {
         if (!m || !m.isMeshStandardMaterial) continue;
         m.vertexColors = true;
         m.color?.setRGB(1, 1, 1);
-        const U = m.userData.mmU ||= {mmDecTex: {value: null}, mmDecOn: {value: 0}, mmDecXf: {value: new THREE.Vector4(1, 1, 0, 0)}};
+        const U = m.userData.mmU ||= {mmDecTex: {value: null}, mmDecLower: {value: null}, mmDecOn: {value: 0}, mmDecXf: {value: new THREE.Vector4(1, 1, 0, 0)}};
         U.mmDecTex.value = dec ? this.mmDecTex : null;
-        U.mmDecOn.value = dec && uvd ? 1 : 0;
+        U.mmDecLower.value = lower ? this.mmDecLowerTex : null;
+        U.mmDecOn.value = dec && uvd && !skipBodyArt(m) ? (lower ? 2 : 1) : 0;
         U.mmDecXf.value.set(...decXf);
         if (!m.userData.mmFinPatched) {
           const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.bind(m);
@@ -2439,20 +2516,28 @@ export class Showroom extends Viewer {
             Object.assign(sh.uniforms, U);
             sh.vertexShader = 'attribute vec3 mmFin;\nattribute vec4 mmFx;\nattribute vec3 mmSpec;\nattribute float mmDec;\nattribute vec2 mmUv;\nvarying vec4 vMmFx;\nvarying vec3 vMmSpec;\nvarying vec3 vMmFin;\nvarying float vMmDec;\nvarying vec2 vMmUv;\nvarying vec3 vMmPos;\nvarying vec3 vMmNrm;\n'
               + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMmFin = mmFin; vMmFx = mmFx; vMmSpec = mmSpec; vMmDec = mmDec; vMmUv = mmUv; vMmPos = position; vMmNrm = normal;');
-            sh.fragmentShader = 'varying vec3 vMmFin;\nvarying vec4 vMmFx;\nvarying vec3 vMmSpec;\nvarying float vMmDec;\nvarying vec2 vMmUv;\nvarying vec3 vMmPos;\nvarying vec3 vMmNrm;\nuniform sampler2D mmDecTex;\nuniform float mmDecOn;\nuniform vec4 mmDecXf;\nfloat mmCarb = -1.0;\n' + sh.fragmentShader
-              .replace('#include <color_fragment>', '#include <color_fragment>\nif (mmDecOn > 0.5 && vMmDec > 0.5) { vec4 dl = texture2D(mmDecTex, vMmUv * mmDecXf.xy + mmDecXf.zw); diffuseColor.rgb = mix(diffuseColor.rgb, dl.rgb, dl.a); }\n' + MM_CARBON)
+            sh.fragmentShader = 'varying vec3 vMmFin;\nvarying vec4 vMmFx;\nvarying vec3 vMmSpec;\nvarying float vMmDec;\nvarying vec2 vMmUv;\nvarying vec3 vMmPos;\nvarying vec3 vMmNrm;\nuniform sampler2D mmDecTex;\nuniform sampler2D mmDecLower;\nuniform float mmDecOn;\nuniform vec4 mmDecXf;\nfloat mmCarb = -1.0;\n' + sh.fragmentShader
+              // Carbon supplies the base colour. Composite the livery over
+              // that weave, leaving it visible through the transparent areas.
+              .replace('#include <color_fragment>', '#include <color_fragment>\n' + MM_CARBON
+                + '\nif (mmDecOn > 0.5 && vMmDec > 0.5) {\n'
+                + 'if (mmDecOn > 1.5) { vec4 base = texture2D(mmDecLower, vMmUv * mmDecXf.xy + mmDecXf.zw); diffuseColor.rgb = mix(diffuseColor.rgb, base.rgb, base.a); }\n'
+                + 'vec4 dl = texture2D(mmDecTex, vMmUv * mmDecXf.xy + mmDecXf.zw); diffuseColor.rgb = mix(diffuseColor.rgb, dl.rgb, dl.a); }\n')
               .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vMmFin.x >= 0.0) roughnessFactor = vMmFin.x;\nif (mmCarb >= 0.0) roughnessFactor = clamp(roughnessFactor + (0.4 - mmCarb) * 0.14, 0.05, 1.0);')
               .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (vMmFin.y >= 0.0) metalnessFactor = vMmFin.y;')
               .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + MM_FLAKE)
               .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + MM_COAT);
           };
-          m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|mm-fin6';
+          m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|mm-fin8';
           m.userData.mmFinPatched = true;
         }
         m.needsUpdate = true;
       }
     });
     this.mmTints();
+    // A refreshed look rebuilds material colours. Restore this car's showroom
+    // level, including zero, on panes left free by the saved film.
+    if (this.vehicle.windowTint != null) this.setWindowTint(this.vehicle.windowTint, false);
     this.mmSurf();
     this.mmPrints();
     if (draw) this.render();
@@ -2953,7 +3038,12 @@ export class Showroom extends Viewer {
       const lo = inStage(b.min), hi = inStage(b.max);
       return {c, y: Math.min(lo.y, hi.y), z: (lo.z + hi.z) / 2};
     });
-    const ground = Math.min(...bottoms().map(x => x.y));
+    // Lateral translations preserve contact. Levelling them would pitch
+    // a factory car whose front and rear tyre bottoms differ slightly.
+    const lateral = fx.every(x => x?.property === 'spacing' || x?.property === 'rimOffset');
+    const lateralOnly = !fit.f?.rideHeight && !fit.r?.rideHeight && lateral;
+    const rest = lateralOnly ? [] : bottoms();
+    const ground = Math.min(...rest.map(x => x.y));
     // move a node by an offset given in the car's space
     const shift = (o, off) => { const wp = o.getWorldPosition(V()); const tp = car.localToWorld(inCar(wp).add(off)); o.position.copy(o.parent.worldToLocal(tp)); o.updateMatrixWorld(true); };
     // ride height: each axle's suspension root once (front wheels may share one), wheels up = body down
@@ -3019,25 +3109,40 @@ export class Showroom extends Viewer {
       else { rs += ratioD * r0 / rim0; if (rs !== 1) rs = Math.max(0.01, Math.min(rs, 0.98 * r0 / rim0)); }
       const pos = V().setFromMatrixPosition(w.matrixWorld).applyMatrix4(inv), side = Math.abs(pos.x) < 0.02 ? 0 : Math.sign(pos.x);
       const T = (x, y, z) => M().makeTranslation(x, y, z);
+      // Stock wheels can already be tilted. Scale in the plane normal to the
+      // wheel's actual axle, keeping axial rim width and bead position intact.
+      const axleDir = rs !== 1 ? V().setFromMatrixColumn(M().multiplyMatrices(inv, w.matrixWorld), 0).normalize() : null;
       if (rs !== 1 || rimOffset) {
-        const m = T(side * rimOffset, 0, 0).multiply(T(pos.x, pos.y, pos.z)).multiply(M().makeScale(1, rs, rs)).multiply(T(-pos.x, -pos.y, -pos.z));
+        const m = T(side * rimOffset, 0, 0);
+        if (axleDir) {
+          const {x, y, z} = axleDir, q = 1 - rs;
+          // Scale only the radial component of each hub-relative vertex.
+          const scale = M().set(
+            rs + q*x*x, q*x*y, q*x*z, 0,
+            q*x*y, rs + q*y*y, q*y*z, 0,
+            q*x*z, q*y*z, rs + q*z*z, 0,
+            0, 0, 0, 1);
+          m.multiply(T(pos.x, pos.y, pos.z)).multiply(scale).multiply(T(-pos.x, -pos.y, -pos.z));
+        }
         for (const r of rims) put(r, m);
       }
       // the tyre follows a rim of another size: its inner edge with the rim, its tread where it was
       if (rs !== 1 && rim0 > 0 && rim0 < r0) {
         const edge = Math.max(rim0 + 0.85 * (r0 - rim0), Math.min(r0, rim0 * rs) + 0.0001), p = V();
+        const radial = V();
         w.traverse(o => {
           if (!o.isMesh || o.isSkinnedMesh || !isTyre(o) || !shown(o, w) || !o.geometry?.attributes?.position) return;
           const g = o.geometry = o.geometry.clone(), at = g.attributes.position;
           const to = M().multiplyMatrices(inv, o.matrixWorld), from = M().copy(to).invert();
           for (let i = 0; i < at.count; i++) {
             p.fromBufferAttribute(at, i).applyMatrix4(to);
-            const y = p.y - pos.y, z = p.z - pos.z, r = Math.hypot(y, z);
+            radial.subVectors(p, pos);
+            radial.addScaledVector(axleDir, -radial.dot(axleDir));
+            const r = radial.length();
             const t = Math.min(1, Math.max(0, (edge - r) / (edge - rim0)));
             const k = r <= rim0 ? rs : 1 + rim0 * (rs - 1) * t / Math.max(r, 1e-8);
             if (k === 1) continue;
-            p.y = pos.y + y * k; p.z = pos.z + z * k;
-            p.applyMatrix4(from);
+            p.addScaledVector(radial, k - 1).applyMatrix4(from);
             at.setXYZ(i, p.x, p.y, p.z);
           }
           at.needsUpdate = true;
@@ -3054,18 +3159,36 @@ export class Showroom extends Viewer {
       }
       w.updateMatrixWorld(true);
     }
-    // back on the ground: both axles touching it
-    const bt = bottoms(), fr = bt.filter(x => x.c[1] === 'f'), rr = bt.filter(x => x.c[1] !== 'f');
-    if (fr.length && rr.length) {
-      const yf = Math.min(...fr.map(x => x.y)), yr = Math.min(...rr.map(x => x.y));
-      const zf = fr.reduce((a, x) => a + x.z, 0) / fr.length, zr = rr.reduce((a, x) => a + x.z, 0) / rr.length;
-      if (Math.abs(zf - zr) > 0.1) {
-        const slope = (yf - yr) / (zf - zr);            // the tilt that makes both bottoms level
-        car.rotation.x += Math.atan(slope);
-        car.updateMatrixWorld(true);
-      }
+    if (lateralOnly) return;
+    // On a height change keep the stock contact at each axle. The front and rear
+    // tyre meshes can already have different bottoms. Levelling those as well
+    // can turn a small lift into a drop. Size and camber retain their own levelling.
+    const split = rows => {
+      const front = rows.filter(x => x.c[1] === 'f'), rear = rows.filter(x => x.c[1] !== 'f');
+      if (!front.length || !rear.length) return null;
+      const low = axle => Math.min(...axle.map(x => x.y));
+      const centre = axle => axle.reduce((a, x) => a + x.z, 0) / axle.length;
+      return {dy: low(front) - low(rear), dz: centre(front) - centre(rear)};
+    };
+    // Rim edits move the bead but leave the tread in place. Keep the
+    // factory difference between axle contacts, including on an explicit
+    // factory ratio. Tyre size and camber still use their own levelling.
+    const keepContacts = fx.every(x => ['spacing', 'rimOffset', 'rimRatio', 'rimRatioDelta', 'rimScale'].includes(x?.property));
+    const baseline = keepContacts ? split(rest)?.dy ?? 0 : 0;
+    let contact = bottoms();
+    // A pitched tyre can touch on a different vertex. Refine the tilt using
+    // the measured residual. Equal front and rear lifts need no rotation.
+    // Unequal tyre sizes at opposite height limits can need two more passes.
+    for (let i = 0; i < 5; i++) {
+      const axles = split(contact);
+      if (!axles || Math.abs(axles.dz) <= 0.1) break;
+      const residual = axles.dy - baseline;
+      if (Math.abs(residual) < 1e-7) break;
+      car.rotation.x += Math.atan(residual / axles.dz);
+      car.updateMatrixWorld(true);
+      contact = bottoms();
     }
-    const now = Math.min(...bottoms().map(x => x.y));
+    const now = Math.min(...contact.map(x => x.y));
     car.position.y += ground - now;
     car.updateMatrixWorld(true);
   }
@@ -3388,10 +3511,80 @@ export class Showroom extends Viewer {
     };
     this.raf = requestAnimationFrame(step);
   }
+  // The cargo camera is an inspection tool. These seven HQ bodies have
+  // a measured surface over their load. A second mesh uses the same material.
+  // Never suppress a material, infer a cover from a slot, or edit the assembly.
+  mmCargoSurface(model) {
+    const source = {
+      '50a8bee2': ['bison3800', '20962d8929221c11', 7, 4, 6],
+      ab092c04: ['bison900', '69e3a66800bb29a6', 5, 4, 6],
+      '3fc5d440': ['bobcatxl', '773e2396b821f75f', 6, 14, 42],
+      cb84df29: ['ganado', null, 5, 4, 6],
+      b9ab1496: ['reclaimerclassic', '1a70b80eecd50dd1', 4, 4, 6],
+      ddc0337e: ['sandking_4dr', '1f353bf435721dc1', 6, 6, 12],
+      '5255a737': ['sandkingxt', '1b9ed2f74831c1d8', 8, 6, 12],
+    }[model];
+    const car = this.vehicle?.root;
+    if (!Array.isArray(source) || !car || this.mmSoloOn) return null;
+    const [base, bed, group, vertices, indices] = source;
+    const body = car.children.find(o => o.userData.sgRole === 'body' && o.userData.mmFile === base + '.glb');
+    if (!body?.visible) return null;
+    const owner = o => { for (; o; o = o.parent) if (o.userData.sgRole) return o; };
+    const pieces = new Set(['part_12310bae9694800b_7e7770d9cb0b', 'part_9939e5142547944a_a8a2b8a552e8',
+      'part_174ca28e8ad1e572_a8a093216c75', 'part_ebcc372a48897914_fbaac3ab0bb4', 'part_22b94362c205b65e_fdfe5724bacd']);
+    const name = base + (bed ? '_pickup_hi_ft_l0_m0_g' : '_hi_ft_l0_m1_g') + group;
+    const surfaces = [], loads = [];
+    body.traverseVisible(o => {
+      if (o.isMesh && o.name === name) surfaces.push(o);
+      if (o.userData.sgRole === 'part' && o.parent?.name === 'body_storage') loads.push(o);
+    });
+    if (surfaces.length !== 1 || loads.length !== pieces.size) return null;
+    const surface = surfaces[0], host = owner(surface);
+    const geo = surface.geometry, material = surface.material?.userData;
+    if (surface.children.length || geo?.attributes?.position?.count !== vertices || geo.index?.count !== indices ||
+        geo.attributes.uv || material?.key !== 'fdf6695f' || material.shader !== 'fc34f08b') return null;
+    if (bed ? host?.userData.sgRole !== 'part' || host.userData.mmAsset !== 'part_' + bed ||
+        host.userData.mmFile !== 'part_' + bed + '.glb' || host.userData.mmHq || host.parent?.name !== 'mod_bed_attach'
+        : host !== body) return null;
+    for (const o of loads) {
+      const d = o.userData;
+      if (owner(o.parent) !== host || d.mmHq || d.mmFile !== d.mmAsset + '.glb' || !pieces.delete(d.mmAsset)) return null;
+    }
+    return surface;
+  }
+  mmInspectCargo(model, done) {
+    const surface = this.mmCargoSurface(model);
+    if (!surface || this.mmEndCargo) return false;
+    const box = new THREE.Box3().setFromObject(surface);
+    if (box.isEmpty()) return false;
+    const {camera, controls} = this, position = camera.position.clone(), target = controls.target.clone();
+    const span = box.getSize(new THREE.Vector3());
+    const distance = Math.max(span.z, span.x / camera.aspect) * 0.6 / Math.tan(camera.fov * Math.PI / 360);
+    const update = () => {
+      const spinning = controls.autoRotate;
+      controls.autoRotate = false;
+      try { controls.update(); } finally { controls.autoRotate = spinning; }
+      this.render();
+    };
+    this.mmEndCargo = () => {
+      this.mmEndCargo = null;
+      surface.visible = true;
+      controls.target.copy(target);
+      camera.position.copy(position);
+      update();
+      done();
+    };
+    surface.visible = false;
+    box.getCenter(controls.target);
+    camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(0.12, 1, 0.35).normalize(), distance);
+    update();
+    return true;
+  }
   // window tint, shown only (the game's five: stock, light smoke, dark smoke, limo, pure black): the glass dress() marked
   // EXPCODES' FORK: only the parts from other cars on show (the car's own body, wheels and parts hidden), and the part under
   // a click: {mm: {from, kit|slot, w}} for a part from another car, {own: true} for the car's own, else null
   mmSolo(on) {
+    this.mmEndCargo?.();
     const car = this.vehicle?.root;
     this.mmSoloOn = !!on;
     if (!car) return;
@@ -3470,9 +3663,16 @@ export class Showroom extends Viewer {
   }
   setWindowTint(level = 0, draw = true) {
     if (!this.vehicle) return;
-    const k = [0, 0.3, 0.55, 0.75, 0.9][Math.max(0, Math.min(4, level | 0))];
+    this.vehicle.windowTint = Math.max(0, Math.min(4, level | 0));
+    const k = [0, 0.3, 0.55, 0.75, 0.9][this.vehicle.windowTint];
     this.vehicle.root.traverse(o => {
       if (!o.isMesh) return;
+      // HQ exports also mark lamp lenses and transparent trim as glass.
+      // Only the four window zones take the showroom's window tint.
+      if (this.vehicle.hq) {
+        const zone = mmTintKind(o.name) || mmTintKind(o.parent?.name);
+        if (zone !== 'ws' && zone !== 'rw' && zone !== 'fs' && zone !== 'rs') return;
+      }
       for (const m of [].concat(o.material)) {
         const g = m.userData.sgGlass;
         if (!g || m.userData.mmTinted) continue;         // EXPCODES' FORK: a tint of the save (mmTints) stays
@@ -3518,6 +3718,7 @@ export class Showroom extends Viewer {
     this.clear();
     for (const c of [...this.floor.children]) { this.floor.remove(c); c.geometry?.dispose(); c.material?.dispose(); }
     this.shadowTex?.dispose(); this.fadeTex?.dispose();
+    this.mmDecTex?.dispose(); this.mmDecLowerTex?.dispose();
     for (const t of this.mmPrTex?.values() || []) t?.dispose();   // EXPCODES' FORK: the print pictures (mmPrTexOf)
     super.dispose();
   }

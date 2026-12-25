@@ -44,7 +44,9 @@ THE EDIT (restore(); EXPERIMENTAL, not tested on a PS5): repair writes the five 
   where the row's RepairCosts is a price (1 to REPAIR_COST_MAX), sets it to 0, as the game's repair did; refuel sets the
   fuel float to 1.0 (a fresh car's); clean sets the dirt float to 0.0 when tag 6 is the dirt form. Every other byte of
   the record is kept; its length word and CRC are worked out again by the caller. A garage-form record has nothing of
-  this, so it is never edited (read_only)."""
+  this, so it is never edited (read_only). Optional numeric fuel and dirt settings replace only the respective
+  known float. They require a matching model and specification and the known street flags. Dirt settings use the
+  range in the model information. The Clean shortcut can still set zero below a positive minimum."""
 import struct
 
 M32 = 0xffffffff
@@ -131,7 +133,42 @@ def condition(raw, tlvs):
             'damaged': damaged}
 
 
-def restore(raw, tlvs, repair=False, refuel=False, clean=False):
+def level_controls(raw, tlvs, model):
+    """Return exact street values and the limits of fields safe to adjust.
+
+    Keep the displayed percentages separate from the original float32 values.
+    A repair may clean a car below its normal dirt range. A missing dirt
+    definition or a record pending creation does not supply a dirt slider.
+    """
+    import garagelevels
+    entry = garagelevels.MODELS.get(model)
+    if not entry or not tlvs or _by_tag(raw, tlvs) is None:
+        return {}
+    if tuple(x[3] for x in tlvs) != (0, 1, 1, 1, 0, 0, 0, 0):
+        return {}
+    spec, actual = struct.unpack_from('<II', raw, 16)
+    if actual != model or spec not in entry[2:]:
+        return {}
+    levels = {}
+    _, off, size, _ = tlvs[3]
+    if size >= 4:
+        fuel = struct.unpack_from('<f', raw, off)[0]
+        if 0.0 <= fuel <= 1.0:
+            levels['fuelLevel'] = {'value': fuel, 'min': 0, 'max': 1}
+    _, off, size, _ = tlvs[4]
+    low, high = entry[0] / 100, entry[1] / 100
+    if low < high and size == 12 and struct.unpack_from('<I', raw, off + 4)[0] == DIRT_DEF:
+        dirt = struct.unpack_from('<f', raw, off + 8)[0]
+        if dirt == 0.0 or _float32(low) <= dirt <= _float32(high):
+            levels['dirtLevel'] = {'value': dirt, 'min': low, 'max': high}
+    return levels
+
+
+def _float32(value):
+    return struct.unpack('<f', struct.pack('<f', value))[0]
+
+
+def restore(raw, tlvs, repair=False, refuel=False, clean=False, *, fuel_level=None, dirt_level=None):
     """The record with the car repaired, refuelled and/or cleaned (THE EDIT in the notes): bytes, with the length word
     at offset 0 set again (the CRC is the caller's). The record as it was when there is nothing to change; None for a
     record not in the street form."""
@@ -139,6 +176,15 @@ def restore(raw, tlvs, repair=False, refuel=False, clean=False):
     if t is None:
         return None
     cond = condition(raw, tlvs)
+    if fuel_level is not None or dirt_level is not None:
+        controls = level_controls(raw, tlvs, struct.unpack_from('<I', raw, 20)[0])
+        for field, value, shortcut in (('fuelLevel', fuel_level, refuel), ('dirtLevel', dirt_level, clean)):
+            if value is None:
+                continue
+            bounds = controls.get(field)
+            if (shortcut or not bounds or type(value) not in (int, float)
+                    or not bounds['min'] <= value <= bounds['max']):
+                return None
     out = bytearray()
     pos = 42 + 4 * struct.unpack_from('<H', raw, 38)[0]
     out += raw[:pos]
@@ -146,6 +192,10 @@ def restore(raw, tlvs, repair=False, refuel=False, clean=False):
         data = bytearray(raw[off:off + n])
         if repair and tag in DAMAGE_TAGS and cond['damaged']:
             data = bytearray(REPAIRED[tag])
+        elif fuel_level is not None and tag == FUEL_TAG:
+            struct.pack_into('<f', data, 0, fuel_level)
+        elif dirt_level is not None and tag == DIRT_TAG:
+            struct.pack_into('<f', data, 8, dirt_level)
         elif refuel and tag == FUEL_TAG and cond['fuel'] is not None:
             struct.pack_into('<f', data, 0, 1.0)
         elif clean and tag == DIRT_TAG and cond['dirt'] is not None:

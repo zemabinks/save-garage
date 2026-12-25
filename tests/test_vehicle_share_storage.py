@@ -58,6 +58,8 @@ class StorageShare(unittest.TestCase):
             ([outside(rec_model='volatus')], 'share_unsupported'),
             ([outside(model='dominatorbuggy')], 'share_edition_car'),
             ([outside(model='crane')], 'model_held_back'),
+            ([outside(kids=[(g.S_TRUNK, 0x0badf00e)])], 'share_foreign_row'),
+            ([outside(kids=[(g.J('slotid_vmod_chavosxs_base_bumper_f') & g.M32, 0x77)])], 'share_wrong_part'),
         ]:
             with self.subTest(reason=reason):
                 b = tr._make_phone_save(cars)

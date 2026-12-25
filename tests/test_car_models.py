@@ -273,8 +273,19 @@ class Download(ModelSetup):
     def test_rainbox_is_the_automatic_source_for_the_updated_archive(self):
         pack = car_models.PACK
         self.assertEqual([pack['url'], *pack['mirrors']],
-                         [f"https://nanopineo2.tail7976e9.ts.net:8443/mm-hq.zip?sha256={pack['sha256']}"])
-        self.assertTrue(pack['manualUrl'].startswith('https://mega.nz/file/'))
+                         [f"https://nanopineo2.tail7976e9.ts.net:8443/mm-hq-ad5e2df63033/mm-hq.zip?sha256={pack['sha256']}"])
+        self.assertRegex(pack['manualUrl'], r'^https://mega\.nz/file/jGZFVCTD#[A-Za-z0-9_-]{43}$')
+        self.assertEqual((pack['bytes'], pack['expanded'], pack['cars'], pack['files']),
+                         (3600454858, 6399659933, 184, 13553))
+
+    def test_previous_verified_library_remains_ready_with_an_update_available(self):
+        previous = {'packSha256': 'f892a1634a506e3b2e257eae5819a790651b080f59f1f53773795ae45f2a1ee3',
+                    'cars': 184, 'files': 13521}
+        with mock.patch.object(mmhq, 'installed', return_value=previous):
+            status = car_models.status(self.root)
+        self.assertTrue(status['ready'])
+        self.assertEqual(status['packState'], 'update')
+        self.assertEqual(status['have'], {'cars': 184, 'files': 13521})
 
     def test_manual_zip_is_a_full_replacement_only_when_its_bytes_match_the_pin(self):
         store = car_models.store(self.root)
@@ -639,7 +650,8 @@ class Routes(ModelSetup):
         handler = self.handler('/api/mymods/hq/download')
         with mock.patch.object(app, 'DATA', self.root), mock.patch.object(car_models, 'start_download', return_value={'state': 'running'}) as start:
             app.H.do_POST(handler)
-        start.assert_called_once_with(self.root, proxy=app.G.proxy, destination=None)
+        start.assert_called_once_with(self.root, proxy=app.G.proxy, destination=None,
+                                      source='rainbox', archive_only=False)
         self.assertEqual(handler._send.call_args.args[0], 200)
 
     def test_import_picker_is_local_and_never_starts_an_import(self):

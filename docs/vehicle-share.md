@@ -202,6 +202,10 @@ The Garage list reports refusals in `shareWhy`.
 | `read_only` | A story car in a safehouse's parking, or a record of another model than the row's. |
 | `vehicle_active` | A garage spot still marked as being driven. A tracked personal or phone-list vehicle may be copied read-only. |
 | `share_no_record` | No record of its own (the game builds one when the car is first parked). |
+| `record_shared` | More than one vehicle or parts record uses this key. |
+| `share_unsupported` | The stored build is malformed or its model does not match the vehicle. |
+| `share_foreign_row` | A row under the stored vehicle is not a valid vehicle part. |
+| `share_wrong_part` | A stored part uses a slot from a different vehicle model. |
 | `model_held_back` | A model Save Garage doesn't add at all (the CR5013 crashed a PS5). |
 
 ## Importing

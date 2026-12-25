@@ -152,6 +152,10 @@ body.st-open { overflow: hidden; }
 .st-search input { flex: 1; min-width: 0; min-height: 0; border: 0 !important; outline: none; background: transparent !important; color: var(--sg-text-1); font: inherit; box-shadow: none !important; padding: .5rem 0 !important; }
 .st-wt { display: flex; align-items: center; gap: var(--sg-space-2); margin: 0 var(--sg-space-3) var(--sg-space-2); flex: none; color: var(--sg-text-2); font-size: var(--sg-text-label); font-weight: 600; }
 .st-wt select { flex: 1; min-width: 0; }
+[data-local-previews] { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+[data-local-previews] .st-wt { display: grid; grid-template-columns: minmax(0, 1fr); margin-inline: 0; }
+[data-local-previews] select { width: 100%; max-width: 100%; }
+[data-local-previews] .st-chip { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
 .st-was { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sg-space-2); margin: 0 var(--sg-space-3) var(--sg-space-2); color: var(--sg-text-2); font-size: var(--sg-text-label); flex: none; }
 .st-was b { color: var(--sg-text-1); font-weight: 650; }
 .st-was .st-chip { margin-inline-start: auto; }
@@ -518,3 +522,35 @@ body.st-open #toast { z-index: 960; }
 /* EXPCODES' FORK: 3D viewer settings, the studio's first section: one menu a line */
 .st-view-card { display: grid; gap: var(--sg-space-2); }
 .st-view-card .m3d-opt { display: flex; justify-content: space-between; gap: var(--sg-space-3); }
+
+/* The optional local catalog stays inside the panel, including long IDs and file names. */
+[data-evidence] { min-width: 0; overflow-wrap: anywhere; }
+[data-evidence] summary { cursor: pointer; }
+[data-evidence] > summary::before { content: '+'; }
+[data-evidence][open] > summary::before { content: '−'; }
+[data-evidence] .st-chip { max-width: 100%; flex-wrap: wrap; white-space: normal; }
+[data-evidence-file] { max-width: 100%; min-width: 0; font: inherit; }
+[data-evidence] .st-search { margin: .5rem 0; min-width: 0; }
+[data-evidence-results] .st-card { margin-block: .4rem; min-width: 0; }
+.st-kit-links { min-width: 0; overflow-wrap: anywhere; }
+.st-kit-links summary { cursor: pointer; white-space: normal; }
+.st-kit-links details > summary { padding-block: .45rem; }
+.st-kit-links .st-card { min-width: 0; margin-block: .4rem; }
+
+[data-evidence-preview] { min-width: 0; overflow-wrap: anywhere; }
+[data-evidence-preview] summary { cursor: pointer; }
+[data-evidence-preview] .st-chip { white-space: normal; max-width: 100%; flex-wrap: wrap; }
+[data-preview-file] { max-width: 100%; min-width: 0; font: inherit; }
+
+/* Exact fitment stops use the existing chip selection and reset below. */
+.st-scale { display:grid; grid-template-columns: minmax(0, 1fr) auto; align-items:center; gap:.3rem .55rem; margin:.2rem 0 .4rem; font-size:.8rem; line-height:1.35; }
+.st-scale label { min-width:0; overflow-wrap:anywhere; }
+.st-scale output, .st-scale-shift b { color:var(--sg-text-projected); font-variant-numeric:tabular-nums; font-weight:700; }
+.st-scale output { font-family:ui-monospace,monospace; }
+.st-scale input[type="range"] { grid-column:1 / -1; width:100%; min-width:0; height:26px; padding:0; margin:0; cursor:pointer; accent-color:var(--sg-text-accent); touch-action:pan-y; }
+.st-scale input:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.st-scale input:disabled { opacity:.5; cursor:default; }
+.st-scale-ends { grid-column:1 / -1; display:flex; justify-content:space-between; margin-top:-.28rem; font-size:.72rem; font-variant-numeric:tabular-nums; }
+.st-scale-help, .st-scale-shift { grid-column:1 / -1; overflow-wrap:anywhere; }
+.st-scale-help { opacity:.84; }
+.st-scale-shift b { white-space:nowrap; }

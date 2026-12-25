@@ -172,7 +172,11 @@ class StudioHdModels(unittest.TestCase):
 
     def test_import_3d_models_still_wins(self):
         mount = APP[APP.index('  async function geMount() {'):APP.index('  async function geLoad(')]
-        self.assertLess(mount.index('const hq = mmHqSpec(s.file, car);'), mount.index('stHdOn()'))
+        # A live slider drag participates only when the Studio is mounted.
+        source = mount.index('const hq = mmHqSpec(s.file, car, stOn ? ST.fitDrag : null);')
+        imported = mount.index('geLoad(car, {hq}, null, k0, q0); return; }')
+        self.assertLess(source, imported)
+        self.assertLess(imported, mount.index('stHdOn()'))
         self.assertIn('geLoad(car, {hq}, null, k0, q0); return; }', mount)   # an imported car returns before the HD tier
         self.assertIn("data-act=\"st-hq-open\"", APP)                          # Import 3D models button kept
 

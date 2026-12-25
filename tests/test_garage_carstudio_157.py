@@ -195,6 +195,13 @@ class StudioWiring(unittest.TestCase):
 
     def test_every_studio_button_has_a_handler(self):
         handled = set(re.findall(r"'(st-[a-z0-9-]+)'", self._fn_body('stAct')))
+        # HQ has its own dispatcher. Keep checking the bridge and the exact action branch.
+        studio = self._fn_body('stAct')
+        self.assertIn('ST.hqWay ||', studio)
+        self.assertIn("typeof stActHq === 'function') { stActHq(b); return; }", studio)
+        hq = self._fn_body('stActHq')
+        self.assertIn("if (a === 'st-shell-finish')", hq)
+        handled.update(re.findall(r"if \(a === '(st-[a-z0-9-]+)'\)", hq))
         rendered = set(re.findall(r'data-act="(st-[a-z0-9-]+)"', self.app))
         self.assertIn('st-pick', rendered)
         self.assertEqual(sorted(rendered - handled), [])

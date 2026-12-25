@@ -5,13 +5,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright-core');
 const root = path.resolve(__dirname, '../../..');
+const header = fs.readFileSync(path.join(root,'ui/index.html'),'utf8').match(/<header\b[^>]*id="mast"[^>]*>[\s\S]*?<\/header>/)[0];
 const base = 'http://127.0.0.1:7018';
 const alias = String.raw`C:\Users\Test Å\Downloads`;
 const zip = alias + '\\mm-hq.ZIP';
-const pack = {bytes:3555211367, expanded:6331240852, requiredBytes:10154887675, cars:184,
-  url:'https://example.invalid:8443/mm-hq.zip?sha256=fixture', manualUrl:'https://mega.nz/file/example#fake'};
+const pack = {bytes:3600454858, expanded:6399659933, requiredBytes:10268550247, cars:184,
+  url:'https://example.invalid:8443/mm-hq-ad5e2df63033/mm-hq.zip?sha256=fixture', manualUrl:'https://mega.nz/file/example#fake'};
 const fresh = {pack, installerProtocol:4, state:'idle', nativePicker:true, have:{cars:0,files:0}, packState:'missing'};
-const installed = {...fresh, ready:true, packState:'current', have:{cars:184,files:13521}, cachedArchive:true};
+const installed = {...fresh, ready:true, packState:'current', have:{cars:184,files:13553}, cachedArchive:true};
 
 async function run() {
   const browser = await chromium.launch({executablePath:process.env.SG_CHROMIUM || undefined,
@@ -37,7 +38,7 @@ async function run() {
         return r.fulfill({contentType:'text/html',body:`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
           <link href="/ui/tokens.css" rel="stylesheet"><link href="/ui/styles.css" rel="stylesheet">
           <link href="/ui/appearance.css" rel="stylesheet"><link href="/${version}/car-editor-models.css" rel="stylesheet">
-          <div class="mast-side"></div><script src="/${version}/car-editor-models.js"></script></html>`});
+          ${version === 'old' ? '<div class="mast-side"></div>' : header}<script src="/${version}/car-editor-models.js"></script></html>`});
       }
       if (!url.pathname.startsWith('/api/mymods/hq')) {
         const file = path.join(root,url.pathname);
@@ -54,7 +55,7 @@ async function run() {
       if (action === 'locations') return r.fulfill({json:{path:data.path || alias, folders:[], parent:'', target:alias, nativePicker:true, requiredBytes:job.ready ? 0 : pack.requiredBytes}});
       if (action === 'ls') {
         if (delayListing && !data.path) await new Promise(resolve=>setTimeout(resolve,350));
-        const found=data.path ? {cars:184,files:13521}:null;
+        const found=data.path ? {cars:184,files:13553}:null;
         return r.fulfill({json:{path:data.path,found,zip:data.path===zip,parent:data.path?'':null,folders:data.path?[]:[{path:alias,name:'Downloads'}],zips:[]}});
       }
       if (action === 'import') job = installed;
@@ -76,13 +77,20 @@ async function run() {
       await q('.cm-picker input').click();assert.equal(count('pick-folder'),0);
       assert.equal(await q('.cm-picker [data-cm-file]').count(),0);
     }
+    // An installed library skips the first-run offer. The real navigation must still open setup.
+    await page.goto(base);
+    const opener = q('#mast [data-cm-open]');
+    assert.equal(await opener.count(), 1, '3D models must be available in the editor header');
+    await opener.press('Enter');
+    await q('.cm-models[open]').waitFor();
+    await page.keyboard.press('Escape');
     await load(installed); await snap('installed');await noOverflow();
     assert.match(await q('.cm-progress').innerText(),/184 vehicles ready/);
     await click('[data-cm-zip]');await snap('download');
-    assert.equal(await q('[data-cm-alternative]').getAttribute('href'),pack.manualUrl);
-    assert.equal(await q('[data-cm-rainbox]').getAttribute('href'),pack.url);
-    assert.equal(await q('[data-cm-alternative]').getAttribute('target'),'_blank');
-    assert(await q('[data-cm-auto]').isHidden());
+    for (const selector of ['[data-cm-auto]', '[data-cm-alternative]']) {
+      assert.equal(await q(selector).evaluate(el=>el.tagName),'BUTTON');
+      assert.equal(await q(selector).getAttribute('href'),null);
+    }
     await page.keyboard.press('Escape');
     assert(await q('[data-cm-zip]').evaluate(b=>b===document.activeElement));
     await click('[data-cm-download]');await q('.cm-destination [data-cm-confirm]:enabled').waitFor();
@@ -93,7 +101,12 @@ async function run() {
     await click('[data-cm-cancel]');await q('[data-cm-download]:visible').waitFor();
     assert.equal(count('download'),1);assert.equal(count('cancel'),1);
     assert.match(await q('[data-cm-download]').innerText(),/Resume/);
-    await click('[data-cm-download]');await click('.cm-destination [data-back]');
+    assert.equal(requests.filter(r=>r.action==='download').at(-1).data.source,'rainbox');
+    await click('[data-cm-download]');await click('[data-cm-alternative]');
+    await click('.cm-destination [data-cm-confirm]');
+    await click('[data-cm-cancel]');
+    assert.equal(requests.filter(r=>r.action==='download').at(-1).data.source,'mega');
+    assert.equal(page.context().pages().length,1);
     await load({...fresh,state:'error',error:'download_timeout'});
     assert(await q('[data-cm-diagnostics]').isVisible());await click('[data-cm-zip]');await click('[data-cm-browse]');
     await q('.cm-folder-list button').first().waitFor();

@@ -74,6 +74,332 @@ console.log(JSON.stringify({f: urls(a), hidden: a.hidden, changed: a.changed, st
         self.assertEqual(out['wrong'], out['stock'])               # a part of another slot changes nothing
         self.assertEqual(out['none'], ['aaaa0002'])                # picked, but no 3D model: said, not drawn
 
+    def test_roof_material_preview_requires_a_panel_on_the_loaded_body(self):
+        app = (ROOT / 'ui/app.js').read_text('utf-8')
+        start = app.index('  function stRoofPanel(')
+        panel = app[start:app.index('  function stEditorHq(', start)]
+        start = app.index('    let roofPanel;', start)
+        shown = app[start:app.index('    const chRow =', start)]
+        start = app.index('  function stChDraws(')
+        draws = app[start:app.index('  function stChModel(', start)]
+        three = (ROOT / 'ui/vendor/three/build/three.module.min.js').as_uri()
+        script = 'import * as THREE from ' + json.dumps(three) + ';\n' + panel + draws + """
+import assert from 'node:assert/strict';
+const MM_RIMR = -1, MM_TYRE_DECAL = -2, MMHQ = {}, mmHqWheelFx = () => [];
+const id = 0x138dff3f, c = {id, label:'Exterior Roof Material', group:'body.roof', options:[0xfa0719b3]};
+const mmHqRegs = () => ({label:new Map([[id,c.label]]), byCat:new Map()});
+const d = {opts:{categories:[c]}, parts:{}}, GE = {}, CH = {a:'deviant'};
+const root = new THREE.Group(), body = new THREE.Group(), donor = new THREE.Group();
+body.userData = {sgRole:'body', mmFile:'deviant.glb'};
+donor.userData.sgRole = 'part';
+root.add(body); body.add(donor);
+const vw = {vehicle:{root}, mmLookRoot:root};
+const mesh = new THREE.Mesh();
+mesh.name = 'mesh@roof';
+const x = {c,group:c.group,id,draws:stChDraws(d,id)};
+function check(row = x, loaded = true) {
+""" + shown + """
+  return !!shown(row);
+}
+assert.equal(check(), false);
+assert.equal(check({...x,draws:true}), true);  // an independent effect
+body.add(mesh);
+assert.equal(check(), false);  // no zone attribute
+mesh.geometry.setAttribute('_color_24', new THREE.Uint8BufferAttribute([0,0,0,0],4,true));
+assert.equal(check(), true);
+assert.equal(check({...x,c:{label:'Exterior Vinyl Roof Material'}}), true);
+assert.equal(check({...x,group:'other'}), false);
+assert.equal(check(x,false), false);
+donor.add(mesh);
+assert.equal(check(), false);
+body.add(mesh); body.visible = false;
+assert.equal(check(), false);
+body.visible = true; CH.a = 'stanier55';
+assert.equal(check(), false);
+CH.a = 'deviant'; vw.mmLookRoot = new THREE.Group();
+assert.equal(check(), false);
+vw.mmLookRoot = root;
+assert.equal(check(), true);
+"""
+        result = nodescript.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_direct_rim_size_keeps_saved_position_for_non_shop_choices(self):
+        app = (ROOT / 'ui/app.js').read_text('utf-8')
+        start = app.index('  function mmHqWords(')
+        words = app[start:app.index('\n  }', start) + 4]
+        script = words + """
+const assert = require('node:assert/strict');
+const cat = 0x39d5e253, old = 0x3459b82d, next = 0xe095674f;
+const car = {kind: 'car', v: {mods: {words: ['00000001', '3459b82d', '00000002']}}};
+const d = {opts: {}, catGroup: new Map([[cat, 'wheels.fitment.rim_size']]),
+           optCat: new Map([[old, cat], [next, cat]])};
+const edit = {clean: true, from: '', ch: cat, put: ['e095674f'], drop: ['3459b82d']};
+const geSwaps = () => ({}), gePicks = () => ({}), pmStore = () => ({edit});
+const read = () => mmHqWords('synthetic', car, d);
+assert.deepEqual(read(), [1, next, 2]);
+assert.deepEqual(read(), [1, next, 2]);
+assert.equal(car.v.mods.words[1], '3459b82d');
+edit.from = 'foreign';
+assert.deepEqual(read(), [1, 2, next]);
+edit.from = '';
+d.optCat.delete(next);
+assert.deepEqual(read(), [1, 2, next]);
+d.optCat.set(next, cat);
+edit.put = [];
+assert.deepEqual(read(), [1, 2]);
+edit.drop = [];
+edit.put = ['e095674f'];
+assert.deepEqual(read(), [1, old, 2, next]);
+edit.put = [];
+assert.deepEqual(read(), [1, old, 2]);
+"""
+        result = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_rear_rim_reports_the_resolved_mesh_without_changing_the_selection(self):
+        app = (ROOT / 'ui/app.js').read_text('utf-8')
+        helper = next(line for line in app.splitlines() if 'const mmHqRimFile = ' in line)
+        start = app.index('      const fac = d.opts.factory || {};', app.index('a rear rim list of its own'))
+        block = app[start:app.index('\n    }', start)]
+        script = """
+const assert = require('node:assert/strict');
+const MM_RIMR = 3443262952;
+const selected = 0x16119131, mesh = 0x4f1a00a6;
+const MMHQ = {game: {rimr: {[selected]: mesh}}, files: new Set()};
+""" + helper + """
+function check(rimR, factory = 0, rim = null) {
+  const d = {opts: {factory: {[MM_RIMR]: factory}}};
+  const look = {rim, rimR}, pieces = [], missing = [];
+""" + block + """
+  assert.equal(look.rimR, rimR);
+  return [pieces.map(p => [p.mount, p.src.url]), missing];
+}
+const url = 'mm-hq/rim_' + mesh + '.glb';
+const rear = [['wheel_lr', url], ['wheel_rr', url]];
+const front = [['wheel_lf', url], ['wheel_rf', url]];
+MMHQ.files.add('rim_' + selected + '.glb');
+assert.equal(mmHqRimFile(selected), null);
+assert.deepEqual(check(selected), [[], [url.slice(6)]]);
+assert.deepEqual(check(selected, selected), [[], []]);
+assert.deepEqual(check(1234), [[], ['rim_1234.glb']]);
+MMHQ.files.add(url.slice(6));
+assert.equal(mmHqRimFile(selected), mesh);
+assert.deepEqual(check(selected), [rear, []]);
+assert.deepEqual(check(mesh), [rear, []]);
+assert.deepEqual(check(selected, selected, mesh), [front, []]);
+assert.deepEqual(check(null, 0, mesh), [[...front, ...rear], []]);
+MMHQ.files.delete(url.slice(6));
+assert.deepEqual(check(selected), [[], [url.slice(6)]]);
+"""
+        result = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_borrowed_shifter_head_aliases_preserve_separate_mounts(self):
+        viewer = (ROOT / 'ui/viewer3d.js').read_text('utf-8')
+        start = viewer.index('    const car = new THREE.Group(), b = objs[0];', viewer.index('  async loadHQ('))
+        placement = viewer[start:viewer.index('    // hidden: a mesh', start)]
+        three = (ROOT / 'ui/vendor/three/build/three.module.min.js').as_uri()
+        script = 'import * as THREE from ' + json.dumps(three) + ';\n' + """
+import assert from 'node:assert/strict';
+function place(pieces, objs) {
+  const disposeTree = o => { assert.equal(o.parent, null); };
+""" + placement + """
+  return objs.slice(1).map(o => o && o.parent.name);
+}
+const primary = 'shifter_head', alias = 'mod_shifter_head_attach';
+const make = name => Object.assign(new THREE.Group(), {name});
+function check({child=false, offset=0, other={}, failed=false, reverse=false}={}) {
+  const body = make('chassis'), head = make(primary);
+  body.add(head);
+  if (child) {
+    const mount = make(alias);
+    mount.position.x = offset;
+    head.add(mount);
+  }
+  const part = mount => ({mount, from:'0bba2261', asset:'head', src:{url:'mm-hq/head.glb'},
+                          donor:{url:'mm-hq/elegy.glb'}, grp:'0bba2261:68545336:' + mount});
+  const pieces = [part(primary), {...part(alias), ...other}];
+  const objects = [failed ? null : make('head'), make('head')];
+  if (reverse) { pieces.reverse(); objects.reverse(); }
+  return place(pieces, [body, ...objects]);
+}
+assert.deepEqual(check(), [primary, null]);
+assert.deepEqual(check({child:true, reverse:true}), [null, primary]);
+assert.deepEqual(check({child:true, offset:.02}), [primary, alias]);
+assert.deepEqual(check({failed:true}), [null, 'chassis']);
+for (const other of [{grp:'0bba2261:42:' + alias}, {from:'ffffffff'}, {asset:'second'},
+                     {donor:{url:'mm-hq/second.glb'}}, {matrix:new THREE.Matrix4().makeTranslation(0,.01,0).elements}]) {
+  assert.deepEqual(check({child:true, other}), [primary, alias]);
+}
+"""
+        result = nodescript.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_tilted_rim_preserves_axial_width_and_tread(self):
+        viewer = (ROOT / 'ui/viewer3d.js').read_text('utf-8')
+        i = viewer.index('  mmFitWheels(car, look) {')
+        method = viewer[i:viewer.index('\n  }', i) + 4]
+        three = (ROOT / 'ui/vendor/three/build/three.module.min.js').as_uri()
+        script = 'import * as THREE from ' + json.dumps(three) + ';\nconst viewer = {' + method + '};\n' + """
+import assert from 'node:assert/strict';
+const close=(a,b)=>assert(Math.abs(a-b)<1e-6, [a,b].join(' vs '));
+function check(value) {
+  const stage = new THREE.Group(), car = new THREE.Group(), body = new THREE.Group(), rows = [];
+  stage.add(car); car.add(body);
+  for (const c of ['lf', 'rf', 'lr', 'rr']) {
+    const wheel = new THREE.Group(), sign = c[0] === 'l' ? -1 : 1;
+    wheel.name = 'wheel_' + c;
+    wheel.position.set(.82 * sign, .36, c[1] === 'f' ? 1.2 : -1.2);
+    wheel.rotation.set(0, .014 * sign, .035 * sign);
+    body.add(wheel);
+    function ring(name, radius, width) {
+      const geometry = new THREE.CylinderGeometry(radius, radius, width, 32, 1, true);
+      geometry.rotateZ(Math.PI / 2);
+      const mesh = new THREE.Mesh(geometry);
+      mesh.name = name;
+      wheel.add(mesh);
+      rows.push({wheel, mesh, original: geometry.attributes.position.clone(), rear: c[1] === 'r'});
+    }
+    ring(wheel.name + '_stock_rim', .2, .14);
+    ring('tyre_bead', .2, .16);
+    ring('tyre_tread', .34, .18);
+  }
+  viewer.mmFitWheels(car, {fx: [{property:'rimRatio', axle:'rear', factory:.78, value}]});
+  car.updateMatrixWorld(true);
+  for (const {wheel, mesh, original, rear} of rows) {
+    const local = wheel.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+    const scale = rear && mesh.name !== 'tyre_tread' ? value / .78 : 1;
+    for (let i = 0; i < original.count; i++) {
+      const v = new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position, i).applyMatrix4(local);
+      close(v.x, original.getX(i));
+      close(v.y, original.getY(i) * scale);
+      close(v.z, original.getZ(i) * scale);
+    }
+  }
+  close(car.rotation.x, 0);
+  close(car.position.y, 0);
+}
+check(.78); check(.89); check(.7);
+"""
+        r = nodescript.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr[-1000:])
+
+    def test_height_preserves_stock_tyre_contacts(self):
+        viewer = (ROOT / 'ui/viewer3d.js').read_text('utf-8')
+        i = viewer.index('  mmFitWheels(car, look) {')
+        method = viewer[i:viewer.index('\n  }', i) + 4]
+        three = (ROOT / 'ui/vendor/three/build/three.module.min.js').as_uri()
+        script = 'import * as THREE from ' + json.dumps(three) + ';\nconst viewer = {' + method + '};\n' + """
+import assert from 'node:assert/strict';
+const close=(a,b)=>assert(Math.abs(a-b)<1e-6, [a,b].join(' vs '));
+function check(front,rear,fitted=false,tread=false,rim=null) {
+  const stage=new THREE.Group(),car=new THREE.Group(),body=new THREE.Group();
+  stage.add(car);car.add(body);body.name='chassis';
+  const base={},wheels={};
+  for (const c of ['lf','rf','lr','rr']) {
+    const wheel=new THREE.Group(),tyre=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.20,128));
+    tyre.name='tyre';tyre.rotation.z=Math.PI/2;
+    if(tread){
+      // A raised tread block shifts the contact point when the body pitches.
+      const block=new THREE.Mesh(new THREE.BoxGeometry(.012,.14,.012));
+      block.name='tyre';block.position.set(-.34,0,c[1]==='f'?.05:-.05);tyre.add(block);
+    }
+    wheel.name='wheel_'+c;wheel.position.set(c[0]==='l'?-.8:.8,c[1]==='f'?.027:0,c[1]==='f'?1.3:-1.2);
+    body.add(wheel);wheel.add(tyre);wheels[c]=wheel;
+    if(rim){
+      const disk = new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.1,64));
+      disk.rotation.z=Math.PI/2;
+      disk.name='wheel_'+c+'_stock_rim';
+      wheel.add(disk);
+    }
+    base[c]=new THREE.Box3().setFromObject(wheel,true).min.y;
+  }
+  const fx = fitted ? [{property:'camber',axle:'front',value:.06},{property:'camber',axle:'rear',value:.03},{property:'radius',axle:'both',value:.0125}] : [];
+  if(tread){
+    fx.pop();
+    fx.push({property:'radius',axle:'front',value:.0125},{property:'radius',axle:'rear',value:.0625});
+  }
+  if(rim)fx.push(rim);
+  viewer.mmFitWheels(car,{fx,fit:{f:{rideHeight:front},r:{rideHeight:rear}}});
+  if(rim && !fitted && front===rear){
+    for(const [c,w] of Object.entries(wheels)){
+      const disk=w.getObjectByName('wheel_'+c+'_stock_rim');
+      const diameter=new THREE.Box3().setFromObject(disk,true).getSize(new THREE.Vector3()).y;
+      const scale=rim.axle==='front' && c[1]!=='f' ? 1 : rim.expected;
+      close(diameter,.4*scale);
+    }
+  }
+  if(!fitted && front===rear){close(car.rotation.x,0);close(car.position.y,front)}
+  for(const [c,w] of Object.entries(wheels)){
+    const f=c[1]==='f';
+    close(w.position.y,(f?.027:0)-(f?front:rear));
+    close(new THREE.Box3().setFromObject(w,true).min.y,fitted ? Math.min(...Object.values(base)) : base[c]);
+  }
+}
+check(.01,.01);check(-.10,-.10);check(-.10,.30);check(0,.01);check(.01,0);
+check(.30,-.04,true);check(-.02,.30,true);
+check(.30,.05,true,true);check(-.05,-.30,true,true);
+// Hermes has unequal stock contact heights. A neutral ID must not level it.
+check(0,0,false,false,{property:'rimRatio',axle:'both',factory:.7,value:.7,expected:1});
+check(0,0,false,false,{property:'rimScale',axle:'both',value:1,expected:1});
+check(0,0,false,false,{property:'rimRatio',axle:'front',factory:.7,value:.89,expected:.89/.7});
+check(.01,.01,false,false,{property:'rimScale',axle:'both',value:1.1,expected:1.1});
+check(.01,-.02,false,false,{property:'rimRatioDelta',axle:'front',value:.05});
+check(.01,-.02,true,false,{property:'rimScale',axle:'both',value:1.1});
+"""
+        r = nodescript.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr[-1000:])
+
+    def test_shared_body_piece_and_hide_survive_until_last_owner_leaves(self):
+        cases = self.node("""const car = M.vehicles['36f2d2cf'], cfg = car.configurations[0], slot = '8cb81681';
+car.mods.aaaa0000.hides = ['body/geom7', 'body/old'];
+car.mods.aaaa0000.pieces.push('p_bar');
+car.mods.cccc0000 = {slot, pieces: ['p_bar'], hides: ['body/geom7']};
+car.mods.cccc0001 = {slot, pieces: [], hides: []};
+cfg.parts.push('cccc0000');
+cfg.pieces.push('p_bar');
+cfg.body_hidden = ['body/geom7', 'body/old', 'body/fixed'];
+const check = (args, tier='web') => {
+  const v = G.readGarage(M, base)['36f2d2cf'], a = G.assemble(v, 0, tier, args);
+  return [a.files.filter(f => f.src.url.endsWith('/p_bar.glb') && !f.ref).length, a.hidden.slice().sort(), a.changed];
+};
+const single = {mods: {e7a4b1f5: 'aaaa0002'}};
+const both = {mods: {e7a4b1f5: 'aaaa0002', [slot]: 'cccc0001'}};
+const replace = {mods: {e7a4b1f5: 'aaaa0001', [slot]: 'cccc0001'}};
+const foreign = {clear: ['e7a4b1f5']};
+const cases = [check(single), check(foreign), check(both), check(replace), check(single, 'hd'), check({})];
+cfg.parts.reverse();
+cases.push(check(replace), check(both), check(single));
+console.log(JSON.stringify(cases));""")
+        held = [1, ['body/fixed', 'body/geom7'], True]
+        gone = [0, ['body/fixed'], True]
+        replaced = [0, ['body/fixed', 'body/geom7'], True]
+        stock = [1, ['body/fixed', 'body/geom7', 'body/old'], False]
+        self.assertEqual(cases, [held, held, gone, replaced, held, stock, replaced, gone, held])
+
+    def test_foreign_wheel_keeps_one_reference_only_after_the_last_owner_leaves(self):
+        cases = self.node("""const car = M.vehicles['36f2d2cf'], cfg = car.configurations[0];
+const a = 'e7a4b1f5', b = '8cb81681', key = 'w@lf_lr';
+car.mods.aaaa0000.pieces.push(key);
+car.mods.cccc0000 = {slot: b, pieces: [key], hides: []};
+cfg.parts.push('cccc0000');
+const run = clear => {
+  const v = G.readGarage(M, base)['36f2d2cf'];
+  const assembly = G.assemble(v, 0, 'web', {clear});
+  const wheels = assembly.files.filter(f => f.role === 'wheel');
+  return [wheels.filter(f => !f.ref).length, wheels.filter(f => f.ref).length];
+};
+const result = [run([]), run([a]), run([b]), run([a, b]), run([b, a]), run([])];
+// Two distinct placement keys may use the same file.
+car.pieces.other = {...car.pieces[key]};
+car.mods.cccc0000.pieces = ['other'];
+cfg.pieces.push('other');
+result.push(run([]), run([a]), run([b]), run([a, b]), run([]));
+console.log(JSON.stringify(result));""")
+        self.assertEqual(cases[:6], [[1, 0], [1, 0], [1, 0], [0, 1], [0, 1], [1, 0]])
+        self.assertEqual(cases[6:], [[2, 0], [1, 1], [1, 1], [0, 2], [2, 0]])
+
     def test_livery_decals(self):
         out = self.node("""console.log(JSON.stringify({police: urls(G.assemble(V, 3, 'web')), on0: urls(G.assemble(V, 0, 'web', {mods: {'805d8f10': 'bbbb0001'}})),
   off3: urls(G.assemble(V, 3, 'web', {mods: {'805d8f10': 'bbbb0000'}})), hd: urls(G.assemble(V, 3, 'hd'))}));""")

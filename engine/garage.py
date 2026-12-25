@@ -1194,6 +1194,16 @@ its own record and plate, then change that plate with the parked-car plate edit 
 the game spawns a car without a record (it makes one for an undelivered edition car), keeps a donor record after it
 saves, shows a given garage on the map, and what a story safehouse out of order does.
 
+WHAT A STORY SAFEHOUSE OUT OF ORDER DOES (answered, GitHub #544, reporter on PS5): giving all four story safehouses at
+once (plus the not-in-game Ocean Beach garage and the two garages the game never sells) made a later chapter show every
+past and future home on the map as the current one, and stopped the Y Hotel valet (car service). Removing the extras
+and keeping the Y Hotel, via _apply_unown with the _unown_refusal check skipped, the ledger left alone and
+propertiesowned left as the game wrote it, made read() report problem None, kept every car, and on PS5 brought the
+valet back (one past house still showed on the map, so map state is partly separate). So Save Garage now (a) never
+hands these kinds over in a blanket give (GIVE_BREAKS_KINDS near EXPERIMENTAL_KINDS: giveStory is a per-item confirm,
+give_breaks_story without it) and (b) offers that recovery (properties.recover, _apply_unown recover=True; the Y Hotel
+is kept, safehouse_kept). Still wants a PS5 A/B on the recovery beyond the reporter's own validated case.
+
 RECORD NUMBERS (1.58.0; Discord thread 1580912338524053585, 1.57.0, likely PS5: "some of the cars that I added can't
   be called through ScooterBros ... The car isn't there, another car is, and the registration on that car has
   disappeared. The car that no longer had a registration was a car I already had"; tests/test_garage_callcar_158.py)
@@ -1237,6 +1247,25 @@ import gamenames
 import garagedata as gd
 import garagetrunks as gtr
 import garagemods as gmods
+import garagelamps as glamps
+import garagebody
+import garagedoors
+import garagegrilles
+import garagesteering
+import garagedoorpaint
+import garagereplacements
+import garageride
+import garagepower
+import garagelivery
+import garagefifth
+import garagefourth
+import garagetrim
+import garagematerials
+import garagepanels
+import garagewear
+import garageseeds
+import garagetints
+import garagewheelsets
 import garagepaint as gpaint
 import garagepartswap as gps
 import garagepolice as gp
@@ -1481,6 +1510,30 @@ def _item_check(n, add):
         raise fl.FeatureError('item_limit', detail)
 GUID_GAP = 1000                                          # new GUIDs start this far above the save's highest
 EXPERIMENTAL_KINDS = ('safehouse', 'story', 'impound', 'unavailable')
+# GIVING A SAFEHOUSE OUT OF STORY ORDER BREAKS THE MAP AND THE VALET (GitHub #544, reporter on PS5): the story decides
+# which safehouse you have and when, and no game-written save owns two at once. A player with Experimental on gave every
+# property in one go, which handed over all four story safehouses (Jason's safehouse, the Port Gellhorn motel, the Y
+# Hotel, the Billionaire penthouse), the not-in-game Ocean Beach garage (NOT_IN_GAME) and the two garages the game never
+# sells (kind 'unavailable'). In a later chapter every past and future safehouse then showed on the map as the current
+# home, and the Y Hotel valet ("car service") stopped working. So these kinds are never handed over by a blanket give:
+# giving one needs the per-item confirm list properties.giveStory as well as "experimental": true (give_breaks_story
+# without it, naming the property), so a one-click "give all" can never silently break a story safehouse or the valet.
+# A normal Vice City Real Estate garage is given as before. Impound lots stay out of this (every save has them already
+# and giving one breaks nothing): they are given with "experimental" as before.
+GIVE_BREAKS_KINDS = ('safehouse', 'story', 'unavailable')
+# The Y Hotel: the valet lives here. The PS5 recovery (RECOVERY below) keeps it; removing it is refused (safehouse_kept).
+VALET_SAFEHOUSE = 0x5c9c70e7
+
+
+def _give_breaks_story(pid):
+    """True for a property whose out-of-order give breaks the map or the valet (GIVE_BREAKS_KINDS or NOT_IN_GAME)."""
+    return PROPERTIES[pid]['kind'] in GIVE_BREAKS_KINDS or pid in NOT_IN_GAME
+
+
+def _recoverable(pid):
+    """True for a property the PS5 recovery (RECOVERY) may remove even though Remove a garage refuses it: a story
+    safehouse (but never the Y Hotel, whose valet is kept), a story property, an unavailable garage or NOT_IN_GAME."""
+    return pid != VALET_SAFEHOUSE and (PROPERTIES[pid]['kind'] in GIVE_BREAKS_KINDS or pid in NOT_IN_GAME)
 # GARAGES THE GAME DOESN'T SHOW (1.62.0; Discord, biggestcomet41, a 100% Ultimate Edition save): properties the game's
 # item list has and Save Garage could give, but which no game-written save holds and for which the game shows no garage.
 # 1d285cdb is property_ocean_beach_garage (its name by its hash; the Ocean Beach garage's label came from that name, not
@@ -2444,6 +2497,36 @@ def _installed_parts(model_name, kids):
             if J('slotid_vmod_%s_base_%s' % (model_name, suffix)) in slots]
 
 
+# Both pack and shared lists include these two additional induction words on six base specifications.
+# Their numeric effects are metadata only. Never combine a word-only choice with an inventory upgrade.
+_EXTRA_INDUCTION = {0xd8008477, 0xe80a248a}
+_INDUCTION_BASES = {0x0a90ed5c, 0x21eee87d, 0x70cb15b3, 0xaa8e730d, 0xd80f4a44, 0xe5ba6858}
+_INDUCTION_WORDS = _EXTRA_INDUCTION | {0x03b0dbd7, 0x003bb86c, 0x12fcddee, 0xa543027c, 0xa7e197a3, 0xe0b6dde3}
+
+
+def _extra_induction(model, raw, words, children):
+    if model not in _INDUCTION_BASES or words is None or _record_model(raw) != model:
+        return False
+    name = MODELS[model]['name']
+    if struct.unpack_from('<I', raw, 16)[0] != J(name + '_base_spec'):
+        return False
+    fitted = [w for w in words if w in _INDUCTION_WORDS]
+    if len(fitted) > 1 or (fitted and fitted[0] not in _EXTRA_INDUCTION | {0xa543027c}):
+        return False
+    slot = J('slotid_vmod_%s_base_induction' % name)
+    return not any(c['slot'] == slot or c['item'] in {0xb8c61c50, 0xe789f9d7, 0xd543d54b,
+                                                      0x7f02c2a4, 0x76523143, 0x6c9d1dd9} for c in children)
+
+
+# A factory or Studio part can occupy the slot without a purchase row.
+# Quick upgrades only fill an empty slot. Replacements belong in the editor.
+_UPGRADE_WORDS = {
+    'turbo': garagepower.INDUCTION,
+    'transmission': frozenset(gmods.words(gmods.LOOSE['transmission'])),
+    'nitrous': frozenset(gmods.words(gmods.LOOSE['boost'])),
+}
+
+
 def _upgrades(v, recs, cars):
     """Per-vehicle upgrade state for parked cars with a garage-form record and valid tag-1 word stream."""
     kids_by = {}
@@ -2465,7 +2548,6 @@ def _upgrades(v, recs, cars):
         if words is None or m is None or not m['name']:
             entry['why'] = 'layout'
             continue
-        wset = set(words)
         kids = kids_by.get(r['guid'], ())
         for uid in UPGRADE_ORDER:
             u = UPGRADES[uid]
@@ -2473,9 +2555,10 @@ def _upgrades(v, recs, cars):
             items = [c['item'] for c in kids if c['slot'] == slot_h]
             has_item = u['item'] in items
             other = any(it != u['item'] for it in items)
-            has_word = u['word'] in wset
+            fitted = [w for w in words if w in _UPGRADE_WORDS[uid]]
+            has_word = u['word'] in fitted
             entry['slots'][uid] = (slot_h, has_item, has_word)
-            if other:
+            if other or (fitted and fitted != [u['word']]):
                 entry['blocked'].append(uid)
             elif has_word:
                 entry['installed'].append(uid)
@@ -2492,6 +2575,9 @@ MODS_NEW_NOTE = ('These slots are new in this version: experimental and not test
                  'the game writes a shop purchase.')
 
 
+_MOD_LABELS = {**glamps.LABELS, **gmods.LABELS}
+
+
 def _mod_set(raw):
     """[(slot suffix, part word or None)] of a "set" (MODS): {slot: part} or [[slot, part], ...]; a slot by its suffix
     ("bumper_f") or its hash ("e7a4b1f5"), a part as 8 hex digits (or an int), None (null) for the model's stock.
@@ -2505,14 +2591,14 @@ def _mod_set(raw):
         raise fl.FeatureError('bad_request')
     if not pairs:
         raise fl.FeatureError('bad_request')
-    by_hash = {fl.hexid(J(sl)): sl for sl in gmods.LABELS}
+    by_hash = {fl.hexid(J(sl)): sl for sl in _MOD_LABELS}
     out, seen = [], set()
     for slot, part in pairs:
         if not isinstance(slot, str):
             raise fl.FeatureError('mod_unknown_slot')
         low = slot.lower()
         low = low[2:] if low.startswith('0x') else low
-        name = low if low in gmods.LABELS else by_hash.get(low)
+        name = low if low in _MOD_LABELS else by_hash.get(low)
         if name is None:
             raise fl.FeatureError('mod_unknown_slot')
         if name in seen:
@@ -2522,7 +2608,7 @@ def _mod_set(raw):
     return out
 
 
-def _check_mods(mh, pairs, force=False):
+def _check_mods(mh, pairs, force=False, *, extensions=None, lenses=()):
     """Refuse a set that the model can't take (MODS): mod_wrong_slot (the model has no such slot, or the part is one of
     its parts of another slot), mod_tracker (a tracker word or the marker, never written: TRACKERS), mod_unknown_part
     (not a part of that slot of the model), mod_no_stock (null on a slot every configuration of the model fills),
@@ -2542,6 +2628,28 @@ def _check_mods(mh, pairs, force=False):
     sl = gmods.slots(mh)
     out = {}
     for slot, part in pairs:
+        # Additional base-record tints use no inventory rows. Neither an
+        # explicit none word nor a conflicting archive colour is a choice.
+        if slot in glamps.LABELS and slot not in sl and (slot in lenses or slot not in gmods.LABELS):
+            if slot not in lenses:
+                raise fl.FeatureError('mod_wrong_slot')
+            if part is not None and part not in glamps.PARTS[slot]:
+                raise fl.FeatureError('mod_unknown_part')
+            out[slot] = (part, 0)
+            continue
+        # A separate base-only shop list can be present without an entry
+        # in the general catalog. Use only its verified item/word pairs.
+        if slot not in sl and slot in (extensions or {}):
+            if part is None:
+                out[slot] = (None, 0)
+                continue
+            if part in TRACKER_WORDS or part in TRACKER_ITEMS or part in OMITTED_PARTS \
+                    or gmods.ITEM.get(part) in TRACKER_ITEMS:
+                raise fl.FeatureError('mod_tracker')
+            if part not in extensions[slot] or gmods.LOOSE_SLOT.get(part) != slot or not gmods.ITEM.get(part):
+                raise fl.FeatureError('mod_unknown_part')
+            out[slot] = (part, gmods.ITEM[part])
+            continue
         if slot == 'light_tint_rear' and part == REAR_TINT_NONE:
             part = None                                   # REAR TINT NONE: no rear tint is no word, as the game keeps it
         if slot == 'boost' and part is not None and mh in BOOST_CRASH_MODELS:
@@ -2564,7 +2672,7 @@ def _check_mods(mh, pairs, force=False):
             continue
         if part in TRACKER_WORDS or part in TRACKER_ITEMS or part in OMITTED_PARTS:
             raise fl.FeatureError('mod_tracker')
-        if part not in sl[slot]['options']:
+        if part not in sl[slot]['options'] and part not in (extensions or {}).get(slot, ()):
             if not force:
                 if any(part in d['options'] for d in sl.values()) or gmods.LOOSE_SLOT.get(part, slot) != slot:
                     raise fl.FeatureError('mod_wrong_slot')
@@ -2621,12 +2729,137 @@ def _car_mods(v, recs, cars=None):
             st['why'] = 'no_slots'
             continue
         kids = v['kids'].get(r['guid'], ())
-        for slot, ws in _slot_words(m['hash'], words).items():
+        slots = _slot_words(m['hash'], words)
+        # Some base records have a factory-only livery outside the shop catalog.
+        # Count it in the existing slot so a shop edit replaces it in place.
+        base_spec = struct.unpack_from('<I', raw, 16)[0]
+        if base_spec == J(m['name'] + '_base_spec'):
+            entry = garagelivery.MODELS.get(m['hash'])
+            if 'livery' in slots:
+                import garagefactory as gf
+                # A factory pattern can have no corresponding purchase or swap group.
+                # Count the installed value so a normal purchase replaces it in place.
+                saved = garagelivery.SAVED_LIVERIES.get((m['hash'], base_spec), ())
+                studio = garagelivery.STUDIO_LIVERIES.get((m['hash'], base_spec), ())
+                extra = (*gf.OPTIONS.get(m['hash'], {}).get('livery', ()), *saved, *studio)
+                if extra:
+                    slots['livery'] = [w for w in words if w in slots['livery'] or w in extra]
+            if entry:
+                # A factory livery can exist without a shop list. Track the
+                # saved word for Studio. Never register a new shop purchase.
+                observed = {w for group in entry[1] for w in group}
+                if 'livery' in slots or not observed.isdisjoint(words):
+                    previous = slots.get('livery', ())
+                    slots['livery'] = [w for w in words if w in previous or w in observed]
+        for slot, ws in slots.items():
             sh = J('slotid_vmod_%s_base_%s' % (m['name'], slot))
             rows = [k for k in kids if k['slot'] == sh]
             locked = len(ws) > 1 or len(rows) > 1 or any(k['list'] != 1 or v['kids'].get(k['guid']) for k in rows)
             st['slots'][slot] = {'word': ws[0] if len(ws) == 1 else None, 'words': ws, 'rows': rows, 'slot': sh,
                                  'locked': locked}
+        # Match additional lists to this parked record and its exact base specification.
+        # LOOSE_SLOT recognises their words when the edited record is loaded.
+        if car['why'] in (None, 'no_plate', 'street_record'):
+            import garageshop
+            catalog = gmods.slots(m['hash'])
+            spec = struct.unpack_from('<I', raw, 16)[0]
+            import garagefactory as gf
+            if m['hash'] in gf.CARGO_ADDITIONS and spec == J(m['name'] + '_base_spec'):
+                st['factoryCargo'] = _cargo_choices(m['hash'], words, kids)
+            if m['hash'] in garagelivery.MODELS:
+                st['factoryLivery'] = garagelivery.available(m['hash'], spec, words, kids, st['slots'].get('livery'))
+            if m['hash'] in garagepower.MODELS:
+                st['factoryPower'] = garagepower.available(m['hash'], spec, words, kids, st['slots'])
+            if m['hash'] in garagewheelsets.MODELS:
+                st['wheelSets'] = garagewheelsets.available(
+                    m['hash'], spec, words, kids, lambda slot: J('slotid_vmod_%s_base_%s' % (m['name'], slot)))
+            if m['hash'] in garagetints.MODELS:
+                st['factoryTints'] = garagetints.available(m['hash'], spec, words, kids)
+            if m['hash'] in garageseeds.MODELS:
+                st['seedChoices'] = garageseeds.available(m['hash'], spec, words, kids)
+            if m['hash'] in garagewear.LINKED:
+                st['partWear'] = garagewear.part_lists(m['hash'], spec, words, kids, v['kids'])
+            if m['hash'] in garagewear.MODELS:
+                st['wearLists'] = garagewear.available(
+                    m['hash'], spec, words, kids, lambda slot: J('slotid_vmod_%s_base_%s' % (m['name'], slot)))
+            if m['hash'] in garagepanels.MODELS:
+                st['panels'] = garagepanels.available(
+                    m['hash'], spec, words, kids, lambda slot: J('slotid_vmod_%s_base_%s' % (m['name'], slot)))
+            if m['hash'] in garagematerials.MODELS:
+                st['componentFinishes'] = garagematerials.available(m['hash'], spec, words, kids)
+            if m['hash'] in garagetrim.MODELS:
+                st['trimMaterial'] = garagetrim.available(m['hash'], spec, words, kids)
+            if m['hash'] in garagefourth.MODELS:
+                channels = {J('slotid_vmod_%s_base_paint4_%s' % (m['name'], suffix))
+                            for suffix in ('colour', 'specular', 'type')}
+                st['fourthPaint'] = garagefourth.available(m['hash'], spec, words, kids, channels)
+            if m['hash'] in garagefifth.MODELS:
+                channels = {J('slotid_vmod_%s_base_paint5_%s' % (m['name'], suffix))
+                            for suffix in ('colour', 'specular', 'type')}
+                pair = garagefifth.available(m['hash'], spec, words, kids, channels)
+                if pair:
+                    st['fifthPair'] = pair
+            if m['hash'] in garagedoors.MODELS:
+                st['doorFinish'] = garagedoors.available(
+                    m['hash'], spec, words, kids, J('slotid_vmod_%s_base_%s' % (m['name'], garagedoors.SLOT)))
+            if m['hash'] in garagegrilles.MODELS:
+                st['grilleFinish'] = garagegrilles.available(
+                    m['hash'], spec, words, kids, J('slotid_vmod_%s_base_%s' % (m['name'], garagegrilles.SLOT)))
+            if m['hash'] in garageride.MODELS:
+                ride_slot = garageride.MODELS[m['hash']][1]
+                st['rideHeight'] = garageride.inspect(
+                    m['hash'], spec, words, kids, J('slotid_vmod_%s_base_%s' % (m['name'], ride_slot)))
+            if m['hash'] in garagereplacements.MODELS:
+                st['replacementPaint'] = garagereplacements.available(
+                    m['hash'], spec, words, kids, lambda slot: J('slotid_vmod_%s_base_%s' % (m['name'], slot)))
+            for door in garagedoorpaint.LISTS:
+                if m['hash'] in door.models:
+                    st[door.key] = door.available(
+                        m['hash'], spec, words, kids, J('slotid_vmod_%s_base_%s' % (m['name'], door.slot)))
+            if m['hash'] in garagesteering.MODELS:
+                st['steeringFinish'] = garagesteering.available(
+                    m['hash'], spec, words, kids, J('slotid_vmod_%s_base_%s' % (m['name'], garagesteering.SUFFIX)))
+            if m['hash'] in garagebody.MODELS:
+                shell = garagebody.available(m['hash'], spec, words, kids,
+                                            J('slotid_vmod_%s_base_respray_ext_bodyshell' % m['name']))
+                if shell:
+                    st['bodyFinish'] = shell
+            for slot, (specs, options, group, items) in garageshop.BASE_LISTS.items():
+                if slot in catalog or specs.get(m['hash']) != spec:
+                    continue
+                # Reset purchases to the original empty state with null.
+                # Preserve incomplete pairs, misplaced items and nested rows.
+                sh = J('slotid_vmod_%s_base_%s' % (m['name'], slot))
+                present = [w for w in words if w in group]
+                rows = [k for k in kids if k['slot'] == sh or k['item'] in items]
+                empty = not present and not rows
+                paired = (len(present) == len(rows) == 1 and present[0] in options
+                          and rows[0]['slot'] == sh and rows[0]['item'] == gmods.ITEM[present[0]]
+                          and rows[0]['list'] == 1 and not v['kids'].get(rows[0]['guid']))
+                if empty or paired:
+                    st.setdefault('extensions', {})[slot] = tuple(options)
+                    st['slots'][slot] = {'word': present[0] if paired else None, 'words': present,
+                                         'rows': rows, 'slot': sh, 'locked': False}
+            # A row, duplicate or unrecognised explicit default can carry
+            # extra state. Never replace that slot through this route.
+            for slot, present in glamps.available(m['hash'], spec, words).items():
+                sh = J('slotid_vmod_%s_base_%s' % (m['name'], slot))
+                if slot in catalog or any(k['slot'] == sh for k in kids):
+                    continue
+                st.setdefault('lenses', []).append(slot)
+                st['slots'][slot] = {'word': present[0] if present else None, 'words': present,
+                                     'rows': [], 'slot': sh, 'locked': False}
+            options = garageshop.options(m['hash'], spec, st['slots'], catalog, words)
+            for slot, extra in options.items():
+                ss = st['slots'].get(slot)
+                if not ss or ss['locked']:
+                    continue
+                if ss['rows'] and ss['rows'][0]['item'] != gmods.ITEM.get(ss['word']):
+                    continue
+                allowed = tuple(w for w in extra if gmods.LOOSE_SLOT.get(w) == slot
+                                and gmods.ITEM.get(w) and w not in catalog[slot]['options'])
+                if allowed:
+                    st.setdefault('extensions', {})[slot] = allowed
     return out
 
 
@@ -2700,6 +2933,64 @@ def _swap_spec(raw, cap=None):
     return {'put': list(dict.fromkeys(put)), 'drop': list(dict.fromkeys(w for w in drop if w not in put)), 'rows': rows}
 
 
+def _ordered_factory_swaps(st, words, drop, new, requested=()):
+    """Replace each known factory part in place when a batch changes several slots."""
+    if len(new) < 2 or not st.get('model'):
+        return None
+    # A partial retry can omit targets already present in the record.
+    # Require the full request to describe a bijection before pairing by slot.
+    retry = len(new) != len(drop)
+    targets = set(requested if retry else new)
+    if len(targets) != len(drop) or not targets.issuperset(new):
+        return None
+    import garagefactory as gf
+    available = {**gf.OPTIONS.get(st['model'], {}), **st.get('panels', {}), **st.get('wearLists', {})}
+    available.update(st.get('replacementPaint', {}))
+    available.update(st.get('partWear', {}))
+    available.update(st.get('fourthPaint', {}))
+    available.update(st.get('componentFinishes', {}))
+    if st.get('trimMaterial'):
+        available[garagetrim.SLOT] = st['trimMaterial']
+    ride = st.get('rideHeight')
+    if ride and ride.get('options'):
+        available[ride['slot']] = ride['options']
+    if st.get('steeringFinish'):
+        available[garagesteering.SLOT] = st['steeringFinish']
+    groups = [options for slot, options in available.items() if slot != garagefifth.FINISH or not st.get('fifthPair')]
+    if st.get('seedChoices'):
+        groups.append(st['seedChoices'])
+    for key in ('doorFinish', 'grilleFinish', 'frontDoors', 'rearDoors'):
+        if st.get(key):
+            groups.append(st[key])
+    for kind in st.get('factoryTints', {}):
+        slot, _ = garagetints.CHANNELS[kind[1]]
+        groups.append(gf.GROUPS[slot])
+    if st.get('fifthPair'):
+        groups.append(garagefifth.finish_choices(st['model']))
+        groups.append((*garagefifth.CHOICES, st['fifthPair']))
+    # Only use a complete, unambiguous one-for-one mapping. Keep the
+    # established merge order for arbitrary removals, additions and kits.
+    changes = {}
+    for group in groups:
+        old, picked = drop.intersection(group), targets.intersection(group)
+        if not old and not picked:
+            continue
+        if len(old) != 1 or len(picked) != 1:
+            return None
+        before, after = next(iter(old)), next(iter(picked))
+        if before in changes or after in changes.values():
+            return None
+        if retry and after not in new:
+            if before in words or [w for w in words if w in group] != [after]:
+                return None
+        elif words.count(before) != 1:
+            return None
+        changes[before] = after
+    if len(changes) != len(drop):
+        return None
+    return [changes.get(w, w) for w in words]
+
+
 def _swap_changes(st, sw):
     """(new words, rows to take out) for a PART SWAP on a car of state st (_car_mods)."""
     words = list(st['words'])
@@ -2734,12 +3025,52 @@ def _swap_changes(st, sw):
                 raise fl.FeatureError('mod_slot_locked')
             remove += ss['rows']
             gone_slots.add(sl)
+    append = garagedoorpaint.split_tail(st, words, drop, put)
     at = next((i for i, w in enumerate(words) if w in drop), None)
     kept = [w for w in words if w not in drop]
     if at is not None:
         at = sum(1 for w in words[:at] if w not in drop)
-    new = [w for w in sw['put'] if w not in kept]
-    kept[at if at is not None else len(kept):at if at is not None else len(kept)] = new
+    new = [w for w in sw['put'] if w not in kept and w not in append]
+    ordered = _ordered_factory_swaps(st, words, drop, new, put)
+    if ordered is None:
+        kept[at if at is not None else len(kept):at if at is not None else len(kept)] = new
+    else:
+        kept = ordered
+    kept.extend(append)
+    if st.get('fifthPair') and any(w in garagefifth.CHOICES or w in garagefifth.FINISH_EXTRAS[st['model']]
+                                    for w in put):
+        if garagefifth.matching_pair(st['model'], kept) != st['fifthPair']:
+            raise fl.FeatureError('mod_slot_locked')
+    # A seed is a replacement on a parked record. Never add, stack or remove one.
+    if not garageseeds.ALL.isdisjoint(drop) or not garageseeds.ALL.isdisjoint(put):
+        seeds = [w for w in kept if w in garageseeds.ALL]
+        if len(seeds) != 1 or seeds[0] not in st.get('seedChoices', ()):
+            raise fl.FeatureError('mod_slot_locked')
+    if st.get('model') in garagetints.MODELS and not garagetints.DEFAULTS.isdisjoint(put):
+        if not garagetints.valid(st.get('factoryTints', {}), put, kept):
+            raise fl.FeatureError('mod_slot_locked')
+    if 'fifthPaint' in sw:
+        kept = garagefifth.replace(st, kept, sw)
+        if kept is None:
+            raise fl.FeatureError('mod_slot_locked')
+    if 'factoryLivery' in sw:
+        kept = garagelivery.replace(st, kept, sw)
+        if kept is None:
+            raise fl.FeatureError('mod_slot_locked')
+    if 'factoryPower' in sw:
+        kept = garagepower.replace(st, kept, sw)
+        if kept is None:
+            raise fl.FeatureError('mod_slot_locked')
+    if 'wheelSet' in sw:
+        if sw.get('rows') or not garagewheelsets.WHEEL_WORDS.isdisjoint(drop.union(put)):
+            raise fl.FeatureError('mod_slot_locked')
+        kept = garagewheelsets.replace(st['model'], st.get('wheelSets'), kept, sw['wheelSet'])
+        if kept is None:
+            raise fl.FeatureError('mod_slot_locked')
+    if garagewear.engine_conflict(words, kept):
+        raise fl.FeatureError('mod_slot_locked')
+    if st.get('bodyFinish') and garagebody.conflicts(st['model'], words, kept):
+        raise fl.FeatureError('mod_slot_locked')
     if set(kept) & set(TRACKER_WORDS) - set(st['words']):
         raise fl.FeatureError('verify_failed')
     return kept, remove
@@ -2898,6 +3229,67 @@ def _plan_mods(req, v, state):
             raise fl.FeatureError('read_only')
         if 'mmswap' in e:                               # EXPCODES' FORK: PART SWAP (Merge Cars)
             words, remove = _swap_changes(st, e['mmswap'])
+            _check_cargo_swap(req, st, e['mmswap']['put'], words)
+            if st['model'] in garageride.MODELS:
+                slot = garageride.MODELS[st['model']][1]
+                if not garageride.SLOTS[slot][0].isdisjoint(e['mmswap']['put']):
+                    if not req.get('experimental'):
+                        raise fl.FeatureError('experimental_only')
+                    if (any(fl.hexid(spec['key']) == st['key'] for spec in req.get('specs', ()))
+                            or not garageride.valid(st['model'], st.get('rideHeight'), e['mmswap'], words)):
+                        raise fl.FeatureError('mod_slot_locked')
+            materials = garagematerials.affected(st, e['mmswap'])
+            if materials:
+                if not req.get('experimental'):
+                    raise fl.FeatureError('experimental_only')
+                if (any(fl.hexid(spec['key']) == st['key'] for spec in req.get('specs', ()))
+                        or not garagematerials.valid(st, materials, e['mmswap'], words)):
+                    raise fl.FeatureError('mod_slot_locked')
+            if garagetrim.affected(st['model'], e['mmswap']):
+                if not req.get('experimental'):
+                    raise fl.FeatureError('experimental_only')
+                if (any(fl.hexid(spec['key']) == st['key'] for spec in req.get('specs', ()))
+                        or not garagetrim.valid(st.get('trimMaterial'), e['mmswap'], words)):
+                    raise fl.FeatureError('mod_slot_locked')
+            if garagefourth.affected(st['model'], e['mmswap']):
+                if not req.get('experimental'):
+                    raise fl.FeatureError('experimental_only')
+                if (any(fl.hexid(spec['key']) == st['key'] for spec in req.get('specs', ()))
+                        or not garagefourth.valid(st['model'], st.get('fourthPaint'), e['mmswap'], words)):
+                    raise fl.FeatureError('mod_slot_locked')
+            wear_slots = garagewear.affected(st['model'], e['mmswap']['put'])
+            if wear_slots:
+                if not req.get('experimental'):
+                    raise fl.FeatureError('experimental_only')
+                # Regular shop edits are already reflected in this state.
+                items = {row['item'] for row in e['mmswap'].get('rows', ())}
+                if (any(fl.hexid(spec['key']) == st['key'] for spec in req.get('specs', ()))
+                        or not garagewear.valid(wear_slots, st.get('partWear', {}), e['mmswap']['put'], words, items)):
+                    raise fl.FeatureError('mod_slot_locked')
+            paint_slots = garagereplacements.affected(st['model'], e['mmswap'])
+            if paint_slots:
+                if not req.get('experimental'):
+                    raise fl.FeatureError('experimental_only')
+                if (any(fl.hexid(spec['key']) == st['key'] for spec in req.get('specs', ()))
+                        or not garagereplacements.valid(paint_slots, st.get('replacementPaint', {}), e['mmswap'], words)):
+                    raise fl.FeatureError('mod_slot_locked')
+            for door in garagedoorpaint.LISTS:
+                if not door.needs_check(st['model'], e['mmswap']):
+                    continue
+                if not req.get('experimental'):
+                    raise fl.FeatureError('experimental_only')
+                if (any(fl.hexid(spec['key']) == st['key'] for spec in req.get('specs', ()))
+                        or not door.valid(st, e['mmswap'], words)):
+                    raise fl.FeatureError('mod_slot_locked')
+            for finish, name in ((garagedoors, 'doorFinish'), (garagegrilles, 'grilleFinish'),
+                                 (garagesteering, 'steeringFinish')):
+                if not finish.needs_check(st['model'], e['mmswap']['put']):
+                    continue
+                if not req.get('experimental'):
+                    raise fl.FeatureError('experimental_only')
+                if (any(fl.hexid(spec['key']) == st['key'] for spec in req.get('specs', ()))
+                        or not finish.valid(st['model'], st.get(name, ()), e['mmswap']['put'], words)):
+                    raise fl.FeatureError('mod_slot_locked')
             add = []
             name = MODELS.get(st['model'], {}).get('name')
             for x in e['mmswap'].get('rows') or []:        # EXPCODES' FORK: a performance row (engine, brake discs) put in place
@@ -2916,7 +3308,8 @@ def _plan_mods(req, v, state):
                              'changes': [], 'want': {}, 'swap': set(), 'mmswap': e['mmswap']})
             continue
         force = bool(e.get('force'))
-        want = _check_mods(st['model'], e['set'], force)
+        want = _check_mods(st['model'], e['set'], force, extensions=st.get('extensions'),
+                           lenses=st.get('lenses', ()))
         swap = _check_partswap(st['model'], e['swap']) if e.get('swap') else {}
         want.update(swap)
         if force:                                        # FORCE: synthesize a slot state for a forced slot the model
@@ -3033,6 +3426,23 @@ def paint_finishes():
     return [{'item': fl.hexid(it), 'name': gpaint.FINISHES[it]['name'], 'shift': gpaint.FINISHES[it]['shift'],
              'shop': gpaint.FINISHES[it]['shop'], 'film': gpaint.FINISHES[it]['film'],
              'flakes': gpaint.FINISHES[it]['flakes'], 'seenOn': list(gpaint.SEEN.get(it, ()))} for it in gpaint.OFFER]
+
+
+def _finish_catalogue():
+    """Keep the original shop ordering. Expose only reversible three-word recipes."""
+    extra, aliases, layers = [], {}, {}
+    for item, recipe in sorted(gpaint.FINISHES.items()):
+        key = fl.hexid(item)
+        canonical = {gpaint.PART_ITEM.get(word) for word in recipe['parts']}
+        if canonical != {item}:
+            if len(canonical) == 1 and None not in canonical:
+                aliases[key] = fl.hexid(next(iter(canonical)))
+            continue
+        layers[key] = [fl.hexid(word) for word in recipe['parts']]
+        if item not in gpaint.OFFER:
+            extra.append({'item': key, 'name': None, 'shift': recipe['shift'], 'flakes': recipe['flakes']})
+    return {'experimental': True, 'tested': False, 'items': paint_finishes(),
+            'hidden': extra, 'aliases': aliases, 'layers': layers}
 
 
 def _apply_mods(b, req):
@@ -3165,7 +3575,11 @@ def _apply_mods(b, req):
             continue
         if 'mmswap' in p:                                # EXPCODES' FORK: PART SWAP (Merge Cars)
             log.append({'what': 'garage', 'step': 'mods', 'model': fl.hexid(mh), 'key': p['state']['key'],
-                        'label': 'Parts from other cars (experimental): %s (%s)' % (model_label(mh), place),
+                        'label': ('Factory livery (experimental)' if 'factoryLivery' in p['mmswap']
+                                  else 'Factory performance (experimental)' if 'factoryPower' in p['mmswap']
+                                  else 'Fifth paint layer (experimental)' if 'fifthPaint' in p['mmswap']
+                                  else 'Factory wheel set (experimental)' if 'wheelSet' in p['mmswap']
+                                  else 'Parts from other cars (experimental)') + ': %s (%s)' % (model_label(mh), place),
                         'from': '%d parts out' % len(set(p['state']['words']) - set(p['words'])),
                         'to': '%d parts in' % len(set(p['words']) - set(p['state']['words'])),
                         'rows': {'added': 0, 'removed': len(p['remove'])}, 'experimental': True, 'tested': False})
@@ -3174,8 +3588,8 @@ def _apply_mods(b, req):
         log.append({'what': 'garage', 'step': 'mods', 'model': fl.hexid(mh), 'key': p['state']['key'],
                     'label': '%s (experimental): %s (%s)' % (
                         'Mods and parts from other cars' if swapped else 'Mods', model_label(mh), place),
-                    'from': ', '.join('%s %s' % (gmods.LABELS[sl], fl.hexid(o) if o is not None else 'stock') for sl, o, _ in p['changes']),
-                    'to': ', '.join('%s %s' % (gmods.LABELS[sl], fl.hexid(n) if n is not None else 'stock') for sl, _, n in p['changes']),
+                    'from': ', '.join('%s %s' % (_MOD_LABELS[sl], fl.hexid(o) if o is not None else 'stock') for sl, o, _ in p['changes']),
+                    'to': ', '.join('%s %s' % (_MOD_LABELS[sl], fl.hexid(n) if n is not None else 'stock') for sl, _, n in p['changes']),
                     'mods': {sl: fl.hexid(n) if n is not None else None for sl, _, n in p['changes']},
                     'rows': {'added': len(p['add']), 'removed': len(p['remove'])}, 'experimental': True, 'tested': False,
                     **({'forced': True, 'forcedNotRead': [gmods.LABELS.get(sl, sl) for sl in p.get('forcedNotRead') or ()]}
@@ -3184,6 +3598,58 @@ def _apply_mods(b, req):
             log[-1]['partSwaps'] = {sl: {'part': fl.hexid(p['want'][sl][0]), 'grade': partswap_grade(mh, p['want'][sl][0])[0]}
                                     for sl in swapped}
     return out, log
+
+
+def _cargo_choices(mh, words, children):
+    """Match one existing cargo word. A cargo inventory row always takes precedence."""
+    import garagefactory as gf
+    group = gf.GROUPS['cargo']
+    slot = J('slotid_vmod_%s_base_cargo' % MODELS[mh]['name'])
+    if any(k.get('slot') == slot or k['item'] in gf.ITEMS['cargo'] or k['item'] in group for k in children):
+        return ()
+    saved = [w for w in words if w in group]
+    options = gf.OPTIONS.get(mh, {}).get('cargo', ())
+    return options if len(saved) == 1 and saved[0] in options else ()
+
+
+def _check_cargo_swap(req, st, put, changed):
+    """Only enable additional body storage sets as experimental replacements."""
+    import garagefactory as gf
+    additions = gf.CARGO_ADDITIONS.get(st['model'])
+    if not additions or additions.isdisjoint(put):
+        return
+    if not req.get('experimental'):
+        raise fl.FeatureError('experimental_only')
+    choices = st.get('factoryCargo')
+    selected = [w for w in changed if w in gf.GROUPS['cargo']]
+    if (not choices or len(selected) != 1 or selected[0] not in choices
+            or any(fl.hexid(spec['key']) == st['key'] for spec in req.get('specs', ()))):
+        raise fl.FeatureError('mod_slot_locked')
+
+
+def _factory_options(mh, raw, words, state, children=()):
+    """Offer known replacements only for one existing base-spec factory part."""
+    if not state or state['why'] is not None or not words or _record_model(raw) != mh:
+        return {}
+    import garagefactory as gf
+    rows = gf.OPTIONS.get(mh)
+    if not rows or struct.unpack_from('<I', raw, 16)[0] != J(MODELS[mh]['name'] + '_base_spec'):
+        return {}
+    out = {}
+    # A word-only substitution must leave inventory-backed parts alone.
+    installed = {child['item'] for child in children}
+    for slot, options in rows.items():
+        shop = state.get('slots', {}).get(slot)
+        if installed & gf.ITEMS[slot] or (shop and (shop['locked'] or shop['rows'])):
+            continue
+        if slot == garagewear.ENGINE and not garagewear.ENGINE_PARENTS.isdisjoint(words):
+            continue
+        if slot == 'cargo' and not _cargo_choices(mh, words, children):
+            continue
+        saved = [w for w in words if w in gf.GROUPS[slot]]
+        if len(saved) == 1 and saved[0] in options:
+            out[slot] = [fl.hexid(w) for w in options]
+    return out
 
 
 def _mods_view(st):
@@ -3198,7 +3664,7 @@ def _mods_view(st):
                           'item': fl.hexid(ss['rows'][0]['item']) if len(ss['rows']) == 1 else None,
                           'locked': ss['locked']} for sl, ss in st['slots'].items()}}
     for sl, ss in st['slots'].items():                  # PARTS FROM OTHER CARS: a part of another model there
-        if ss['word'] is not None and ss['word'] not in own[sl]['options'] and ss['word'] in _swap_slot_of():
+        if sl in own and ss['word'] is not None and ss['word'] not in own[sl]['options'] and ss['word'] in _swap_slot_of():
             out['slots'][sl]['other'] = fl.hexid(_swap_index()[1].get(ss['word'], st['model']))   # the first model with it
     return out
 
@@ -4418,14 +4884,55 @@ def _choice(choice):
         raise fl.FeatureError('bad_request')
     sw_raw = sw_raw + mm_legacy
     swaps = []
+    wheel_keys = set()
+    configuration_keys = set()
     for x in sw_raw:
-        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'put', 'drop', 'rows'}:
+        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'put', 'drop', 'rows', 'wheelSet', 'factoryPower', 'factoryLivery', 'fifthPaint'}:
             raise fl.FeatureError('bad_request')
         key = _hexid(x['key'], 'bad_request')
         if not key or any(e['key'] == key for e in swaps):
             raise fl.FeatureError('bad_request')
-        swaps.append({'key': key, 'mmswap': _swap_spec({k: x[k] for k in ('put', 'drop', 'rows') if k in x})})
-    # EXPCODES' FORK: forced, part swaps no longer need Experimental
+        raw_swap = {k: x[k] for k in ('put', 'drop', 'rows') if k in x}
+        if ('wheelSet' in x or 'factoryPower' in x or 'factoryLivery' in x or 'fifthPaint' in x) and all(v == [] for v in raw_swap.values()):
+            swap = {'put': [], 'drop': [], 'rows': []}
+        else:
+            swap = _swap_spec(raw_swap)
+        if 'wheelSet' in x:
+            swap['wheelSet'] = fl.hexid(_hexid(x['wheelSet'], 'bad_request'))
+            wheel_keys.add(key)
+        if 'factoryPower' in x:
+            power = x['factoryPower']
+            if not isinstance(power, dict) or not power or set(power) - garagepower.SLOTS.keys():
+                raise fl.FeatureError('bad_request')
+            if any(slot in power for e in mods if e['key'] == key
+                   for slot, _ in e['set'] + e.get('swap', [])):
+                raise fl.FeatureError('mod_slot_twice')
+            if 'induction' in power and any(u['key'] == key and 'turbo' in u['add'] for u in upgrades):
+                raise fl.FeatureError('mod_slot_twice')
+            swap['factoryPower'] = {slot: _hexid(w, 'bad_request') for slot, w in power.items()}
+            configuration_keys.add(key)
+        if 'factoryLivery' in x:
+            if any(slot == 'livery' for e in mods if e['key'] == key
+                   for slot, _ in e['set'] + e.get('swap', [])):
+                raise fl.FeatureError('mod_slot_twice')
+            swap['factoryLivery'] = _hexid(x['factoryLivery'], 'bad_request')
+            configuration_keys.add(key)
+        if 'fifthPaint' in x:
+            paint = x['fifthPaint']
+            if not isinstance(paint, dict) or not paint or set(paint) - {'base', 'highlight'}:
+                raise fl.FeatureError('bad_request')
+            swap['fifthPaint'] = {
+                k: 'match' if k == 'highlight' and value == 'match' else _hexid(value, 'bad_request')
+                for k, value in paint.items()}
+            configuration_keys.add(key)
+        swaps.append({'key': key, 'mmswap': swap})
+    # Existing Merge picks keep their own rules. Factory seeds always require
+    # a deliberate experimental replacement on the same saved specification.
+    seed_keys = {edit['key'] for edit in swaps
+                 if any(not garageseeds.ALL.isdisjoint(edit['mmswap'][side]) for side in ('put', 'drop'))}
+    tint_keys = {edit['key'] for edit in swaps if not garagetints.DEFAULTS.isdisjoint(edit['mmswap']['put'])}
+    if (seed_keys or tint_keys or wheel_keys or configuration_keys) and not exp:
+        raise fl.FeatureError('experimental_only')
     bp = choice.get('bulletproof', [])
     if not isinstance(bp, list):
         raise fl.FeatureError('bad_request')
@@ -4512,18 +5019,32 @@ def _choice(choice):
         key = _hexid(x['key'], 'bad_request')
         if not key or any(e['key'] == key for e in specs):
             raise fl.FeatureError('bad_request')
+        if key in seed_keys or key in tint_keys or key in wheel_keys or key in configuration_keys:
+            raise fl.FeatureError('mod_slot_locked')
         specs.append({'key': key, 'police': x['police']})
     adds = choice.get('add')
     props = choice.get('properties')
     adds = [] if adds is None else adds
     props = {} if props is None else props
-    if not isinstance(adds, list) or not isinstance(props, dict) or set(props) - {'give', 'ledger', 'remove'}:
+    if not isinstance(adds, list) or not isinstance(props, dict) or set(props) - {'give', 'ledger', 'remove', 'giveStory', 'recover'}:
         raise fl.FeatureError('bad_request')
     give = props.get('give')
     give = [] if give is None else give
     ledger = props.get('ledger', True)
     if not isinstance(give, list) or not isinstance(ledger, bool):
         raise fl.FeatureError('bad_request')
+    # GIVING A SAFEHOUSE OUT OF STORY ORDER: giveStory is the per-item confirm for the kinds a blanket give must never
+    # hand over (GIVE_BREAKS_KINDS, NOT_IN_GAME). A pid of those kinds in give but not in giveStory is give_breaks_story.
+    story_raw = props.get('giveStory')
+    story_raw = [] if story_raw is None else story_raw
+    if not isinstance(story_raw, list):
+        raise fl.FeatureError('bad_request')
+    story_ok = set()
+    for x in story_raw:
+        pid = _hexid(x, 'bad_request')
+        if pid not in PROPERTIES:
+            raise fl.FeatureError('unknown_property')
+        story_ok.add(pid)
     gives = []
     for x in give:
         pid = _hexid(x, 'bad_request')
@@ -4531,8 +5052,12 @@ def _choice(choice):
             raise fl.FeatureError('unknown_property')
         if (PROPERTIES[pid]['kind'] in EXPERIMENTAL_KINDS or pid in NOT_IN_GAME) and not exp:
             raise fl.FeatureError('experimental_only')
+        if _give_breaks_story(pid) and pid not in story_ok:
+            raise fl.FeatureError('give_breaks_story', property_label(pid))
         if pid not in gives:
             gives.append(pid)
+    if story_ok - set(gives):                           # a confirm for a property not being given is a bad request
+        raise fl.FeatureError('bad_request')
     # REMOVING A GARAGE (GitHub #313; EXPERIMENTAL): Vice City Real Estate garages only
     unown_raw = props.get('remove')
     unown_raw = [] if unown_raw is None else unown_raw
@@ -4551,6 +5076,29 @@ def _choice(choice):
         if pid not in unown:
             unown.append(pid)
     if unown and not exp:
+        raise fl.FeatureError('experimental_only')
+    # RECOVERY (GitHub #544; EXPERIMENTAL, PS5 A/B wanted): undo an out-of-order safehouse give. Removes the story
+    # safehouses (never the Y Hotel: its valet is kept), story properties, unavailable garages and NOT_IN_GAME that
+    # Remove a garage refuses with not_removable, leaving propertiesowned as the game wrote it and the bank history
+    # untouched (the inverse give never ran here). _apply_unown(recover=True) does the work.
+    recover_raw = props.get('recover')
+    recover_raw = [] if recover_raw is None else recover_raw
+    if not isinstance(recover_raw, list):
+        raise fl.FeatureError('bad_request')
+    recover = []
+    for x in recover_raw:
+        pid = _hexid(x, 'bad_request')
+        if pid not in PROPERTIES:
+            raise fl.FeatureError('unknown_property')
+        if pid == VALET_SAFEHOUSE:
+            raise fl.FeatureError('safehouse_kept', property_label(pid))
+        if not _recoverable(pid):                       # the recovery is only for the kinds Remove a garage refuses
+            raise fl.FeatureError('not_removable', '%s: the recovery is only for story safehouses and garages the game never sells; use Remove a garage for a normal garage' % property_label(pid))
+        if pid in gives or pid in unown:
+            raise fl.FeatureError('bad_request')        # given/removed and recovered in one edit
+        if pid not in recover:
+            recover.append(pid)
+    if recover and not exp:
         raise fl.FeatureError('experimental_only')
     out = []
     for a in adds:
@@ -4881,36 +5429,42 @@ def _choice(choice):
                        for sl in tr['slots'] or ()):
         raise fl.FeatureError('experimental_only')
     # CONDITION (1.57.0, EXPERIMENTAL, not tested on a PS5; vehstats.py): [{'key': record id, 'repair', 'refuel', 'clean':
-    # bools, at least one true}] for cars whose record is in the street form
+    # bools or explicit fuelLevel / dirtLevel fractions}] for cars whose record is in the street form
     cond_raw = choice.get('condition')
     cond_raw = [] if cond_raw is None else cond_raw
     if not isinstance(cond_raw, list):
         raise fl.FeatureError('bad_request')
     condition = []
     for x in cond_raw:
-        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'repair', 'refuel', 'clean'} or \
+        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'repair', 'refuel', 'clean', 'fuelLevel', 'dirtLevel'} or \
                 any(not isinstance(x.get(k, False), bool) for k in ('repair', 'refuel', 'clean')):
             raise fl.FeatureError('bad_request')
         key = _hexid(x['key'], 'bad_request')
         if not key or any(c['key'] == key for c in condition):
             raise fl.FeatureError('bad_request')
         want = {k: x.get(k, False) for k in ('repair', 'refuel', 'clean')}
-        if not any(want.values()):
+        for field, shortcut in (('fuelLevel', 'refuel'), ('dirtLevel', 'clean')):
+            if field in x:
+                value = x[field]
+                if want[shortcut] or type(value) not in (int, float) or not 0 <= value <= 1:
+                    raise fl.FeatureError('bad_request')
+                want[field] = value
+        if not any(want.values()) and 'fuelLevel' not in want and 'dirtLevel' not in want:
             raise fl.FeatureError('bad_request')
         condition.append(dict(want, key=key))
     if condition and not exp:
         raise fl.FeatureError('experimental_only')
     if renumber and not exp:                            # RECORD NUMBERS: not tested on a PS5
         raise fl.FeatureError('experimental_only')
-    if unown:                                           # no car goes into, or moves within, a garage that goes
-        gone = set(unown)
+    if unown or recover:                                # no car goes into, or moves within, a garage that goes
+        gone = set(unown) | set(recover)
         for a in out:
             sp = a.get('spot')
             if isinstance(sp, tuple) and sp and sp[0] in gone:
                 raise fl.FeatureError('bad_spot', 'that garage is removed in this same edit')
         if any(mv['to'][0] in gone for mv in moves):
             raise fl.FeatureError('bad_spot', 'that garage is removed in this same edit')
-    return {'add': out, 'give': gives, 'ledger': ledger, 'unown': unown, 'experimental': exp, 'autosave': autosave, 'plates': edits,
+    return {'add': out, 'give': gives, 'ledger': ledger, 'unown': unown, 'recover': recover, 'experimental': exp, 'autosave': autosave, 'plates': edits,
             'upgrades': upgrades, 'remove': remove, 'replace': replace, 'untag': untag, 'untrack': untrack, 'tracker': tracker,
             'mods': mods, 'mmSwaps': swaps, 'finishes': finishes, 'sirens': sirens, 'owners': owners, 'moves': moves, 'specs': specs, 'trunks': trunks,
             'condition': condition, 'renumber': renumber, 'bulletproof': protection}
@@ -6845,12 +7399,15 @@ def _cars_naming(v, pid, sub, recs, rec_by_id):
     return out
 
 
-def _unown_plan(v, recs, pid, origins=None):
+def _unown_plan(v, recs, pid, origins=None, recover=False):
     """What removing one owned property would do, or why it can't: {'removable', 'why' (a refusal code or None),
-    'detail', 'origin', 'evidence', 'cars', 'rows' (the inventory rows that go)}."""
+    'detail', 'origin', 'evidence', 'cars', 'rows' (the inventory rows that go)}. recover=True is the GitHub #544
+    RECOVERY path: it removes a story safehouse / unavailable / NOT_IN_GAME garage that Remove a garage refuses with
+    not_removable, so it skips the _unown_refusal and the who-gave-it checks, but still keeps the layout and the
+    never-delete-a-car checks (garage_has_cars)."""
     p = PROPERTIES[pid]
     o = v['owned'][pid]
-    why = _unown_refusal(pid)
+    why = None if recover else _unown_refusal(pid)
     origin, evidence = (origins or {}).get(pid, (None, None))
     rec_by_id = {}
     for i, rec in enumerate(recs):
@@ -6870,7 +7427,7 @@ def _unown_plan(v, recs, pid, origins=None):
         plan.update(why='not_removable', detail='%s: %s' % (label, UNOWN_WHY[why]))
     elif not o['shape_ok'] or len(own) != layout or any(r['list'] != 1 for r in own):
         plan.update(why='garage_layout', detail='%s: its rows are not the game’s layout' % label)
-    elif origin != 'given':
+    elif not recover and origin != 'given':
         plan.update(why='not_given_by_save_garage', detail='%s: %s' % (label, UNOWN_ORIGIN_WHY.get(origin, UNOWN_ORIGIN_WHY['unknown'])))
     elif cars:
         plan.update(why='garage_has_cars', detail='%s: %s' % (label, ', '.join('%s (%s)' % (c['label'], c['place']) for c in cars)))
@@ -6892,18 +7449,25 @@ def _write_ledger_drop(t, drop_ids):
     return t[:a + 1] + b','.join(keep) + t[z - 1:]
 
 
-def _apply_unown(b, req):
+def _apply_unown(b, req, recover=False):
     """REMOVING A GARAGE: each property of req['unown'] the save owns taken back out (the inverse of properties.give):
     its rows, its Items and ParentGuids entries, propertiesowned - 1 and, with req['ledger'], one $0 Real Estate entry.
     The unlock state stays. Refuses, nothing written, with what _unown_plan says; a property the save doesn't own is
-    skipped. Returns (new bytes, log)."""
+    skipped. Returns (new bytes, log).
+
+    recover=True is the GitHub #544 RECOVERY path (from req['recover']): it removes the story safehouses, story
+    properties, unavailable garages and NOT_IN_GAME garage that Remove a garage refuses with not_removable, to undo an
+    out-of-order safehouse give that broke the map and the Y Hotel valet. It mirrors the PS5-validated recovery: the
+    same row removal as _apply_unown, but it leaves propertiesowned exactly as the game wrote it (no - 1) and never
+    touches the bank history (no inverse give ran here). The Y Hotel is never a target (the parse keeps it)."""
     s = fl.Save(b)
     t = s.text(SEC_INV)
     v = _view(t)
-    targets = [pid for pid in req['unown'] if pid in v['owned']]
+    want = req['recover'] if recover else req['unown']
+    targets = [pid for pid in want if pid in v['owned']]
     log = [{'what': 'garage', 'step': 'property_remove', 'property': fl.hexid(pid), 'skipped': 'not_owned',
             'label': 'Garage removal skipped: %s is not owned' % property_label(pid), 'from': '', 'to': 'not owned'}
-           for pid in req['unown'] if pid not in v['owned']]
+           for pid in want if pid not in v['owned']]
     if not targets:
         return b, log
     ctx = _context(s, v)
@@ -6918,7 +7482,7 @@ def _apply_unown(b, req):
     origins = _garage_origins(v, ctx, ev)
     plans = {}
     for pid in targets:
-        plan = _unown_plan(v, recs, pid, origins)
+        plan = _unown_plan(v, recs, pid, origins, recover=recover)
         if not plan['removable']:
             raise fl.FeatureError(plan['why'], plan['detail'])
         plans[pid] = plan
@@ -6932,26 +7496,28 @@ def _apply_unown(b, req):
     for pid in targets:
         p = PROPERTIES[pid]
         rows = plans[pid]['rows']
-        origin, evidence = origins[pid]
+        origin, evidence = origins.get(pid, (None, None))
         hits = ctx['unlock'].get(pid) or []
         entries[pid] = {
             'what': 'garage', 'step': 'property_remove', 'property': fl.hexid(pid), 'kind': p['kind'],
-            'label': 'Garage removed (experimental): ' + property_label(pid), 'from': 'owned', 'to': 'not owned',
+            'label': ('Safehouse removed (recovery, experimental): ' if recover else 'Garage removed (experimental): ') + property_label(pid),
+            'from': 'owned', 'to': 'not owned', 'recover': recover,
             'experimental': True, 'tested': False, 'origin': origin, 'evidence': evidence,
             'rows': [{'guid': '%016x' % (r['guid'] & M64), 'item': fl.hexid(r['item']), 'slot': fl.hexid(r['slot']),
                       'what': 'property' if r is rows[0] else 'garage' if r['slot'] == S_GARAGE else 'container'} for r in rows],
             'parents': ['%016x' % (g & M64) for g in freed_parents if g in {r['guid'] for r in rows}],
             'catalog': {'section': fl.hexid(hits[0][1]), 'state': hits[0][3], 'kept': True} if len(hits) == 1 else None,
             'counted': p['counted'], 'ledger': None}
-    # stats: propertiesowned - 1 a counted garage
+    # stats: propertiesowned - 1 a counted garage. RECOVERY leaves the count exactly as the game wrote it (the PS5
+    # recovery did, and read() reported problem None), so it is not touched here.
     st = fl.Stats(s.text(fl.STATS))
-    counted = sum(1 for pid in targets if PROPERTIES[pid]['counted'])
+    counted = 0 if recover else sum(1 for pid in targets if PROPERTIES[pid]['counted'])
     if counted:
         old = st.value('propertiesowned')
         if isinstance(old, int) and not isinstance(old, bool) and old >= counted:
             st.set('propertiesowned', 0, old - counted, 'Properties owned')
-    # the ledger: one $0 Real Estate entry each, the newest first
-    if req['ledger'] and ev['zero'] and lt is not None:
+    # the ledger: one $0 Real Estate entry each, the newest first (never for RECOVERY: the bank history stays untouched)
+    if not recover and req['ledger'] and ev['zero'] and lt is not None:
         zero = sorted(ev['zero'], key=lambda e: -e[money.K_ENTRY])[:len(targets)]
         drop = {e[money.K_ENTRY] for e in zero}
         lt2 = _write_ledger_drop(lt, drop)
@@ -7002,6 +7568,16 @@ def unown_preview(b, pids):
     return {'ok': True, 'refused': None, 'detail': None, 'log': log}
 
 
+def recover_preview(b, pids):
+    """RECOVERY (#544), read only: what the out-of-order-safehouse recovery would change, or why it can't. Runs the edit
+    on a copy of the bytes (nothing is kept) and returns {'ok', 'refused', 'detail', 'log'}."""
+    try:
+        _out, log = apply(b, {'properties': {'recover': list(pids)}, 'experimental': True})
+    except fl.FeatureError as e:
+        return {'ok': False, 'refused': str(e), 'detail': getattr(e, 'detail', None), 'log': []}
+    return {'ok': True, 'refused': None, 'detail': None, 'log': log}
+
+
 def _replace_add(rep, spot, experimental):
     """The add the chosen replacement model becomes, in the freed spot, in the internal shape _plan takes."""
     if rep.get('standout'):                             # STANDOUT VEHICLES / GAME CONFIGURATION LOOKS in the freed spot
@@ -7026,7 +7602,12 @@ def apply(b, choice):
     'variant': a police variant's key (optional, with 'police': true and 'experimental': true: POLICE VARIANTS)}],
     'tracker': bool (optional, TRACKER REMOVAL), 'untag': 'all' | [record id ...] (optional, RED TAG), 'untrack': [record id
     ...] (optional, REMOVE TRACKER: runs after remove and replace, before the rest), 'properties': {'give': [property ids], 'ledger':
-    bool, 'remove': [property ids] (optional, experimental only: REMOVING A GARAGE, after the cars remove takes out)},
+    bool, 'giveStory': [property ids] (optional, experimental only: the per-item confirm for giving a story safehouse /
+    unavailable / NOT_IN_GAME garage, GIVING A SAFEHOUSE OUT OF STORY ORDER; a give of one of those not in giveStory is
+    give_breaks_story), 'remove': [property ids] (optional, experimental only: REMOVING A GARAGE, after the cars remove
+    takes out), 'recover': [property ids] (optional, experimental only: RECOVERY, undo an out-of-order safehouse give;
+    removes the story safehouses, unavailable and NOT_IN_GAME garages Remove a garage refuses, never the Y Hotel
+    (safehouse_kept), leaving propertiesowned and the bank history as the game wrote them)},
     'plates': [{'key': record id, 'from': the plate read() gave, 'to': text}], 'upgrades': [{'key': record id,
     'add': ['turbo' | 'transmission' | 'nitrous']}], 'mods': [{'key': record id, 'set': {slot: part hex | None}}]
     (optional, experimental only: MODS; an add takes 'mods': {slot: part hex | None} too), 'sirens': [{'key': record id,
@@ -7045,7 +7626,8 @@ def apply(b, choice):
     True fits one grade per category (first fitted grade wins). 'stack' fits glass plus both tyre and body grades.
     PS5 tests showed higher vehicle strength with all five parts. False removes all protection.
     Omit to keep the original parts.
-    'condition': [{'key': record id, 'repair': bool, 'refuel': bool, 'clean': bool}] (optional, experimental only:
+    'condition': [{'key': record id, 'repair': bool, 'refuel': bool, 'clean': bool,
+                   'fuelLevel': number, 'dirtLevel': number}] (optional levels in 0..1, experimental only:
     VEHICLE STATS AND CONDITION), 'renumber': 'all' | [record id ...] (optional, experimental only: RECORD NUMBERS,
     after untrack), 'experimental': bool,
     'autosave': bool (optional)} -> (new bytes, log).
@@ -7323,7 +7905,21 @@ def _apply_condition(b, conds):
             raise fl.FeatureError('record_shared')
         raw = _record_raw(old[idx[0]])
         tl = record_tlvs(raw) if raw is not None else None
-        new = vst.restore(raw, tl, c['repair'], c['refuel'], c['clean']) if tl else None
+        if 'fuelLevel' in c or 'dirtLevel' in c:
+            mh = _record_model(raw)
+            if mh not in MODELS or MODELS[mh]['item'] != rows[0]['item']:
+                raise fl.FeatureError('read_only')
+            controls = vst.level_controls(raw, tl, mh)
+            for field in ('fuelLevel', 'dirtLevel'):
+                if field not in c:
+                    continue
+                bounds = controls.get(field)
+                if not bounds:
+                    raise fl.FeatureError('read_only')
+                if not bounds['min'] <= c[field] <= bounds['max']:
+                    raise fl.FeatureError('bad_request')
+        new = vst.restore(raw, tl, c['repair'], c['refuel'], c['clean'],
+                          fuel_level=c.get('fuelLevel'), dirt_level=c.get('dirtLevel')) if tl else None
         if new is None:
             raise fl.FeatureError('read_only')
         r = rows[0]
@@ -7338,6 +7934,9 @@ def _apply_condition(b, conds):
         mh = _record_model(raw)
         label = model_label(mh) if mh in MODELS else fl.hexid(r['item'])
         done = [w for w, on in (('repaired', c['repair']), ('refuelled', c['refuel']), ('cleaned', c['clean'])) if on]
+        for field, label_part in (('fuelLevel', 'fuel'), ('dirtLevel', 'dirt')):
+            if field in c:
+                done.append('%s %.7g%%' % (label_part, c[field] * 100))
         log.append({'what': 'garage', 'step': 'condition', 'key': fl.hexid(c['key']), 'model': fl.hexid(mh) if mh in MODELS else None,
                     'label': 'Car %s: %s' % (', '.join(done), label), 'from': vst.condition(raw, tl),
                     'to': vst.condition(new, record_tlvs(new)), 'repairCost': cost, 'experimental': True})
@@ -7469,6 +8068,9 @@ def _apply_main(b, req):
     if req.get('unown'):                                # REMOVING A GARAGE (#313), after the cars the edit takes out
         b, ulog = _apply_unown(b, req)
         log += ulog
+    if req.get('recover'):                              # RECOVERY (#544): undo an out-of-order safehouse give
+        b, rlog = _apply_unown(b, req, recover=True)
+        log += rlog
     if req['untrack']:                                  # trackers out of parked cars (REMOVE TRACKER), in place
         b, ulog = _apply_untrack(b, req)
         log += ulog
@@ -7484,7 +8086,7 @@ def _apply_main(b, req):
         b, mlog = _apply_mods(b, req)
         log += mlog
     if req.get('mmSwaps'):                              # EXPCODES' FORK: Merge Cars, parts of other cars on parked cars
-        b, wlog = _apply_mods(b, {'mods': req['mmSwaps']})
+        b, wlog = _apply_mods(b, dict(req, mods=req['mmSwaps']))
         log += wlog
     if req.get('bulletproof'):
         b, blog = _apply_mods(b, {'mods': req['bulletproof']})
@@ -7884,7 +8486,7 @@ def read(b, *, _catalogue_only=False):
            'perfWords': vst.perf_words(),
            'condition': {'experimental': True, 'tested': False}}
     # PAINT FINISH (1.57.0; EXPERIMENTAL, not tested on a PS5): the finishes the page offers
-    out['paintFinishes'] = {'experimental': True, 'tested': False, 'items': paint_finishes()}
+    out['paintFinishes'] = _finish_catalogue()
     out['standouts'] = []
     for (mh, preset), recipe in standout.offered():
         try:
@@ -7994,16 +8596,180 @@ def read(b, *, _catalogue_only=False):
             words_r = record_words(raw_r) if raw_r is not None else None
             perf_r = vst.perf(words_r) if words_r is not None else None
             cond_r = vst.condition(raw_r, tl_r) if tl_r else None
+            levels_r = (vst.level_controls(raw_r, tl_r, mh)
+                        if cond_r and mh in MODELS and MODELS[mh]['item'] == r['item'] else {})
             cond_why = 'no_record' if not key_r else \
                 'shared' if len(idx_r) > 1 or sum(1 for x in v['vehicles'] if x['cols'][V_KEY] & M32 == key_r) > 1 else \
                 'layout' if tl_r is None else 'parked' if len(tl_r) == 1 else 'layout' if cond_r is None else None
+            # Read-only comparison uses the same exclusions as a variant build.
+            # Keep it separate from the parts offered to writable Studio lists.
+            comparison = None
+            if (where == 'garage' and not modded and cond_why != 'shared' and mh is not None
+                    and mh_inv == mh == _record_model(raw_r) and words_r is not None
+                    and (cars.get(r['guid']) or {}).get('why') not in ('shared', 'not_parked')):
+                comparison = {'parts': ''.join(fl.hexid(w) for w in words_r if w not in VARIANT_OMITTED),
+                              'ignored': ''.join(fl.hexid(w) for w in sorted(VARIANT_OMITTED))}
+            factory = (_factory_options(mh, raw_r, words_r, car_mods.get(r['guid']), v['kids'].get(r['guid'], ()))
+                       if where == 'garage' and not modded else {})
+            lamp_lists = []
+            if where == 'garage' and not modded:
+                for slot in car_mods.get(r['guid'], {}).get('lenses', ()):
+                    lamp_lists.append({'slot': slot, 'label': glamps.LABELS[slot],
+                                       'parts': {fl.hexid(w): label for w, label in glamps.PARTS[slot].items()}})
+            shop_extra = {}
+            if where == 'garage' and not modded and car_mods.get(r['guid'], {}).get('extensions'):
+                import garageshop
+                for slot, choices in car_mods[r['guid']]['extensions'].items():
+                    shop_extra[slot] = {fl.hexid(w): garageshop.display(slot, w) for w in choices}
+            seeds = car_mods.get(r['guid'], {}).get('seedChoices') if where == 'garage' and not modded else None
+            if seeds:
+                factory[garageseeds.SLOT] = [fl.hexid(w) for w in seeds]
+            doors = car_mods.get(r['guid'], {}).get('doorFinish') if where == 'garage' and not modded else None
+            if doors:
+                factory[garagedoors.SLOT] = [fl.hexid(w) for w in doors]
+            grille = car_mods.get(r['guid'], {}).get('grilleFinish') if where == 'garage' and not modded else None
+            if grille:
+                factory[garagegrilles.SLOT] = [fl.hexid(w) for w in grille]
+            part_wear = car_mods.get(r['guid'], {}).get('partWear', {}) if where == 'garage' and not modded else {}
+            for slot, choices in part_wear.items():
+                factory[slot] = [fl.hexid(w) for w in choices]
+            wear_lists = {}
+            if where == 'garage' and not modded and 'wearLists' in car_mods.get(r['guid'], {}):
+                wear_lists = car_mods[r['guid']]['wearLists']
+                for slot in garagewear.MODELS[mh][1]:
+                    if slot in wear_lists:
+                        factory[slot] = [fl.hexid(w) for w in wear_lists[slot]]
+                    else:
+                        factory.pop(slot, None)
+            panels = {}
+            if where == 'garage' and not modded and 'panels' in car_mods.get(r['guid'], {}):
+                panels = car_mods[r['guid']]['panels']
+                for slot in garagepanels.MODELS[mh][1]:
+                    # A blocked inventory row also rules out the shorter factory list.
+                    if slot in panels:
+                        factory[slot] = [fl.hexid(w) for w in panels[slot]]
+                    else:
+                        factory.pop(slot, None)
+            steering = car_mods.get(r['guid'], {}).get('steeringFinish') if where == 'garage' and not modded else None
+            if steering:
+                factory[garagesteering.SLOT] = [fl.hexid(w) for w in steering]
+            import garageroof
+            trim = car_mods.get(r['guid'], {}).get('trimMaterial') if where == 'garage' and not modded else None
+            materials = (car_mods.get(r['guid'], {}).get('componentFinishes', {})
+                         if where == 'garage' and not modded else {})
+            for slot, choices in materials.items():
+                factory[slot] = [fl.hexid(w) for w in choices]
+            if trim:
+                factory[garagetrim.SLOT] = [fl.hexid(w) for w in trim]
+            fourth = car_mods.get(r['guid'], {}).get('fourthPaint', {}) if where == 'garage' and not modded else {}
+            for slot, choices in fourth.items():
+                factory[slot] = [fl.hexid(w) for w in choices]
+            fifth = car_mods.get(r['guid'], {}).get('fifthPair') if where == 'garage' and not modded else None
+            if fifth:
+                factory[garagefifth.BASE] = [fl.hexid(w) for w in garagefifth.PAIRS]
+                factory[garagefifth.SLOT] = [fl.hexid(fifth), *(fl.hexid(w) for w in garagefifth.CHOICES)]
+                factory[garagefifth.FINISH] = [fl.hexid(w) for w in garagefifth.finish_choices(mh)]
+            fit, bulbs, roof = {}, None, None
+            if (where == 'garage' and not modded and mh is not None and words_r
+                    and car_mods.get(r['guid'], {}).get('why', 'layout') is None
+                    and _record_model(raw_r) == mh
+                    and struct.unpack_from('<I', raw_r, 16)[0] == J(MODELS[mh]['name'] + '_base_spec')):
+                import garagefit
+                import garagebulbs
+                children = v['kids'].get(r['guid'], ())
+                fit = garagefit.options(mh, words_r, children)
+                vehicle_spec = struct.unpack_from('<I', raw_r, 16)[0]
+                bulbs = garagebulbs.available(mh, vehicle_spec, words_r, children)
+                if mh in garageroof.MODELS or garageroof.SLOT in factory:
+                    sh = J('slotid_vmod_%s_base_%s' % (MODELS[mh]['name'], garageroof.SUFFIX))
+                    roof = garageroof.available(mh, vehicle_spec, words_r, children, sh)
+                    if roof:
+                        factory[roof] = list(garageroof.CHOICES)
+                    elif any(child['slot'] == sh for child in children):
+                        factory.pop(garageroof.SLOT, None)
+            optional = [roof] if roof else []
+            door_state = car_mods.get(r['guid'], {}) if where == 'garage' and not modded else {}
+            configured = {slot: {fl.hexid(w): garagepower.NAMES[w] for w in choices}
+                          for slot, choices in door_state.get('factoryPower', {}).items()}
+            samples = {}
+            if door_state.get('factoryLivery'):
+                liveries = door_state['factoryLivery']
+                configured['livery'] = {fl.hexid(w): garagelivery.NAMES[w] for w in liveries}
+                samples = {fl.hexid(w): garagelivery.COLORS[w] for w in liveries if w in garagelivery.COLORS}
+            ride = door_state.get('rideHeight')
+            if ride and ride.get('options'):
+                factory[ride['slot']] = [fl.hexid(w) for w in ride['options']]
+            replacements = door_state.get('replacementPaint', {})
+            if 'replacementPaint' in door_state:
+                for slot in garagereplacements.MODELS[mh][1]:
+                    if slot in replacements:
+                        factory[slot] = [fl.hexid(w) for w in replacements[slot]]
+                    else:
+                        factory.pop(slot, None)
+            for door in garagedoorpaint.LISTS:
+                if door_state.get(door.key):
+                    factory[door.slot] = [fl.hexid(w) for w in door_state[door.key]]
+                    if door.optional(door_state):
+                        optional.append(door.slot)
+            wear_parents = {slot: garagewear.PARENT_IDS[slot] for slot in part_wear}
+            if garagewear.ENGINE in factory:
+                wear_parents[garagewear.ENGINE] = garagewear.PARENT_IDS[garagewear.ENGINE]
+            if factory:
+                import garagefactory as gf
+                colors = {w: gf.COLORS[w] for opts in factory.values() for w in opts if w in gf.COLORS}
+                list_names = {slot: gf.LIST_NAMES[slot] for slot in factory if slot in gf.LIST_NAMES}
+                part_names = {w: gf.PART_NAMES[w] for opts in factory.values() for w in opts if w in gf.PART_NAMES}
+                if seeds:
+                    garageseeds.describe(seeds, list_names, part_names)
+                if doors:
+                    list_names[garagedoors.SLOT] = 'Door finish'
+                    part_names.update({fl.hexid(w): garagedoors.NAMES[w] for w in doors})
+                if grille:
+                    list_names[garagegrilles.SLOT] = 'Grille finish'
+                    part_names.update({fl.hexid(w): garagegrilles.NAMES[w] for w in grille})
+                for slot, choices in part_wear.items():
+                    list_names[slot] = garagewear.PART_LABELS[slot]
+                    part_names.update({fl.hexid(w): garagewear.PART_NAMES[w] for w in choices})
+                if wear_lists:
+                    garagewear.describe(wear_lists, list_names, part_names)
+                if panels:
+                    garagepanels.describe(panels, list_names, part_names, colors)
+                garagereplacements.describe(replacements, list_names, part_names, colors)
+                if ride and ride.get('options'):
+                    garageride.describe(ride, list_names, part_names)
+                for door in garagedoorpaint.LISTS:
+                    if door_state.get(door.key):
+                        list_names[door.slot] = door.label
+                        part_names.update({fl.hexid(w): door.names[w] for w in door_state[door.key]})
+                if steering:
+                    list_names[garagesteering.SLOT] = 'Interior steering wheel finish'
+                    for word in steering:
+                        key = fl.hexid(word)
+                        part_names[key] = garagesteering.NAMES[word]
+                        colors.pop(key, None)
+                if materials:
+                    garagematerials.describe(mh, materials, list_names, part_names, colors)
+                if trim:
+                    list_names[garagetrim.SLOT] = 'Interior trim finish'
+                    part_names.update({fl.hexid(w): garagetrim.NAMES[w] for w in trim})
+                    for word in trim:
+                        colors.pop(fl.hexid(word), None)
+                if fourth:
+                    garagefourth.describe(fourth, list_names, part_names, colors)
+                if fifth:
+                    list_names[garagefifth.BASE] = 'Paint 5 · base colour'
+                    list_names[garagefifth.SLOT] = 'Paint 5 · reflected highlight'
+                    list_names[garagefifth.FINISH] = 'Paint 5 · finish'
+                    garagefifth.describe(mh, fifth, part_names, colors)
+                if roof or '1966440b' in factory:
+                    slot = roof or garageroof.SLOT
+                    list_names[slot] = gf.LIST_NAMES[garageroof.SLOT]
+                    garageroof.describe(factory[slot], part_names, colors)
             share_why = 'share_not_parked' if where != 'garage' or spot_id is None else \
                 'read_only' if ':ambient' in spot_id or modded else 'vehicle_active' if tracked else \
                 'share_no_record' if not (cars.get(r['guid']) or {}).get('key') else \
                 'model_held_back' if mh_inv in HELD_BACK else \
                 'share_edition_car' if edition_copy(mh_inv, r, _record_model(raw_r)) else None
-            prot_edit = _protection_ok(words_r) and mh_inv not in HELD_BACK \
-                and (car_mods.get(r['guid']) or {}).get('why', 'layout') in (None, 'no_slots')
             if storage in ('personal', 'pool'):
                 import vehicleshare
                 if not key_r:
@@ -8012,6 +8778,8 @@ def read(b, *, _catalogue_only=False):
                     share_why = 'record_shared'
                 else:
                     share_why = vehicleshare.storage_refusal(v, r, raw_r)
+            prot_edit = _protection_ok(words_r) and mh_inv not in HELD_BACK \
+                and (car_mods.get(r['guid']) or {}).get('why', 'layout') in (None, 'no_slots')
             vehicles.append({'model': fl.hexid(mh) if mh is not None else None, 'item': fl.hexid(r['item']),
                              'label': label, 'where': where,
                              'storage': storage, 'guid': '%016x' % (r['guid'] & M64), 'tracked': tracked,
@@ -8061,9 +8829,43 @@ def read(b, *, _catalogue_only=False):
                              # (not_parked, no_record, shared, street_record, layout or no_slots) and, when it can, the
                              # record's words (less tracker words) and per slot the part fitted (None: the stock) and the
                              # shop item under the car for it
+                             **({'lampLists': lamp_lists} if lamp_lists else {}),
+                             **({'extraShop': shop_extra} if shop_extra else {}),
+                             **({'factoryFit': fit} if fit else {}),
+                             **({'factoryParts': configured} if configured else {}),
+                             **({'liverySamples': samples} if samples else {}),
+                             **({'wheelSets': car_mods[r['guid']]['wheelSets']} if where == 'garage' and not modded
+                                and car_mods.get(r['guid'], {}).get('wheelSets') else {}),
+                             **({'bulbList': bulbs} if bulbs else {}),
+                             **({'optionalLists': optional} if optional else {}),
+                             **({'bodyFinish': car_mods[r['guid']]['bodyFinish']} if where == 'garage' and not modded
+                                and car_mods.get(r['guid'], {}).get('bodyFinish') else {}),
+                             **({'wearParents': wear_parents} if wear_parents else {}),
+                             **({'doorParents': list(garagedoors.PARENT_IDS)} if doors else {}),
+                             **({'steeringFinish': True} if steering else {}),
+                             **({'lockedRide': ride['slot']} if ride and ride.get('locked') else {}),
+                             **({'grilleParents': list(garagegrilles.PARENT_IDS)} if grille else {}),
+                             **({'trimMaterial': True} if trim else {}),
+                             **({'componentFinishes': list(materials)} if materials else {}),
+                             **({'fourthPaint': {'parents': garagefourth.PARENT_IDS, 'slots': list(fourth)}}
+                                if fourth else {}),
+                             **({'fifthPairs': {fl.hexid(w): fl.hexid(row[0]) for w, row in garagefifth.PAIRS.items()}}
+                                if fifth else {}),
+                             **({'factoryOptions': factory, 'factoryColors': colors,
+                                 'factoryLists': list_names, 'factoryNames': part_names} if factory else {}),
+                             **({'extraInduction': True} if where == 'garage' and not modded and
+                                _extra_induction(mh, raw_r, words_r, v['kids'].get(r['guid'], ())) else {}),
+                             **({'factoryTints': {kind: fl.hexid(w) for kind, w in car_mods[r['guid']]['factoryTints'].items()}}
+                                if where == 'garage' and not modded and car_mods.get(r['guid'], {}).get('factoryTints') else {}),
+                             **({'recordComparison': comparison} if comparison is not None else {}),
+                             'recordSpec': fl.hexid(struct.unpack_from('<I', raw_r, 16)[0])
+                             if _record_model(raw_r) is not None and _record_model(raw_r) == mh else None,
                              'modEdit': r['guid'] in car_mods and car_mods[r['guid']]['why'] is None,
                              'modWhy': (car_mods.get(r['guid']) or {'why': 'layout'})['why'],
                              'mods': _mods_view(car_mods.get(r['guid'])),
+                             # Studio-only lists can identify words even when the shop has no writable slots.
+                             'inspectionWords': [fl.hexid(w) for w in words_r if w not in TRACKER_WORDS]
+                             if (car_mods.get(r['guid']) or {}).get('why') == 'no_slots' and words_r else None,
                              'protection': _protection(words_r) if words_r else None,
                              'protectionStacked': _protection_stacked(words_r),
                              # BODY ARMOUR GRADES: a body grade bullets went through (_01, _02 or _04 alone)
@@ -8100,10 +8902,19 @@ def read(b, *, _catalogue_only=False):
                              'trunkGame': game_trunk(mh_inv) if mh_inv is not None else None,
                              'shareable': share_why is None, 'shareWhy': share_why,
                              'perf': perf_r, 'condition': cond_r, 'conditionEdit': cond_why is None,
+                             **({'conditionLevels': levels_r} if levels_r and cond_why is None else {}),
                              'conditionWhy': cond_why, 'repairCost': vst.repair_cost(r['cols'][V_REPAIR])})
             if mh is not None:
                 mod_models.add(mh)
         out['vehicles'] = vehicles
+        # Send the shared parent IDs only once, even in a full garage.
+        if any(car.get('steeringFinish') for car in vehicles):
+            out['steeringParents'] = list(garagesteering.PARENT_IDS)
+        if any(car.get('trimMaterial') for car in vehicles):
+            out['trimParents'] = list(garagetrim.PARENT_IDS)
+        materials = {slot for car in vehicles for slot in car.get('componentFinishes', ())}
+        if materials:
+            out['componentParents'] = garagematerials.parent_groups(materials)
         out['untag'] = {'count': sum(1 for x in tags.values() if x is None), 'experimental': True, 'tested': False}
         # RECORD NUMBERS (1.58.0): cars whose record number another record of the save has, and which "renumber" changes
         try:
@@ -8151,6 +8962,12 @@ def read(b, *, _catalogue_only=False):
                 removal[pid] = {'removable': pl['removable'], 'why': pl['why'], 'detail': pl['detail'],
                                 'reason': _unown_refusal(pid), 'origin': pl['origin'], 'evidence': pl['evidence'],
                                 'cars': pl['cars'], 'rows': len(pl['rows'])}
+                # RECOVERY (#544): for a story safehouse / unavailable / NOT_IN_GAME garage that Remove a garage refuses,
+                # whether the recovery could take it back out (never the Y Hotel, whose valet is kept)
+                if _recoverable(pid):
+                    rp = _unown_plan(v, recs_list, pid, origins, recover=True)
+                    removal[pid]['recover'] = {'recoverable': rp['removable'], 'why': rp['why'], 'detail': rp['detail'],
+                                               'cars': rp['cars'], 'rows': len(rp['rows'])}
         out['garageRemoval']['ledger'] = {'zero': len(ev['zero']), 'paid': [-e[money.K_DELTA] for e in ev['paid']],
                                           'complete': ev['complete'], 'entries': ev['entries']}
     props = []
@@ -8194,6 +9011,8 @@ def read(b, *, _catalogue_only=False):
                     'policeBytes': _police_build(mh)['bytes'] if mh in police else None,
                     # the police variants of the model (POLICE VARIANTS), added without experimental since 1.51.0
                     'policeVariants': [{'id': fl.hexid(x['key']), 'label': x['label'], 'ps5': x['ps5'],
+                                        'specChoice': mh in POLICE_SPEC and x.get('police_spec') == POLICE_SPEC[mh]
+                                                      and _police_build(mh, x['key'])['spec'] != POLICE_SPEC[mh],
                                         'rows': len(_written_child_rows(mh, True, x['key'])),
                                         'bytes': _police_build(mh, x['key'])['bytes'],
                                         **_build_protection(_police_build(mh, x['key'])),

@@ -3,10 +3,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const {chromium} = require(require.resolve('playwright-core', {paths: [__dirname + '/gui', __dirname]}));
-const [base, entry, report, destination] = process.argv.slice(2);
+const [base, entry, report, destination, source = 'rainbox'] = process.argv.slice(2);
+assert(['rainbox', 'mega'].includes(source));
 assert.equal(new URL(base).hostname, '127.0.0.1');
 assert(['main', 'preview'].includes(entry));
-const result = {entry, stages: [], status: 'started'};
+const result = {entry, source, stages: [], status: 'started'};
 
 async function checkErrorFeedback(browser) {
   const context = await browser.newContext({permissions:['clipboard-read', 'clipboard-write']});
@@ -131,11 +132,16 @@ async function run() {
     }
     const pink = dialog.getByRole('button', {name:'Download models', exact:true});
     const choose = page.getByRole('dialog', {name:'Choose model storage'});
-    async function openChooser(button) {
+    async function openChooser(button, repair = false) {
       const native=process.platform==='darwin' || process.platform==='win32';
       const picked=native ? page.waitForResponse(base+'/api/mymods/hq/pick-folder') : Promise.resolve();
       await button.click();
-      if (button === pink) await dialog.locator('[data-cm-auto]').click();
+      if (!repair) {
+        const option = dialog.locator(source === 'mega' ? '[data-cm-alternative]' : '[data-cm-auto]');
+        assert.equal(await option.evaluate(el => el.tagName), 'BUTTON');
+        await option.click();
+        assert.equal(context.pages().length, 1);
+      }
       await picked;
       await page.waitForFunction(() => {
         const modal=document.querySelector('.cm-destination[open]');
@@ -158,7 +164,7 @@ async function run() {
       choose.getByRole('button', {name:'Install here'}).click(),
     ]);
     assert.equal(post.frame(), page.mainFrame());
-    assert.equal(post.postDataJSON().destination, destination);
+    assert.deepEqual(post.postDataJSON(), {destination, source});
     if (process.platform === 'win32' || process.platform === 'darwin') {
       assert(pickerCalls >= 2, 'The system folder picker was not requested');
       result.nativePickerPathAndCancel = true;
@@ -204,9 +210,11 @@ async function run() {
     assert.equal(final.ready, true);
     assert.equal(sawProgress && reopened, true);
     assert.equal(final.packState, 'current');
-    assert.deepEqual(final.have, {cars:184, files:13521});
+    assert.equal(final.pack.sha256, 'ad5e2df630333317a8cc7a93b8e42709aba1eb371f0cce2b2e9c46029c9e23e7');
+    assert.deepEqual(final.have, {cars:184, files:13553});
+    assert.deepEqual(final.have, {cars:initial.pack.cars, files:initial.pack.files});
     await dialog.getByText(/Installed.*184 vehicles ready/).waitFor();
-    await openChooser(dialog.getByRole('button', {name:'Check and repair'}));
+    await openChooser(dialog.getByRole('button', {name:'Check and repair'}), true);
     await choose.getByRole('status').filter({hasText:'Checking the installed pack needs no extra model storage'}).waitFor();
     assert(await choose.getByRole('button', {name:'Check and use this library'}).isEnabled());
     await choose.getByRole('button', {name:'Cancel'}).click();
@@ -214,6 +222,7 @@ async function run() {
     frame ||= await openStudio();
     const idx = await read('/mm-hq/index.json');
     assert.equal(idx.files.filter(name => name.endsWith('.png')).length, 469);
+    assert(idx.files.includes('sgpreview_inspect.json'));
     for (const name of ['game.json', 'tyredecals.json', 'aircraft_prints.json', 'tyrezones.json']) {
       assert(idx.files.includes(name), name);
       assert(Object.keys(await read('/mm-hq/' + name)).length > 0, name);
@@ -233,6 +242,10 @@ async function run() {
     const tips = frame.locator('[data-act="st-tips-ok"]');
     if (await tips.count()) await activate(tips);
     await activate(frame.locator('.st-strip [data-act="st-all"]'));
+    await frame.locator('.st-list [data-act="st-pickcar"] .st-tag').first().waitFor();
+    const listed = new Set(await frame.locator('.st-list [data-act="st-pickcar"]').evaluateAll(
+      buttons => buttons.map(button => button.dataset.m)));
+    for (const model of Object.keys(idx.cars)) assert(listed.has(model), 'Missing installed vehicle ' + model);
     const choice = frame.locator('[data-act="st-pickcar"][data-m="' + donor.m + '"]');
     assert.equal(await choice.getAttribute('data-m'), donor.m);
     await activate(choice);
@@ -302,6 +315,10 @@ async function run() {
     assert(!real.hasSession && !real.localEdit && !real.slots.length);
     assert.deepEqual(errors, []);
     const diagnostics = await read('/api/mymods/hq/diagnostics');
+    assert.equal(diagnostics.modelSource, source === 'mega' ? 'mega' : 'primary');
+    assert.equal(diagnostics.checksumPassed, true);
+    assert.equal(diagnostics.installationVerified, true);
+    assert.equal(diagnostics.downloadedBytes, initial.pack.bytes);
     if (result.pausedAt) assert.equal(diagnostics.resumeOffset, result.pausedAt);
     await checkInterruptedEditorLoad(browser);
     await checkLargeDownloadProgress(browser, final.pack);

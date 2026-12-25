@@ -257,7 +257,7 @@ def native(root, app, home, number):
 def run():
     assert SYSTEM in channel.TARGETS
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / 'build_out', prefix='up-') as name, \
+    with tempfile.TemporaryDirectory(dir=ROOT / 'build_out', prefix='up-', suffix='.noindex') as name, \
             ThreadingHTTPServer(('127.0.0.1', 0), Feed) as server, ExitStack() as cleanup:
         server.daemon_threads = True
         worker = threading.Thread(target=server.serve_forever, daemon=True)
