@@ -254,7 +254,7 @@ out.defaultIdentical = { start: await pixelsSame(false, 1280), edit: await pixel
   kb.announced = await pg.evaluate(() => document.getElementById('ap-status').textContent);
   const where = () => pg.evaluate(() => { const a = document.activeElement; return a.type === 'radio' ? a.name + ':' + a.value : a.id; });
   const order = [];
-  for (let i = 0; i < 5; i++) { await pg.keyboard.press('Tab'); order.push(await where()); }
+  for (let i = 0; i < 6; i++) { await pg.keyboard.press('Tab'); order.push(await where()); }
   kb.tabOrder = order;
   await pg.keyboard.press('Shift+Tab'); kb.shiftTab = await where();
   await pg.keyboard.press('Shift+Tab'); kb.shiftTab2 = await where();
@@ -469,6 +469,43 @@ for (const theme of THEMES) for (const size of SIZES) for (const width of [390, 
   for (let i = 0; i < 12; i++) { await pg.click('#ap-pill'); opened.push(await pg.locator('#ap-dialog[open]').count()); await pg.keyboard.press('Escape'); }
   await pg.waitForFunction(() => !document.querySelector('#ap-dialog'), null, { timeout: 3000 }).catch(() => {});   // the close event ends it
   out.dialogs = { opened, left: await pg.locator('#ap-dialog').count() };
+  await ctx.close();
+}
+
+// A populated outfit slot includes a picture, an edit action and a replacement
+// menu. An empty slot does not reproduce the collapsed name column (#690).
+{
+  const { ctx, pg } = await newPage();
+  await pg.goto(FIXTURE);
+  await pg.addStyleTag({ url: new URL('../../ui/redesign/wardrobe.css', FIXTURE).href });
+  out.outfitSlots = [];
+  for (const [width, size] of [[1182, 100], [1920, 100], [2560, 150], [390, 150], [320, 200]]) {
+    await pg.setViewportSize({ width, height: 900 });
+    const row = await pg.evaluate(async size => {
+      SGAppearance.chooseSize(String(size));
+      const host = document.createElement('div');
+      host.id = 'panel';
+      host.setAttribute('aria-labelledby', 'tab-wardrobe');
+      host.style.cssText = 'max-width:64rem;width:75vw';
+      host.innerHTML = `<div class="group wd-stage-card"><div class="of-slots"><ul class="of-slot-list">
+        <li class="of-slot wd3-has-pics">
+          <span class="wd3-srow-pics"></span>
+          <span class="of-slot-held"><span class="wd3-slot-t">Slot 1: Dirt Bike</span><span class="of-slot-kits">Jacket, boots and gloves</span></span>
+          <span class="of-slot-acts"><button class="btn small quiet">Preview</button>
+            <details class="osh-menu"><summary class="btn small quiet">Share</summary></details>
+            <button class="btn small quiet of-edit">Change it in the Outfit editor</button>
+            <label class="of-slot-ctl"><select><option>Keep it</option><option>Replace with a very long saved outfit name</option></select></label>
+          </span>
+        </li></ul></div></div>`;
+      document.body.append(host);
+      await document.fonts.ready;
+      const slot = host.querySelector('.of-slot'), name = host.querySelector('.of-slot-held');
+      const result = { width: slot.clientWidth, name: name.clientWidth, overflow: slot.scrollWidth - slot.clientWidth };
+      host.remove();
+      return result;
+    }, size);
+    out.outfitSlots.push({ viewport: width, size, ...row });
+  }
   await ctx.close();
 }
 

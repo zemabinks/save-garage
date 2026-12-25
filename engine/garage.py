@@ -1243,6 +1243,7 @@ import zlib
 from collections import Counter
 
 import featurelib as fl
+import radio
 import gamenames
 import garagedata as gd
 import garagetrunks as gtr
@@ -4734,6 +4735,85 @@ def _trunk_over(v, tr, tslots):
     return out
 
 
+# LastRadioStations is a signed inventory column. The per-car feature and
+# synthetic V-Rock/Emotion/Off examples are from NexusRisen's Vice Custom
+# (7c92bbc0, tests/test_garage_vehstats_radio.py). Use only station keys that
+# also match Save Garage's own station table. No track or world unlock edits.
+_VEHICLE_STATIONS = {J('radio_' + suffix) for suffix in (
+    'emotion', 'the_chamber', 'dirty_south_classics', 'flash_fm', 'vcrr',
+    'vice_city_fm', 'v_rock', 'media_player', 'cocoteo_fm')} & radio.STATIONS.keys()
+_VEHICLE_STATIONS.add(0)
+_RADIO_CLASSES = {'Muscle Cars', 'SUVs', 'Vans', 'Supercars', 'Sports', 'Sedans', 'Pickups', 'Coupes', 'Off-Road Vehicles'}
+
+
+def _radio_eligible(row, raw, counts):
+    cols = row['cols']
+    key, station = cols[V_KEY] & M32, cols[V_RADIO]
+    model = MODELS.get(_record_model(raw))
+    return bool(key and counts[key] == 1 and row['guid'] and model and model['item'] == row['item']
+                and model['class'] in _RADIO_CLASSES and not cols[V_IMPOUND]
+                and type(station) is int and -(1 << 31) <= station < (1 << 31)
+                and station & M32 in _VEHICLE_STATIONS and record_tlvs(raw))
+
+
+def _radio_choices(raw, exp):
+    if not isinstance(raw, list) or len(raw) > MAX_VEHICLES:
+        raise fl.FeatureError('bad_request')
+    if raw and not exp:
+        raise fl.FeatureError('experimental_only')
+    seen, changes = set(), []
+    for x in raw:
+        if not isinstance(x, dict) or set(x) != {'guid', 'key', 'model', 'before', 'station'}:
+            raise fl.FeatureError('bad_request')
+        if any(not isinstance(value, str) or not re.fullmatch('[0-9a-f]{16}' if k == 'guid' else '[0-9a-f]{8}', value)
+               for k, value in x.items()):
+            raise fl.FeatureError('bad_request')
+        change = {k: int(value, 16) for k, value in x.items()}
+        if not change['guid'] or change['guid'] in seen or not change['key'] or \
+                change['station'] not in _VEHICLE_STATIONS or change['before'] not in _VEHICLE_STATIONS:
+            raise fl.FeatureError('bad_request')
+        seen.add(change['guid'])
+        changes.append(change)
+    return changes
+
+
+def _apply_vehicle_radio(b, changes):
+    save = fl.Save(b)
+    text = save.text(SEC_INV)
+    view = _view(text)
+    counts = _vehicle_key_counts(view)
+    records = {}
+    for rec in fl.payload(save.text(SEC_VEH), SEC_VEH)[K_RECORDS]:
+        if isinstance(rec, dict) and type(rec.get(K_REC_ID)) is int:
+            records.setdefault(rec[K_REC_ID] & M32, []).append(rec)
+    plan, log = [], []
+    for edit in changes:
+        rows = [r for r in view['vehicles'] if r['guid'] & M64 == edit['guid']]
+        recs = records.get(edit['key'], [])
+        if len(rows) != 1 or len(recs) != 1:
+            raise fl.FeatureError('stale_item')
+        row, raw = rows[0], _record_raw(recs[0])
+        if row['cols'][V_KEY] & M32 != edit['key'] or _record_model(raw) != edit['model'] or not _radio_eligible(row, raw, counts):
+            raise fl.FeatureError('stale_item')
+        old, station = row['cols'][V_RADIO], edit['station']
+        if old & M32 == station:
+            continue
+        if old & M32 != edit['before']:
+            raise fl.FeatureError('stale_item')
+        plan.append((row, old, _s32(station)))
+        log.append({'what': 'garage', 'step': 'vehicle_radio', 'key': fl.hexid(edit['key']),
+                    'station': fl.hexid(station), 'experimental': True,
+                    'label': 'Radio station: ' + radio.STATIONS.get(station, 'Radio off')})
+    if not plan:
+        return b, []
+    updated, _ = _write_vehicle_column(text, view, plan, V_RADIO)
+    save.set_text(SEC_INV, updated)
+    result = save.build()
+    if fl.Save(result).text(SEC_INV) != updated:
+        raise fl.FeatureError('verify_failed')
+    return result, log
+
+
 def _choice(choice):
     if not isinstance(choice, dict):
         raise fl.FeatureError('bad_request')
@@ -4741,7 +4821,7 @@ def _choice(choice):
         raise fl.FeatureError('not_supported_yet')
     if set(choice) - {'add', 'properties', 'plates', 'upgrades', 'remove', 'replace', 'untag', 'untrack', 'tracker', 'experimental',
                       'autosave', 'mods', 'partSwaps', 'mmSwaps', 'finishes', 'sirens', 'owners', 'shared', 'moves', 'specs',
-                      'trunks', 'condition', 'renumber', 'bulletproof'}:
+                      'trunks', 'condition', 'renumber', 'bulletproof', 'radios'}:
         raise fl.FeatureError('bad_request')
     # renumber: "all", or the record ids of cars whose record number another record shares (RECORD NUMBERS)
     renumber_raw = choice.get('renumber')
@@ -5429,29 +5509,36 @@ def _choice(choice):
                        for sl in tr['slots'] or ()):
         raise fl.FeatureError('experimental_only')
     # CONDITION (1.57.0, EXPERIMENTAL, not tested on a PS5; vehstats.py): [{'key': record id, 'repair', 'refuel', 'clean':
-    # bools or explicit fuelLevel / dirtLevel fractions}] for cars whose record is in the street form
+    # bools or explicit fuel (or fuelLevel) / dirtLevel fractions}] for cars whose record is in the street form
     cond_raw = choice.get('condition')
     cond_raw = [] if cond_raw is None else cond_raw
     if not isinstance(cond_raw, list):
         raise fl.FeatureError('bad_request')
     condition = []
     for x in cond_raw:
-        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'repair', 'refuel', 'clean', 'fuelLevel', 'dirtLevel'} or \
+        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'repair', 'refuel', 'clean', 'fuel', 'fuelLevel', 'dirtLevel'} or \
                 any(not isinstance(x.get(k, False), bool) for k in ('repair', 'refuel', 'clean')):
             raise fl.FeatureError('bad_request')
+        fuel = x.get('fuel')                            # a fuel LEVEL, 0.0 to 1.0 of the tank (None: no level asked)
+        if fuel is not None:                            # reject a non-number, NaN, inf or out of range (0.0 <= nan fails)
+            if isinstance(fuel, bool) or not isinstance(fuel, (int, float)) or not 0.0 <= fuel <= 1.0:
+                raise fl.FeatureError('bad_request')
+            fuel = float(fuel)
         key = _hexid(x['key'], 'bad_request')
         if not key or any(c['key'] == key for c in condition):
             raise fl.FeatureError('bad_request')
         want = {k: x.get(k, False) for k in ('repair', 'refuel', 'clean')}
+        if fuel is not None and 'fuelLevel' in x:
+            raise fl.FeatureError('bad_request')
         for field, shortcut in (('fuelLevel', 'refuel'), ('dirtLevel', 'clean')):
             if field in x:
                 value = x[field]
                 if want[shortcut] or type(value) not in (int, float) or not 0 <= value <= 1:
                     raise fl.FeatureError('bad_request')
                 want[field] = value
-        if not any(want.values()) and 'fuelLevel' not in want and 'dirtLevel' not in want:
+        if fuel is None and not any(want.values()) and 'fuelLevel' not in want and 'dirtLevel' not in want:
             raise fl.FeatureError('bad_request')
-        condition.append(dict(want, key=key))
+        condition.append(dict(want, key=key, fuel=fuel))
     if condition and not exp:
         raise fl.FeatureError('experimental_only')
     if renumber and not exp:                            # RECORD NUMBERS: not tested on a PS5
@@ -5467,7 +5554,7 @@ def _choice(choice):
     return {'add': out, 'give': gives, 'ledger': ledger, 'unown': unown, 'recover': recover, 'experimental': exp, 'autosave': autosave, 'plates': edits,
             'upgrades': upgrades, 'remove': remove, 'replace': replace, 'untag': untag, 'untrack': untrack, 'tracker': tracker,
             'mods': mods, 'mmSwaps': swaps, 'finishes': finishes, 'sirens': sirens, 'owners': owners, 'moves': moves, 'specs': specs, 'trunks': trunks,
-            'condition': condition, 'renumber': renumber, 'bulletproof': protection}
+            'condition': condition, 'radios': _radio_choices(choice.get('radios', []), exp), 'renumber': renumber, 'bulletproof': protection}
 
 
 def _variant_of(a, mh, police, exp):
@@ -7626,8 +7713,10 @@ def apply(b, choice):
     True fits one grade per category (first fitted grade wins). 'stack' fits glass plus both tyre and body grades.
     PS5 tests showed higher vehicle strength with all five parts. False removes all protection.
     Omit to keep the original parts.
+    'radios': [{'guid': 16 hex, 'key': record id, 'model': model hash, 'before': current station,
+    'station': selected station}] (optional, experimental only, lowercase hex strings)
     'condition': [{'key': record id, 'repair': bool, 'refuel': bool, 'clean': bool,
-                   'fuelLevel': number, 'dirtLevel': number}] (optional levels in 0..1, experimental only:
+                   'fuel' or 'fuelLevel': number, 'dirtLevel': number}] (optional levels in 0..1, experimental only:
     VEHICLE STATS AND CONDITION), 'renumber': 'all' | [record id ...] (optional, experimental only: RECORD NUMBERS,
     after untrack), 'experimental': bool,
     'autosave': bool (optional)} -> (new bytes, log).
@@ -7919,7 +8008,7 @@ def _apply_condition(b, conds):
                 if not bounds['min'] <= c[field] <= bounds['max']:
                     raise fl.FeatureError('bad_request')
         new = vst.restore(raw, tl, c['repair'], c['refuel'], c['clean'],
-                          fuel_level=c.get('fuelLevel'), dirt_level=c.get('dirtLevel')) if tl else None
+                          fuel=c.get('fuel'), fuel_level=c.get('fuelLevel'), dirt_level=c.get('dirtLevel')) if tl else None
         if new is None:
             raise fl.FeatureError('read_only')
         r = rows[0]
@@ -7933,7 +8022,10 @@ def _apply_condition(b, conds):
             costs.append((r, r['cols'][V_REPAIR], 0))
         mh = _record_model(raw)
         label = model_label(mh) if mh in MODELS else fl.hexid(r['item'])
-        done = [w for w, on in (('repaired', c['repair']), ('refuelled', c['refuel']), ('cleaned', c['clean'])) if on]
+        done = [w for w, on in (('repaired', c['repair']), ('refuelled', c['refuel'] and c.get('fuel') is None),
+                                ('cleaned', c['clean'])) if on]
+        if c.get('fuel') is not None:                   # an explicit fuel level (wins over refuel; see vehstats.restore)
+            done.append('fuel set to %d%%' % round(c['fuel'] * 100))
         for field, label_part in (('fuelLevel', 'fuel'), ('dirtLevel', 'dirt')):
             if field in c:
                 done.append('%s %.7g%%' % (label_part, c[field] * 100))
@@ -7954,7 +8046,7 @@ def _apply_condition(b, conds):
             raise fl.FeatureError('verify_failed')
         s.set_text(SEC_VEH, vt2)
     if costs:
-        t2, _v2 = _write_repair_costs(t, v, costs)
+        t2, _v2 = _write_vehicle_column(t, v, costs, V_REPAIR)
         s.set_text(SEC_INV, t2)
     out = s.build()
     # read back: each car's record holds the condition asked, and its row the cost
@@ -7971,15 +8063,15 @@ def _apply_condition(b, conds):
     return out, log
 
 
-def _write_repair_costs(t, v, plan):
-    """Set V_REPAIR in place for each planned vehicle row (CONDITION), checking every other row and column is unchanged."""
+def _write_vehicle_column(t, v, plan, column):
+    """Update one vehicle column in place, checking every other row and column is unchanged."""
     k = b'"%s":' % K_VEH.encode()
     for r, old, new in plan:
         vs = t.index(k, money._main(t, 0)) + len(k)
         cols = {kk: a for kk, a, _z in fl.members(t, vs)}
         if tuple(cols) != VEH_COLUMNS:
             raise fl.FeatureError('garage_layout')
-        t = fl.typed_set(t, cols[V_REPAIR], r['pos'], _tok(old), _tok(new))
+        t = fl.typed_set(t, cols[column], r['pos'], _tok(old), _tok(new))
     v2 = _view(t)
     want = {r['guid']: new for r, _old, new in plan}
     if len(v2['rows']) != len(v['rows']):
@@ -7989,7 +8081,7 @@ def _write_repair_costs(t, v, plan):
                 or a['slot'] != b['slot']:
             raise fl.FeatureError('verify_failed')
         if a['list'] == 2:
-            exp = dict(a['cols'], **({V_REPAIR: want[a['guid']]} if a['guid'] in want else {}))
+            exp = dict(a['cols'], **({column: want[a['guid']]} if a['guid'] in want else {}))
             if b['cols'] != exp:
                 raise fl.FeatureError('verify_failed')
         elif (a['qty'], a['eq']) != (b['qty'], b['eq']):
@@ -8009,7 +8101,8 @@ def _drop_edits_for_removed(req, log, rm_keys, rm_guids):
         log.append({'what': 'garage', 'step': step, 'skipped': 'removed', 'key': fl.hexid(key) if key else None,
                     'label': 'Skipped a %s on a car this save also removes.' % what})
 
-    for name, step, what in (('specs', 'spec', 'vehicle spec change'), ('mods', 'mods', 'mod change'),
+    for name, step, what in (('radios', 'vehicle_radio', 'radio station change'),
+                             ('specs', 'spec', 'vehicle spec change'), ('mods', 'mods', 'mod change'),
                              ('mmSwaps', 'mods', 'part swap'), ('bulletproof', 'mods', 'bulletproof change'),
                              ('finishes', 'mods', 'paint finish'), ('sirens', 'siren', 'siren change'),
                              ('plates', 'plate', 'plate change'), ('upgrades', 'upgrade', 'performance upgrade')):
@@ -8065,6 +8158,9 @@ def _apply_main(b, req):
                 req['add'].append(_replace_add(rep, spot, req['experimental']))
         if rm_keys or rm_guids:                         # a car this edit removes/replaces can't also be edited in place
             _drop_edits_for_removed(req, log, rm_keys, rm_guids)
+    if req.get('radios'):
+        b, radio_log = _apply_vehicle_radio(b, req['radios'])
+        log += radio_log
     if req.get('unown'):                                # REMOVING A GARAGE (#313), after the cars the edit takes out
         b, ulog = _apply_unown(b, req)
         log += ulog
@@ -8484,6 +8580,8 @@ def read(b, *, _catalogue_only=False):
            # VEHICLE STATS (vehstats.py): the performance part words by slot and level, for the page's estimated stat
            # bars, and the condition edit (CONDITION: repair, refuel and clean a car out in the world)
            'perfWords': vst.perf_words(),
+           'radioStations': [{'id': fl.hexid(st), 'label': radio.STATIONS.get(st, 'Radio off')}
+                             for st in sorted(_VEHICLE_STATIONS, key=lambda x: radio.STATIONS.get(x, ''))],
            'condition': {'experimental': True, 'tested': False}}
     # PAINT FINISH (1.57.0; EXPERIMENTAL, not tested on a PS5): the finishes the page offers
     out['paintFinishes'] = _finish_catalogue()
@@ -8901,6 +8999,8 @@ def read(b, *, _catalogue_only=False):
                              # (by the vehicle row's own item, as _apply_trunks reads it)
                              'trunkGame': game_trunk(mh_inv) if mh_inv is not None else None,
                              'shareable': share_why is None, 'shareWhy': share_why,
+                             'radio': fl.hexid(r['cols'][V_RADIO] & M32),
+                             'radioEdit': _radio_eligible(r, raw_r, key_counts),
                              'perf': perf_r, 'condition': cond_r, 'conditionEdit': cond_why is None,
                              **({'conditionLevels': levels_r} if levels_r and cond_why is None else {}),
                              'conditionWhy': cond_why, 'repairCost': vst.repair_cost(r['cols'][V_REPAIR])})

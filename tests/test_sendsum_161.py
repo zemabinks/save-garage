@@ -79,10 +79,10 @@ class WhatsBeingSent(unittest.TestCase):
     def test_a_look_with_sliders_lists_both(self):
         h = self.r['both']
         self.assertIn('What’s being sent', h)
-        self.assertIn('<li class="is-look"><span>Island Dreams: Lucia will look like Andrea</span><span>Experimental, not tested yet</span></li>', h)
-        self.assertIn('<li class="is-look"><span>Island Dreams: Lucia: 2 body sliders</span><span>Experimental, tested on PS5 by players</span></li>', h)
+        self.assertIn('<li class="is-look"><span><span data-private="titles" data-no-i18n>Island Dreams</span><span data-private-mask="titles" data-no-i18n>•••</span>: Lucia will look like Andrea</span><span>Experimental, not tested yet</span></li>', h)
+        self.assertIn('<li class="is-look"><span><span data-private="titles" data-no-i18n>Island Dreams</span><span data-private-mask="titles" data-no-i18n>•••</span>: Lucia: 2 body sliders</span><span>Experimental, tested on PS5 by players</span></li>', h)
         self.assertLess(h.index('will look like Andrea'), h.index('2 body sliders'))
-        self.assertIn('<span>Island Dreams: Jason: 1 body slider</span>', self.r['one'])
+        self.assertIn('<span><span data-private="titles" data-no-i18n>Island Dreams</span><span data-private-mask="titles" data-no-i18n>•••</span>: Jason: 1 body slider</span>', self.r['one'])
 
     def test_no_slider_line_without_sliders(self):
         self.assertIn('Lucia will look like Andrea', self.r['lookOnly'])
@@ -93,10 +93,10 @@ class WhatsBeingSent(unittest.TestCase):
     def test_sliders_alone_once(self):
         h = self.r['slidersOnly']
         self.assertEqual(h.count('body slider'), 1)
-        self.assertIn('<span>Island Dreams: Lucia: 3 body sliders</span><span>Experimental, tested on PS5 by players</span>', h)
+        self.assertIn('<span><span data-private="titles" data-no-i18n>Island Dreams</span><span data-private-mask="titles" data-no-i18n>•••</span>: Lucia: 3 body sliders</span><span>Experimental, tested on PS5 by players</span>', h)
 
     def test_other_changes_as_before(self):
-        self.assertIn('<li><span>Island Dreams: Bank account</span><span>10 to 20</span></li>', self.r['bank'])
+        self.assertIn('<li><span><span data-private="titles" data-no-i18n>Island Dreams</span><span data-private-mask="titles" data-no-i18n>•••</span>: Bank account</span><span>10 to 20</span></li>', self.r['bank'])
 
     def test_the_status_is_still_said_in_two_places(self):
         self.assertEqual(APP.count('T(CL_SL_STATUS)'), 4)            # the Review list and What's being sent, for a slider pick and for a Reset to default (resetsliders-164)

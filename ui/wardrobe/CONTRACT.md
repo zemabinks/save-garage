@@ -229,11 +229,14 @@ logged and the others still run.
 
 ### data.js (lane C)
 Exports `CATEGORIES` ([key, English label]: tops, bottoms, full, shoes, hats, glasses, jewellery, under, hair, other),
-`FACETS` ([key, kind, values]: colour, fits, owned, hd, isNew), `SORTS` (relevance, name, colour, recent).
+`FACETS` ([key, kind, values]: colour, fits, owned, hd, wearStates, model3d, isNew), `SORTS` (relevance, name, colour, recent).
 Instance:
 - `load(who, {force})` -> `{who, count, source}`; source 'split' (the per-character wardrobe manifest), 'manifest'
   (the full one the page read) or 'none'.
 - `ready(who)` -> bool.
+- `queryFavourites(params, ids)` restricts the same query to favourite colour IDs before grouping. A full
+  eight-digit hex search (optional 0x) matches garment, slot or current wear-state IDs exactly. `wearStates` tests
+  states listed by the open save. `model3d` tests for a model source in the manifest and does not guarantee loading.
 - `query({who, cat, sub, q, facets, sort, offset, limit})` -> `{ids, total, counts: {cat: {k: n}, sub: {k: n},
   <facet>: {value: n}}}`; synchronous after `load`, one id per model unless `facets.colour` picks a colour (the tile's
   swatches are `item(id).colours`). Search uses window.SGSearch (ui/garmentsearch.js) in the page language and English.

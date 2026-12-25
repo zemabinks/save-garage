@@ -11,6 +11,7 @@ greyed out, as the send was still counted as running.
 
 The network cases run the real dt_source against tests/sendback_sim.py's simulated PS5 over loopback sockets; their
 lines then go through the real job_upload. Nothing goes to a network."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import queue
@@ -68,6 +69,16 @@ class Lines:
             self.done.wait(10)
 
 
+def upload_clock(now):
+    """Simulate deadlines and skip sleeps only on the upload test thread.
+    The background slow-request watcher still needs the real time module.
+    """
+    owner = threading.current_thread()
+    return Mock(wraps=time,
+                monotonic=lambda: now() if threading.current_thread() is owner else time.monotonic(),
+                sleep=lambda seconds: None if threading.current_thread() is owner else time.sleep(seconds))
+
+
 class Upload(unittest.TestCase):
     """The real job_upload over a transfer tool's lines, with what it reaches outside stubbed."""
 
@@ -104,7 +115,7 @@ class Upload(unittest.TestCase):
                 stack.enter_context(patch.object(app, name))
             stack.enter_context(patch.object(app, 'save_config', side_effect=self.save_config))
             logged = stack.enter_context(patch.object(app, 'log'))
-            stack.enter_context(patch.object(app.time, 'sleep'))
+            stack.enter_context(patch.object(app, 'time', upload_clock(app.time.monotonic)))
             spawn = stack.enter_context(patch.object(app, 'spawn', return_value=SimpleNamespace(stdout=stdout)))
             stages = stack.enter_context(patch.object(app, 'stage', wraps=app.stage))
             try:
@@ -368,7 +379,7 @@ class EngineFallback(Upload):
 
         inbox = SimpleNamespace(put=events.put, get=get)
         with patch.object(app, 'queue', SimpleNamespace(SimpleQueue=lambda: inbox, Empty=queue.Empty)), \
-                patch.object(app, 'time', Mock(wraps=time, monotonic=lambda: now)), patch.object(app, 'UPLOAD_IDLE', 0.3):
+                patch.object(app, 'time', upload_clock(lambda: now)), patch.object(app, 'UPLOAD_IDLE', 0.3):
             self.upload(Lines(['[ddp] 192.168.1.20: SRCH'], hold=True), error='upload_no_ps5')
         self.assertEqual(self.ps5, 'search')
         self.assertIn('never connected', self.failure.detail)
@@ -381,8 +392,15 @@ class EngineFallback(Upload):
         inbox = Mock()
         inbox.get.side_effect = [None]
         with patch.object(app, 'queue', SimpleNamespace(SimpleQueue=lambda: inbox, Empty=queue.Empty)), \
-                patch.object(app, 'time', SimpleNamespace(monotonic=lambda: 100.0)):
+                patch.object(app, 'time', upload_clock(lambda: 100.0)):
             self.assertEqual(list(app.upload_lines((), lambda: 101.0)), [])
+            # Exercise the watcher's two clock calls while this exact mock is live.
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                start = time.monotonic()
+                worker.submit(lambda: app.time.sleep(0)).result(timeout=5)
+                observed = worker.submit(lambda: app.time.monotonic()).result(timeout=5)
+                self.assertLessEqual(start, observed)
+                self.assertLessEqual(observed, time.monotonic())
         inbox.get.assert_called_once_with(timeout=1.0)
 
     def test_a_connected_ps5_that_goes_quiet_before_the_data_ends_too(self):

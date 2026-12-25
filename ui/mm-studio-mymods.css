@@ -291,8 +291,6 @@ body.st-open { overflow: hidden; }
 .st-gh:first-child { margin-top: 0; }
 .st-panel .st-gh .pm-badge { display: none; }
 .st-rail-b.is-on { background: var(--st-pane-hi); }
-.st-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer; }
-.st-note.is-open, .st-help .st-note, .st-imp .st-note { display: block; }
 .st-gbar { display: flex; flex: none; border-bottom: 1px solid var(--st-line); }
 .st-gbar .st-search.st-gsearch { flex: 1 1 auto; border-bottom-width: 0; }
 .st-helpb { flex: none; width: 36px; border: 0; border-left: 1px solid var(--st-line); background: rgba(0, 0, 0, .28); color: var(--st-dim); font-weight: 800; font-size: 13px; }
@@ -509,6 +507,19 @@ body.st-open #toast { z-index: 960; }
 .st-scale input:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 .st-scale input:disabled { opacity:.5; cursor:default; }
 .st-scale-ends { grid-column:1 / -1; display:flex; justify-content:space-between; margin-top:-.28rem; font-size:.72rem; font-variant-numeric:tabular-nums; }
+.st-height-quick { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:.3rem; }
+.st-height-quick .st-chip { white-space:normal; overflow-wrap:anywhere; max-width:100%; min-height:2.25rem; }
 .st-scale-help, .st-scale-shift { grid-column:1 / -1; overflow-wrap:anywhere; }
 .st-scale-help { opacity:.84; }
 .st-scale-shift b { white-space:nowrap; }
+
+/* Size Workshop's fixed tracks from their contents, including translations. */
+.st { --st-top: auto; }
+.st-top { min-height: 44px; padding-block: 5px; }
+.st-car { min-height: 44px; height: auto; padding-block: 5px; }
+.st-rail-b { min-height: 34px; padding-block: 4px; }
+.st-rail { grid-template-columns: repeat(auto-fit, minmax(min(100%, 68px), 1fr)); max-height: 45%; overflow-y: auto; }
+@media (max-width: 700px) {
+  .st { grid-template-rows: auto auto 36vh minmax(300px, 1fr); overflow-y: auto; }
+  .st-rail-b { min-height: 44px; }
+}

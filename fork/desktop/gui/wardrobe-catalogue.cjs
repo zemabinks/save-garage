@@ -1,0 +1,147 @@
+// Offline browser regression using synthetic metadata, garments and a two-cell thumbnail sheet.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {chromium} = require('playwright-core');
+const ui = path.resolve(__dirname, '../../../ui');
+const base = 'http://127.0.0.1:8123';
+(async () => {
+  const browser = await chromium.launch(process.env.SG_CHROMIUM ? {executablePath:process.env.SG_CHROMIUM} : {channel:'chrome'});
+  try {
+    const page = await browser.newPage({viewport:{width:520,height:810}});
+    page.setDefaultTimeout(4500);
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname === '/') return route.fulfill({contentType:'text/html', body:`<!doctype html>
+        <meta charset="utf-8"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="styles.css">
+        <link rel="stylesheet" href="wardrobe/browse-other.css"><script src="garmentsearch.js"></script>
+        <div class="wdx" style="box-sizing:border-box;height:96vh;padding:8px"></div>`});
+      if (url.pathname === '/wardrobe/npc-names.json') return route.fulfill({json:{}});
+      const file = path.resolve(ui, '.' + url.pathname);
+      return file.startsWith(ui+path.sep) && fs.statSync(file,{throwIfNoEntry:false})?.isFile()
+        ? route.fulfill({path:file}) : route.fulfill({status:404,body:''});
+    });
+    await page.goto(base);
+    await page.evaluate(async () => {
+      const other = await import('/wardrobe/browse-other.js');
+      await other.loadNames();
+      const canvas = document.createElement('canvas');
+      canvas.width = 128; canvas.height = 64;
+      const paint = canvas.getContext('2d');
+      for (const [i,c] of ['#ff5533','#3366ff'].entries()) {
+        paint.fillStyle = c; paint.fillRect(i*64,0,64,64);
+      }
+      const sheet = canvas.toDataURL();
+      const lucia = {'00000001':{n:'A jacket',slot:'top',src:{web:{}}},'00000002':{n:'Blue shirt',slot:'top',src:{web:{}}}};
+      for (let i=100;i<10100;i++) lucia[i.toString(16).padStart(8,'0')] = {n:'Other '+i,slot:'hat'};
+      const manifest = {items:{lucia,jason:{}}};
+      window.tries = [];
+      const view = other.create({
+        bus:{on(){return ()=>{};},emit:(k,v)=>{ if(k==='item:try') tries.push(v); }},
+        host:{who:()=> 'lucia',models3d:()=>({manifest}),garmentSearch:async()=>({'00000002':['Casey','shirt_019']})},
+        data:{thumb:id=>({sheet,x:id==='00000002'?64:0,y:0,w:64,h:64,sw:128,sh:64})}
+      });
+      view.mount(document.querySelector('.wdx')); await view.activate();
+    });
+    await page.evaluate(()=>document.fonts.ready);
+    const tiles = page.locator('[data-wdx-oc-try]');
+    const count = await tiles.count();
+    console.log(await page.evaluate(()=>[...document.querySelectorAll('.wdx,.wdx-oc,.wdx-oc-scroll')].map(e=>[e.className,e.clientHeight,getComputedStyle(e).display,getComputedStyle(e).overflowY])));
+    assert(count >= 2 && count <= 60, count);
+    const capture = async name => {
+      if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,name+'.png')});
+    };
+    await capture('npc');
+    const boxes = await page.locator('.wdx-oc-cell').evaluateAll(nodes=>nodes.map(el=>{
+      const s = getComputedStyle(el);
+      return [s.backgroundSize,s.backgroundPosition,el.clientWidth,el.clientHeight];
+    }));
+    console.log(JSON.stringify({count,boxes}));
+    assert.deepEqual(boxes.map(b=>b.slice(0,2)),[['200% 100%','0% 0%'],['200% 100%','100% 0%']]);
+    assert(boxes.every(b=> b[2]>50 && Math.abs(b[2]-b[3])<=1));
+    for (const query of ['Casey','shirt_019','0X00000002']) {
+      await page.fill('[data-wdx-oc-q]',query);
+      assert.deepEqual(await tiles.evaluateAll(nodes => nodes.map(n=>n.dataset.wdxId)),['00000002'],query);
+    }
+    await page.fill('[data-wdx-oc-q]','0x00000003');
+    assert.equal(await tiles.count(),0);
+    await page.fill('[data-wdx-oc-q]','Casey');
+    await capture('npc-search');
+    assert.deepEqual(await page.evaluate(()=>tries),[]);
+    await tiles.first().click();
+    assert.deepEqual(await page.evaluate(()=>tries),[{id:'00000002',who:'lucia',force:true,skin:false}]);
+    await page.fill('[data-wdx-oc-q]','');
+    for (const [width,scale] of [[520,1],[375,1.5],[320,2]]) {
+      await page.setViewportSize({width,height:840});
+      await page.evaluate(scale=>{
+        document.documentElement.style.fontSize = (16*scale)+'px';
+        document.querySelector('.wdx').style.fontSize = (16*scale)+'px';
+      },scale);
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r)))));
+      const layout = await page.evaluate(()=>{
+        const rows = [...document.querySelectorAll('.wdx-oc-row')];
+        return {tiles:document.querySelectorAll('.wdx-oc-tile').length,
+          overlap:rows.slice(1).some((row,i)=>row.getBoundingClientRect().top < rows[i].firstChild.getBoundingClientRect().bottom),
+          overflow:[...document.querySelectorAll('.wdx-oc-tile')].some(t=>t.scrollWidth>t.clientWidth+1 || t.scrollHeight>t.clientHeight+1)};
+      });
+      console.log(width,scale,layout);
+      assert(layout.tiles>0 && layout.tiles<=60 && !layout.overlap && !layout.overflow);
+    }
+    // A long warning in a nested grid used to make the entire wardrobe twice
+    // as wide as the window, even while the disclosure was closed.
+    await page.evaluate(()=>{
+      document.body.innerHTML=`<div class="wd-stage"><div class="wd3-intro">
+        <div class="wd3-intro-act"><button class="btn primary">Unlock all clothing</button></div>
+        <div class="wd3-intro-more"><div class="wd3-bulk"><details class="note-fold">
+          <summary><span>Not finished in this save, with a step that has you change clothes in the wardrobe</span></summary>
+          <p>Check your progress.</p>
+        </details></div></div></div></div>`;
+    });
+    for (const [width,scale] of [[390,1],[1024,1.5],[320,2]]) {
+      await page.setViewportSize({width,height:800});
+      for (const open of [false,true]) {
+        const fits=await page.evaluate(({open,scale})=>{
+          document.documentElement.style.fontSize=16*scale+'px';
+          document.querySelector('details').open=open;
+          const text=document.querySelector('summary span');
+          return document.documentElement.scrollWidth<=innerWidth &&
+            text.scrollWidth<=text.clientWidth+1 && text.scrollHeight<=text.clientHeight+1;
+        },{open,scale});
+        assert(fits,'Wardrobe warning must wrap at '+width+'px');
+      }
+    }
+    // A docked character preview can leave the sliders very little space,
+    // even on desktop. Exercise a populated row and its keyboard path.
+    await page.evaluate(()=>{
+      document.body.innerHTML=`<div class="bs-view"><div class="cl-sl-list"><div class="cl-sl">
+        <label for="slider">Largeur en haut</label><input id="slider" type="range" min="0" max="10" value="4">
+        <output class="cl-sl-v">+0.4</output><span class="cl-sl-n">Dans la sauvegarde</span>
+        <button class="btn small quiet cl-sl-x" type="button">×</button></div></div></div>`;
+    });
+    for (const [width,scale] of [[218,1.25],[236,2],[520,1.5],[940,2]]) {
+      await page.setViewportSize({width:1024,height:768});
+      const result=await page.evaluate(({width,scale})=>{
+        document.documentElement.style.fontSize=16*scale+'px';
+        document.querySelector('.cl-sl-list').style.width=width+'px';
+        const row=document.querySelector('.cl-sl'), box=row.getBoundingClientRect();
+        const elements=[...row.children];
+        const rects=elements.map(e=>e.getBoundingClientRect());
+        const fits=rects.every(r=>r.left>=box.left-1 && r.right<=box.right+1);
+        const overlap=rects.some((a,i)=>rects.slice(i+1).some(b=>
+          a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top));
+        const clipped=elements.some(e=>!e.matches('button') && e.scrollWidth>e.clientWidth+1);
+        return {fits,overlap,clipped,track:rects[1].width};
+      },{width,scale});
+      console.log('Body slider',width,scale,result);
+      assert(result.fits && !result.overlap && !result.clipped && result.track>=96);
+    }
+    await page.locator('#slider').press('ArrowRight');
+    assert.equal(await page.inputValue('#slider'),'5');
+    await page.keyboard.press('Tab');
+    assert(await page.locator('.cl-sl-x:focus').count());
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+})().catch(err=>{ console.error(err); process.exitCode = 1; });

@@ -57,7 +57,7 @@ elif os.name == 'nt':
     GT_DIR = Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
 else:
     GT_DIR = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'garlic-transfer'
-VERSION = '1.67.0'
+VERSION = '1.68.0'
 # the 3D models' grant (engine/assetgrant.py, 1.57.0): asked of savegarage.dev's relay when the page first wants them
 ASSET_GRANTS = assetgrant.Grants(version=VERSION)
 # The ports the PS5's Data Transfer is offered when it pairs and when a save is sent back: TCP 1004 (control), TCP 1005
@@ -119,6 +119,54 @@ SHELL = SHELL if re.fullmatch(r'[a-z][a-z-]{0,15}/[0-9][0-9.]{0,15}', SHELL) els
 CLOSED_PAGE = ('<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>Save Garage</title>'
                '<body style="font:16px system-ui,sans-serif;background:#100f27;color:#f8f0e8;margin:3em">'
                '<h1>This Save Garage page has closed</h1><p>Open Save Garage again from its app.</p></body>').encode('utf-8')
+# WEB-EDIT MODE (webedit-168, PROTOTYPE): SAVEGARAGE_WEBEDIT=1 turns the engine into a file-in, file-out editor for a
+# hosted browser deployment (savegarage.dev). It edits an ALREADY-DECRYPTED save the user uploads and hands the edited
+# save back; it NEVER pairs with a console, transfers over the network, signs in to GarlicSaves, runs save crypto, or
+# touches this machine's own files. Those surfaces are refused by webedit_blocked() below. The upload path is the
+# existing /api/local-open (open_decrypted, localEdit), the edit path is /api/patch, and the edited decrypted save goes
+# back out through the new GET /api/webedit/download. Multi-user isolation is a DEPLOY concern (one ephemeral instance
+# per session; see the build-plan note), not done here: this is the single-instance proof. Default (unset) is unchanged.
+WEBEDIT = os.environ.get('SAVEGARAGE_WEBEDIT') == '1'
+# In web-edit mode the engine is an upload, edit, download editor for an already-decrypted save, for a hosted public
+# deployment. The gate is an ALLOWLIST (webedit-168b): only the upload, the save-reading and edit endpoints, and the
+# edited-save download are reachable; EVERYTHING else under /api/ is refused with web_edit_disabled. That refuses, by
+# default, not only the console, network, GarlicSaves/Velocity, crypto and host-control endpoints but also the ones that
+# browse or manage THIS machine's own save files (the save library, history, backups, folder pickers), which a hosted
+# instance must never expose. WEBEDIT_BLOCK stays as a deny-first second layer so a dangerous path can never slip in
+# even if the allowlist is later widened by mistake. Static (non-/api) UI assets are always served. Default (unset) off.
+WEBEDIT_BLOCK = ('/api/pair', '/api/download', '/api/upload', '/api/send-prep', '/api/retry-decrypt', '/api/decrypt-slot',
+                 '/api/cloud-fix', '/api/signin', '/api/network', '/api/recover-slot', '/api/open-history', '/api/quit',
+                 '/api/xbox-cloud/', '/api/xbox/', '/api/platform/', '/api/vodka/', '/api/local-enc/', '/api/mymods/hq')
+# The only /api paths web-edit mode allows: the upload (local-open), ending the session (local-close), the edited bytes
+# (local-file, webedit/download), the edit and preview writes, and the save-data reads each editor tab needs. Exact
+# matches, plus a few safe families by prefix. Anything not here is refused. local-open is EXACT so local-open-folder,
+# local-reopen, local-delete (host filesystem) are NOT allowed; mymods/char and mymods/origwords are exact so mymods/hq
+# (the remote Save Garage HQ) is NOT allowed.
+WEBEDIT_ALLOW = frozenset((
+    '/api/state', '/api/drafts', '/api/slot', '/api/slot-note', '/api/savedata', '/api/world', '/api/teleport/ground',
+    '/api/completion', '/api/completion/reapply', '/api/progress-export', '/api/trophies', '/api/missions',
+    '/api/items', '/api/items/catalog', '/api/garments', '/api/garment-names', '/api/models3d', '/api/outfit-art',
+    '/api/outfit-editor', '/api/item-code', '/api/equip', '/api/story-hair', '/api/modded-looks', '/api/wardrobe-check',
+    '/api/garage', '/api/mymods/char', '/api/mymods/origwords', '/api/local-open', '/api/local-close', '/api/local-file',
+    '/api/preview', '/api/patch', '/api/patch-many', '/api/stash-edits', '/api/stunt-edits', '/api/cancel',
+    '/api/webedit/download', '/api/webedit/guide',
+))
+WEBEDIT_ALLOW_PREFIX = ('/api/charlooks/', '/api/garage/', '/api/outfit-art/', '/api/webedit/')
+
+
+def webedit_blocked(path):
+    """True when, in web-edit mode, this /api path must be refused (console, network, GarlicSaves, crypto or host)."""
+    return any(path == p or path.startswith(p) for p in WEBEDIT_BLOCK)
+
+
+def webedit_allowed(path):
+    """True when, in web-edit mode, this /api path is on the allowlist (the upload, edit and save-read endpoints)."""
+    return path in WEBEDIT_ALLOW or path.startswith(WEBEDIT_ALLOW_PREFIX)
+
+
+def webedit_refused(path):
+    """Web-edit gate: refuse any /api path that is on the deny-first list, or that is not on the allowlist."""
+    return path.startswith('/api/') and (webedit_blocked(path) or not webedit_allowed(path))
 # the page's own file types, named here rather than by the system's MIME table (Windows can map .js to text/plain, which
 # a module script with nosniff refuses)
 STATIC_TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -2484,7 +2532,7 @@ def start_job(kind, fn, slots=None, target=None):
     with LOCK:
         if JOB['status'] == 'running' or RESTART.is_set():      # nothing new starts while Save Garage restarts
             raise Fail('busy')
-        JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', needPower=False, progress=None, error=None, hint=None, accounts=None,
+        JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', lastConfirmed=None, needPower=False, progress=None, error=None, hint=None, accounts=None,
                    wait=None, log=[], accountSaid=False, slotFile=None, slotFiles=list(slots) if slots else None, target=target, slotIndex=None, slotCount=None, keyBusy=False, backup=[], crypto={},
                    skipped=None, saved=None,
                    started=time.time(), stageSince=time.time(), timings=[], startedMono=time.monotonic(), queueWait=None,
@@ -2654,6 +2702,13 @@ def reap_stale_job(now=None):
     CANCEL.set()                                # a worker still waiting somewhere stops at its next check
     kill_proc()
     return code
+
+
+def transfer_confirmed(event):
+    # Only reached after the worker observed an event or validated an artifact.
+    # A subsequent stage, a retry, or an optimistic progress value is not proof.
+    with LOCK:
+        JOB['lastConfirmed'] = event
 
 
 def stage(s, **kw):
@@ -4216,7 +4271,7 @@ def cached(key, fn):
     """fn() for this session, built once: the page asks for the same data from several places at once (four GET
     /api/items when Wardrobe and gear opened, each building it, 1.53.0), so a second request for a key being built
     waits for that build instead of starting its own."""
-    k = ('editor-example' if len(key) > 1 and key[1] == '__editor_example__SARC0001' else STATE['session'],) + key
+    k = ('editor-example' if len(key) > 1 and key[1] in ('__editor_example__SARC0001', '__editor_example__SARC0002') else STATE['session'],) + key
     got = CACHE.get(k, _MISSING)
     if got is not _MISSING:
         return got
@@ -4279,6 +4334,28 @@ def progress_export(b):
             parts[key] = None
     places = cached(('places', 'map'), lambda: progexport.load_places(UI / 'map' / 'places.json'))
     return progexport.build(b, parts, places, app_version=VERSION)
+
+
+CHARACTER_PARTS = frozenset(('barber', 'nails', 'tattoos', 'eyeColour', 'charLooks', 'outfitEditor'))
+
+
+def character_preview(slot, edits):
+    """Run the character edits against a copy, with no saves, backups, history or draft changes."""
+    if not isinstance(edits, dict) or not edits or edits.keys() - CHARACTER_PARTS:
+        return {'ok': False}
+    if not all(isinstance(v, dict) and v for v in edits.values()):
+        return {'ok': False}
+    if len(json.dumps(edits)) > 262144:
+        return {'ok': False}
+    try:
+        original = slot_bytes(slot)
+        updated, _ = savedit.apply(original, edits)
+        if slot['file'] == savedit.AUTOSAVE_FILE and len(updated) > savedit.AUTOSAVE_MAX:
+            if len(savedit.autosave_trim(updated)) > savedit.AUTOSAVE_MAX:
+                return {'ok': False, 'reason': 'autosave_too_big'}
+        return {'ok': True, 'changed': updated != original}
+    except (money.SaveError, ValueError, TypeError, KeyError, IndexError, OSError):
+        return {'ok': False}
 
 
 def completion_preview(slot, body):
@@ -4460,12 +4537,24 @@ def slot_items(slot):
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['nails'] = None
             out['errors']['nails'] = repr(e)[:200]
+        try:                                    # Jason's fursuit: whether it can go on, and its colours now (fursuit.py)
+            import fursuit
+            out['fursuit'] = fursuit.read(b)
+        except Exception as e:                  # a save this can't read leaves the rest of the section working
+            out['fursuit'] = None
+            out['errors']['fursuit'] = repr(e)[:200]
         try:                                    # 1.66.0 (eyecolour.py, experimental): each character's worn eye kit now and the colours on offer
             import eyecolour
             out['eyeColour'] = eyecolour.read(b)
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['eyeColour'] = None
             out['errors']['eyeColour'] = repr(e)[:200]
+        try:                                    # 1.66.0 (npcwear.py, experimental): the curated NPC garments (Chrome Hearts
+            import npcwear                       # pants, chains) that can be worn now WITH their render-cache entry, per character
+            out['npcWear'] = npcwear.read(b)
+        except Exception as e:                  # a save this can't read leaves the rest of the section working
+            out['npcWear'] = None
+            out['errors']['npcWear'] = repr(e)[:200]
         try:                                    # Character looks: the looks on offer and what each character's looks hold (charlooks.py)
             import charlooks
             with charlooks.session_scope(charlooks_customs()):  # 1.65.0: recognise a this-session custom look as 'now'
@@ -4542,6 +4631,18 @@ def garment_catalog():
         import garments
         ITEM_CATALOG['g'] = json.dumps(garments.build(), ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     return ITEM_CATALOG['g']
+
+
+def garment_search():
+    """Display-only aliases for pieces already present in the selected model library."""
+    if 'wearers' not in ITEM_CATALOG:
+        import npcpiecedata
+        aliases = {}
+        for code, (model, group, people) in npcpiecedata.PIECES.items():
+            words = [model, group, *(npcpiecedata.PEOPLE[i][0] for i in people)]
+            aliases[code] = list(dict.fromkeys(word for word in words if word))
+        ITEM_CATALOG['wearers'] = json.dumps(aliases, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    return ITEM_CATALOG['wearers']
 
 
 def garment_names(lang):
@@ -5338,9 +5439,11 @@ def decrypt_note(info, news):
         # 1.59.4: waiting for GarlicSaves' free queue to reopen (or its limit to pass), the backup service busy too
         stage = 'waitClosed' if wait['why'] == 'closed' else 'waitLimited'
     pos = info.get('position') if service == 'garlic' and status is None else news.get('position')
+    svcs = wait.get('services') if wait is not None else None
     info.update(stage=stage, position=pos if stage == 'queue' and isinstance(pos, int) and pos > 0 else None,
                 pool=bool(news.get('by')) and 'pool' in str(news.get('by')),
-                waiting=wait.get('waiting') if wait is not None and isinstance(wait.get('waiting'), int) else None)
+                waiting=wait.get('waiting') if wait is not None and isinstance(wait.get('waiting'), int) else None,
+                services=[str(s) for s in svcs if s] if isinstance(svcs, (list, tuple)) and len(svcs) > 1 else None)
 
 
 def decrypt_info(slot, now=None):
@@ -5362,7 +5465,9 @@ def decrypt_info(slot, now=None):
     return {'stage': stage, 'position': pos, 'pool': pool, 'try': info.get('attempt') or 1,
             'tries': info.get('tries') or DECRYPT_TRIES, 'garlic': bool(info.get('garlic')),
             'waited': max(0, int(now - asked)) if asked is not None else None,
-            **({'waiting': info.get('waiting')} if state == 'running' and stage in ('waitClosed', 'waitLimited') else {})}
+            **({'waiting': info.get('waiting')} if state == 'running' and stage in ('waitClosed', 'waitLimited') else {}),
+            **({'services': info.get('services')} if state == 'running' and stage in ('waitClosed', 'waitLimited')
+               and info.get('services') else {})}
 
 
 def _decrypt_done(slot):
@@ -6150,12 +6255,14 @@ def job_download(reuse=False):
     if r['nosave'] or not entries:
         raise Fail('no_gta_save')
     e = chosen_entry(entries, chosen, r.get('chosenTitle')); owner = e['owner']
+    transfer_confirmed('save_selected')
     uname = next((u['name'] for u in users if u['id'].lower() == owner.lower()), 'user')
     save_dir = lib / 'Saves' / owner / e['title']
     imgs = transfer_files(save_dir) if save_dir.is_dir() else []        # no folder: the PS5 sent no file of the save
     if not imgs:
         raise Fail('download_failed', 'no files')
     keep_originals(sess, imgs)
+    transfer_confirmed('originals_kept')
     (sess / 'download-entry.txt').write_text(str(e['id']), 'utf-8')
     try:
         if e['id'] not in r.get('reusedEntries', []):
@@ -6288,6 +6395,19 @@ def patch_edits(body):
         # 1.64.0 (noshow-164, GitHub #297): the save's platform, set here from the session; a noshow='xbox' piece stays
         # refused on Xbox, let through (with force) on a non-Xbox target.
         edits['npcDress'] = {**body['npcDress'], 'xbox': not is_ps5_session()}
+    if body.get('npcWear'):                     # 1.66.0 (npcwear.py, experimental): a curated NPC garment worn now (Chrome
+        if not isinstance(body['npcWear'], dict):   # Hearts pants, the reported chains), WITH its render-cache entry so the
+            raise ValueError('npcWear must be an object')   # game draws it. npcwear._norm rejects any key but experimental
+        edits['npcWear'] = body['npcWear']      # and the characters, so this is passed through plain (no xbox flag).
+    if body.get('eyeColour'):                   # 1.66.0 (eyecolour.py, experimental, GitHub #694): swap the worn eye kit
+        if not isinstance(body['eyeColour'], dict):   # to a chosen colour with its render-cache entry. eyecolour._norm
+            raise ValueError('eyeColour must be an object')   # rejects any key but experimental and the characters, so
+        edits['eyeColour'] = body['eyeColour']  # pass through plain (no xbox flag), like npcWear. Without this the eye
+                                                # colour save path got dropped server-side and returned no_change (#694).
+    if body.get('fursuit'):                     # Jason's fursuit in the player's colours (fursuit.py, experimental)
+        if not isinstance(body['fursuit'], dict):
+            raise ValueError('fursuit must be an object')
+        edits['fursuit'] = body['fursuit']
     if body.get('nails'):                       # the nail salon: keep one manicure/pedicure, or take them off (nails.py, experimental)
         if not isinstance(body['nails'], dict):
             raise ValueError('nails must be an object')
@@ -6820,6 +6940,11 @@ def kept_folder(item):
         if not STATE.get('session') or STATE.get('localEdit'):
             raise Fail('no_session')
         return source_snapshot(Path(STATE['session']))
+    if re.fullmatch('[0-9a-f]{24}', item):
+        target = DATA / 'decrypted-edits' / item
+        if _inside(target, DATA) and any(e['id'] == item for e in local_edit_files()):
+            return target
+        raise Fail('bad_slot')
     found = None
     if STATE.get('console') and re.fullmatch(r'[0-9]{8}-[0-9]{6}', item):
         found = snapshot_history().get(item)
@@ -6923,6 +7048,168 @@ def backup_slots(session):
     return {name: s['title'] for name, s in backup_saves(session).items()}
 
 
+def checkpoint_info(folder, data=None):
+    """Only our explicit copies have a manifest. Older local edits stay readable."""
+    path = folder / 'checkpoint.json'
+    try:
+        if path.is_symlink():
+            raise ValueError()
+        try:
+            size = path.stat().st_size
+        except FileNotFoundError:
+            return None
+        if not path.is_file() or size > 65536:
+            raise ValueError()
+        info = json.loads(path.read_text('utf-8'))
+        if (info['v'] != 1 or type(info['original']) is not bool or not isinstance(info['changes'], list)
+                or len(info['changes']) > 60 or any(not isinstance(c, str) or len(c) > 120 for c in info['changes'])
+                or not re.fullmatch('[a-f0-9]{64}', info['sha256'])
+                or (data is not None and hashlib.sha256(data).hexdigest() != info['sha256'])):
+            raise ValueError()
+        return info
+    except (OSError, KeyError, TypeError, ValueError, RecursionError):
+        raise Fail('invalid_recovery_file') from None
+
+
+def checkpoint_limit():
+    """The optional cap only applies to explicit new checkpoints. It never evicts files."""
+    path = DATA / 'checkpoint-limit.json'
+    try:
+        if path.is_symlink():
+            raise ValueError()
+        try:
+            if path.stat().st_size > 512 or not path.is_file():
+                raise ValueError()
+        except FileNotFoundError:
+            return {'limit': 0, 'revision': ''}
+        cfg = json.loads(path.read_text('utf-8'))
+        if (not isinstance(cfg, dict) or set(cfg) != {'limit', 'revision'} or type(cfg['limit']) is not int
+                or not 0 <= cfg['limit'] <= 10000 or not re.fullmatch('[a-f0-9]{24}', cfg['revision'])):
+            raise ValueError()
+        return cfg
+    except (OSError, ValueError, TypeError, RecursionError):
+        raise Fail('checkpoint_settings') from None
+
+
+def set_checkpoint_limit(body):
+    if (not isinstance(body, dict) or set(body) != {'limit', 'revision'}
+            or type(body['limit']) is not int or not 0 <= body['limit'] <= 10000):
+        raise Fail('bad_request')
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        if checkpoint_limit()['revision'] != body['revision']:
+            raise Fail('selection_changed')
+        cfg = {'limit': body['limit'], 'revision': secrets.token_hex(12)}
+        try:
+            write_whole(DATA / 'checkpoint-limit.json', json.dumps(cfg), sync=True)
+        except OSError as exc:
+            raise Fail('checkpoint_settings') from exc
+        return cfg
+
+
+def local_checkpoint(body):
+    """Create one independent library entry without opening it or changing the session."""
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        if (not STATE.get('localEdit') or STATE.get('xboxCloudSession') or STATE.get('encrypted')
+                or len(STATE['slots']) != 1 or type(body.get('original')) is not bool):
+            raise Fail('selection_changed')
+        slot = STATE['slots'][0]
+        source = Path(STATE['session'])
+        root = DATA / 'decrypted-edits'
+        if source.parent != root or not _inside(source, DATA):
+            raise Fail('bad_slot')
+        original = body['original'] or not slot['modified']
+        name, data = export_save({'selectionId': [body.get('selectionId')], 'slot': [body.get('slot')]},
+                                 original=original)
+        digest = hashlib.sha256(data).hexdigest()
+        # Dedupe within the same source, never conflate two accounts or platform containers.
+        identity = hashlib.sha256((source.name + '/' + name + '/' + digest).encode('ascii')).hexdigest()[:24]
+        dest = root / identity
+        if dest.exists() or dest.is_symlink():
+            path = dest / 'edited' / name
+            if (not _inside(dest, DATA) or not _inside(path.parent, dest) or path.is_symlink()
+                    or not checkpoint_info(dest, data) or not path.is_file() or path.stat().st_size != len(data)
+                    or path.read_bytes() != data):
+                raise Fail('invalid_recovery_file')
+            return {'id': identity, 'duplicate': True}
+        limit = checkpoint_limit()['limit']
+        if limit:
+            copies = {x['id'] for x in local_edit_files() if x['checkpoint']}
+            if len(copies) >= limit:
+                raise Fail('checkpoint_limit')
+        changes = [] if original else [str(c.get('label') or c.get('kind') or '')[:120]
+                                       for c in (slot.get('changes') or [])[:60]]
+        info = {'v': 1, 'original': original, 'sha256': digest, 'changes': changes}
+        temp = root / ('.checkpoint-' + secrets.token_hex(12))
+        try:
+            temp.mkdir(mode=0o700)
+            (temp / 'edited').mkdir()
+            write_whole(temp / 'edited' / name, data, sync=True)
+            write_whole(temp / 'checkpoint.json', json.dumps(info, ensure_ascii=False), sync=True)
+            if slot.get('savedAt'):
+                write_whole(temp / SAVED_AT, str(slot['savedAt']), sync=True)
+            slotnotes.write_key_file(temp, file_note_key(source, name))
+            parent = read_from_download(source)
+            if parent:
+                write_whole(temp / FROM_DOWNLOAD, parent, sync=True)
+            if STATE.get('platform'):
+                if not _inside(source / 'platform', source):
+                    raise Fail('invalid_recovery_file')
+                for path in ('platform', 'platform/info.json', 'platform/container.asav', 'platform/base.zip'):
+                    if (source / path).is_symlink():
+                        raise Fail('bad_slot')
+                platform = platform_reload(source)
+                if not platform:
+                    raise Fail('invalid_recovery_file')
+                platform_keep(temp, name, data, platform)
+            checkpoint_info(temp, (temp / 'edited' / name).read_bytes())
+            os.replace(temp, dest)
+            sync_dir(root)
+        except OSError as exc:
+            raise Fail('history_write_failed') from exc
+        finally:
+            if temp.exists():
+                shutil.rmtree(temp, ignore_errors=True)
+        return {'id': identity, 'duplicate': False}
+
+
+def checkpoint_revision(key, name, info):
+    """Bind the confirmation to the exact version listed, without exposing the save digest."""
+    stamp = '/'.join((key, name, info['sha256'], str(info['original'])))
+    return hashlib.sha256(stamp.encode('ascii')).hexdigest()[:24]
+
+
+def export_checkpoint(body):
+    """Read an explicit local copy without opening or rewriting a session."""
+    if (not isinstance(body, dict) or set(body) != {'id', 'name', 'revision'}
+            or not all(isinstance(value, str) for value in body.values())
+            or not re.fullmatch('[a-f0-9]{24}', body['id'])
+            or not re.fullmatch(r'SARC[0-9]{4}|memory\.dat', body['name'])):
+        raise Fail('bad_request')
+    key, name = body['id'], body['name']
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        folder = DATA / 'decrypted-edits' / key
+        path = folder / 'edited' / name
+        try:
+            if (not _inside(path.parent, DATA) or path.is_symlink() or not path.is_file()
+                    or (folder / ENC_DIR).exists() or not 0 < path.stat().st_size <= MAX_RECOVERY):
+                raise Fail('invalid_recovery_file')
+            with path.open('rb') as source:
+                data = source.read(MAX_RECOVERY + 1)
+        except OSError:
+            raise Fail('invalid_recovery_file') from None
+        info = checkpoint_info(folder, data)
+        if not info or checkpoint_revision(key, name, info) != body['revision']:
+            raise Fail('selection_changed')
+    validate_recovery(data)
+    return name, data
+
+
 def local_edit_files():
     """The files edited on their own: {'id', 'name', 'modified', 'platform', 'savedAt', 'encrypted'}, platform being where
     a save opened from another platform came from (its platform/info.json), else None, savedAt when the PS5 wrote the
@@ -6932,6 +7219,8 @@ def local_edit_files():
     entries = []
     for f in (DATA / 'decrypted-edits').glob('*/edited/*'):
         if re.fullmatch(r'SARC[0-9]{4}|memory\.dat', f.name) and re.fullmatch('[0-9a-f]{24}', f.parents[1].name):
+            if f.is_symlink() or not f.is_file() or not _inside(f.parent, DATA):
+                continue
             try:
                 source = json.loads((f.parents[1] / 'platform' / 'info.json').read_text('utf-8')).get('source')
             except (OSError, ValueError, AttributeError):
@@ -6940,9 +7229,16 @@ def local_edit_files():
                 saved = savetimes.checked((f.parents[1] / SAVED_AT).read_text('ascii').strip())
             except (OSError, ValueError):
                 saved = None
+            try:
+                info = checkpoint_info(f.parents[1])
+                if info:
+                    info = {'original': info['original'], 'changes': info['changes'],
+                            'revision': checkpoint_revision(f.parents[1].name, f.name, info)}
+            except Fail:
+                info = {'invalid': True}
             key = file_note_key(f.parents[1], f.name)
-            entries.append({'id': f.parents[1].name, 'name': f.name, 'modified': int(f.stat().st_mtime),
-                            'platform': source if source in ('ps5', 'xbox', 'victory', 'whiplash', 'pcport', 'vodka') else None, 'savedAt': saved,
+            entries.append({'id': f.parents[1].name, 'name': f.name, 'modified': int(f.stat().st_mtime), 'size': f.stat().st_size,
+                            'checkpoint': info, 'platform': source if source in ('ps5', 'xbox', 'victory', 'whiplash', 'pcport', 'vodka') else None, 'savedAt': saved,
                             'encrypted': (f.parents[1] / ENC_DIR / 'info.json').is_file(),
                             'noteKey': key, 'note': note_store().get(key)})      # 1.58.0 (#306): its own name and note
     return sorted(entries, key=lambda e: e['modified'], reverse=True)
@@ -6986,6 +7282,84 @@ def _inside(target, root):
         return False
 
 
+# History labels describe one copy, unlike slot notes (which follow a slot).
+# Store them outside the saves and transfer folders. Never treat a damaged
+# index as an empty list of protections.
+HISTORY_ID = re.compile(r'(?:[0-9a-f]{24}|[0-9a-fA-F]{12}/[0-9]{8}-[0-9]{6}(?:/[0-9a-f]{24})?)')
+
+
+def history_notes():
+    path = DATA / 'save-history.json'
+    try:
+        if path.is_symlink():
+            raise ValueError()
+        data = json.loads(path.read_text('utf-8'))
+        rows = data['entries']
+        if data['v'] != 1 or not isinstance(rows, dict):
+            raise ValueError()
+        for key, row in rows.items():
+            if (not HISTORY_ID.fullmatch(key) or not isinstance(row, dict)
+                    or set(row) != {'name', 'note', 'protected', 'version'}
+                    or type(row['protected']) is not bool
+                    or not all(isinstance(row[k], str) for k in ('name', 'note', 'version'))
+                    or not re.fullmatch('[a-f0-9]{24}', row['version'])):
+                raise ValueError()
+        return rows
+    except FileNotFoundError:
+        return {}
+    except (OSError, KeyError, TypeError, ValueError, RecursionError):
+        raise Fail('history_unreadable') from None
+
+
+def write_history_notes(rows):
+    try:
+        write_whole(DATA / 'save-history.json', json.dumps({'v': 1, 'entries': rows}), sync=True)
+    except OSError as exc:
+        raise Fail('history_write_failed') from exc
+
+
+def update_history_note(body):
+    key = body.get('id')
+    if not isinstance(key, str) or not HISTORY_ID.fullmatch(key) or type(body.get('protected')) is not bool:
+        raise Fail('bad_slot')
+    try:
+        row = dict(name=slotnotes.clean(body['name'], slotnotes.NAME_MAX),
+                   note=slotnotes.clean(body['note'], slotnotes.NOTE_MAX),
+                   protected=body['protected'], version=secrets.token_hex(12))
+    except (KeyError, slotnotes.NoteError):
+        raise Fail('bad_slot') from None
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        folder = kept_folder(key)
+        if not _inside(folder, DATA):
+            raise Fail('bad_slot')
+        rows = history_notes()
+        if rows.get(key, {}).get('version', '') != body.get('version'):
+            raise Fail('selection_changed')
+        rows[key] = row
+        write_history_notes(rows)
+        return row
+
+
+def history_deletion(kind, target):
+    """Check under LOCK, before closing any open session or removing anything."""
+    if kind == 'edited':
+        key = target.name
+    else:
+        source = source_snapshot(target)
+        key = source.parent.parent.name + '/' + source.name
+        if kind == 'recovery':
+            key += '/' + target.name
+    rows = history_notes()
+    removed = [k for k in rows if k == key or k.startswith(key + '/')]
+    if any(rows[k]['protected'] for k in removed):
+        raise Fail('history_protected')
+    for k in removed:
+        del rows[k]
+    return rows if removed else None
+
+
 def delete_local_item(kind, item_id):
     """POST /api/local-delete (pull request #88, NexusRisen; loopback only, as every /api/local- path is): delete from
     this computer a file edited on its own ('edited', its 24-hex id), a download ('download': "<date>" with a PS5
@@ -7010,6 +7384,7 @@ def delete_local_item(kind, item_id):
                 raise Fail('bad_slot')
             if not _inside(target, DATA / ('decrypted-edits' if kind == 'edited' else 'consoles')):
                 raise Fail('bad_slot')
+            remaining = history_deletion(kind, target)
             target_res = target.resolve()
             if STATE.get('localEdit') and STATE.get('session') and Path(STATE['session']).resolve() == target_res:
                 STATE.update(LOCAL_PREVIOUS, localEdit=False)
@@ -7028,6 +7403,7 @@ def delete_local_item(kind, item_id):
                 raise Fail('bad_slot')
             if not _inside(target, DATA / ('decrypted-edits' if kind == 'edited' else 'consoles')):
                 raise Fail('bad_slot')
+            remaining = history_deletion(kind, target)
             target_res = target.resolve()
             if not STATE.get('localEdit') and STATE.get('session') and source_snapshot(Path(STATE['session'])).resolve() == target_res:
                 _clear_session_fields(STATE)
@@ -7054,6 +7430,7 @@ def delete_local_item(kind, item_id):
                 raise Fail('bad_slot')
             if not _inside(target, DATA / ('decrypted-edits' if kind == 'edited' else 'consoles')):
                 raise Fail('bad_slot')
+            remaining = history_deletion(kind, target)
             target_res = target.resolve()
             if not STATE.get('localEdit') and STATE.get('session') and Path(STATE['session']).resolve() == target_res:
                 _clear_session_fields(STATE)
@@ -7070,6 +7447,11 @@ def delete_local_item(kind, item_id):
                 pass
         try:
             shutil.rmtree(target)
+            if remaining is not None:
+                try:
+                    write_history_notes(remaining)
+                except Fail:
+                    log('The copy was deleted but its local history label could not be removed.')
         except OSError as exc:
             raise Fail('delete_failed', str(exc)) from exc
 
@@ -7079,7 +7461,7 @@ def local_result(slot):
     return output if output.exists() else Path(slot['dir']) / slot['inner']
 
 
-def export_save(query):
+def export_save(query, *, original=False):
     """Snapshot one decrypted story save. Never fall back to the original when a committed edit is missing."""
     with LOCK:
         if not STATE.get('session') or not STATE.get('selectionId') or query.get('selectionId') != [STATE['selectionId']]:
@@ -7099,7 +7481,7 @@ def export_save(query):
         folder = root / 'dec' / name
         if Path(slot['dir']) != folder:
             raise Fail('bad_slot')
-        if slot['modified']:
+        if slot['modified'] and not original:
             folder = root / 'edited' if STATE.get('localEdit') else root / 'mod' / name
         path = folder / inner
         try:
@@ -7241,6 +7623,14 @@ def crypto_kw(key, op, check=None, progress=True, report=None):
         if isinstance(w, dict) and w.get('why') in ('closed', 'limited'):
             # 1.59.4: waiting for GarlicSaves (its free queue closed, or its limit) with the backup service busy too
             entry['wait'] = {'why': w['why'], 'waiting': w['waiting'] if isinstance(w.get('waiting'), int) else None}
+            # 1.68.0 (velofreewait-168): the ordered fallback services the job cycles through (Velocity, then the Save
+            # Garage backup), and which one is being tried right now, so the page's service rail and words name it and
+            # don't read as idling on a closed GarlicSaves queue. Only present when there is more than one (a chain).
+            svcs = w.get('services')
+            if isinstance(svcs, (list, tuple)) and len(svcs) > 1:
+                entry['wait']['services'] = [str(s) for s in svcs if s]
+                if w.get('now'):
+                    entry['wait']['now'] = str(w['now'])
         again = info.get('backupIn')
         if isinstance(w, dict) and isinstance(again, int) and not isinstance(again, bool) and again >= 0:
             entry['backupIn'] = again           # 1.62.0: the busy backup is asked again in this many seconds
@@ -8601,6 +8991,7 @@ def encrypt_for_send(sess):
         stage('preparing', slotFile=None, slotIndex=None, slotCount=None)
     if not backup_ready(sess, STATE['user']['id'], STATE['title'], STATE['entryId']):
         raise Fail('incomplete_backup')
+    transfer_confirmed('backup_checked')
     return len(todo)
 
 
@@ -8701,6 +9092,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
     completed = set()
     if not total:
         raise Fail('upload_incomplete', 'empty manifest')
+    transfer_confirmed('manifest_ready')
     env = {'DT_METADATA': str(up / 'generated-metadata.db'), 'DT_ASSETS': str(assets), 'DT_MANIFEST': str(up / 'generated-upload-manifest.json'),
            'DT_UPLOAD_KIND': 'save', 'DT_LOG': str(up / 'dt-source.log'), 'DT_PAIRING_PREFIX': str(prefix_path()), 'DT_EXPECTED_HOST_ID': c['hostId'],
            'DT_AUTO_POWER': '1', 'DT_PORT': str(DT_PORTS['command']), 'DT_DATA_PORT': str(DT_PORTS['data']),
@@ -9031,6 +9423,8 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
             waiting_for_data = not data_seen
         elif '[data] connection from' in low:
             data_seen = True
+            if not files:
+                transfer_confirmed('data_connected')
             waiting_for_data, disconnects, no_global_ipv6 = False, 0, False
             if (fell_back or auto_ipv4) and 'over IPv4' in connection_note(line):
                 remember_ipv4(c, worked=True)
@@ -9092,6 +9486,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
             if key not in completed:
                 completed.add(key)
                 files = len(completed)
+                transfer_confirmed('all_receipts' if files == total else 'some_receipts')
                 streaming = True
                 if files == total and all_at is None:
                     all_at = time.monotonic()
@@ -9385,6 +9780,7 @@ def public_state(polling=False):
         s['rememberPairing'] = remember_pairing()
         s['canQuit'] = DESKTOP
         s['shell'] = SHELL or None
+        s['webEdit'] = WEBEDIT                           # webedit-168: the hosted upload/edit/download page (no console, network or crypto)
         s['version'] = VERSION
         s['update'] = update_state()
         s['garlic'] = garlic_state()
@@ -10810,10 +11206,26 @@ class H(BaseHTTPRequestHandler):
             if TOKEN and not path.startswith('/api/') and self._local_only(token=False):
                 return self._send(403, raw=CLOSED_PAGE, ctype='text/html; charset=utf-8')
             return self._send(403, {'error': 'forbidden'})
+        if WEBEDIT and path == '/api/webedit/download':      # webedit-168: the edited decrypted save goes back out
+            with LOCK:
+                if not STATE.get('localEdit') or not STATE.get('slots'):
+                    return self._send(404, {'error': 'no_session'})
+                slot = STATE['slots'][0]
+            try:
+                data = local_result(slot).read_bytes()
+            except OSError:
+                return self._send(404, {'error': 'no_session'})
+            return self._send(200, raw=data, ctype='application/octet-stream',
+                              headers={'Content-Disposition': content_disposition(slot['inner']), 'X-Content-Type-Options': 'nosniff'})
+        if WEBEDIT and webedit_refused(path):               # webedit-168b: allowlist (deny-first) of the edit and read endpoints
+            return self._send(403, {'error': 'web_edit_disabled'})
         if path.startswith('/api/editor-example/'):
             try:
                 import editor_example
-                return self._send(200, editor_example.response(sys.modules[__name__], path[len('/api/editor-example/'):], parse_qs(url.query)))
+                private = TOKEN and REQUEST.loopback and SHELL == 'macos/1.0' and not WEBEDIT
+                return self._send(200, editor_example.response(
+                    sys.modules[__name__], path[len('/api/editor-example/'):], parse_qs(url.query),
+                    private_root=DATA if private else None))
             except KeyError:
                 return self._send(404, {'error': 'not_found'})
             except Exception as e:
@@ -10858,7 +11270,16 @@ class H(BaseHTTPRequestHandler):
             mine = draft_keys()
             return self._send(200, {'drafts': draft_store().get([k for k in keys if k in mine])})
         if path == '/api/local-library':
-            return self._send(200, {'files': local_edit_files()})
+            files = local_edit_files()
+            try:
+                labels = history_notes()
+            except Fail:
+                labels = None  # still allow access to the saves
+            try:
+                capacity = checkpoint_limit()
+            except Fail:
+                capacity = None
+            return self._send(200, {'files': files, 'history': labels, 'capacity': capacity})
         if path == '/api/local-history':
             with LOCK:
                 history = snapshot_history()
@@ -11036,6 +11457,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=garment_catalog())
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': self._why(e)})
+        if path == '/api/garment-search':
+            return self._send(200, raw=garment_search())
         if path == '/api/garment-names':              # the garments' names in the page's language (static, display only)
             try:
                 lang = (parse_qs(url.query).get('lang') or [''])[0]
@@ -11068,7 +11491,7 @@ class H(BaseHTTPRequestHandler):
             if model.parent != folder:
                 return self._send(404, {'error': 'not_found'})
             if name in mmhq.MADE and not (name == 'index.json' and parse_qs(url.query).get('installed') == ['1']):
-                model = mmhq.studio_index(DATA, folder, name)
+                model = mmhq.studio_index(folder.parent, folder, name)
             if model is None or not model.is_file():
                 return self._send(404, {'error': 'not_found'})
             ctype = mimetypes.guess_type(name)[0] or 'application/octet-stream'
@@ -11325,6 +11748,8 @@ class H(BaseHTTPRequestHandler):
     def _do_post(self):
         if not self._local_only():
             return self._send(403, {'error': 'forbidden'})
+        if WEBEDIT and webedit_refused(urlsplit(self.path).path):      # webedit-168b: allowlist (deny-first), no console/network/crypto/host/filesystem
+            return self._send(403, {'error': 'web_edit_disabled'})
         if urlsplit(self.path).path.startswith('/api/editor-example/'):
             return self._send(403, {'error': 'preview_read_only'})
         try:
@@ -11400,12 +11825,36 @@ class H(BaseHTTPRequestHandler):
                         break
                     left -= len(got)
                 raise Fail('draft_too_big')
+            if urlsplit(self.path).path in ('/api/creations', '/api/local-community') and n > 160 * 1024:
+                raise Fail('bad_request')
             if urlsplit(self.path).path == '/api/studio-presets' and n > 16 * 1024 * 1024:
                 raise Fail('bad_request')
             if n > MAX_JSON_BODY:
                 raise Fail('bad_request', 'Content-Length %d' % n)
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
+            if path == '/api/local-community':
+                import community_client
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback or not community_client.enabled():
+                    raise Fail('forbidden')
+                try:
+                    return self._send(200, community_client.request(body))
+                except ValueError:
+                    raise Fail('community_failed')
+            if path == '/api/creations':
+                import creations
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                    raise Fail('forbidden')
+                try:
+                    result = creations.request(DATA, body)
+                    if os.environ.get('SAVEGARAGE_COMMUNITY_PORT'):
+                        import community_client
+                        result.update(community=community_client.enabled(), publisher=community_client.publisher())
+                    return self._send(200, result)
+                except ValueError as exc:
+                    raise Fail('creation_conflict' if str(exc) == 'creation_conflict' else 'invalid_creation')
+                except (sqlite3.Error, OSError):
+                    raise Fail('creation_storage')
             if path == '/api/studio-presets':
                 import studio_presets
                 if not ipaddress.ip_address(self.client_address[0]).is_loopback or not isinstance(body, dict):
@@ -11441,7 +11890,7 @@ class H(BaseHTTPRequestHandler):
                         except folder_picker.PickerError as exc:
                             raise Fail(str(exc))
                     elif path.endswith('/locations'):
-                        result = car_models.locations(DATA, body.get('path'))
+                        result = car_models.locations(DATA, body.get('path'), mode=body.get('mode', 'install'))
                     elif path.endswith('/clear-archive'):
                         result = car_models.clear_archive(DATA)
                     elif path.endswith('/cancel'):
@@ -11449,7 +11898,7 @@ class H(BaseHTTPRequestHandler):
                     elif path.endswith('/discard'):
                         result = car_models.discard_partial(DATA)
                     elif path.endswith('/import'):
-                        result = car_models.start_import(str(body.get('path') or ''), DATA)
+                        result = car_models.start_import(str(body.get('path') or ''), DATA, destination=body.get('destination'))
                     else:
                         result = mmhq.ls(str(body.get('path') or ''))
                     return self._send(200, result)
@@ -11493,6 +11942,14 @@ class H(BaseHTTPRequestHandler):
                                saved_at=saves[name]['savedAt'], note_key=download_note_key(session, name),
                                from_download=backup)
                 return self._send(200, public_state())
+            if path == '/api/local-checkpoint-limit':
+                return self._send(200, set_checkpoint_limit(body))
+            if path == '/api/local-checkpoint-export':
+                name, data = export_checkpoint(body)
+                return self._send(200, raw=data, ctype='application/octet-stream',
+                                  headers={'Content-Disposition': 'attachment; filename="%s"' % name})
+            if path == '/api/local-checkpoint':
+                return self._send(200, local_checkpoint(body))
             if path == '/api/local-reopen':
                 entry = next((e for e in local_edit_files() if e['id'] == body.get('id')), None)
                 if not entry:
@@ -11502,7 +11959,9 @@ class H(BaseHTTPRequestHandler):
                     raise Fail('invalid_recovery_file')
                 kept = platform_reload(DATA / 'decrypted-edits' / entry['id'])
                 enc = DATA / 'decrypted-edits' / entry['id'] / ENC_DIR       # opened from an encrypted image: still exportable
-                open_decrypted(entry['name'], saved.read_bytes(), (kept or {}).get('info', {}).get('title') or enc_title(enc) or '',
+                data = saved.read_bytes()
+                checkpoint_info(saved.parents[1], data)
+                open_decrypted(entry['name'], data, (kept or {}).get('info', {}).get('title') or enc_title(enc) or '',
                                kept, saved_at=entry['savedAt'], encrypted=enc if entry['encrypted'] else None,
                                note_key=file_note_key(DATA / 'decrypted-edits' / entry['id'], entry['name']),
                                from_download=read_from_download(DATA / 'decrypted-edits' / entry['id']))
@@ -11527,6 +11986,8 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/local-close':
                 close_decrypted(body.get('selectionId'))
                 return self._send(200, public_state())
+            if path == '/api/local-history-note':
+                return self._send(200, update_history_note(body))
             if path == '/api/local-delete':
                 delete_local_item(body.get('kind'), body.get('id'))
                 return self._send(200, {'ok': True, 'state': public_state()})
@@ -11560,7 +12021,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, winfirewall.disable_blocks(ids, FW_PROGRAM))
             if STATE.get('localEdit'):
                 xbox_multi = STATE.get('xboxCloudSession') and path in ('/api/patch-many', '/api/copy-edits')
-                if path not in ('/api/patch', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
+                if path not in ('/api/patch', '/api/character-preview', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
                                 '/api/restore', '/api/update/check', '/api/update/settings', '/api/update/restart', '/api/update/install',
                                 '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/garage/share', '/api/charlooks/check',
                                 '/api/charlooks/custom',   # 1.65.0 (kerosene-165): session store only, nothing written to the save
@@ -11763,6 +12224,13 @@ class H(BaseHTTPRequestHandler):
                 except savedit.SaveError:
                     raise Fail('bad_request')
                 return self._send(200, {'edits': savedit.stunt_edits(savedit.section(slot_bytes(slot), money.SEC_STAT), ids, opts, picks)})
+            if path == '/api/character-preview':
+                if not STATE.get('session') or not STATE.get('selectionId') or body.get('selectionId') != STATE['selectionId']:
+                    raise Fail('selection_changed')
+                slot = slot_by_file(body.get('file') or '')
+                if not slot:
+                    raise Fail('no_slot')
+                return self._send(200, character_preview(slot, body.get('edits')))
             if path == '/api/preview':                 # the 100% checklist after the edits picked so far (nothing is written)
                 slot = slot_by_file(body.get('file') or '')
                 if not slot:

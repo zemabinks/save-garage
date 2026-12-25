@@ -131,14 +131,13 @@ class WardrobeOtherClothing(unittest.TestCase):
         self.assertIn('const force = needsAllow ? {allowUnwritten: true} : {}', BUILDER)
 
     def test_big_red_warning_present_and_uses_the_red_token(self):
-        # the wardrobe contract forbids non-wdx- classes, so this surface uses a wdx- class styled with the project's
-        # existing red token (--sg-sign-red), not a new colour, instead of the shared .callout.danger class
-        self.assertIn(WARN_HEAD, OTHER)
-        self.assertIn(WARN_BODY, OTHER)
-        self.assertIn('wdx-oc-force-warn', OTHER)
-        self.assertIn('role="alert"', OTHER)
-        self.assertIn('.wdx-oc-force-warn', OTHER_CSS)
-        self.assertIn('var(--sg-sign-red)', OTHER_CSS)
+        # In 1.68 the red summary stays visible and expands the warning.
+        start = OTHER.index('wdx-oc-cautionfold')
+        fold = OTHER[start:OTHER.index('</details>', start)]
+        self.assertIn(WARN_HEAD, fold[:fold.index('</summary>')])
+        self.assertIn('role="alert"', fold)
+        self.assertIn(WARN_BODY, fold[fold.index('</summary>'):])
+        self.assertIn('.wdx-oc-cautionfold > summary { color: var(--sg-sign-red-text)', OTHER_CSS)
 
 
 class SkinOrFullBehindExperimental(unittest.TestCase):

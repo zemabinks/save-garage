@@ -24,7 +24,7 @@
   const shared = new Set(['items/catalog', 'garage/catalog', 'garage/mods', 'garage/partswap', 'garments', 'garment-names',
     'models3d', 'modded-looks', 'charlooks/presets', 'charlooks/hash', 'barber/catalog', 'mymods/hq']);
   const originalFetch = window.fetch.bind(window);
-  const refused = () => new Response(JSON.stringify({error: 'preview_read_only', detail: 'Built-in example. Nothing can be saved or sent.'}), {status: 403, headers: {'Content-Type': 'application/json'}});
+  const refused = () => new Response(JSON.stringify({error: 'preview_read_only', detail: 'Editor preview. Nothing can be saved or sent.'}), {status: 403, headers: {'Content-Type': 'application/json'}});
   window.fetch = (input, options) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href);
     const method = String(options?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
@@ -41,7 +41,7 @@
   // The actual controls remain in the page; the actions that leave the example are visibly unavailable.
   const blocked = '[data-act="save"], [data-act="save-all"], [data-act="save-rest"], [data-act="local-export"], [data-act="local-close"], [data-act="download"], [data-act="upload"], [data-act="restore"], input[type="file"]';
   const protect = () => {
-    for (const el of document.querySelectorAll(blocked)) { el.disabled = true; el.title = 'Built-in example: saving and sending are unavailable.'; }
+    for (const el of document.querySelectorAll(blocked)) { el.disabled = true; el.title = 'Editor preview: saving and sending are unavailable.'; }
     for (const el of document.querySelectorAll('[data-editor-preview]')) el.hidden = true;
   };
   document.addEventListener('click', e => {

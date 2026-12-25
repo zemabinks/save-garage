@@ -17,9 +17,16 @@ const assert = require('node:assert/strict');
     const app = read('app.js'), at = app.lastIndexOf('  takeCarry();');
     assert(at > 0);
     const fixture = app.slice(0,at) + `
-      S.state = {version:'1.64.0-dev.1',job:{status:'error',stage:'console_connected'}};
+      S.state = {version:'1.64.0-dev.1',job:{id:5,status:'error',stage:'console_connected'}};
       S.shownView = 'connect';
-      main.innerHTML = '<div class="pb-job">' + problemCard({code:'pair_failed', detail:'Private 10.1.1.2 /Users/private 12345678'}) + '</div>';
+      main.innerHTML = '<div class="pb-job" data-pb-key="job|5|pair_failed">' + problemCard({code:'pair_failed', detail:'Private 10.1.1.2 /Users/private 12345678'}) + '</div>';
+      window.testTransfer = () => {
+        S.shownView = 'send';
+        S.state.job = {id:6,kind:'upload',status:'error',stage:'waiting_receipts',lastConfirmed:'all_receipts',
+          progress:{files:3,total:3},error:{code:'upload_unconfirmed',detail:'Private 10.1.1.2 /Users/private 12345678'}};
+        main.innerHTML = '<div data-job="upload"></div>';
+        renderJob();
+      };
       Object.defineProperty(navigator, 'clipboard', {value:{writeText: async t => {window.copied=t;}}});
     })();`;
     await page.context().route('**/*', route => {
@@ -64,6 +71,21 @@ const assert = require('node:assert/strict');
     await page.locator('[data-act="pb-copy"]').click();
     assert.equal(await page.evaluate(()=>window.copied),details);
     await page.locator('.pb-card summary').click();
+    await page.evaluate(()=>window.testTransfer());
+    const summary=page.locator('.transfer-summary');
+    assert.match(await summary.innerText(),/Transfer completion is unconfirmed/);
+    assert.match(await summary.innerText(),/Transfer confirmation/);
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await shot('transfer');
+    await report.click();
+    const diagnostic = await d.locator('textarea').inputValue();
+    assert.match(diagnostic,/waiting_receipts.*all_receipts/);
+    assert.doesNotMatch(diagnostic,/private|10\.1\.1|12345678/i);
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>{document.querySelector('.pb-job').dataset.pbKey='local|5';});
+    await report.click();
+    assert.doesNotMatch(await d.locator('textarea').inputValue(),/waiting_receipts|all_receipts/);
+    await page.keyboard.press('Escape');
     await page.locator('footer [data-act="fork-feedback"]').click();
     await d.waitFor();
     await shot('feedback');

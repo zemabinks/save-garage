@@ -707,6 +707,53 @@ def _plan(recs, adds, clears, places, have=None):
 
 
 # ---------------------------------------------------------------- read
+def equipment_slots(save):
+    """Read the three documented equipment wheel categories, never a trunk assignment.
+
+    docs/outfit-notes.md identifies the ScriptSaveBlock wrapper and inventory owners.
+    PlayerSavedOutfits character hashes and CodeSaveBlock are different structures.
+    Ignore unknown categories and refuse to claim an empty slot from ambiguous data.
+    """
+    section = 0xe20d2759
+    groups = {0x851ebbd3: 'hats', 0x3d13303b: 'glasses', 0x04d4c7f4: 'masks'}
+    owners = {v: k for k, v in guns.INVENTORY_ID.items() if k in ('lucia', 'jason')}
+    result = {'lucia': [], 'jason': [], 'unclassified': 0}
+    try:
+        text = save.text(section)
+        start = 0
+        for key in ('$0x24d043f2', fl.key(section), '$0x45a134ec', '$0x49c1a68a'):
+            start, = [a for k, a, _ in fl.members(text, start) if k == key]
+        rows = fl.elements(text, start)
+        if not rows or len(rows) > 256:
+            return None
+        for a, _ in rows:
+            fields = fl.members(text, a)
+            values = {}
+            for key, lo, hi in fields:
+                if key not in ('$0x3e226822', '$0x91e5dfe8', '$0x063fa3f2'):
+                    continue
+                if key in values or hi - lo > 11:
+                    return None
+                value = json.loads(text[lo:hi])
+                if type(value) is not int or not -(2**31) <= value < 2**32:
+                    return None
+                values[key] = value & 0xffffffff
+            owner = owners.get(values['$0x3e226822'])
+            group = groups.get(values['$0x91e5dfe8'])
+            item = values['$0x063fa3f2']
+            if not owner or not group:
+                result['unclassified'] += 1
+                continue
+            slots = result[owner]
+            number = 1 + sum(r['group'] == group for r in slots)
+            if number > 3:
+                return None
+            slots.append({'group': group, 'number': number, 'item': '%08x' % item if item else None})
+    except (money.SaveError, fl.FeatureError, ValueError, TypeError, IndexError, KeyError, RecursionError):
+        return None
+    return result if result['lucia'] or result['jason'] else None
+
+
 def read(b):
     """The outfits each character can be given, for the page (GET /api/items' 'outfits'): per outfit its name (the game's
     text for its label; None without one: the page calls it "Outfit" and its number) and 'variant' (hood_up or hood_down
@@ -814,7 +861,7 @@ def read(b):
                                          'photoLocked': photo_locked(label),
                                          'trunkPieces': trunk_pieces(kits), 'kits': [{'id': g, 'state': st} for g, st in kits]})
         chars.append(c)
-    return {'feature': FEATURE, 'characters': chars, 'types': D.TYPES, 'slots': len(OUTFIT_SLOTS), 'limit': LIMIT, 'itemLimit': ITEM_LIMIT,
+    return {'feature': FEATURE, 'characters': chars, 'equipmentSlots': equipment_slots(s), 'types': D.TYPES, 'slots': len(OUTFIT_SLOTS), 'limit': LIMIT, 'itemLimit': ITEM_LIMIT,
             'itemMax': ITEM_MAX, 'itemSeen': money.ITEM_SEEN, 'itemHeadroom': ITEM_HEADROOM, 'risk': 'experimental'}
 
 

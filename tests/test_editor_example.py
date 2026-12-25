@@ -88,6 +88,53 @@ class ExampleModels(unittest.TestCase):
                 self.assertNotIn(key, slot)
         json.dumps(state)
 
+    def test_only_authenticated_local_mac_preview_uses_the_private_snapshot(self):
+        import tempfile
+        h = app.H.__new__(app.H)
+        h.client_address = ('127.0.0.1', 12345)
+        h.path = '/api/editor-example/state?file=../../unrelated'
+        h.headers = email.message.Message()
+        h.headers['Host'] = 'localhost'
+        h._send = lambda code, payload: (code, payload)
+        with tempfile.TemporaryDirectory() as td, patch.object(app, 'DATA', Path(td)), \
+             patch.object(app, 'SHELL', 'macos/1.0'), patch.object(app, 'TOKEN', 'preview-test'), \
+             patch.object(app, 'WEBEDIT', False), patch.object(app, 'CACHE', {}), \
+             patch.object(app, 'slot_by_file', side_effect=AssertionError('live slot lookup')):
+            source = Path(td) / 'private-preview.noindex' / 'SARC0002'
+            source.parent.mkdir()
+            source.write_bytes(E.example_bytes())
+            self.assertEqual(h._get()[0], 403)
+            h.headers['X-SaveGarage-Token'] = 'preview-test'
+            for key, value in [('TOKEN', ''), ('SHELL', '')]:
+                with patch.object(app, key, value):
+                    self.assertEqual(h._get()[1]['slots'][0]['inner'], 'SARC0001')
+            code, state = h._get()
+            self.assertEqual(code, 200)
+            self.assertEqual(state['slots'][0]['inner'], 'SARC0002')
+            self.assertTrue(state['privatePreview'])
+            self.assertNotIn(td, json.dumps(state))
+            self.assertFalse(state['readyToUpload'])
+            source.unlink()  # All readers must keep the same immutable snapshot.
+            h.path = '/api/editor-example/garage'
+            self.assertTrue(h._get()[1]['vehicles'])
+            self.assertTrue(all(k[0] == 'editor-example' for k in app.CACHE))
+
+    def test_missing_invalid_or_linked_preview_uses_builtin_example(self):
+        import tempfile
+        for kind in ('missing', 'invalid', 'linked'):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                source = root / 'private-preview.noindex' / 'SARC0002'
+                source.parent.mkdir()
+                if kind == 'invalid':
+                    source.write_bytes(b'broken')
+                if kind == 'linked':
+                    (root / 'other').write_bytes(E.example_bytes())
+                    source.symlink_to(root / 'other')
+                state = E.response(app, 'state', {}, private_root=root)
+                self.assertEqual(state['slots'][0]['inner'], 'SARC0001')
+                self.assertFalse(state.get('privatePreview'))
+
     def test_example_endpoint_never_accepts_a_post(self):
         h = app.H.__new__(app.H)
         h.client_address, h.path, h.command, h.request_version = ('127.0.0.1', 12345), '/api/editor-example/patch', 'POST', 'HTTP/1.1'
@@ -110,6 +157,25 @@ class ExampleModels(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which('node'), 'node unavailable')
 class ExampleTransport(unittest.TestCase):
+    def test_examples_do_not_offer_local_creation_storage(self):
+        js = (ROOT / 'ui/app.js').read_text('utf-8')
+        start = js.index('  function creationButton(')
+        script = js[start:js.index('\n  }', start)+4] + """
+const assert = require('node:assert/strict'), S={editorPreview:false};
+const T = t=>t, esc = t=>t;
+globalThis.SGCreations={};
+assert.match(creationButton(), /My creations/);
+for (const flag of ['SG_EDITOR_EXAMPLE','SG_DEMO']) {
+  globalThis[flag]=true;
+  assert.equal(creationButton(),'');
+  assert.equal(creationButton('vehicle','test'),'');
+  globalThis[flag]=false;
+}
+S.editorPreview=true;
+assert.equal(creationButton(),'');
+"""
+        subprocess.run([shutil.which('node')], input=script, text=True, timeout=30, check=True)
+
     def test_only_a_loaded_example_stops_polling(self):
         js = (ROOT / 'ui/app.js').read_text('utf-8')
         start = js.index('  async function poll()')
@@ -136,7 +202,7 @@ async function api() { if (!calls) throw Error('offline'); return {editorExample
         js = (ROOT / 'ui/app.js').read_text('utf-8')
         start = js.index('  function renderMain() {')
         render = js[start:js.index('\n  }', start) + 4]
-        script = """
+        script = r"""
 const assert = require('node:assert/strict'), handlers = {};
 globalThis.window = {SGPlatformChoice: {getPlatform: () => 'xbox'}};
 globalThis.document = {addEventListener: (type, fn) => { handlers[type] = fn; }};
@@ -163,9 +229,10 @@ function check(step, previews) {
   assert.equal(writes, before, 'unchanged polls must leave focused controls in place');
 }
 check('connect', 1);
-handlers.change({target: {matches: s => s === '[data-xbox-ack]', checked: true}});
-check('connect', 1);
-assert(html.includes('data-xbox-ack checked'));
+// 1.68 removed the experimental checkbox. Polling still preserves Continue.
+assert(!html.includes('data-xbox-ack'));
+assert.match(html, /data-xbox-action="next" *>Continue<\/button>/);
+assert(html.includes('Keep a copy of your save before you send it back.'));
 check('signin', 1);
 check('download', 1);
 check('operations', 0);

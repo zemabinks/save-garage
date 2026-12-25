@@ -1,0 +1,35 @@
+/* Privacy stays independent of theme and text-size resets. */
+.ap-privacy { padding-block: .6rem; border-block: 1px solid var(--sg-line-1); }
+.ap-privacy label { display: flex; align-items: center; gap: .55rem; min-height: 2rem; cursor: pointer; }
+.ap-privacy > label { font-weight: 650; }
+.ap-privacy [data-privacy-options]:not([hidden]) {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  padding-block-start: .45rem; gap: .2rem .75rem; font-size: var(--sg-text-label);
+}
+[data-privacy] #ap-pill { border-color: var(--sg-text-accent); }
+[data-privacy~="console"] :is([data-private="console"], #foot-qr),
+[data-privacy~="accounts"] [data-private="accounts"],
+[data-privacy~="paths"] [data-private="paths"],
+[data-privacy~="diagnostics"] :is([data-private="diagnostics"], details.log, .pb-raw, .log-keys, .gs-live),
+[data-privacy~="titles"] :is([data-private="titles"], .sn-name, .sn-note),
+[data-privacy~="characters"] :is(.npcf-img, .npcf-big),
+[data-privacy~="characters"] :is([data-character-view], [data-w3d-host], [data-b3d-host], [data-oe-npc-host], .npcf) :is(canvas, img, video) {
+  display: none !important;
+}
+[data-private-mask] { display: none; }
+[data-privacy~="console"] [data-private-mask="console"],
+[data-privacy~="accounts"] [data-private-mask="accounts"],
+[data-privacy~="paths"] [data-private-mask="paths"],
+[data-privacy~="titles"] [data-private-mask="titles"] { display: inline; }
+[data-privacy~="console"] :is(#ip, #own-host),
+[data-privacy~="accounts"] :is(#enc-acct, input[autocomplete="username"]),
+[data-privacy~="paths"] :is([data-st-imp-path], .cm-dialog input[type="text"]),
+[data-privacy~="titles"] :is([data-sn-name], [data-sn-note], .history-controls input, .history-dialog input[name="label"], .history-dialog textarea) {
+  --sg-private-input: 1;
+  -webkit-text-security: disc;
+  @supports not (-webkit-text-security: disc) {
+    color: transparent !important;
+    text-shadow: none !important;
+    &::selection { color: transparent; }
+  }
+}

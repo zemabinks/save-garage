@@ -105,10 +105,12 @@ assert.deepEqual(plan(), base);
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_hq_placement_change_rebuilds_the_same_mesh(self):
         placement = section("      sig: pieces.map(", " + '|h:'").split("sig: ", 1)[1]
-        mount = section("    if (hq && !lookOn) { const q0", "    const src = geSource(car);")
+        mount = section("    GE.hqNow = !!(hq && !lookOn", "    const src = geSource(car);")
         code = """
 const assert = require('node:assert/strict');
 const signature = pieces => SIGNATURE;
+const label = {}, main = {querySelector(q){assert.equal(q,'[data-st-paint-layers]');return label}};
+const stPaintCoverage = car => 'mapped '+car.id;
 function route(GE, car, hq, lookOn, m3dQuality, geLoad, cargo=null, stOn=true, ST={}) {
 MOUNT
 }
@@ -126,10 +128,17 @@ function action(a,b) {
   route(GE, car, b, false, ()=>'web', (c, src)=>{assert.equal(src.hq,b); calls.push('load')});
   return calls;
 }
+for (const [hqFailure, look] of [[true,false],[false,true]]) {
+  const GE={hqFailure}, cargo={hidden:true};
+  route(GE,{id:'sample'},first,look,()=>'web',()=>assert.fail('unavailable assembly loaded'),cargo);
+  assert.equal(GE.hqNow,false);
+  assert.equal(cargo.hidden,true);
+}
 assert.deepEqual(action(first, next), ['load']);
 assert.deepEqual(action(next, first), ['load']);
 assert.deepEqual(action(first, build([...base], first.lsig)), []);
 assert.deepEqual(action(first, build([...base], 'other-paint')), ['relook']);
+assert.equal(label.textContent,'mapped sample');
 // A cutaway is offered only for the already loaded, inspected assembly.
 function offered(plan, {busy=false, hover=false, studio=true, covered=true}={}) {
   const cargo={hidden:true}, car={id:'sample',model:'50a8bee2'};
@@ -178,7 +187,8 @@ assert.deepEqual(action(first, build(null, first.lsig)), ['load']);
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_render_shop_rows_and_gates(self):
         vehicles = section('  function stVehicleIds()', '  function stAllCars(X)')
-        code = vehicles + section('  const GE_GROUPS =', '  // 1.57.0 PAINT FINISH') + section(
+        strip = section('  function stStrip(html, refresh)', '  function stEmergencyCount(')
+        code = vehicles + strip + section('  const GE_GROUPS =', '  // 1.57.0 PAINT FINISH') + section(
             '  const ST_GROUPS_HQ =', '  function stInfoHq(') + section(
             '  function stShopExtras(', '  // EXPCODES\' FORK: IMPORT 3D MODELS. A folder')
         code += section('  const ST_PLATE_DESIGN =', '  // EXPCODES\' FORK: TYRE WALL AND TREAD PICTURES')
@@ -894,8 +904,8 @@ assert.deepEqual([enabled,excluded],[35,5]);
         code = section('  const ST_UNNAMED_HIGHLIGHTS =', '  // Use swatches only')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict');
-let store={};
-const stLamp=()=>null,pmStore=()=>store,stLightSaved=()=>[],pmDropEmpty=()=>{},gaTidy=()=>{};
+let store={}, saved={};
+const stLamp=()=>null,pmStore=()=>store,stLightSaved=(_,k)=>saved[k]||[],pmDropEmpty=()=>{},gaTidy=()=>{};
 const stLightOpts=k=>k.endsWith('c')?[[1,'Gold'],[2,'Plain']]:[[3,'Gold'],[4,'Blue']];
 const pick=(k,w)=>stLightPick({file:'fixture'},{kind:'model'},k,w);
 for(const layer of 'PSTQV'){
@@ -911,8 +921,68 @@ for(const layer of 'PSTQV'){
   pick(c,1); pick(h,4); pick(c,1);
   assert.deepEqual(store[key].put,['00000004']);
   assert.equal(store['mg:lt:'+c],undefined);
+  // A second matched colour must not replace a hand-picked highlight.
+  pick(c,1);
+  assert.deepEqual(store[key].put,['00000004']);
+  pick(c,1);
+  pick(h,4);
+  assert.deepEqual(store,{});
+  // A base-only selection must work even when a pair exists.
+  stLightPick({file:'fixture'},{kind:'model'},c,1,false,true);
+  assert.equal(store[key],undefined);
+  assert.deepEqual(store['mg:lt:'+c].put,['00000001']);
+  store={}; saved={[c]:[2],[h]:[4]};
+  pick(c,1);
+  assert.equal(store[key],undefined);
+  assert.deepEqual(store['mg:lt:'+c].put,['00000001']);
+  saved={};
 }
 """, text=True, check=True)
+
+    @unittest.skipUnless(shutil.which('node'), 'requires Node')
+    def test_explicit_panel_paint_overrides_default_material_but_keeps_zones(self):
+        src = (Path(__file__).parents[1] / 'ui/viewer3d.js').read_text(encoding='utf-8')
+        start = src.index('        if (shellKey &&')
+        pick = src[start:src.index('        cols[i * 3]', start)]
+        subprocess.run(['node'], input="""
+const assert = require('node:assert/strict');
+const LAYER={P:'primary',S:'secondary',T:'third'}, shellKey=null;
+const look={regions:{alias:'secondary'},finishes:{},coats:{},specs:{}};
+const colOf=k=>['primary','secondary','third'].includes(k)?k:null;
+const layerOf=m=>m.layer;
+function resolve(key,meshLayer,layer='primary'){
+  const m={layer}, painted=new Set();
+""" + pick + """
+  return [key,c];
+}
+assert.deepEqual(resolve(null,'secondary'),['secondary','secondary']);
+assert.deepEqual(resolve('third','secondary'),['third','third']);
+assert.deepEqual(resolve('alias','primary'),['secondary','secondary']);
+assert.deepEqual(resolve(null,null),['primary','primary']);
+assert.deepEqual(resolve(null,'primary','third'),['third','third']);
+""", text=True, check=True)
+
+    def test_secondary_paint_and_highlight_roundtrip(self):
+        old = [0x11111111, 0x22222222]
+        original = _make_garage_save([
+            dict(model='banshee', spot=0, key=0x5001, street=True, words=tuple(old)),
+            dict(model='chavosxs', spot=2, key=0x5002)])
+        def read(buf):
+            return {v['key']: v for v in garage.read(buf)['vehicles'] if v.get('key')}
+        def edit(buf, put, drop):
+            return garage.apply(buf, dict(experimental=True, mmSwaps=[
+                dict(key='00005001', put=put, drop=drop)]))[0]
+        pair = ['b5ce070f', '4c19fab1']
+        before = read(original)
+        painted = edit(original, pair, [])
+        after = read(painted)
+        self.assertEqual(after['00005002'], before['00005002'])
+        self.assertEqual(after['00005001']['mods']['words'], [fl.hexid(w) for w in old] + pair)
+        self.assertEqual({k for k in before['00005001'] if before['00005001'][k] != after['00005001'][k]},
+                         {'recordComparison', 'mods'})
+        changed = edit(painted, ['2526ac80'], [pair[1]])
+        self.assertEqual(read(changed)['00005001']['mods']['words'][-2:], [pair[0], '2526ac80'])
+        self.assertEqual(read(edit(changed, [], [pair[0], '2526ac80'])), before)
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_tint_override_can_reselect_saved_shade_after_kit(self):
@@ -2305,6 +2375,9 @@ for(const [id,axis,tag] of [[0x5dabd1fe,'front','f'],[0xd2ba6a19,'rear','r'],[0x
   x.cur=opts[0];M.words=[x.cur];
   const html=stFitRange(s,car,M,x,'Height');
   assert(html.includes('value="60" data-st-scale="'+id+'"'));
+  for(const stop of [0,30,60]) assert(html.includes('data-height-stop="'+stop+'"'));
+  assert(html.includes('aria-pressed="true"'));
+  assert(html.includes('Air +0.05'));
   assert(html.includes(({f:'Front axle',r:'Rear axle',a:'Both axles'})[tag]));
   M.words.push(x.cur);assert.equal(scale(),null);M.words.pop();
   pending.specs={test:'00000000'};assert.equal(scale(),null);delete pending.specs;

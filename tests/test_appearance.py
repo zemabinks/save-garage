@@ -507,6 +507,12 @@ class InTheBrowser(unittest.TestCase):
             cls.app.kill()
         cls.tmp.cleanup()
 
+    def test_saved_outfit_has_room_for_its_name_and_actions(self):
+        for row in self.M['outfitSlots']:
+            with self.subTest(viewport=row['viewport'], size=row['size']):
+                self.assertGreaterEqual(row['name'], min(140, row['width'] * .6))
+                self.assertLessEqual(row['overflow'], 4)
+
     def test_default_is_dark_at_100(self):
         for f in (self.M['fresh'], self.M['freshOnLightSystem']):     # a light system doesn't change the default
             self.assertIsNone(f['theme'])
@@ -584,7 +590,7 @@ class InTheBrowser(unittest.TestCase):
         self.assertEqual(o['status'], 'polite')
         self.assertEqual(k['afterArrow']['theme'], 'light')       # arrow keys choose, at once
         self.assertEqual(k['announced'], 'Light')
-        self.assertEqual(k['tabOrder'], ['ap-palette:original', 'ap-size:100', 'ap-reset', 'ap-close', 'ap-theme:light'])   # Tab stays in the dialog
+        self.assertEqual(k['tabOrder'], ['ap-palette:original', 'ap-size:100', 'ap-privacy-enabled', 'ap-reset', 'ap-close', 'ap-theme:light'])   # Tab stays in the dialog
         self.assertEqual(k['shiftTab'], 'ap-close')
         self.assertEqual(k['shiftTab2'], 'ap-reset')
         self.assertEqual(k['afterSizeArrows']['size'], '150')     # the same in the sizes

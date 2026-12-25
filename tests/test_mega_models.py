@@ -85,7 +85,7 @@ class Mirror(unittest.TestCase):
 
     def test_only_named_sources(self):
         for opts in [dict(source='https://example.org/'), dict(source=None), dict(archive_only=1),
-                     dict(archive_only=True, destination='/tmp')]:
+                     dict(archive_only='true')]:
             with self.assertRaisesRegex(cm.mmhq.ImportError_, 'bad_request'):
                 cm.start_download(self.root, **opts)
 

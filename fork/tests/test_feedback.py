@@ -38,7 +38,7 @@ class Feedback(unittest.TestCase):
                          code:'pair_failed',stage:'console_connected',detail:bad};
           const catalog = {pair_failed:{}};
           console.log(JSON.stringify([f.prepare(input,catalog), f.prepare({...input,version:bad,
-            platform:bad,view:bad,code:'secret',stage:bad},catalog)]));
+            platform:bad,view:bad,code:'secret',stage:bad,confirmed:bad},catalog)]));
         """], cwd=ROOT)
         good, bad = json.loads(result)
         from urllib.parse import urlparse, parse_qs

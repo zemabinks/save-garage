@@ -709,6 +709,12 @@ def scan(b):
             for x in items:
                 if x['kind'] == 'pending':
                     x['entries'] = len(active)
+                    # Report only the zero sender pair used by _pending_entry_bytes. An owner is not a sender.
+                    if (active and len(pend_qty) == 1 and
+                            all(type(l[K_DELTA]) is int for l in active) and
+                            sum(l[K_DELTA] for l in active) == x['value']):
+                        x['noSender'] = sum(all(l.get(k) == {'$data': '0x00000000'}
+                                                for k in ('$0xf0e40798', '$0x37f7ebed')) for l in active)
     if info['pending_ledger'] is None:                      # without $0x92a8e532 in ScriptBankLedger, pending cannot clear
         items[:] = [x for x in items if x['kind'] != 'pending']
     return info

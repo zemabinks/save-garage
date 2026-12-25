@@ -143,7 +143,7 @@ UPDATER = fork_release.create({version!r}, DATA, CFG, G.proxy, sys.modules[__nam
         _options(sys.argv[1:])""")
     p.write_text(main_text, encoding='utf-8', newline='\n')
     p = target / 'ui/index.html'
-    s = p.read_text(encoding='utf-8').replace('Unofficial development build — Save Garage contributions', DISPLAY + ' — unofficial Save Garage contributions')
+    s = p.read_text(encoding='utf-8').replace('Unofficial development build — Save Garage fork', DISPLAY + ' — unofficial Save Garage fork')
     s = change(s, '<strong>Development build</strong>', '<strong>' + DISPLAY + '</strong>')
     p.write_text(s, encoding='utf-8', newline='\n')
     p = target / 'ui/app.js'
@@ -280,6 +280,25 @@ def icons():
     return d
 
 
+def verify_macos_arch(app, target):
+    """Check both entry points and every bundled native dependency before signing."""
+    contents = app / 'Contents'
+    binaries = {contents / 'MacOS' / name for name in ('GarageDesktop', NAME)}
+    # 64-bit Mach-O, fat and fat64 headers, in either byte order. Frameworks
+    # can include binaries without a suffix, notably the Python runtime.
+    magic = {bytes.fromhex(x) for x in ('cffaedfe', 'feedfacf', 'cafebabe', 'bebafeca', 'cafebabf', 'bfbafeca')}
+    for path in (contents / 'Frameworks').rglob('*'):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with path.open('rb') as stream:
+            if path.suffix in ('.dylib', '.so') or stream.read(4) in magic:
+                binaries.add(path)
+    for binary in sorted(binaries):
+        slices = subprocess.check_output(['lipo', '-archs', str(binary)], text=True).split()
+        if target not in slices:
+            raise ValueError(f'{binary.relative_to(app)} lacks {target} support (found {slices})')
+
+
 def build(version, model_gui=False):
     def smoke(exe, form, entry):
         args = ['--gui', entry, '--evidence', form] if model_gui else []
@@ -299,7 +318,9 @@ def build(version, model_gui=False):
         cmd += ['--hidden-import', p.stem]
     cmd += ['--collect-submodules','xbox_cloud']
     if sys.platform == 'darwin':
-        cmd += ['--windowed','--icon',str(ico/'development.icns'),'--osx-bundle-identifier','io.github.zemabinks.garagedevbuild']
+        # Our update channel ships separate downloads for Intel and Apple Silicon.
+        arch_target = {'x86_64': 'x86_64', 'arm64': 'arm64'}[platform.machine().lower()]
+        cmd += ['--target-arch',arch_target,'--windowed','--icon',str(ico/'development.icns'),'--osx-bundle-identifier','io.github.zemabinks.garagedevbuild']
     elif os.name == 'nt':
         # The native GUI hides the console engine and gives it real startup/lifeline pipes.
         cmd += ['--console','--icon',str(ico/'development.ico')]
@@ -314,7 +335,6 @@ def build(version, model_gui=False):
         meta.update(CFBundleDisplayName=DISPLAY, CFBundleName=DISPLAY, CFBundleShortVersionString=version.split('-')[0],
                     CFBundleVersion=version.split('-dev.')[1], CFBundleExecutable="GarageDesktop", LSUIElement=False,
                     NSLocalNetworkUsageDescription='Find your PS5 and transfer your own test save over your home network.')
-        arch_target = 'arm64' if arch == 'arm64' else 'x86_64'
         swift = ('xcrun', 'swiftc', '-O', '-target', arch_target + '-apple-macos12.0')
         export = ROOT/'fork/desktop/MacExport.swift'
         check = BUILD/'mac-export-check'
@@ -328,6 +348,7 @@ def build(version, model_gui=False):
         renamed = dist/(DISPLAY+'.app')
         if renamed.exists(): shutil.rmtree(renamed)
         app.rename(renamed)
+        verify_macos_arch(renamed, arch_target)
         run('codesign','--force','--deep','--sign','-',renamed)
         run('codesign','--verify','--deep','--strict',renamed)
         run(sys.executable, ROOT/'fork/desktop/mac-window-smoke.py', renamed)

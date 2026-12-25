@@ -6,11 +6,34 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+import tempfile
+from unittest import mock
 
 ROOT=Path(__file__).resolve().parents[2]
 VERSION=re.search(r"^VERSION = '([^']+)'", (ROOT/'engine/app.py').read_text(encoding='utf-8'), re.M).group(1)+'-dev.1'
 spec=importlib.util.spec_from_file_location('desktop_build',ROOT/'fork/desktop/build.py')
 build=importlib.util.module_from_spec(spec); spec.loader.exec_module(build)
+
+
+class MacPackageArchitecture(unittest.TestCase):
+    def test_launcher_engine_and_native_dependencies_must_match_the_download(self):
+        with tempfile.TemporaryDirectory() as work:
+            app = Path(work) / 'Garage Development Build.app'
+            files = ['MacOS/GarageDesktop', 'MacOS/GarageDevBuild', 'Frameworks/Python',
+                     'Frameworks/libsample.dylib', 'Frameworks/nested/_cffi_backend.so']
+            for name in files:
+                binary = app / 'Contents' / name
+                binary.parent.mkdir(parents=True, exist_ok=True)
+                binary.write_bytes(bytes.fromhex('cffaedfe'))
+            for target, wrong in [('arm64', 'x86_64'), ('x86_64', 'arm64')]:
+                for broken in files:
+                    def slices(args, **kw):
+                        return wrong if Path(args[-1]) == app / 'Contents' / broken else 'x86_64 arm64'
+                    with mock.patch.object(subprocess, 'check_output', side_effect=slices):
+                        with self.assertRaisesRegex(ValueError, target):
+                            build.verify_macos_arch(app, target)
+                with mock.patch.object(subprocess, 'check_output', return_value=target):
+                    build.verify_macos_arch(app, target)
 
 
 class DesktopDistribution(unittest.TestCase):

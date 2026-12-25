@@ -21,7 +21,7 @@ function render(local, modified, platform = 'ps5') {
     'removeItems','consumables','missingAmmo','outfits','equip','outfitEditor'].map(k => [k, {}]));
   const pending = {hidden:true, dataset:{}, innerHTML:'', querySelector:()=>null,
     classList:{contains:()=>false, remove(){}, add(){}}};
-  const ctx = {onThisComputer:()=>true,pendingDec:()=>false,ic:()=>'',S:{state:{hasSession:true,selectionId:'active',localEdit:local, platform:{source:platform}, job:{}}, world:{},comp:{},detail:{},outfits:{},preview:{},consumables:{},guns:{},items:{}},
+  const ctx = {noteOf:()=>null,onThisComputer:()=>true,pendingDec:()=>false,ic:()=>'',S:{state:{hasSession:true,selectionId:'active',localEdit:local, platform:{source:platform}, job:{}}, world:{},comp:{},detail:{},outfits:{},preview:{},consumables:{},guns:{},items:{}},
     slotOf:()=>slot, draftOf:()=>draft, editCount:()=>0, dirty:()=>false,
     keepLogs:()=>()=>{}, xboxUI:()=>false, viewFor:()=> 'edit', running:()=>false,
     main:{querySelector:()=>null}, pendingEl:pending, hideBar:()=>{pending.hidden=true;},
@@ -34,21 +34,22 @@ function render(local, modified, platform = 'ps5') {
     if (!['if','for','while','switch','function'].includes(m[1]) && !(m[1] in ctx)) ctx[m[1]]=m[1].endsWith('Review') ? ()=>[] : ()=>0;
   }
   ctx.ofWho=()=>({place:{},clear:[],add:[]}); ctx.oeDraftMask=()=>false; ctx.motionOK=()=>false;
-  vm.runInNewContext(buttons+bar+'\nrenderPendingBar();',ctx);
+  vm.runInNewContext(buttons+bar+'\nrenderPendingBar();pendingEl.actions=editActions(slotOf());',ctx);
   return pending;
 }
 const clean = render(true, false);
-assert(!clean.hidden, 'A clean file from disk must have its send/export bar');
-assert(clean.innerHTML.includes('data-act="local-return"'));
-assert(clean.innerHTML.includes('data-act="local-export"'));
-assert(clean.innerHTML.includes('File ready on this computer'));
+assert(clean.hidden && clean.actions.includes('data-act="local-return"'));
+assert(clean.actions.includes('data-act="local-export"'));
 assert(!clean.innerHTML.includes('data-act="save"'));
 const unedited = render(false,false);
-assert(!unedited.hidden && unedited.innerHTML.includes('data-act="local-export"'));
-assert(!unedited.innerHTML.includes('data-act="local-return"'));
+assert(unedited.hidden && unedited.actions.includes('data-act="local-export"'));
+assert(!unedited.actions.includes('data-act="local-return"'));
 assert(!unedited.innerHTML.includes('data-act="save"'));
-assert(render(true,true).innerHTML.includes('Edits saved on this computer'));
-assert(!render(true,false,'xbox').innerHTML.includes('data-act="local-return"'));
+assert(render(true,true).actions.includes('data-act="local-return"'));
+assert(!render(true,false,'xbox').actions.includes('data-act="local-return"'));
+const saved = render(false,true);
+assert(!saved.hidden && saved.innerHTML.includes('data-view="send"'));
+assert(!saved.innerHTML.includes('data-act="local-export"'));
 
 const local = cut('  async function localFileAction(action) {','\n  // the Edit step for a file open');
 const auto = cut('  function autoPackReturn(st) {','\n  // a decrypted file open');

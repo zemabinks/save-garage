@@ -163,7 +163,8 @@ const E = {want:true, sel:'tiptruck', cfg:{}};
 const S = {slot:0,ga:{sub:'merge',ge:E},garage:{save:{}},models3d:{manifest:{}}};
 const car = {id:E.sel, kind:'model', model:'02e19879'};
 const GE = {hdMiss:new Set()}, host = {}, msg = {classList:{remove(){}}};
-const main = {querySelector:s => s === '[data-ge3d-host]' ? host
+const main = {classList:{remove(name){require('node:assert/strict').equal(name,'is-entering');}},
+              querySelector:s => s === '[data-ge3d-host]' ? host
   : s === '.st' && ST.on ? {} : s === '.ge-msg, .st-msg' ? msg : null};
 const document = {body:{classList:{toggle(){}}}};
 const requestAnimationFrame = f => f(), T=String;
@@ -208,7 +209,8 @@ const E = {want:true,sel:'car'};
 const S = {slot:0,ga:{sub:'merge',ge:E},garage:{save:{}}};
 const GE = {viewer:null,el:null,key:'',fail:'',busy:false,hdMiss:new Set()};
 const host = {}, car = {id:'car',kind:'model',model:'test'};
-const main = {querySelector:s => s === '[data-ge3d-host]' ? host
+const main = {classList:{remove(name){require('node:assert/strict').equal(name,'is-entering');}},
+              querySelector:s => s === '[data-ge3d-host]' ? host
   : (s === '.st' && ST.on || s === '[data-st-ask]' && setupPrompt) ? {} : null};
 const document = {body:{classList:{toggle(){}}}};
 const requestAnimationFrame = f => f();

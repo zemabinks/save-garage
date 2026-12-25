@@ -306,6 +306,7 @@
       '<div class="ap-size-row">' + SIZES.map(function (v) { return sizeOption(v, v === c.size); }).join('') + '</div>' +
       '</fieldset>' +
       '<p class="cv-note" id="ap-size-note">Larger text makes buttons and fields larger too. Long lines wrap instead of being cut off.</p>' +
+      (window.SGPrivacy ? window.SGPrivacy.controls() : '') +
       '<p class="vh" id="ap-status" role="status" aria-live="polite"></p>' +
       '<div class="dialog-actions">' +
       '<button class="btn" type="button" id="ap-reset">Reset to default</button>' +
@@ -362,6 +363,8 @@
       var on = dlg.querySelector('input[name="' + names[n] + '"]:checked') || dlg.querySelector('input[name="' + names[n] + '"]');
       if (on) out.push(on);
     }
+    var privacy = dlg.querySelectorAll('input[name="ap-privacy"]');
+    for (var p = 0; p < privacy.length; p++) if (privacy[p].offsetWidth) out.push(privacy[p]);
     var btns = dlg.querySelectorAll('button:not(:disabled)');
     for (var i = 0; i < btns.length; i++) out.push(btns[i]);
     return out;
@@ -393,6 +396,7 @@
     d.innerHTML = body();
     d.addEventListener('change', function (e) {
       var t = e.target;
+      if (t && t.name === 'ap-privacy') { window.SGPrivacy.change(t); return; }
       if (t && t.name === 'ap-custom') { customFrom(t); return; }
       if (!t || !t.checked) return;
       if (t.name === 'ap-theme') say(THEME_NAMES[chooseTheme(t.value).theme]);

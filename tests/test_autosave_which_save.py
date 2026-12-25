@@ -158,7 +158,14 @@ class Page(unittest.TestCase):
 
     def test_badges_in_the_bar_the_picker_and_the_copy_panel(self):
         bar = JS[JS.index('  function renderPending() {'):JS.index('  // the bar leaves when everything')]
-        self.assertEqual(bar.count('${slotLine(s)}<small>'), 4)
+        # The two export-only summaries moved out of the bar. Both send states
+        # and the job/error summary still identify the exact destination slot.
+        self.assertIn('Edits waiting to be sent</span>${slotLine(s)}<small>', bar)
+        self.assertIn('Edits saved</span>${slotLine(s)}<small>', bar)
+        self.assertIn("'Saving…' : 'Save edits'}</span>${slotLine(s)}", bar)
+        nav = JS[JS.index('  function sectionNav(sel) {'):JS.index('  // reading part of the save')]
+        self.assertIn('${slotTag(s)}', nav)
+        self.assertIn('${editActions(s)}', nav)
         # 1.57.0 (pendslot-157): unsaved edits of a download's save say the save they go to, badge and all
         self.assertEqual(bar.count('${st.localEdit ? slotLine(s) : saveToLine(s)}<small>'), 1)
         self.assertNotIn('<small><span data-no-i18n>${esc(missionName(s))}', bar)

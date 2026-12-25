@@ -236,6 +236,72 @@ console.log(JSON.stringify(out));''' % {'search': json.dumps(SEARCH), 'root': js
                                        'consts': consts, 'fn': fn, 'loaded': 'true' if manifest_loaded else 'false', 'data': json.dumps(DATA),
                                        'own': json.dumps(SHORTS[1]), 'shorts0': json.dumps(SHORTS[0]), 'body': body + extra})
 
+    def test_search_hash_and_save_state(self):
+        out = self.run_data('''
+await data.load('lucia');
+out.hash = data.query({q: '0x733D559A'}).ids;
+out.state = data.query({q: '9ED83011'}).ids;
+out.filtered = data.query({facets: {wearStates: true, model3d: true}});
+out.miss = data.query({q: '0x733D559B'}).total;
+out.model = data.query({q: data.item('733d559a').model}).ids;
+''')
+        self.assertEqual(out['hash'], [SHORTS[1]])
+        self.assertEqual(out['state'], [SHORTS[1]])
+        self.assertEqual(out['filtered']['ids'], [SHORTS[1]])
+        self.assertEqual(out['filtered']['counts']['wearStates']['false'], 4)
+        self.assertEqual(out['miss'], 0)
+        self.assertIn(SHORTS[0], out['model'])
+
+    def test_favourites_apply_before_colour_grouping(self):
+        out = self.run_data('''
+await data.load('lucia');
+const favourites = ['38f46105', '733d559a'];
+out.seen = data.query({favourites}).ids;
+out.specific = data.query({favourites, q: '0X733d559a'}).ids;
+out.hidden = data.query({favourites, q: '64943848'}).ids;
+out.empty = data.query({favourites: []}).total;
+out.owned = data.query({favourites, facets: {owned: true}}).ids;
+''')
+        self.assertEqual(out['seen'], [SHORTS[2]])
+        self.assertEqual(out['specific'], [SHORTS[1]])
+        self.assertEqual(out['hidden'], [])
+        self.assertEqual(out['empty'], 0)
+        self.assertEqual(out['owned'], [SHORTS[1]])
+
+    def test_state_search_drops_the_previous_save_and_late_replies(self):
+        out = self.run_data('''
+let update, file = 'one', resolve;
+host.file = () => file;
+const scoped = D.create({host, bus: {on: (_, f) => { update = f; return () => {}; }}});
+await scoped.load('lucia');
+const count = () => scoped.query({q: '0x9ed83011'}).total;
+out.first = count();
+file = 'two';
+host.outfitEditor = () => new Promise(r => { resolve = r; });
+update();
+out.waiting = count();
+file = '';
+update();
+resolve(outfitEditor);
+await Promise.resolve();
+out.closed = count();
+''')
+        self.assertEqual([out['first'], out['waiting'], out['closed']], [1, 0, 0])
+
+    def test_wearer_aliases_never_add_a_piece_to_the_manifest(self):
+        out = self.run_data('''
+host.garmentSearch = async () => ({'733d559a':['Casey','shirt_019'], 'deadbeef':['Casey','shirt_019']});
+await data.load('lucia');
+out.name = data.query({q:'Casey'}).ids;
+out.model = data.query({q:'SHIRT_019'}).ids;
+out.unknown = data.item('deadbeef');
+out.hash = data.query({q:'0xdeadbeef'}).total;
+''')
+        self.assertEqual(out['name'], [SHORTS[1]])
+        self.assertEqual(out['model'], [SHORTS[1]])
+        self.assertIsNone(out['unknown'])
+        self.assertEqual(out['hash'], 0)
+
     def test_reads_the_split(self):
         out = self.run_data('''
 out.load = await data.load('lucia'); out.ready = data.ready('lucia');
