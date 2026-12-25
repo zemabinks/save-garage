@@ -357,6 +357,13 @@ out.matrix = {};
 for (const theme of THEMES) for (const size of SIZES) for (const width of [390, 1280]) {
   const { ctx, pg } = await newPage({ theme, size, width, scheme: 'light', synthetic: true });
   await open(pg);
+  // Measure the loaded save header after wrapping and font layout have settled.
+  // Otherwise the text boxes and the screenshot can refer to different frames.
+  await pg.locator('.save-head .slot-tag').first().waitFor({ state: 'visible' });
+  await pg.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
   const st = await htmlState(pg);
   const m = { rootPx: st.rootPx, shown: st.theme || 'dark',
     body: await pg.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.title-card p, main p') || document.body).fontSize)),

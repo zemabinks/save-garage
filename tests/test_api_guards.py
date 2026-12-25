@@ -191,17 +191,26 @@ class FormPosts(unittest.TestCase):
 
     def test_what_the_callers_send(self):
         """The rule above stands on this: nothing that calls the API sends a form's type. The page has two places that
-        post (api() and the unsaved edits kept as the page goes away), the Windows app two (both to /api/quit)."""
+        post in the base app, plus presets, model setup and checkpoint export on this fork. Check the shells too."""
         posts = []
         for f in sorted((self.REPO / 'ui').rglob('*.js')):
             if 'vendor' not in f.parts:
                 posts += [(f.name, line.strip()) for line in f.read_text('utf-8').splitlines() if re.search(r"method: *['\"]POST", line)]
-        self.assertEqual([f for f, _ in posts], ['app.js', 'app.js'])
+        self.assertEqual([f for f, _ in posts], ['app.js', 'app.js', 'app.js', 'car-editor-models.js', 'history.js'])
+        for name, line in posts[2:]:
+            self.assertIn("headers:{'Content-Type':'application/json'}", re.sub(r'\s+', '', line), name)
         self.assertIn("headers: {'Content-Type': binary ? 'application/octet-stream' : 'application/json'}", posts[0][1])
         self.assertIn("fetch('/api/drafts', {method: 'POST', headers: {'Content-Type': 'application/json'}", posts[1][1])
         shell = (self.REPO / 'desktop' / 'windows' / 'src' / 'SaveGarage.Desktop' / 'Engine.cs').read_text('utf-8')
         self.assertEqual(shell.count('HttpMethod.Post') + shell.count('.PostAsync('), 2)
         self.assertEqual(shell.count('new StringContent("{}", Encoding.UTF8, "application/json")'), 2)
+        desktop = self.REPO / 'fork' / 'desktop'
+        windows = (desktop / 'WindowsWindow.cs').read_text('utf-8')
+        self.assertEqual(windows.count('HttpMethod.Post') + windows.count('.PostAsync('), 1)
+        self.assertIn('if (post) req.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json")', windows)
+        mac = (desktop / 'MacWindow.swift').read_text('utf-8')
+        self.assertEqual(mac.count('httpMethod = "POST"'), 1)
+        self.assertIn('req.setValue("application/json", forHTTPHeaderField: "Content-Type")', mac)
 
 
 if __name__ == '__main__':
