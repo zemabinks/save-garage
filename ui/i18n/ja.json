@@ -9977,7 +9977,6 @@
 "VIP on the Save Garage Discord: the VIP role with its own icon, GIFs in chat and an exclusive VIP chat. £15, paid once.": "Save Garage DiscordのVIP：専用アイコン付きのVIPロール、チャットでのGIF、限定のVIPチャット。£15、1回払いのみ。",
 "It’s a way to support Save Garage: it doesn’t speed up decryption or change any queue.": "Save Garageを支援する方法の一つです。復号が速くなったり、キューの順番が変わったりすることはありません。",
 "Get VIP": "VIPになる",
-"You can also get VIP on the Save Garage Discord, £15 paid once, with Get VIP below. It’s a way to support Save Garage: it doesn’t speed up decryption or change any queue.": "Save Garage DiscordのVIPにもなれます（£15、1回払いのみ）。下の「VIPになる」からどうぞ。Save Garageを支援する方法の一つです。復号が速くなったり、キューの順番が変わったりすることはありません。",
 "Get VIP on the Save Garage Discord": "Save Garage DiscordでVIPになる",
 "Keep Lucia’s tattoos": "Lucia のタトゥーを残す",
 "Keep Jason’s tattoos": "Jason のタトゥーを残す",
@@ -10667,7 +10666,6 @@
 "Skip the free queue": "無料の順番待ちをスキップ",
 "You don’t have to wait on GarlicSaves. The Save Garage pool sends only the pairing handshake to a community volunteer’s PS5, never your save, your account or your sign-in.": "GarlicSaves を待つ必要はありません。Save Garage プールはペアリングのハンドシェイクだけをコミュニティボランティアの PS5 に送り、セーブデータやアカウント、サインインは一切送りません。",
 "Save Garage is free and made by a very small team. If it helps you, a tip or VIP keeps it going.": "Save Garage は無料で、とても小さなチームが作っています。役に立ったら、チップや VIP が運営の支えになります。",
-"VIP is Discord perks and a custom role. It does not speed up the queue or give priority.": "VIP は Discord の特典とカスタムロールです。順番待ちを速くしたり優先権を与えたりはしません。",
 "Downloads and safety": "ダウンロードと安全性",
 "Is Save Garage safe to download?": "Save Garage のダウンロードは安全ですか？",
 "Only download Save Garage from savegarage.dev or its official GitHub releases. Those are the only official downloads. If you got Save Garage from anywhere else, delete it and get it again from one of these.": "Save Garage は savegarage.dev または公式の GitHub リリースからのみダウンロードしてください。公式のダウンロードはこれらだけです。ほかの場所で Save Garage を入手した場合は削除し、これらのいずれかから入手し直してください。",
@@ -11126,5 +11124,15 @@
 "Xbox saves carry no account signature that Save Garage knows of: they are sealed with the game’s own key, which is the same for every player. If the game also checks inside the save who made it, that can’t be changed here. This is experimental, and tested on an Xbox by a player: a heavily edited PS5 save put in a slot here loaded fine on a stock Xbox, with its 100% story, body changes, outfits and the Vicki look (the look needed the save loaded again, as on a PS5). Keep a copy of your save.": "XboxのセーブにはSave Garageが知るアカウント署名はありません。セーブはゲーム自身の鍵で封印されており、その鍵は全プレイヤー共通です。ゲームがセーブの中で作成者も確認している場合、それはここでは変更できません。これは実験的な機能で、プレイヤーがXboxでテスト済みです。大きく編集したPS5のセーブをここでスロットに入れたところ、改造していないXboxで問題なく読み込め、ストーリー100%、体型の変更、衣装、Vickiのルックもそのまま残りました（ルックはPS5と同じく、セーブをもう一度読み込む必要がありました）。セーブデータのコピーを残しておいてください。",
 "The game writes over the Autosave as soon as it saves again, so edits to it are easy to lose. Pick one of your manual saves from the Choose a save list and edit that one, or use Copy these edits to a manual save below. Load it from Load Game.": "ゲームは次にセーブするとすぐにオートセーブを上書きするので、オートセーブへの編集は失われやすいです。一覧から手動セーブを選んで編集するか、下のボタンで変更内容をコピーしてください。「ゲームをロード」から開いてください。",
 "The game writes over the Autosave as soon as it saves again, so edits to it are easy to lose. In the game, make a manual save (pause menu, Game, Save), then download again and edit that save. Load it from Load Game.": "ゲームは次にセーブするとすぐにオートセーブを上書きするので、オートセーブへの編集は失われやすいです。ゲーム内で手動セーブし（ポーズメニュー、ゲーム、セーブ）、もう一度ダウンロードして編集してください。「ゲームをロード」から開いてください。",
-"This code looks incomplete. An item code is {0} hexadecimal digits, with or without 0x, like 0x0DB60FAF. Check you copied the whole code.": "コードが不完全なようです。アイテムコードは 0x0DB60FAF のような {0} 桁の十六進数で、先頭の 0x は省略できます。コード全体をコピーしたか確認してください。"
+"This code looks incomplete. An item code is {0} hexadecimal digits, with or without 0x, like 0x0DB60FAF. Check you copied the whole code.": "コードが不完全なようです。アイテムコードは 0x0DB60FAF のような {0} 桁の十六進数で、先頭の 0x は省略できます。コード全体をコピーしたか確認してください。",
+"You can also get VIP on the Save Garage Discord, £15 paid once, with Get VIP below. While the offer lasts, it comes with 1 month of GarlicSaves Priority.": "Save Garage DiscordのVIPにもなれます（£15、1回払いのみ）。下の「VIPになる」からどうぞ。特典の実施中は、GarlicSaves Priorityが1か月分付いてきます。",
+"VIP is £15, paid once. While the offer lasts it comes with 1 month of GarlicSaves Priority, which skips GarlicSaves’ free queue.": "VIPは£15、1回払いのみです。特典の実施中は、GarlicSavesの無料キューを飛ばせるGarlicSaves Priorityが1か月分付いてきます。",
+"While the offer lasts, VIP comes with 1 month of GarlicSaves Priority, which skips GarlicSaves’ free queue. The month doesn’t renew by itself.": "特典の実施中は、VIPにGarlicSavesの無料キューを飛ばせるGarlicSaves Priorityが1か月分付いてきます。1か月後に自動で更新されることはありません。",
+"How to get your month of Priority": "Priorityの1か月分を受け取る方法",
+"Sign in on garlicsaves.com, or make a free account there.": "garlicsaves.comにサインインするか、無料アカウントを作成します。",
+"In the Discord box there, click “Link with Discord”. Use the Discord account that has VIP.": "そこにあるDiscordの欄で「Link with Discord」をクリックします。VIPを持っているDiscordアカウントを使ってください。",
+"Sign in to Save Garage with that same GarlicSaves account. The Sign in step then shows Priority next to your name.": "同じGarlicSavesアカウントでSave Garageにサインインします。サインインのステップで、名前の横にPriorityと表示されます。",
+"Already have VIP? You can claim the month too, while passes are available.": "すでにVIPをお持ちですか？枠が残っている間は、同じように1か月分を受け取れます。",
+"VIP on the Save Garage Discord: the VIP role with its own icon, GIFs in chat and an exclusive VIP chat. £15, paid once. While the offer lasts, it comes with 1 month of GarlicSaves Priority.": "Save Garage DiscordのVIP：専用アイコン付きのVIPロール、チャットでのGIF、限定のVIPチャット。£15、1回払いのみ。特典の実施中は、GarlicSaves Priorityが1か月分付いてきます。",
+"How fast a transfer goes depends on GarlicSaves, the service that unlocks and locks your save. GarlicSaves has its own Priority, which skips its free queue, so when the free queue is busy a Priority transfer usually goes through right away. Without that month, VIP doesn’t make transfers faster.": "転送の速さは、セーブの復号と暗号化を行うサービスGarlicSavesによって決まります。GarlicSavesには無料キューを飛ばせる独自のPriorityがあり、無料キューが混んでいるときでも、Priorityの転送はたいていすぐに通ります。この1か月分がなければ、VIPで転送が速くなることはありません。"
 }

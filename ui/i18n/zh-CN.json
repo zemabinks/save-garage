@@ -9980,7 +9980,6 @@
 "VIP on the Save Garage Discord: the VIP role with its own icon, GIFs in chat and an exclusive VIP chat. £15, paid once.": "Save Garage Discord 上的 VIP：带专属图标的 VIP 身份组、在聊天中发 GIF，以及专属 VIP 聊天频道。£15，一次性付款。",
 "It’s a way to support Save Garage: it doesn’t speed up decryption or change any queue.": "这是支持 Save Garage 的一种方式：它不会加快解密，也不会改变任何队列。",
 "Get VIP": "获取 VIP",
-"You can also get VIP on the Save Garage Discord, £15 paid once, with Get VIP below. It’s a way to support Save Garage: it doesn’t speed up decryption or change any queue.": "你也可以用下面的“获取 VIP”在 Save Garage Discord 上获取 VIP，£15，一次性付款。这是支持 Save Garage 的一种方式：它不会加快解密，也不会改变任何队列。",
 "Get VIP on the Save Garage Discord": "在 Save Garage Discord 上获取 VIP",
 "Keep Lucia’s tattoos": "保留 Lucia 的纹身",
 "Keep Jason’s tattoos": "保留 Jason 的纹身",
@@ -10670,7 +10669,6 @@
 "Skip the free queue": "跳过免费排队",
 "You don’t have to wait on GarlicSaves. The Save Garage pool sends only the pairing handshake to a community volunteer’s PS5, never your save, your account or your sign-in.": "你不必等待 GarlicSaves。Save Garage 池只会把配对握手发送到社区志愿者的 PS5，绝不会发送你的存档、账户或登录信息。",
 "Save Garage is free and made by a very small team. If it helps you, a tip or VIP keeps it going.": "Save Garage 是免费的，由一个非常小的团队制作。如果它对你有帮助，打赏或 VIP 能帮助它继续运行。",
-"VIP is Discord perks and a custom role. It does not speed up the queue or give priority.": "VIP 是 Discord 特权和一个自定义身份组，不会加快排队或给予优先权。",
 "Downloads and safety": "下载与安全",
 "Is Save Garage safe to download?": "下载 Save Garage 安全吗？",
 "Only download Save Garage from savegarage.dev or its official GitHub releases. Those are the only official downloads. If you got Save Garage from anywhere else, delete it and get it again from one of these.": "只从 savegarage.dev 或其官方 GitHub 发行版下载 Save Garage。只有这些才是官方下载。如果你从其他地方获得了 Save Garage，请删除它，并从这些来源之一重新下载。",
@@ -11129,5 +11127,15 @@
 "Xbox saves carry no account signature that Save Garage knows of: they are sealed with the game’s own key, which is the same for every player. If the game also checks inside the save who made it, that can’t be changed here. This is experimental, and tested on an Xbox by a player: a heavily edited PS5 save put in a slot here loaded fine on a stock Xbox, with its 100% story, body changes, outfits and the Vicki look (the look needed the save loaded again, as on a PS5). Keep a copy of your save.": "Xbox 存档没有 Save Garage 所知的账户签名：它们用游戏自己的密钥封存，而这个密钥对所有玩家都一样。如果游戏还会在存档内部检查是谁创建的，这一点在这里无法更改。这是实验功能，已由玩家在 Xbox 上测试：一个大量编辑过的 PS5 存档在这里放入存档位后，在未改装的 Xbox 上顺利读取，100% 剧情、身体改动、服装和 Vicki 外观都保留了下来（和在 PS5 上一样，外观需要再读取一次存档）。请保留一份存档副本。",
 "The game writes over the Autosave as soon as it saves again, so edits to it are easy to lose. Pick one of your manual saves from the Choose a save list and edit that one, or use Copy these edits to a manual save below. Load it from Load Game.": "游戏一旦再次存档就会覆盖自动存档，所以对它的编辑很容易丢失。从列表中选择手动存档进行编辑，或用下方按钮复制修改。请从“载入游戏”打开该存档。",
 "The game writes over the Autosave as soon as it saves again, so edits to it are easy to lose. In the game, make a manual save (pause menu, Game, Save), then download again and edit that save. Load it from Load Game.": "游戏一旦再次存档就会覆盖自动存档，所以对它的编辑很容易丢失。在游戏中手动保存（暂停菜单、游戏、保存），然后重新下载该存档并编辑。请从“载入游戏”打开该存档。",
-"This code looks incomplete. An item code is {0} hexadecimal digits, with or without 0x, like 0x0DB60FAF. Check you copied the whole code.": "此代码似乎不完整。物品代码由 {0} 位十六进制数字组成，可带或不带 0x 前缀，例如 0x0DB60FAF。请检查是否复制了完整代码。"
+"This code looks incomplete. An item code is {0} hexadecimal digits, with or without 0x, like 0x0DB60FAF. Check you copied the whole code.": "此代码似乎不完整。物品代码由 {0} 位十六进制数字组成，可带或不带 0x 前缀，例如 0x0DB60FAF。请检查是否复制了完整代码。",
+"You can also get VIP on the Save Garage Discord, £15 paid once, with Get VIP below. While the offer lasts, it comes with 1 month of GarlicSaves Priority.": "你也可以用下面的“获取 VIP”在 Save Garage Discord 上获取 VIP，£15，一次性付款。优惠期间附带 1 个月的 GarlicSaves Priority。",
+"VIP is £15, paid once. While the offer lasts it comes with 1 month of GarlicSaves Priority, which skips GarlicSaves’ free queue.": "VIP 为 £15，一次性付款。优惠期间附带 1 个月的 GarlicSaves Priority，可跳过 GarlicSaves 的免费队列。",
+"While the offer lasts, VIP comes with 1 month of GarlicSaves Priority, which skips GarlicSaves’ free queue. The month doesn’t renew by itself.": "优惠期间，VIP 附带 1 个月的 GarlicSaves Priority，可跳过 GarlicSaves 的免费队列。到期后不会自动续费。",
+"How to get your month of Priority": "如何领取一个月的 Priority",
+"Sign in on garlicsaves.com, or make a free account there.": "登录 garlicsaves.com，或在那里注册一个免费账号。",
+"In the Discord box there, click “Link with Discord”. Use the Discord account that has VIP.": "在那里的 Discord 框中点击“Link with Discord”。请使用拥有 VIP 的 Discord 账号。",
+"Sign in to Save Garage with that same GarlicSaves account. The Sign in step then shows Priority next to your name.": "在 Save Garage 中用同一个 GarlicSaves 账号登录。之后，“登录”步骤会在你的名字旁显示 Priority。",
+"Already have VIP? You can claim the month too, while passes are available.": "已经有 VIP？在名额用完之前，你也可以领取这一个月。",
+"VIP on the Save Garage Discord: the VIP role with its own icon, GIFs in chat and an exclusive VIP chat. £15, paid once. While the offer lasts, it comes with 1 month of GarlicSaves Priority.": "Save Garage Discord 上的 VIP：带专属图标的 VIP 身份组、在聊天中发 GIF，以及专属 VIP 聊天频道。£15，一次性付款。优惠期间附带 1 个月的 GarlicSaves Priority。",
+"How fast a transfer goes depends on GarlicSaves, the service that unlocks and locks your save. GarlicSaves has its own Priority, which skips its free queue, so when the free queue is busy a Priority transfer usually goes through right away. Without that month, VIP doesn’t make transfers faster.": "传输速度取决于 GarlicSaves，也就是为你的存档解密和加密的服务。GarlicSaves 有自己的 Priority，可跳过其免费队列，因此免费队列繁忙时，有 Priority 的传输通常会马上通过。没有这一个月，VIP 不会让传输变快。"
 }
