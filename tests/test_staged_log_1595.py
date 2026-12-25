@@ -76,6 +76,12 @@ class StagedCheck(unittest.TestCase):
 
 
 class StartUpLog(unittest.TestCase):
+    def setUp(self):
+        # Even when run from a sandbox, every layout needs its own temporary data folder.
+        isolated = mock.patch.dict(os.environ, {'SAVEGARAGE_DATA': ''})
+        isolated.start()
+        self.addCleanup(isolated.stop)
+
     def run_step(self, layout, strict_layout=None):
         """bootstrap.run on layout's folder; strict_layout: what the strict detect() finds (default layout)."""
         def detect(root, version, desktop, strict=True, **kw):

@@ -235,7 +235,6 @@ STUBS = r"""
 const window = {}, document = {};
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const ic = id => `<svg data-i="${id}"></svg>`, $$ = () => [], problemCard = () => '<div class="pb"></div>';
-const T = text => text;
 const loading = t => `<div class="loading">${t}</div>`;
 const closeOkSlot = () => '';     // 1.61.0's "You can close Save Garage" line: tests/test_qolsaves_161.py
 const noPlaySlot = () => '';      // ps5changed-162's "Don't play GTA VI" line: tests/test_ps5changed_162.py

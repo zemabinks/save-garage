@@ -319,6 +319,7 @@ class BootstrapEndToEndTests(unittest.TestCase):
         }), encoding='utf-8')
 
         env = dict(os.environ, LOCALAPPDATA=str(localapp), SAVEGARAGE_DESKTOP='1', SAVEGARAGE_PORT=str(port))
+        env.pop('SAVEGARAGE_DATA', None)  # Use only the temporary LOCALAPPDATA in this child.
         return app_dir, upd_dir, env
 
     def test_staged_update_installs_and_copies_relay_token(self):

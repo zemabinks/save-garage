@@ -209,6 +209,7 @@ globalThis.document = {addEventListener: (type, fn) => { handlers[type] = fn; }}
 require('./ui/editor-preview.js');
 require('./ui/xbox-download.js');
 const flow = window.SGXboxFlow, editorPreview = window.SGEditorPreview.create({});
+flow.bind({refresh() {}, vodka: () => '<span data-vodka-entry></span>', request: async () => ({backups: []})});
 const S = {state: {xboxCloud: {connected: true}}}, SIDE = [], xboxUI = () => true, viewFor = flow.getStep;
 let html = '', writes = 0;
 const main = {
@@ -223,6 +224,7 @@ function check(step, previews) {
   flow.go(step);
   poll();
   assert(html.includes('data-sgxb-screen="' + step + '"'));
+  assert.equal(html.includes('data-vodka-entry'), step === 'connect');
   const before = writes;
   for (let i = 0; i < 10; i++) poll();
   assert.equal((html.match(/data-editor-preview/g) || []).length, previews, step);

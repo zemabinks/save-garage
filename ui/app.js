@@ -2182,11 +2182,11 @@
   }
 
   function onState(st) {
+    pageVersion ||= st.version;                  // an engine that doesn't version the URLs: the first version this page saw
+    if (st.version && st.version !== pageVersion && !st.update?.restarting && reloadForVersion(st)) return;
     if (globalThis.SG_EDITOR_EXAMPLE && st?.privatePreview && parent !== window) {
       parent.postMessage({type: 'sg-private-preview'}, location.origin);
     }
-    pageVersion ||= st.version;                  // an engine that doesn't version the URLs: the first version this page saw
-    if (st.version && st.version !== pageVersion && !st.update?.restarting && reloadForVersion(st)) return;
     if (S.restarting && (S.restarting.down || st.version !== S.restarting.from) && !st.update?.restarting) {
       const host = S.restarting.host;           // Save Garage is back after Restart now: check the service, pick the PS5 again
       S.restarting = null;
