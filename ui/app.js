@@ -1850,6 +1850,11 @@
     if (post && typeof S !== 'undefined' && S.editorPreview) {
       throw Object.assign(new Error('Preview is read-only. Leave preview to work with a save.'), {code: 'preview_read_only'});
     }
+    return requestApi(path, body);
+  }
+
+  async function requestApi(path, body) {
+    const post = body !== undefined;
     const binary = body instanceof Blob;
     let r;
     try {
@@ -2383,15 +2388,37 @@
     renderUpdate();
   }
 
+  // Only the host owns updater preferences. Keep its session, install and restart
+  // actions out of the preview, which otherwise has a fixed example state.
+  function checkPreferences() {
+    const u = S.state?.update;
+    if (!u) return null;
+    const {auto, current, checked, status, latest, notes, mode, progress, total} = u;
+    return {auto, current, checked, status, latest, notes, mode, progress, total,
+      action: latest && u.action ? 'download' : null};
+  }
+  async function changeUpdateChecks(auto) {
+    if (auto !== undefined && typeof auto !== 'boolean') throw new TypeError('Expected a boolean');
+    const u = await (auto === undefined ? requestApi('/api/update/check', {}) : requestApi('/api/update/settings', {auto}));
+    if (S.state) S.state.update = u;
+    renderUpdate();
+    return checkPreferences();
+  }
+  const previewChecks = globalThis.SG_EDITOR_EXAMPLE ? window.frameElement?.sgUpdateChecks : null;
+  if (previewChecks) window.addEventListener('message', event => {
+    if (event.source === parent && event.origin === location.origin && event.data?.type === 'sg-update-checks') renderUpdate();
+  });
   // the update row of the footer: what the updater is doing (state.update, see docs/API.md) and its controls; the
   // masthead's version pill; and the update prompt (openUpdate), which this opens by itself for a new version
   function renderUpdate() {
+    if (globalThis.SG_EDITOR_EXAMPLE && S.state) S.state.update = previewChecks?.read();
+    if (S.editorPreview) editorPreview.syncChecks(checkPreferences());
     const box = $('#update'), u = S.state?.update;
     renderUpdatePill(u);
     if (!u) { setHidden(box, true); return; }    // a Save Garage from before 1.30.0, or the savegarage.dev demo
     updFollow(u);
     updRender();
-    updMaybePrompt(u);
+    if (!globalThis.SG_EDITOR_EXAMPLE) updMaybePrompt(u);
     const link = typeof u.notes === 'string' && u.notes.startsWith(RELEASES + '/') ? u.notes : RELEASES;
     const pct = u.status === 'downloading' && u.total > 0 && u.progress >= 0 ? Math.min(100, Math.floor(100 * u.progress / u.total)) : null;
     const [dot, text] = S.restarting || u.restarting ? ['wait', 'Restarting Save Garage…']
@@ -2417,6 +2444,11 @@
     const sEl = $('#update-status'), aEl = $('#update-actions');
     if (sEl.dataset.html !== status) { sEl.innerHTML = status; sEl.dataset.html = status; }
     if (aEl.dataset.html !== actions) { aEl.innerHTML = actions; aEl.dataset.html = actions; }
+    // A failed request can leave identical cached markup but a changed native checkbox.
+    for (const input of document.querySelectorAll('[data-act="update-auto"]')) {
+      if (input.checked !== !!auto) input.checked = !!auto;
+      if (input.disabled !== (S.updAuto != null)) input.disabled = S.updAuto != null;
+    }
     setHidden(box, false);
   }
   // the masthead's version pill: the version this is, lit with "Update available" while a newer one waits (not one
@@ -35710,6 +35742,7 @@
     if (['current', 'checking', 'check_failed'].includes(mode)) return '';
     const link = typeof u.notes === 'string' && u.notes.startsWith(RELEASES + '/') ? u.notes : RELEASES;
     const all = `<a class="upd-all" href="${esc(link)}" ${LINK_OUT}>${ic('external', 1)}Full release notes on GitHub</a>`;
+    if (globalThis.SG_EDITOR_EXAMPLE) return all;
     const n = updNotes && updNotes.version === u.latest ? updNotes : null;
     if (!n) return `<p class="note">${updNotesFor === u.latest ? 'The release notes are on GitHub.' : 'Loading the release notes…'} ${all}</p>`;
     const {lead, body} = updNotesParts(n.notes);
@@ -35724,6 +35757,9 @@
     const later = `<button class="btn" type="button" data-act="update-later">Later</button>`;
     const skip = `<button class="btn quiet upd-skip" type="button" data-act="update-skip">Skip this version</button>`;
     const close = `<button class="btn" type="button" data-act="update-close">Close</button>`;
+    if (globalThis.SG_EDITOR_EXAMPLE && ['manual', 'downloading', 'ready'].includes(mode)) {
+      return '<p class="note">Leave preview to manage this update.</p><div class="dialog-actions">' + close + '</div>';
+    }
     const go = (text, primary = true) => `<button class="btn${primary ? ' primary' : ''}" type="button" data-act="update-go"${busy && mode === 'ready' ? ' disabled' : ''}>${ic('refresh')}${text}</button>`;
     let status = '', actions = '';
     if (S.updErr) status = `<div class="callout danger" role="alert">${esc(ERR[S.updErr] || ERR.internal)}</div>`;
@@ -35771,7 +35807,7 @@
     const d = updDlg, u = S.state?.update;
     if (!d || !u) return;
     const mode = updMode(u);
-    if (u.latest && updIsNew(u) && updNotesFor !== u.latest) updLoadNotes(u.latest);
+    if (u.latest && updIsNew(u) && updNotesFor !== u.latest && !globalThis.SG_EDITOR_EXAMPLE) updLoadNotes(u.latest);
     const parts = {head: updHead(u, mode), notes: updNotesHtml(u, mode), live: updLive(u, mode), foot: updFoot(u, mode)};
     const focused = d.contains(document.activeElement) ? document.activeElement.dataset?.act || (document.activeElement.id === 'upd-title' ? '#title' : null) : null;
     let redrawn = false;
@@ -37273,10 +37309,11 @@
       return;
     }
     if (a === 'update-auto') {                  // saved in data/config.json as autoUpdate
-      const on = b.checked;
-      S.updAuto = on;
-      api('/api/update/settings', {auto: on}).then(u => { if (S.state) S.state.update = u; })
-        .catch(e => problemToast(e, {title: PB_SETTING})).finally(() => { S.updAuto = null; renderUpdate(); updRender(); });
+      if (S.updAuto != null) { b.checked = S.updAuto; return; }
+      S.updAuto = b.checked;
+      b.disabled = true;
+      const save = previewChecks ? previewChecks.change(S.updAuto) : changeUpdateChecks(S.updAuto);
+      save.catch(e => problemToast(e, {title: PB_SETTING})).finally(() => { S.updAuto = null; renderUpdate(); });
       return;
     }
     if (a === 'tip' || a === 'vip' || a === 'roles') {   // a link to savegarage.dev (a tip, VIP, or a custom role): it opens in the browser as it is
@@ -37454,7 +37491,8 @@
     if (a === 'update-check') {                 // checks now, and the prompt shows what it finds
       if (!updDlg) openUpdate(false, b);
       S.updErr = null;
-      api('/api/update/check', {}).then(u => { if (S.state) { S.state.update = u; renderUpdate(); } }).catch(e => { S.updErr = e.code || 'internal'; updRender(); });
+      const check = previewChecks ? previewChecks.change() : changeUpdateChecks();
+      check.catch(e => { S.updErr = e.code || 'internal'; updRender(); });
       return;
     }
     if (a === 'update-open') { openUpdate(false, b); return; }
@@ -39242,7 +39280,10 @@
     renderRoute(); renderMain(); renderPending(); renderJob();
     main.focus({preventScroll: true});
   }
-  const editorPreview = window.SGEditorPreview.create({presetLibrary: requestPresetLibrary, close: () => setEditorPreview(false)});
+  const editorPreview = window.SGEditorPreview.create({
+    presetLibrary: requestPresetLibrary, close: () => setEditorPreview(false),
+    updateChecks: {read: checkPreferences, change: changeUpdateChecks}
+  });
   document.addEventListener('click', e => {
     if (e.target.closest('[data-editor-preview]')) setEditorPreview(true);
   });
