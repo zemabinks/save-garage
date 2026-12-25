@@ -66,16 +66,19 @@ async function run() {
     const pink = dialog.getByRole('button',{name:'Download models',exact:true});
     const chooser = page.getByRole('dialog',{name:'Choose model storage'});
     const native = process.platform==='darwin' || process.platform==='win32';
-    async function openChooser() {
+    async function chooseStorage(open) {
       const picked = native ? page.waitForResponse(base+'/api/mymods/hq/pick-folder') : Promise.resolve();
-      await pink.click();
-      await dialog.locator('[data-cm-auto]').click();
+      await open();
       await picked;
       await page.waitForFunction(() => {
         const modal=document.querySelector('.cm-destination[open]');
         return modal && !modal.querySelector('[data-native]').disabled &&
           !modal.querySelector('[data-cm-confirm]').disabled;
       });
+    }
+    async function openChooser() {
+      await pink.click();
+      await chooseStorage(() => dialog.locator('[data-cm-auto]').click());
     }
     await openChooser();
     assert((await chooser.locator('input').inputValue()).endsWith('car-editor'));
@@ -145,11 +148,18 @@ async function run() {
     await importButton.waitFor();
     console.log('Preview of selected ZIP:',await dialog.locator('.cm-picker p').innerText());
     console.log('Import button enabled:',await importButton.isEnabled());
+    await chooseStorage(() => importButton.press('Enter'));
+    const destination = await chooser.locator('input').inputValue();
+    const normalize = value => process.platform==='darwin' ? value.normalize('NFC') : value;
+    // The native picker returns the parent. Linux opens the remembered model directory.
+    assert.equal(normalize(destination),normalize(native ? folder : record.folder));
+    assert(normalize(await chooser.getByRole('status').innerText()).includes(normalize(target)));
     const [post] = await Promise.all([
       page.waitForRequest(r => r.method()==='POST' && new URL(r.url()).pathname==='/api/mymods/hq/import'),
-      importButton.press('Enter'),
+      chooser.getByRole('button',{name:'Import here',exact:true}).click(),
     ]);
     assert.equal(post.postDataJSON().path,archive);
+    assert.equal(post.postDataJSON().destination,destination);
     let status, previous;
     const deadline=Date.now()+(Number(cars)===184 ? 75 : 15)*60*1000;
     do {
