@@ -23,7 +23,7 @@ let replaced = false, mounted = false;
 const old = {contains: () => false, querySelector: () => strip, childNodes: [strip],
              replaceWith() { replaced = true; }};
 const next = {};
-const view = {firstChild: next, lastChild: next, querySelector: q => q.includes('strip') ? next : null};
+const view = {firstChild: next, lastChild: next, childNodes: [next], querySelector: q => q.includes('strip') ? next : null};
 const main = {querySelector: () => old};
 const document = {createElement: () => ({firstElementChild: view})};
 function morph(current, incoming) {
@@ -48,6 +48,7 @@ const src = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const clip = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
 const local = clip('  function stVehicleIds()', '  function stAllCars(X)');
 const list = clip('  const stCarNameHq =', "// EXPCODES' FORK: MERGE IN 3D.");
+const GE = {};
 const MMHQ = {cars: {aabbccdd: 'car1', '11223344': 'car2', bad: 'never', 'eeeeeeee': ''}};
 let garage = {}, available = true, enabled = true;
 const pmGarage = () => garage, mmHqIndex = () => available, mmHqOn = () => enabled;
@@ -58,8 +59,25 @@ const ids = () => [...render().matchAll(/data-m="([a-f0-9]+)"/g)].map(m => m[1])
 assert.deepEqual(ids(), ['11223344','aabbccdd']);
 assert(render().includes('Second vehicle'));
 assert.equal((render().match(/class="st-tag"/g) || []).length, 2);
+assert(render().includes('id="st-model-query"'));
+assert(render().includes('id="st-model-source"'));
 garage = {aabbccdd:{name:'First'}, '33333333':{name:'Third'}};
 assert.deepEqual(ids(), ['11223344','33333333','aabbccdd']);
+const count = source => (render().match(new RegExp('data-source="'+source+'"', 'g'))||[]).length;
+assert.equal(count('hq'), 2);
+assert.equal(count('standard'), 1);
+MMHQ.files = new Set(['car1.glb','car1.opts.json','car1_parts.opts.json','car2.glb']);
+assert.equal(count('hq'), 1);
+assert.equal(count('missing'), 1);
+assert.deepEqual(ids(), ['11223344','33333333','aabbccdd'], 'an incomplete model must not hide a car');
+MMHQ.data={};
+GE.hqFailure={model:'aabbccdd',library:MMHQ.data};
+assert.equal(count('missing'), 2);
+MMHQ.data={};  // Replacing a library invalidates the old failure.
+assert.equal(count('missing'), 1);
+MMHQ.data={car1:{failed:true}};
+assert.equal(count('missing'), 2);
+assert.equal(count('hq'), 0);
 available = false;
 assert.deepEqual(ids(), ['33333333','aabbccdd']);
 available = true;

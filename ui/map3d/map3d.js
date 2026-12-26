@@ -121,6 +121,16 @@ export async function createMap3d(host, opts = {}) {
             <button type="button" class="lm3-btn" data-act="all-on">${esc(t('Show all'))}</button>
             <button type="button" class="lm3-btn" data-act="all-off">${esc(t('Hide all'))}</button>
           </div>
+          <details class="lm3-interiors">
+            <summary>${esc(t('Interiors'))}</summary>
+            <p>${esc(t('View only. Distances are from the map centre. Entry is unverified.'))}</p>
+            <div class="lm3-prow"><select aria-label="${esc(t('Interiors'))}"></select>
+              <button type="button" class="lm3-btn" data-act="building-refresh">${esc(t('Refresh'))}</button></div>
+            <div class="lm3-building-list"></div>
+            <div class="lm3-prow"><button type="button" class="lm3-btn" data-act="building-prev">${esc(t('Previous'))}</button>
+              <span class="lm3-building-count" aria-live="polite"></span>
+              <button type="button" class="lm3-btn" data-act="building-next">${esc(t('Next'))}</button></div>
+          </details>
           <div class="lm3-tree" role="tree" aria-label="${esc(t('Categories'))}"></div>
           <div class="lm3-prow lm3-foundrow">
             <span class="lm3-plabel">${esc(t('Places you found'))}</span>
@@ -882,6 +892,48 @@ export async function createMap3d(host, opts = {}) {
   }
 
   // ------------------------------------------------------------------------------------------------------- search
+  // Search and this browser share the map's own interior index and floor selection.
+  // A building footprint provides neither a verified entrance nor a safe landing height.
+  const buildings = $('.lm3-interiors'), kinds = $('.lm3-interiors select');
+  const locations = index.filter(row=>row.kind==='interior');
+  const buildingCounts = new Map();
+  for (const row of locations) buildingCounts.set(row.ikind,(buildingCounts.get(row.ikind)||0)+1);
+  buildings.hidden = !locations.length;
+  kinds.add(new Option(t('All')+' ('+locations.length+')','*'));
+  for (const [kind,label] of Object.entries(INTERIOR_KIND)) {
+    if (buildingCounts.has(kind)) kinds.add(new Option(t(kind?label:'Other')+' ('+buildingCounts.get(kind)+')',kind));
+  }
+  let nearby = [], start = 0;
+  const pageSize = 6;
+  function refreshBuildings() {
+    start = 0;
+    nearby = locations.filter(r=>kinds.value==='*' || r.ikind===kinds.value)
+      .map(r=>({...r,metres:Math.hypot(r.x-cam.x,r.y-cam.y)})).sort((a,b)=>a.metres-b.metres || a.i-b.i);
+    buildingPage();
+  }
+  function buildingPage() {
+    const end = Math.min(nearby.length,start+pageSize);
+    $('.lm3-building-list').innerHTML = nearby.slice(start,end).map((r,i)=>{
+      const name = t(INTERIOR_KIND[r.ikind] || 'Interior');
+      return `<button type="button" class="lm3-btn" data-building="${start+i}" data-interior-id="${r.i}">
+        <span>${esc(name)} · ${esc(r.place || '#'+(r.i+1))}</span>
+        <span dir="ltr">${Math.round(r.metres)} m</span></button>`;
+    }).join('');
+    $('[data-act="building-prev"]').disabled=start===0;
+    $('[data-act="building-next"]').disabled=end>=nearby.length;
+    $('.lm3-building-count').textContent=(nearby.length?start+1:0)+'–'+end+' / '+nearby.length;
+  }
+  function viewBuilding(r) {
+    const b = PL.interiors[r.i];
+    fly({x: r.x, y: r.y, dist: Math.max(300, Math.max(b[2] - b[0], b[3] - b[1]) * 4), tilt: is3d ? 55 : 0});
+    if (b[6] >= 2) setLevel({inner: r.i, floor: b[7]});
+    else if (typeof level === 'object') setLevel('all');
+    if (narrow()) sheet('peek');
+    say(t(INTERIOR_KIND[r.ikind] || 'Interior')+' '+r.place);
+  }
+  buildings.addEventListener('toggle',()=>{ if (buildings.open) refreshBuildings(); });
+  kinds.addEventListener('change',refreshBuildings);
+
   let results = [], active = -1;
   function runSearch() {
     const q = $('.lm3-q').value;
@@ -944,12 +996,7 @@ export async function createMap3d(host, opts = {}) {
       return;
     }
     if (r.kind === 'marker') { choose(r.g, {fly: true}); return; }
-    if (r.kind === 'interior') {
-      const b = PL.interiors[r.i];
-      fly({x: r.x, y: r.y, dist: Math.max(300, Math.max(b[2] - b[0], b[3] - b[1]) * 4), tilt: is3d ? 55 : 0});
-      if (b[6] >= 2) setLevel({inner: r.i, floor: b[7]});
-      return;
-    }
+    if (r.kind === 'interior') { viewBuilding(r); return; }
     if (r.kind === 'spot') { fly({x: r.x, y: r.y, dist: Math.min(cam.dist, 1500)}); opts.onSpot?.(r.id); }
   }
   const q = $('.lm3-q');
@@ -971,6 +1018,13 @@ export async function createMap3d(host, opts = {}) {
     const b = e.target.closest('button, [data-act]');
     if (!b || !el.contains(b)) return;
     const a = b.dataset.act;
+    if (a==='building-refresh') { refreshBuildings(); return; }
+    if (a==='building-prev' || a==='building-next') {
+      start+=a==='building-prev' ? -pageSize : pageSize;
+      buildingPage();
+      return;
+    }
+    if (b.dataset.building!==undefined) { viewBuilding(nearby[+b.dataset.building]); return; }
     if (b.dataset.look) { setLook(b.dataset.look === 'sat' ? {style: 'sat', night: false} : {style: 'map', night: b.dataset.look === 'night'}); return; }
     if (b.dataset.dim || b.dataset.dim2) { setDim((b.dataset.dim || b.dataset.dim2) === '3d'); return; }
     if (b.dataset.found !== undefined && b.closest('.lm3-seg')) { foundMode = b.dataset.found; store.set('foundMode', foundMode); recluster(); updateStates(); syncUI(); return; }

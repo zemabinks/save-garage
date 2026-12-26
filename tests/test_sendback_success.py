@@ -71,6 +71,7 @@ class Harness(unittest.TestCase):
             except app.Fail as e:
                 error = e
             sent = (Path(directory) / 'uploaded').exists()
+            self.last_confirmed = app.JOB.get('lastConfirmed')
         if fail:
             self.assertIsNotNone(error, 'the send-back ended well')
             self.assertFalse(sent)
@@ -79,6 +80,18 @@ class Harness(unittest.TestCase):
 
 
 class SuccessMeansTheFilesWent(Harness):
+    def test_evidence_stops_at_the_last_verified_event(self):
+        for lines, expected in [
+            ([], 'manifest_ready'),
+            (CATALOGUE + ECHO, 'data_connected'),
+            (CATALOGUE + [done('save0', 2)], 'data_connected'),
+            (CATALOGUE + [done('save0')] + FINISH + CLOSE, 'some_receipts'),
+            (CATALOGUE + [done('save0'), done('save1')], 'all_receipts'),
+        ]:
+            with self.subTest(expected=expected):
+                self.send(lines)
+                self.assertEqual(self.last_confirmed, expected)
+
     def test_every_file_finish_and_close_is_success(self):
         calls, logs, error, sent = self.send(CATALOGUE + ECHO + [done('save0'), done('save1')] + FINISH + CLOSE, fail=False)
         self.assertIsNone(error)

@@ -48,7 +48,7 @@ export const FAMILIES = Object.freeze([['black', 'Black', '#16151c'], ['white', 
   ['multi', 'Patterned', 'conic-gradient(#d23a3a, #efd03c, #3fa65b, #3f74d8, #8a55d0, #d23a3a)']]);
 // where a piece comes from (data.FACETS 'fits')
 export const FITS = Object.freeze([['own', 'Wardrobe'], ['kit', 'Try-on kits'], ['npc', 'Worn by others'], ['story', 'Story pieces']]);
-const FLAGS = [['owned', 'In this save'], ['hd', 'High detail'], ['isNew', 'New']];
+const FLAGS = [['owned', 'In this save'], ['hd', 'High detail'], ['model3d', '3D model listed'], ['wearStates', 'Wear states in save'], ['isNew', 'New']];
 export const SORT_LABELS = Object.freeze([['relevance', 'Best match'], ['name', 'Name'], ['colour', 'Colour'], ['recent', 'Newest']]);
 // a worn piece's builder status -> [icon, words]; 'safe' and 'unknown' show nothing
 const STATUS_MARK = {added: ['plus', 'Will be added'], experimental: ['sign-caution', 'Experimental'], refused: ['lock', 'Can’t be written']};
@@ -79,7 +79,7 @@ function hueOf(rgb) {
 export function localQuery(items, p = {}, opts = {}) {
   const f = p.facets || {}, cat = p.cat || 'all', sub = p.sub || 'all', q = String(p.q || '').trim();
   const many = (k, v) => !Array.isArray(f[k]) || !f[k].length || f[k].includes(v);
-  const has = (k, it) => (k === 'hd' ? !!it.m3d?.hd : k === 'owned' ? it.owned === true : !!it[k]);
+  const has = (k, it) => (k === 'model3d' ? !!it.m3d?.web : k === 'wearStates' ? !!it.states?.length : k === 'hd' ? !!it.m3d?.hd : k === 'owned' ? it.owned === true : !!it[k]);
   const flag = (k, it) => !f[k] || has(k, it);
   const famOn = Array.isArray(f.colour) && f.colour.length > 0;
   let score = null;
@@ -94,16 +94,17 @@ export function localQuery(items, p = {}, opts = {}) {
   }
   const fam = it => it.colour?.family || null;
   // which filters an item fails, as bits, each filter checked once: a facet's count wants every other bit clear
-  const Q = 1, CAT = 2, SUB = 4, COL = 8, FITS = 16, OWN = 32, HD = 64, NEW = 128, FAV = 256;
+  const Q = 1, CAT = 2, SUB = 4, COL = 8, FITS = 16, OWN = 32, HD = 64, NEW = 128, FAV = 256, STATES = 512, MODEL = 1024;
   const only = opts.only instanceof Set ? opts.only : null, rank = opts.rank instanceof Map ? opts.rank : null;
   const rk = it => (rank && rank.has(it.id) ? rank.get(it.id) : Infinity);
-  const BIT = {colour: COL, fits: FITS, owned: OWN, hd: HD, isNew: NEW};
+  const BIT = {colour: COL, fits: FITS, owned: OWN, hd: HD, isNew: NEW, wearStates: STATES, model3d: MODEL};
   const fails = it => (score && !score.has(it.id) ? Q : 0) | (cat !== 'all' && it.cat !== cat ? CAT : 0)
     | (sub !== 'all' && it.sub !== sub ? SUB : 0) | (many('colour', fam(it)) ? 0 : COL) | (many('fits', it.fits) ? 0 : FITS)
-    | (flag('owned', it) ? 0 : OWN) | (flag('hd', it) ? 0 : HD) | (flag('isNew', it) ? 0 : NEW) | (only && !only.has(it.id) ? FAV : 0);
+    | (flag('owned', it) ? 0 : OWN) | (flag('hd', it) ? 0 : HD) | (flag('isNew', it) ? 0 : NEW)
+    | (flag('wearStates', it) ? 0 : STATES) | (flag('model3d', it) ? 0 : MODEL) | (only && !only.has(it.id) ? FAV : 0);
   const tileKey = it => (famOn ? it.id : (it.model || it.id));
-  const counts = {cat: {}, sub: {}, colour: {}, fits: {}, owned: {}, hd: {}, isNew: {}};
-  const seen = {cat: new Map(), sub: new Map(), colour: new Map(), fits: new Map(), owned: new Map(), hd: new Map(), isNew: new Map()};
+  const counts = {cat: {}, sub: {}, colour: {}, fits: {}, owned: {}, hd: {}, isNew: {}, wearStates: {}, model3d: {}};
+  const seen = {cat: new Map(), sub: new Map(), colour: new Map(), fits: new Map(), owned: new Map(), hd: new Map(), isNew: new Map(), wearStates: new Map(), model3d: new Map()};
   // one count per tile (per colour for the colour facet)
   const bump = (k, v, it) => {
     let s = seen[k].get(v);
@@ -120,7 +121,7 @@ export function localQuery(items, p = {}, opts = {}) {
     if (!(m & ~SUB)) bump('sub', it.sub || '', it);
     if (!(m & ~COL) && fam(it)) bump('colour', fam(it), it);
     if (!(m & ~FITS)) bump('fits', it.fits, it);
-    for (const k of ['owned', 'hd', 'isNew']) if (!(m & ~BIT[k]) && has(k, it)) bump(k, 'true', it);
+    for (const k of ['owned', 'hd', 'isNew', 'wearStates', 'model3d']) if (!(m & ~BIT[k]) && has(k, it)) bump(k, 'true', it);
     if (!m) {
       const k = tileKey(it), was = tiles.get(k);
       if (!was || (score && score.get(it.id) > score.get(was.id)) || (!score && rk(it) < rk(was))) tiles.set(k, it);
@@ -271,7 +272,7 @@ export function create(ctx = {}) {
   function ask(params) {
     let r = null;
     try { r = data()?.query(params) || null; } catch (e) { emit('error', {module: 'browse', code: 'query', detail: String(e?.message || e)}); }
-    if (capable(r)) return r;
+    if (capable(r) || (r?.total === 0 && data()?.queryFavourites)) return r;
     const items = localItems(params.who);
     warm(items);
     const coll = typeof Intl !== 'undefined' ? new Intl.Collator(lang(), {sensitivity: 'base', numeric: true}) : null;
@@ -296,8 +297,10 @@ export function create(ctx = {}) {
     const bkey = `${w}|${facets().fits || ''}`;
     if (base?.key !== bkey) base = {key: bkey, ...ask({who: w, cat: 'all', sub: 'all', q: '', facets: {fits: facets().fits}, sort: 'relevance', offset: 0, limit: 0})};
     const params = {who: w, cat: b.cat, sub: b.sub, q: b.q, facets: facets(), sort: b.sort, offset: 0, limit: Infinity};
-    if (b.fav) {
-      // only the favourites: data.query knows nothing of them, so the same query runs here over the character's Items
+    if (b.fav && data()?.queryFavourites) {
+      res = data().queryFavourites(params, favIds());
+    } else if (b.fav) {
+      // Older providers only expose Items to the local query.
       const ids = favIds(), coll = typeof Intl !== 'undefined' ? new Intl.Collator(lang(), {sensitivity: 'base', numeric: true}) : null;
       res = localQuery(localItems(w), params, {search: search(), texts, collator: coll, only: new Set(ids), rank: new Map(ids.map((id, i) => [id, i]))});
     } else res = ask(params);
@@ -456,7 +459,7 @@ export function create(ctx = {}) {
   }
   function activeCount() {
     const f = B().facets || {};
-    return (f.colour?.length || 0) + (f.fits?.length || 0) + ['owned', 'hd', 'isNew'].filter(k => f[k]).length;
+    return (f.colour?.length || 0) + (f.fits?.length || 0) + ['owned', 'hd', 'isNew', 'wearStates', 'model3d'].filter(k => f[k]).length;
   }
   function filtersHtml() {
     const f = B().facets || {}, c = res.counts || {}, exp = experimental();
@@ -470,7 +473,7 @@ export function create(ctx = {}) {
         ic: k === 'kit' ? icon('sign-caution') : '', title: off ? 'Turn on Experimental options in the Wardrobe to try these on.' : ''});
     }).join('');
     const flags = FLAGS.map(([k, label]) => chip({attr: 'data-wdx-flag', val: k, label, count: c[k]?.true || 0, on: !!f[k],
-      ic: icon(k === 'owned' ? 'hanger' : k === 'hd' ? 'zoom' : 'sparkles'), dim: !c[k]?.true})).join('');
+      ic: icon(k === 'owned' ? 'hanger' : k === 'hd' || k === 'model3d' ? 'zoom' : 'sparkles'), dim: !c[k]?.true})).join('');
     return `<div class="wdx-br-fset" role="group" aria-label="Colour"><p class="wdx-br-legend">Colour</p><div class="wdx-br-fams">${fam}</div></div>
       <div class="wdx-br-fset" role="group" aria-label="Where it comes from"><p class="wdx-br-legend">Where it comes from</p><div class="wdx-br-wrap">${fits}</div></div>
       <div class="wdx-br-fset" role="group" aria-label="Show only"><p class="wdx-br-legend">Show only</p><div class="wdx-br-wrap">${flags}</div></div>

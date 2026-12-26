@@ -43,6 +43,7 @@ MADE = ('index.json', 'search.json')      # written here from the car files: nev
 RIM_CAT = 1606258253                # the rims' category: an option's model is rim_<word>.glb
 TABLE = 'gta6-table.json'
 MAX_MEMBER = 1 << 30                # one file of a zip: far above the largest car body, a stop for a zip made to fill the disk
+HEX6 = re.compile(r'[0-9a-fA-F]{6}')    # a colour as the studio takes one: 'rrggbb' and nothing else
 SUBDIRS = ('', 'cars', os.path.join('data', 'cars'), 'mm-hq')
 HANDLING = {'Swap the handling ID': 'h_profile', 'Increases or Decreases max steering angle': 'h_steer', 'Engine': 'h_engine',
             'Torque + Weight Reduction': 'h_torque', 'Intakes': 'h_intake',
@@ -103,12 +104,14 @@ def _kinds(names):
     return k
 
 
-def _named(folder):
+def _named(folder, data=None):
     """{file name: path} of the car files lying in folder under their own names."""
     out = {}
     try:
         with os.scandir(folder) as it:
             for e in it:
+                if data and e.is_symlink() and NAME.fullmatch(e.name) and _inside(e.path, data):
+                    raise ImportError_('cant_read')
                 if e.name not in MADE and NAME.fullmatch(e.name) and e.is_file(follow_symlinks=False):
                     out[e.name] = e.path
     except OSError:
@@ -175,7 +178,7 @@ def _find_zip(path, opened=None):
     return best
 
 
-def find(path):
+def find(path, data=None):
     """What a picked folder or zip holds: {'layout', 'files': {name: where}, 'cars': [asset], 'table', 'index', 'zip'}.
     table: the vehicle table, when there is one. index: an index.json lying with the files (an mm-hq folder that was
     copied or zipped), whose paint and colours are used when there is no table."""
@@ -186,7 +189,7 @@ def find(path):
     best = {'layout': '', 'files': {}, 'cars': [], 'table': '', 'index': '', 'folder': folder, 'zip': ''}
     for sub in SUBDIRS:
         d = os.path.join(folder, sub) if sub else folder
-        files = _named(d) if os.path.isdir(d) else {}
+        files = _named(d, data) if os.path.isdir(d) else {}
         if len(files) > len(best['files']):
             best.update(layout='named', files=files, cars=_cars_of(set(files)), folder=d)
     if not best['cars']:
@@ -242,6 +245,15 @@ def ls(path):
             'found': dict(_kinds(got['files']), layout=got['layout'], files=len(got['files']), cars=len(got['cars']), table=bool(got['table'] or got['index']))}
 
 
+def _inside(path, data):
+    """Whether path is the folder data or lies in it, with links followed on both sides."""
+    try:
+        path, data = (os.path.normcase(os.path.realpath(p)) for p in (path, data))
+        return os.path.commonpath([path, data]) == data
+    except (OSError, ValueError):               # on another drive, or a name that can't be a path
+        return False
+
+
 def _put(src, out):
     """src at out: nothing when it is that file already, a hard link when the drive allows, else a copy."""
     if os.path.exists(out):
@@ -265,6 +277,20 @@ def _load(path):
         raise ValueError('JSON model metadata is too large')
     with open(path, encoding='utf-8') as fh:
         return json.load(fh)
+
+
+def _hex(x):
+    """x when it is a colour, six hex digits, else ''."""
+    return x if isinstance(x, str) and HEX6.fullmatch(x) else ''
+
+
+def _clean(paint, colours):
+    """A pack's paint and named colours with only real colours left. The files are someone else's, and the studio writes
+    these values into the page, so one that isn't six hex digits never reaches index.json: a named colour with such a
+    value is dropped and a paint layer with one is left empty. The rest of the pack is kept."""
+    paint = {a: {k: _hex(v) for k, v in d.items()} for a, d in paint.items() if isinstance(d, dict)} if isinstance(paint, dict) else {}
+    colours = [c for c in colours if isinstance(c, dict) and _hex(c.get('srgb'))] if isinstance(colours, list) else []
+    return {a: d for a, d in paint.items() if any(d.values())}, colours
 
 
 # Optional data stays outside the vehicle index. Only advertise reviewed local catalogs.
@@ -312,10 +338,11 @@ def build_index(dst, table=None, seed=None, tick=None, output=None):
             colours = [{'id': c['id'], 'name': c['name'], 'srgb': c['srgb']} for c in T.get('colours', [])]
         except (KeyError, IndexError, TypeError, AttributeError):
             paint, colours = {}, []
+    paint, colours = _clean(paint, colours)
     if not paint and not colours and isinstance(seed, dict):         # no table: the index that came with the files
-        paint, colours = seed.get('paint') or {}, seed.get('colours') or []
+        paint, colours = _clean(seed.get('paint'), seed.get('colours'))
     if not paint and not colours and isinstance(old, dict):          # neither this time: an earlier import's stay
-        paint, colours = old.get('paint') or {}, old.get('colours') or []
+        paint, colours = _clean(old.get('paint'), old.get('colours'))
     # the rims' paint zones: each wheel_<id>_parts file names its rim meshes (zone per vertex), by mesh name
     rimZones = {}
     rim_files = [f for f in files if f.startswith('wheel_') and f.endswith('_parts.opts.json')]
@@ -707,7 +734,7 @@ def recover(ui):
     return True
 
 
-def _run(folder, ui, expected=None, known_pack=None):
+def _run(folder, ui, expected=None, known_pack=None, *, data=None, require_pin=False):
     z = None
     verified_source = None
     ui = Path(ui)
@@ -719,8 +746,19 @@ def _run(folder, ui, expected=None, known_pack=None):
         with LOCK:
             JOB.update(state='running', stage='scan', done=0, total=0, error='', result=None, source='')
         folder = os.path.abspath(folder)
+        if data and _inside(folder, data) and not require_pin:
+            raise ImportError_('cant_read')
         z = zipfile.ZipFile(folder) if is_zip(folder) else None
-        got = _find_zip(folder, z) if z else find(folder)
+        if require_pin and not (z and known_pack):
+            raise ImportError_('cant_read')
+        got = _find_zip(folder, z) if z else find(folder, data)
+        # Reject a parent folder or a symlink that would expose private application files.
+        if data and not z:
+            sources = got['files'].values()
+            paths = {os.path.dirname(p) for p in sources} | {p for p in sources if os.path.islink(p)}
+            paths.update(p for p in (got['table'], got['index']) if p)
+            if any(_inside(p, data) for p in paths):
+                raise ImportError_('cant_read')
         if z and known_pack:
             def verify_progress(stage, done, total):
                 with LOCK:
@@ -729,6 +767,8 @@ def _run(folder, ui, expected=None, known_pack=None):
             if model_download.matches_archive(z.fp, known_pack, CANCEL, verify_progress):
                 expected = known_pack
                 verified_source = (before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+            elif require_pin:
+                raise ImportError_('cant_read')
         if not got['files'] or (not got['cars'] and not installed(ui)):
             raise ImportError_('no_cars')
         if expected and (len(got['cars']) != expected['cars'] or len(got['files']) != expected['files']):
@@ -828,18 +868,23 @@ def _run(folder, ui, expected=None, known_pack=None):
                 pass  # The journal remains for the next process/retry; the previous installation is retained.
 
 
-def start(folder, ui):
-    """Start importing a folder or a zip into the selected library’s staging directory on a thread; status() follows it."""
+def start(folder, ui, data=None):
+    """Start importing a folder or a zip into the chosen model library on a thread; status() follows it. data: Save Garage's data
+    folder (config.json with the sign-in, the saves, the pairings). Nothing in it is ever imported: every file here ends
+    up in the web folder, where the page can read it, so a folder or zip that is the data folder or lies in it is
+    refused as one that can't be read, and so is one whose files turn out to lie in it (_run)."""
     folder = os.path.abspath(os.path.expanduser(str(folder or '').strip().strip('"')))
     if not os.path.isdir(folder) and not is_zip(folder):
         raise ImportError_('no_folder')
+    if data and _inside(folder, data):
+        raise ImportError_('cant_read')
     with LOCK:
         if JOB['state'] == 'running':
             raise ImportError_('busy')
         CANCEL.clear()
         JOB.update(state='running', stage='scan', done=0, total=0, error='', source=folder, result=None, started=time.time())
         JOB.pop('detail', None)
-    threading.Thread(target=_run, args=(folder, ui), name='mmhq-import', daemon=True).start()
+    threading.Thread(target=_run, args=(folder, ui), kwargs={'data': data}, name='mmhq-import', daemon=True).start()
     return status(ui)
 
 

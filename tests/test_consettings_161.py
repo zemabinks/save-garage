@@ -204,7 +204,7 @@ CARD = ['Console Settings is ticked on the PS5',
         'The PS5 asked for its console settings, because Console Settings is ticked in Data Transfer. Save Garage never sends console settings, so it stopped the transfer before any save file went across.',
         'The PS5 asked for its console settings after the save files had gone across, because Console Settings is ticked in Data Transfer. Save Garage never sends console settings, so it stopped the transfer there and sent none.',
         'On the PS5, untick Console Settings.', 'Tick only User data, then send again.',
-        'If not, untick Console Settings on the PS5, tick only User data, and send again.',
+        'If not, go back to the screen that asks what to transfer on the PS5, tick only User data and untick Console Settings, then send again.',
         'On the PS5, untick Console Settings. Tick only User data, then send again. Save Garage never sends console settings.',
         'Send User data only, never Console Settings.',
         'When the PS5 asks what to transfer, tick User data and nothing else. If Console Settings is ticked, Save Garage stops the transfer and sends no settings.',
@@ -218,8 +218,11 @@ class Page(unittest.TestCase):
         self.assertIn("console_settings_ticked_after: {tone: 'warn', title: 'Console Settings is ticked on the PS5'", pb)
         self.assertIn("console_settings_ticked: '%s'," % CARD[6], JS)
         self.assertIn("if (raw === 'console_settings_ticked' && e.afterFiles) {", JS)
-        for text in CARD[:6]:
+        # the variant's step has been worded for the PS5's own screen since (1.68.0): untick Console Settings, User data only
+        for text in [t for t in CARD[:6] if not t.startswith('If not, untick')]:
             self.assertIn(text, JS)
+        after = pb[pb.index('console_settings_ticked_after: {'):]
+        self.assertIn('tick only User data and untick Console Settings, then send again.', after[:after.index('\n    }') if '\n    }' in after else 1500])
 
     def test_the_job_box_says_user_data_only_while_the_ps5_is_on_data_transfer(self):
         box = JS[JS.index("${job.kind === 'upload' && ['waiting_console', 'console_connected'].includes(job.stage) && !noFiles"):]

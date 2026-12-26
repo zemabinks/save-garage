@@ -121,7 +121,7 @@ class Page(unittest.TestCase):
     def test_every_job_box_has_it(self):
         self.assertIn('html = `<div class="job pl-job">${pipeHead(job, stage)}', JS)
         self.assertIn('html = `<div class="job ok pl-job">${pipeHead(job, stage)}${stageList(job)}', JS)
-        self.assertIn('`<div class="job pl-job pl-job-failed">${pipeHead(job, \'\')}${stageList(job)}</div>`', JS)
+        self.assertIn('`<div class="job pl-job pl-job-failed">${pipeHead(job, \'\')}${stageList(job)}${transferSummary(job)}</div>`', JS)
 
     def test_shapes_not_only_colour_and_motion_can_stop(self):
         for st in ('passed', 'running', 'pending', 'failed'):

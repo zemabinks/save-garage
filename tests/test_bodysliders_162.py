@@ -55,7 +55,7 @@ const fs = require('node:fs'), vm = require('node:vm');
 const js = fs.readFileSync(process.argv[1], 'utf8');
 const cut = (a, b) => { const i = js.indexOf(a); return js.slice(i, js.indexOf(b, i)); };
 const src = cut('  const SECTIONS = [', '  // weapon and vehicle pictures') + cut('  function taskHub(s) {', '  // reading part of the save');
-const ctx = {S: {slot: 'f'}, esc: v => String(v ?? ''), ic: n => `<i:${n}>`, slotOf: () => ({file: 'f'}), slotTag: () => '', pendingDec: () => false,
+const ctx = {S: {slot: 'f'}, editActions: () => '', esc: v => String(v ?? ''), ic: n => `<i:${n}>`, slotOf: () => ({file: 'f'}), slotTag: () => '', pendingDec: () => false,
   label: () => '', missionName: () => 'Mission', noteTag: () => '', saved: () => '', overallOf: () => null, supportNudge: () => '', vipNudge: () => '',
   paCard: () => '<pa-card>', nf: {format: String}, nf2: {format: String}, T: s => s, JSON, Object, Array, String};
 vm.runInNewContext(src + '\nthis.api = {sectionNav, taskHub};', ctx);

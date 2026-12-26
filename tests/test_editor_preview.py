@@ -97,6 +97,39 @@ class PreviewIsolation(unittest.TestCase):
                   "S.editorPreview=false;await api('/api/network',{});assert.equal(calls.length,2);\n"
                   "assert.equal(calls[1][1].method,'POST');})().catch(e=>{console.error(e);process.exitCode=1});")
 
+    def test_preview_delegates_only_check_and_boolean_preference_to_host(self):
+        self.node("""
+const assert = require('node:assert/strict');
+const S = {editorPreview:true, state:{update:{auto:true, current:'1', status:'current'}}};
+let calls=[], fail=false;
+const fetch=async (path,options)=>{
+  const body=JSON.parse(options.body); calls.push([path,body]);
+  const result=fail?{error:'config_write'}:{auto:body.auto??false,status:'checking',current:'1'};
+  return {ok:!fail,text:async()=>JSON.stringify(result)};
+};
+let renders=0;
+function renderUpdate(){renders++}
+""" + cut('  const GETS =', '\n  async function act(') +
+                  cut('  function checkPreferences(', '\n  function renderUpdate()') + """
+(async()=>{
+ assert.equal(checkPreferences().auto,true);
+ for(const bad of [null, 1, 'true', {}, {auto:true,skip:'1'}, {path:'/api/update/install'}])
+   await assert.rejects(changeUpdateChecks(bad));
+ for(const path of ['/api/update/install','/api/update/restart','/api/update/settings','/api/update/check','/api/patch'])
+   await assert.rejects(api(path,{auto:true}),{code:'preview_read_only'});
+ assert.equal(calls.length,0);
+ await changeUpdateChecks(false);
+ assert.equal(checkPreferences().auto,false);
+ assert.equal(S.state.update.auto,false);
+ await changeUpdateChecks();
+ assert.deepEqual(calls,[['/api/update/settings',{auto:false}],['/api/update/check',{}]]);
+ fail=true;
+ await assert.rejects(changeUpdateChecks(true),{code:'config_write'});
+ assert.equal(checkPreferences().auto,false);
+ assert.equal(renders,2);
+})().catch(e=>{console.error(e);process.exitCode=1});
+""")
+
     def test_enter_and_leave_preserve_the_real_session_selection_and_drafts(self):
         self.node("const assert=require('node:assert/strict');const S={editorPreview:false,manualView:'connect',"
                   "mainKey:'old',tab:'money',slot:'synthetic',drafts:{synthetic:{money:{amount:45}}},"

@@ -38,8 +38,9 @@ class ModelSetup(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
-        self.zip = self.root / 'models.zip'
+        self.root = Path(self.temp.name) / 'data'
+        self.root.mkdir()
+        self.zip = self.root.parent / 'models.zip'
         self.files = pack(self.zip)
         mmhq.CANCEL.clear()
         with mmhq.LOCK:
@@ -165,6 +166,24 @@ class ModelImport(ModelSetup):
     def test_public_status_does_not_disclose_picked_path(self):
         mmhq.JOB['source'] = '/private/player/model-folder'
         self.assertNotIn('source', car_models.status(self.root))
+
+    def test_default_archive_requires_the_verified_download(self):
+        content = self.zip.read_bytes()
+        meta = {**car_models.PACK, 'cars': 1, 'files': len(self.files), 'bytes': len(content),
+                'sha256': hashlib.sha256(content).hexdigest(), 'fitment': {'rim_offset': 1}, 'indexCounts': {}}
+        target = car_models.store(self.root)
+        archive = target / 'cache' / meta['name']
+        archive.parent.mkdir(parents=True)
+        with mock.patch.object(car_models, 'PACK', meta):
+            archive.write_bytes(content + b'changed')
+            car_models._install(archive, self.root)
+            self.assertEqual(mmhq.job_status()['error'], 'cant_read')
+            self.assertFalse((target / 'mm-hq').exists())
+            archive.write_bytes(content)
+            car_models._install(archive, self.root)
+            self.assertEqual(mmhq.installed(target, deep=True)['packSha256'], meta['sha256'])
+            with self.assertRaisesRegex(mmhq.ImportError_, 'cant_read'):
+                car_models.start_import(str(self.root), self.root)
 
     def test_busy_download_does_not_start_a_second_import(self):
         car_models.DOWNLOAD['state'] = 'running'
@@ -297,7 +316,7 @@ class Download(ModelSetup):
         content = self.zip.read_bytes()
         metadata = {**car_models.PACK, 'cars': 1, 'files': len(self.files), 'bytes': len(content),
                     'sha256': hashlib.sha256(content).hexdigest(), 'fitment': {'rim_offset': 1}, 'indexCounts': {}}
-        impostor = self.root / metadata['name']
+        impostor = self.zip.parent / metadata['name']
         with zipfile.ZipFile(self.zip) as source, zipfile.ZipFile(impostor, 'w') as dest:
             for entry in source.infolist():
                 data = source.read(entry)
@@ -339,7 +358,7 @@ class Download(ModelSetup):
         manifest = (folder / '.installation.json').read_bytes()
         with zipfile.ZipFile(self.zip, 'a') as archive:
             archive.writestr('models/current.png', b'new asset')
-            archive.writestr('models/index.json', json.dumps({'paint': {'blista': {'p': 'aabbcc'}}, 'colours': ['current']}))
+            archive.writestr('models/index.json', json.dumps({'paint': {'blista': {'p': 'aabbcc'}}, 'colours': [{'name': 'current', 'srgb': 'aabbcc'}]}))
         metadata = {'cars': 1, 'files': len(self.files) + 1, 'sha256': hashlib.sha256(self.zip.read_bytes()).hexdigest()}
         mmhq._run(str(self.zip), store, {**metadata, 'fitment': {'missing_category': 1}})
         self.assertEqual(mmhq.status(store)['error'], 'incomplete')
@@ -350,7 +369,7 @@ class Download(ModelSetup):
         self.assertEqual(set(index['files']), set(self.files) | {'current.png'})
         self.assertFalse((folder / 'retired.webp').exists())
         self.assertEqual(index['paint'], {'blista': {'p': 'aabbcc'}})
-        self.assertEqual(index['colours'], ['current'])
+        self.assertEqual(index['colours'], [{'name': 'current', 'srgb': 'aabbcc'}])
         self.assertEqual(mmhq.installed(store, deep=True)['packSha256'], metadata['sha256'])
 
     def test_existing_current_library_can_be_checked_and_activated_on_a_nearly_full_drive(self):
@@ -584,6 +603,75 @@ class Routes(ModelSetup):
         chunks = [c.args[0] for c in handler.wfile.write.call_args_list]
         self.assertLessEqual(max(map(len, chunks)), 256 * 1024)
         self.assertEqual(b''.join(chunks), payload)
+
+    def test_selected_drive_carries_download_import_and_viewer_with_full_default(self):
+        import app
+        payload = self.zip.read_bytes()
+        meta = {**car_models.PACK, 'cars': 1, 'files': len(self.files), 'bytes': len(payload),
+                'expanded': 4096, 'sha256': hashlib.sha256(payload).hexdigest(),
+                'fitment': {'rim_offset': 1}, 'indexCounts': {}}
+        def post(action, body):
+            handler = self.handler('/api/mymods/hq/' + action, body)
+            app.H.do_POST(handler)
+            response = handler._send.call_args.args[1]
+            self.assertEqual(handler._send.call_args.args[0], 200, response)
+            if action == 'locations':
+                return response
+            for worker in threading.enumerate():
+                if worker.name in ('car-model-download', 'car-model-import'):
+                    worker.join(timeout=5)
+                    self.assertFalse(worker.is_alive())
+            return car_models.status(self.root)
+
+        for n, (action, opts) in enumerate([
+                ('import', {'path': str(self.zip)}),
+                ('download', {'source': 'mega', 'archiveOnly': True}),
+                ('download', {'source': 'rainbox', 'archiveOnly': True}),
+                ('download', {'source': 'mega'}), ('download', {'source': 'rainbox'})]):
+            with self.subTest(opts=opts):
+                volume = (self.root.parent / ('drive %d' % n)).resolve()
+                volume.mkdir()
+                target = volume / car_models.LIBRARY
+                probes = []
+                def space(path):
+                    probes.append(Path(path).resolve())
+                    return mock.Mock(free=(1 << 30) if probes[-1].is_relative_to(volume) else 0)
+                def fetch(pack, cache, cancel, tick, proxy):
+                    tick('preflight', 0, len(payload))
+                    archive = cache / pack['name']
+                    archive.write_bytes(payload)
+                    return archive
+                with mock.patch.object(app, 'DATA', self.root), mock.patch.object(car_models, 'PACK', meta), \
+                        mock.patch.object(car_models.shutil, 'disk_usage', side_effect=space), \
+                        mock.patch.object(car_models.model_download, 'download', side_effect=fetch) as download:
+                    old = car_models.store(self.root, active=True)
+                    mode = 'archive' if opts.get('archiveOnly') else 'install' if action == 'download' else 'import'
+                    choice = post('locations', {'path': str(volume), 'mode': mode})
+                    self.assertEqual(choice['mode'], mode)
+                    self.assertEqual(choice['freeBytes'], 1 << 30)
+                    if mode == 'archive':
+                        self.assertEqual(choice['requiredBytes'], len(payload) + (256 << 20))
+                        self.assertEqual(Path(choice['archivePath']), target / 'cache' / meta['name'])
+                    if mode == 'import':
+                        self.assertIsNone(choice['requiredBytes'])
+                    result = post(action, {**opts, 'destination': str(volume)})
+                    self.assertEqual(result['state'], 'done')
+                    if action == 'download':
+                        self.assertEqual(download.call_args.args[1], target / 'cache')
+                        self.assertEqual(download.call_args.args[0].get('provider', 'rainbox'), opts['source'])
+                    if opts.get('archiveOnly'):
+                        self.assertEqual(Path(result['archivePath']), target / 'cache' / meta['name'])
+                        self.assertEqual(car_models.store(self.root, active=True), old)
+                        self.assertFalse((target / 'mm-hq').exists())
+                        post('import', {'path': result['archivePath'], 'destination': str(target)})
+                    self.assertTrue(probes and all(p.is_relative_to(volume) for p in probes))
+                    car_models.recover_on_start(self.root)
+                    self.assertEqual(car_models.store(self.root, active=True), target)
+                    self.assertTrue(mmhq.installed(target, deep=True))
+                    handler = self.handler('/mm-hq/blista.glb')
+                    app.H.do_GET(handler)
+                    self.assertEqual(handler._send.call_args.kwargs['raw'], self.files['blista.glb'])
+                    self.assertFalse((self.root / 'car-editor' / 'mm-hq').exists())
 
     def test_library_selection_survives_restart_and_serves_models(self):
         import app

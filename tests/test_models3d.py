@@ -194,6 +194,7 @@ class Endpoints(unittest.TestCase):
         self.assertEqual(parts['script-src'], "'self' 'sha256-%s'" % digest)
         self.assertEqual(parts['connect-src'], "'self' blob: https://discord.com https://savegarage.dev")   # the default assets
         self.assertEqual(parts['img-src'], "'self' data: blob: https://savegarage.dev")  # their garment pictures
+        self.assertEqual(parts['form-action'], "'none'")       # no form is submitted (test_no_form_is_submitted)
         self.assertNotIn('six.mics.dev', csp)
         app.CFG['models3d'] = {'assetsBase': ''}
         csp = request('GET', '/')[1]['Content-Security-Policy']
@@ -203,6 +204,53 @@ class Endpoints(unittest.TestCase):
         csp = request('GET', '/')[1]['Content-Security-Policy']
         self.assertEqual(dict(p.split(' ', 1) for p in csp.split('; '))['connect-src'], "'self' blob: https://discord.com https://savegarage.dev")
         self.assertEqual(request('GET', '/app.js')[1].get('Content-Security-Policy'), None)
+
+    def test_no_form_is_submitted(self):
+        """form-action 'none' (security scan, 24 December 2026): a form that markup put into the page can't post to the
+        API. The page's own forms never submit: each is taken by a submit listener of the page's script that stops it
+        (preventDefault), which the policy doesn't touch. A new form needs such a listener, and its place in HANDLED."""
+        HANDLED = {'data-sn-form': "matches?.('[data-sn-form]')", 'data-form="vodka-folder"': "dataset.form === 'vodka-folder'",
+                   'data-form="ip"': "dataset.form !== 'ip'", 'data-ah-form': "matches?.('[data-ah-form]')",
+                   'data-addc-form': "matches?.('[data-addc-form]')", 'data-ic-form': 'dataset.icForm !== undefined',
+                   'data-eq-form': 'dataset.eqForm !== undefined', 'data-wdx-lk-rename': 'dataset?.wdxLkRename',
+                   'data-wdx-lk-form': 'dataset?.wdxLkForm !== undefined'}
+        forms, listeners, dialogs = [], '', []
+        # The model pickers and checkpoint tools install their handlers directly.
+        direct = {'car-editor-models.js': 2, 'history.js': 3}
+        for f in sorted((ROOT / 'ui').rglob('*')):
+            if f.suffix not in ('.js', '.html') or 'vendor' in f.parts:
+                continue
+            src = f.read_text('utf-8')
+            tags = list(re.finditer(r'<form\b[^>]*>', src))
+            if f.name in direct:
+                self.assertEqual(len(tags), direct.pop(f.name))
+                for i, tag in enumerate(tags):
+                    self.assertNotRegex(tag.group(), r'\s(action|method)=')
+                    end = tags[i + 1].start() if i + 1 < len(tags) else len(src)
+                    self.assertRegex(src[tag.end():end],
+                                     r'\.onsubmit\s*=\s*(?:async\s+)?(event|e)\s*=>\s*\{\s*\1\.preventDefault\(\)')
+            else:
+                for tag in tags:
+                    # method=dialog only closes a native dialog. It sends no request.
+                    if f.name == 'app.js' and tag.group() in ('<form method="dialog" class="dialog-box">',
+                                                             '<form class="dialog-box" method="dialog">'):
+                        dialogs.append(tag.group())
+                    else:
+                        forms.append(tag.group())
+            for gone in ('.submit(', 'requestSubmit', 'formAction', 'formaction'):
+                self.assertNotIn(gone, src, f.name)
+            listeners += ''.join(re.findall(r"addEventListener\('submit', e => \{.*?\n  \}\);|function onSubmit\(e\) \{.*?\n  \}", src, re.S))
+        self.assertFalse(direct)
+        self.assertEqual(len(dialogs), 3)
+        self.assertEqual(len(forms), 9)
+        marks = set()
+        for tag in forms:
+            self.assertIsNone(re.search(r'\s(action|method)=', tag), tag)
+            marks.add(re.search(r'data-form="[a-z-]+"|data-[a-z]+-form\b|data-wdx-lk-(rename|form)\b', tag).group(0))
+        self.assertEqual(marks, set(HANDLED))
+        for mark, test in HANDLED.items():
+            body = next((b for b in re.split(r"(?=addEventListener\('submit'|function onSubmit)", listeners) if test in b), '')
+            self.assertIn('e.preventDefault()', body[body.find(test):body.find(test) + 400], mark)
 
     def test_no_inline_handlers_in_the_page(self):
         for f in ('app.js', 'index.html', 'i18n.js'):

@@ -412,21 +412,25 @@ out.after = noteTag(S.state.slots[0]); out.calls = calls.length;
         self.assertEqual(o['after'], '<span class="sn-name" data-no-i18n>Demo name</span>')
 
     def test_the_page_shows_it_in_each_list(self):
+        def title(slot):
+            return ('<span data-private="titles" data-no-i18n>${esc(missionName(' + slot + '))}</span>'
+                    '<span data-private-mask="titles" data-no-i18n>•••</span>')
+
         uses = {
-            'the save picker': '`<span class="t" data-no-i18n>${esc(missionName(x))}</span>`}${noteTag(x, true)}',   # 1.59.0: a decrypting save shows "name shows once decrypted" instead
+            'the save picker': '`<span class="t" data-no-i18n>%X%</span>`}${noteTag(x, true)}',   # 1.59.0: a decrypting save shows "name shows once decrypted" instead
             'the save on its card': "${noteBlock(s, 'head')}",
-            'the section bar': '${esc(missionName(s))}</h1>`}${noteTag(s)}',
+            'the section bar': '%S%</h1>`}${noteTag(s)}',
             'a download’s saves': "${noteTag({note: notes?.[name]}, true)}${saved(times[name], newest)}</button>",
             'saves edited on this computer': 'sub: noteOf(f) ? `<span class="dl-sub sn-sub">${noteTag(f, true)}</span>`',
-            'the Send back list': "${missionName(x) ? `: ${esc(missionName(x))}` : ''}${noteTag(x)}${saved(x.savedAt, newest)}",
-            'sent with edits, and the save bar': '<span data-no-i18n>${esc(missionName(s))}</span>${noteTag(s)}</span>`;',
-            'Copy to other saves': '<span data-no-i18n>${esc(missionName(x))}</span>${noteTag(x)}${x.modified',
-            'Send to PS5 replaces': "${esc(missionName(x))}</span>` : ''}${noteTag(x)}`",   # 1.60.0 sendpick: the card's own save list
+            'the Send back list': "${missionName(x) ? `: %X%` : ''}${noteTag(x)}${saved(x.savedAt, newest)}",
+            'sent with edits, and the save bar': '<span data-no-i18n>%S%</span>${noteTag(s)}</span>`;',
+            'Copy to other saves': '<span data-no-i18n>%X%</span>${noteTag(x)}${x.modified',
+            'Send to PS5 replaces': "%X%</span>` : ''}${noteTag(x)}`",   # 1.60.0 sendpick: the card's own save list
             'the redraw': "['edit', 'send'].includes(view) ? noteSig(st) : ''",
             'a new download closes the form': 'SN.edit = null;                          // 1.58.0 (#306)',
         }
         for where, text in uses.items():
-            self.assertIn(text, UI, where)
+            self.assertIn(text.replace('%X%', title('x')).replace('%S%', title('s')), UI, where)
         self.assertEqual(UI.count('${noteTag(s)}</span>`;'), 2)
         self.assertIn('<symbol id="i-pencil" ', HTML)
         for sel in ('.sn-name', '.sn-note', '.sn-form', '.sn-field input'):

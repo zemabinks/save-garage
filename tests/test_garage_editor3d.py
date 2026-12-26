@@ -128,7 +128,7 @@ assert.equal(check(), true);
         app = (ROOT / 'ui/app.js').read_text('utf-8')
         start = app.index('  function mmHqWords(')
         words = app[start:app.index('\n  }', start) + 4]
-        script = words + """
+        script = app[app.index('  const stBuildOf ='):app.index('  function gaBuild(')] + words + """
 const assert = require('node:assert/strict');
 const cat = 0x39d5e253, old = 0x3459b82d, next = 0xe095674f;
 const car = {kind: 'car', v: {mods: {words: ['00000001', '3459b82d', '00000002']}}};

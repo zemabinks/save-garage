@@ -9,7 +9,10 @@
   const pages = new Map([['connect','PS5 pairing'], ['download','Save importing'], ['send','Save exporting'],
     ['edit','Save editor'], ['library','Save library'], ['editor-preview','Editor preview']]);
   const stages = new Set(['console_connected','waiting_console','connecting','pairing','downloading','uploading',
-    'pair_key_retry','line_wait','decrypting','encrypting','preparing','transferring','finishing']);
+    'pair_waiting_console','pair_reading','reading_list','choose_account','waiting_receipts','key_gate',
+    'enc_checking','enc_preparing','recover_check','need_power','importing','pair_key_retry','line_wait','decrypting','encrypting','preparing','transferring','finishing']);
+  const milestones = new Set(['save_selected','originals_kept','backup_checked','manifest_ready',
+    'data_connected','some_receipts','all_receipts']);
   const summaries = new Map([
     ['pair_failed','PS5 pairing did not finish.'], ['console_not_found','Console discovery failed.'],
     ['key_timeout','The key service timed out.'], ['upload_failed','Sending the save failed.'],
@@ -19,7 +22,10 @@
 
   // Only accept exact keys from the editor's static problem catalogue. Never use titles,
   // messages, console values, logs, route parameters or text copied from the page.
-  function prepare({version, platform, view, garage, code, stage}, problems) {
+  function prepare({version, platform, view, garage, code, stage, confirmed}, problems) {
+    if (window.SGPrivacy?.on('diagnostics')) {
+      platform = ''; code = ''; stage = ''; confirmed = ''; view = ''; garage = false;
+    }
     const build = typeof version === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,3}(-dev\.\d{1,4})?$/.test(version) ? version : '';
     const system = /^Mac/i.test(platform) ? 'macOS' : /^Win/.test(platform) ? 'Windows'
       : /^Android/.test(platform) ? 'Android' : /^Linux/.test(platform) ? 'Linux' : '';
@@ -28,7 +34,7 @@
     const area = key === 'pair_failed' || key === 'not_paired' ? 'PS5 pairing'
       : garage ? 'Vehicle editor' : pages.get(view);
     const diagnostics = [area, key && 'Error ' + key, stages.has(stage) && 'Stage ' + stage,
-      summaries.get(key)].filter(Boolean).join(' · ');
+      milestones.has(confirmed) && 'Last confirmed ' + confirmed, summaries.get(key)].filter(Boolean).join(' · ');
     const text = ['Save Garage · zema', build, system, diagnostics].filter(Boolean).join('\n');
     const links = {...urls};
     for (const kind of ['bug','support','update']) {

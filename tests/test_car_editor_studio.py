@@ -27,7 +27,7 @@ const geSelect = x => calls.push(x), pmDropEmpty = () => {}, gaTidy = () => {}, 
 let M;
 const stChModel = () => M;
 const car = {kind: 'car', id: 'car', v: {key: 'car', mods: {words: ['00000001']}}};
-""" + cut('  function stChPick(', '  // ---- EXPCODES\' FORK: SEARCH EVERY VEHICLE.') + \
+""" + cut('  const stBuildOf =', '  function gePicks(') + cut('  function stChPick(', '  // ---- EXPCODES\' FORK: SEARCH EVERY VEHICLE.') + \
             cut('  const stBpSnap =', '  const stSame =') + cut('  function stSnapHq(', '  function stActHq(')
         result = subprocess.run([NODE, '-e', code + '\n' + body], text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -163,7 +163,8 @@ const E = {want:true, sel:'tiptruck', cfg:{}};
 const S = {slot:0,ga:{sub:'merge',ge:E},garage:{save:{}},models3d:{manifest:{}}};
 const car = {id:E.sel, kind:'model', model:'02e19879'};
 const GE = {hdMiss:new Set()}, host = {}, msg = {classList:{remove(){}}};
-const main = {querySelector:s => s === '[data-ge3d-host]' ? host
+const main = {classList:{remove(name){require('node:assert/strict').equal(name,'is-entering');}},
+              querySelector:s => s === '[data-ge3d-host]' ? host
   : s === '.st' && ST.on ? {} : s === '.ge-msg, .st-msg' ? msg : null};
 const document = {body:{classList:{toggle(){}}}};
 const requestAnimationFrame = f => f(), T=String;
@@ -208,7 +209,8 @@ const E = {want:true,sel:'car'};
 const S = {slot:0,ga:{sub:'merge',ge:E},garage:{save:{}}};
 const GE = {viewer:null,el:null,key:'',fail:'',busy:false,hdMiss:new Set()};
 const host = {}, car = {id:'car',kind:'model',model:'test'};
-const main = {querySelector:s => s === '[data-ge3d-host]' ? host
+const main = {classList:{remove(name){require('node:assert/strict').equal(name,'is-entering');}},
+              querySelector:s => s === '[data-ge3d-host]' ? host
   : (s === '.st' && ST.on || s === '[data-st-ask]' && setupPrompt) ? {} : null};
 const document = {body:{classList:{toggle(){}}}};
 const requestAnimationFrame = f => f();

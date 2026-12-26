@@ -11,7 +11,25 @@
   border-bottom: 1px solid var(--sg-line-1);
   border-radius: 0;
 }
-.edit-nav .en-row { gap: var(--sg-space-4); }
+/* Let the editor rail take over when the site header scrolls out of view. */
+body:has(.edit-nav) .mast { position: static; column-gap: var(--sg-space-2); }
+body:has(.edit-nav) .mast-pill { padding-inline: .5rem; }
+body:has(.edit-nav) #find-pill { display: none; }
+.edit-nav .en-row, .en-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sg-space-2); }
+.edit-nav .en-save { flex: 1 1 17rem; flex-wrap: wrap; min-width: 0; }
+.edit-nav .en-t { white-space: normal; overflow-wrap: anywhere; }
+.en-actions { max-width: 100%; margin-inline-start: auto; }
+.en-actions .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.en-note[open] { flex: 1 0 100%; min-width: 0; }
+.en-note p { max-height: 20vh; overflow: auto; overflow-wrap: anywhere; font-size: var(--sg-text-small); }
+@media (max-width: 55rem), (max-height: 34rem) {
+  .edit-nav { position: relative; }
+  .en-actions { margin-inline-start: 0; }
+}
+@media (max-width: 100rem), (max-height: 55rem) {
+  /* Wrapped tabs at large accessibility sizes can be taller than the viewport. */
+  :root[data-text-size] .edit-nav { position: relative; }
+}
 .edit-nav .en-back {
   gap: .35rem;
   color: var(--sg-text-2);
@@ -31,6 +49,20 @@
   overflow: visible;
   -webkit-mask-image: none;
   mask-image: none;
+}
+
+/* Use the available text width, including large print. Wider screens keep the
+   full wrapped task list. Compact screens expand it without horizontal scrolling. */
+.edit-nav { container: task-rail / inline-size; }
+.en-switch { min-width: 0; }
+.en-switch > [data-act="section-list"] { display: none; }
+@container task-rail (max-width: 40rem) {
+  .en-switch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sg-space-2); }
+  .en-switch > [data-act="section-list"] { display: inline-flex; }
+  .en-switch > [aria-expanded="true"] .icon { transform: rotate(180deg); }
+  .en-switch > [aria-expanded="false"] + .sections [aria-selected="false"] { display: none; }
+  .edit-nav .sections, .edit-nav .round { min-width: 0; max-width: 100%; }
+  .edit-nav .round .lbl { white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* quiet pill chips, coral only on the active one, no dated glow */

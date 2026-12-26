@@ -98,7 +98,7 @@ Keep an untouched backup. Start with a spare manual save and check the result in
 
 These notes preserve the original project’s player reports. They do not certify every change in this fork.
 
-- **Back to an Xbox (Windows, experimental, tested by players):** saving back to an Xbox works on Windows. Tested on
+- **Back to an Xbox (Windows, tested by players):** saving back to an Xbox works on Windows. Tested on
   Xbox by players, not by us: LotteWS on an Xbox Series X ([#120](https://github.com/NotHGM/save-garage/pull/120)), NeoK182, jays8043 and others. On **Connect**,
   choose **Xbox Series X|S**; sign in through the Xbox app on this PC with the account you play GTA VI on. Choose **Check Xbox account**, then **Use this account**. Review the correct slot before **Send to Xbox**.
 

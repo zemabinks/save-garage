@@ -33,6 +33,7 @@ SCRIPT = r"""
 const assert = require('node:assert/strict');
 const js = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const take = (a, b) => js.slice(js.indexOf(a), js.indexOf(b));
+const stBuildOf = car => (car.kind === 'car' ? car.v?.mods?.words || null : null), stBuildPart = () => null, stBuildCat = () => [];   // 1.69.0: an added car's build (tests/test_addbuild_169.py)
 const esc = x => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const T = x => x, ic = n => `<i data-ic="${n}"></i>`, nf = new Intl.NumberFormat('en'), riskTag = () => '<span class="risk"></span>';
 const PM_BADGE = '';
@@ -258,7 +259,7 @@ class StudioWiring(unittest.TestCase):
                'Hide this car and show only the parts from other cars. Click one to hide or remove it.',
                'A click puts a look on, another click takes it off. They add up. Parts from other cars are written even '
                'with Experimental off, the same as in Merge Cars.',
-               'Every vehicle of the game, to try on in 3D. Picks on these are shown only, never written.',
+               'Choose a model to preview without changing your save. Some parts may not appear.',
                'Trucks and work', 'Police and lights', 'Air and water', 'Off-road and engine', 'Fun']
         for s in new:
             self.assertIn(s, self.app)

@@ -25,6 +25,8 @@ export const FACETS = Object.freeze([
   ['fits', 'many', ['own', 'kit', 'npc', 'story']],   // own wardrobe, try-on kit (experimental), worn only by others, story piece
   ['owned', 'bool', null],                            // in this save's wardrobe
   ['hd', 'bool', null],                               // has a high-detail model
+  ['wearStates', 'bool', null],                       // a state listed by the open save
+  ['model3d', 'bool', null],                          // a preview source listed in this library
   ['isNew', 'bool', null]]);                          // new in this version of the assets
 export const SORTS = Object.freeze(['relevance', 'name', 'colour', 'recent']);
 // the subcategories: [category, key, English label, garment type prefixes]. A garment's type (the game's model name,
@@ -247,7 +249,10 @@ export function create(ctx = {}) {
         L[who] = C || {source: 'none', base: '', items: new Map(), models: [], sheets: [], hides: [], looks: null, built: new Map(), prep: new Map()};
         // what this save owns (the Owned facet) and the wear states the game writes, when a save is open
         // and the garment names in the page's language, so search finds them in it as in English
-        await Promise.race([Promise.all([readSave(), names([], who)]), new Promise(r => setTimeout(r, 4000))]);
+        let timer;
+        try {
+          await Promise.race([Promise.all([readSave(), names([], who), loadAliases()]), new Promise(r => { timer = setTimeout(r, 4000); })]);
+        } finally { clearTimeout(timer); }
         return L[who];
       })().finally(() => { loading[who] = null; });
     }
@@ -257,15 +262,23 @@ export function create(ctx = {}) {
   const ready = who => !!L[who];
 
   // the open save's outfit editor data (host.outfitEditor: GET /api/outfit-editor?file=, kept by the page)
+  let saveRequest = 0;
   async function readSave(force = false) {
     let file = '';
     try { file = host.file?.() || ''; } catch { /* no save */ }
-    if (!file) { owned.lucia = owned.jason = states.lucia = states.jason = null; ownedFile = file; return null; }
     if (ownedFile === file && !force && owned.lucia) return null;
+    const request = ++saveRequest;
+    if (file !== ownedFile || !file) {
+      owned.lucia = owned.jason = states.lucia = states.jason = null;
+      ownedFile = file;
+    }
+    if (!file) return null;
     try {
       const d = await host.outfitEditor?.(force);
+      if (!alive || request !== saveRequest || file !== host.file?.()) return null;
+      owned.lucia = owned.jason = states.lucia = states.jason = null;
       for (const c of Array.isArray(d?.characters) ? d.characters : []) {
-        if (!(c?.key in owned)) continue;
+        if (c?.key !== 'lucia' && c?.key !== 'jason') continue;
         owned[c.key] = new Set((Array.isArray(c.owned) ? c.owned : []).filter(h => HEX8.test(h)));
         const st = {};
         for (const [h, v] of Object.entries(c.shown || {})) if (HEX8.test(h) && Array.isArray(v)) st[h] = v.filter(x => HEX8.test(x));
@@ -325,6 +338,17 @@ export function create(ctx = {}) {
   }
   const thumb = (id, who = 'lucia') => { const C = L[who], x = C?.items.get(id); return x ? thumbOf(C, who, x) : null; };
 
+  let aliases = null;
+  async function loadAliases() {
+    if (aliases || !host.garmentSearch) return;
+    try {
+      const result = await host.garmentSearch();
+      if (!alive || aliases) return;
+      aliases = result || {};
+      for (const w of Object.keys(L)) L[w]?.prep.clear();
+    } catch { /* an older engine has no wearer aliases */ }
+  }
+
   // ---- search and query
   const S = () => globalThis.SGSearch || null;
   function hay(C, x) {
@@ -333,7 +357,9 @@ export function create(ctx = {}) {
     // its names, colour, words, category, subcategory and colour families, in English and in the page's language
     const cat = CATEGORIES.find(c => c[0] === x.c)?.[1], sub = SUB_LABEL.get(`${x.c}:${x.s}`);
     const fams = x.fs.map(f => f[0].toUpperCase() + f.slice(1));
-    const words = [local.names?.[x.id], x.n, x.cn, x.lb, x.k, sub, cat, ...x.fs, x.id];
+    const extra = aliases?.[x.id];
+    const words = [local.names?.[x.id], x.n, x.cn, x.lb, x.k, sub, cat, ...x.fs, x.id, x.p, x.sl, C.models[x.m]?.[0]];
+    if (Array.isArray(extra)) words.push(...extra);
     if (lang() !== 'en') for (const w of [cat, sub, ...fams]) { const t = tr(w); if (t && t !== w) words.push(t); }
     const s = S();
     h = s ? s.prep(words) : words.filter(Boolean).join(' ').toLowerCase();
@@ -354,21 +380,32 @@ export function create(ctx = {}) {
     return s.size ? s : null;
   };
   const asBool = v => (v === true || v === 'true' || v === 1 ? true : v === false || v === 'false' || v === 0 ? false : null);
-  const BIT = {cat: 1, sub: 2, colour: 4, fits: 8, owned: 16, hd: 32, isNew: 64, q: 128};
+  const BIT = {cat: 1, sub: 2, colour: 4, fits: 8, owned: 16, hd: 32, isNew: 64, q: 128, wearStates: 256, model3d: 512};
   // {who, cat, sub, q, facets, sort, offset, limit} -> {ids, total, counts: {cat: {key: n}, sub: {key: n}, <facet>: {value: n}}}
   // One id per model (its colour that best fits the filters and the search) unless facets.colour picks colours, when
   // each colour of a model in them is its own result. Counts are models, each facet counted with the other filters on.
-  function query({who = 'lucia', cat = 'all', sub = '', q = '', facets = {}, sort = 'relevance', offset = 0, limit = Infinity} = {}) {
+  function query({who = 'lucia', cat = 'all', sub = '', q = '', facets = {}, favourites = null, sort = 'relevance', offset = 0, limit = Infinity} = {}) {
     const C = L[who];
-    const counts = {cat: {}, sub: {}, colour: {}, fits: {}, owned: {}, hd: {}, isNew: {}};
+    const counts = {cat: {}, sub: {}, colour: {}, fits: {}, owned: {}, hd: {}, isNew: {}, wearStates: {}, model3d: {}};
     if (!C) return {ids: [], total: 0, counts};
     const fc = asSet(facets?.colour, FAMILY_KEYS), ff = asSet(facets?.fits, FIT_KEYS);
     const fo = asBool(facets?.owned), fh = asBool(facets?.hd), fn = asBool(facets?.isNew);
     const ct = CAT_KEYS.includes(cat) ? cat : null, sb = ct && sub && sub !== 'all' ? String(sub) : '';   // 'all': every subcategory
-    const test = scorer(q), own = owned[who];
+    // Exact IDs bypass fuzzy search. Read states from the current save, outside the cached name index.
+    const hash = /^(?:0x)?([a-f0-9]{8})$/i.exec(String(q).trim())?.[1].toLowerCase();
+    const key = /^[a-z0-9]+_[a-z0-9_]+$/i.test(String(q).trim()) ? String(q).trim().toLowerCase() : '';
+    const test = hash || key ? null : scorer(q), own = owned[who];
+    const fw = asBool(facets?.wearStates), fm = asBool(facets?.model3d);
+    const rank = Array.isArray(favourites) ? new Map(favourites.map((id, i) => [id, i])) : null;
+    const models = C.previewSources ||= new Map();
     const rows = [];
     for (const x of C.items.values()) {
-      const score = test ? test(hay(C, x)) : 1;
+      if (rank && !rank.has(x.id)) continue;
+      if (key && ![x.n, x.p, x.k, C.models[x.m]?.[0], ...(Array.isArray(aliases?.[x.id]) ? aliases[x.id] : [])]
+        .some(word => String(word || '').toLowerCase().includes(key))) continue;
+      const wear = states[who]?.[x.id];
+      const score = hash ? (x.id === hash ? 2 : wear?.includes(hash) || x.sl === hash ? 1 : 0)
+        : test ? test(hay(C, x)) : 1;
       let fail = score ? 0 : BIT.q;
       if (fail) continue;                                                 // the search narrows every count
       const hd = !!(x.h || x.hp || x.src?.hd || x.src?.hdp || C.page?.[x.id]?.src?.hd), have = own ? own.has(x.id) : null;
@@ -379,7 +416,11 @@ export function create(ctx = {}) {
       if (fo !== null && have !== fo) fail |= BIT.owned;
       if (fh !== null && hd !== fh) fail |= BIT.hd;
       if (fn !== null && x.isNew !== fn) fail |= BIT.isNew;
-      rows.push({x, score, fail, hd, have});
+      if (!models.has(x.id)) models.set(x.id, !!m3dOf(C, x)?.web);
+      const model3d = models.get(x.id), wearStates = !!wear?.length;
+      if (fw !== null && wearStates !== fw) fail |= BIT.wearStates;
+      if (fm !== null && model3d !== fm) fail |= BIT.model3d;
+      rows.push({x, score, fail, hd, have, model3d, wearStates, rank: rank?.get(x.id) || 0});
     }
     // counts: distinct models per value, every filter on except the facet's own (and a subcategory's category)
     const tally = (name, keyOf, mask) => {
@@ -395,6 +436,8 @@ export function create(ctx = {}) {
     tally('colour', r => r.x.fs, BIT.colour);
     tally('fits', r => [r.x.fit], BIT.fits);
     tally('owned', r => (r.have === null ? [] : [String(r.have)]), BIT.owned);
+    tally('wearStates', r => [String(r.wearStates)], BIT.wearStates);
+    tally('model3d', r => [String(r.model3d)], BIT.model3d);
     tally('hd', r => [String(r.hd)], BIT.hd);
     tally('isNew', r => [String(r.x.isNew)], BIT.isNew);
     // results: one per model (the best scoring colour, else the first in the game's order), or each picked colour
@@ -403,11 +446,13 @@ export function create(ctx = {}) {
       const best = new Map();
       for (const r of out) {
         const b = best.get(r.x.m);
-        if (!b || r.score > b.score || (r.score === b.score && colourAt(C, r.x) < colourAt(C, b.x))) best.set(r.x.m, r);
+        if (!b || r.score > b.score || (r.score === b.score &&
+          (r.rank < b.rank || (r.rank === b.rank && colourAt(C, r.x) < colourAt(C, b.x))))) best.set(r.x.m, r);
       }
       out = [...best.values()];
     }
-    sortRows(C, out, sort, !!test);
+    if (rank && sort === 'relevance') out.sort((a, b) => b.score - a.score || a.rank - b.rank);
+    else sortRows(C, out, sort, !!test || !!hash);
     const o = Math.max(0, Number(offset) || 0), n = Number.isFinite(limit) ? Math.max(0, limit) : Infinity;
     return {ids: out.slice(o, o + n).map(r => r.x.id), total: out.length, counts};
   }
@@ -540,7 +585,7 @@ export function create(ctx = {}) {
     for (const w of Object.keys(L)) { L[w] = null; owned[w] = null; states[w] = null; }
     local.names = null;
   }
-  return {load, ready, query, item, group, categories, thumb, storyLooks, saveOutfits, names, dispose,
+  return {load, ready, query, queryFavourites: (params, favourites) => query({...params, favourites}), item, group, categories, thumb, storyLooks, saveOutfits, names, dispose,
     // beyond the contract (lane C): where a character's catalogue came from, for the footer and the tests
     info: who => (L[who] ? {source: L[who].source, generated: L[who].generated || '', count: L[who].items.size, models: L[who].models.length} : null)};
 }

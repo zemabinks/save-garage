@@ -1,9 +1,11 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""An in-memory, synthetic example for the REAL editor. No file, session, account or console is opened.
+"""Isolated preview models for the real editor.
 
-The small layout builders follow the independently authored synthetic engine tests. The example is not a player's
-save, and is never written to disk. UI data is produced by the same readers as a normal selected save.
+Normally generated in memory. An authenticated local Mac window can instead
+use one private snapshot, never a live slot or a path from a request.
 """
+import os
+import stat
 import copy
 import functools
 import json
@@ -389,18 +391,43 @@ def example_bytes():
 
 @functools.lru_cache(maxsize=1)
 def example_slot():
-    b = example_bytes()
+    return _slot(example_bytes(), FILE, 'SARC0001', 'Example save')
+
+
+def _slot(b, file, inner, subtitle):
     info = money.scan(b)
-    return {'file': FILE, 'inner': 'SARC0001', 'subtitle': 'Example save', 'revision': '',
+    return {'file': file, 'inner': inner, 'subtitle': subtitle, 'revision': '',
             'items': [{k: v for k, v in i.items() if k != 'type'} for i in info['items']],
             'ledger': info['ledger'], 'ammo': savedit.ammo(savedit.section(b, money.SEC_INV)),
             'size': len(b), 'sizeLimit': None, 'savedAt': None, 'modified': False, 'changes': [],
             'applied': None, '_example_bytes': b}
 
 
-def response(app, path, query):
-    """The real editor's read models for the built-in example only. Never resolves a user slot or file."""
-    slot, b = example_slot(), example_bytes()
+@functools.lru_cache(maxsize=1)
+def _private_slot(app, root):
+    """Pin one validated copy for the engine lifetime, separate from the example cache."""
+    try:
+        folder = os.open(root / 'private-preview.noindex', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open('SARC0002', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+        finally:
+            os.close(folder)
+        with os.fdopen(fd, 'rb') as f:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > app.MAX_RECOVERY:
+                return None
+            b = f.read(app.MAX_RECOVERY + 1)
+        app.validate_recovery(b)
+        return _slot(b, '__editor_example__SARC0002', 'SARC0002', 'Dev Test Save')
+    except Exception:
+        # Optional local data is absent or unreadable. Never expose a private path or parsing details.
+        return None
+
+
+def response(app, path, query, *, private_root=None):
+    private = _private_slot(app, private_root) if private_root is not None else None
+    slot = private or example_slot()
+    b = slot['_example_bytes']
     if path == 'state':
         # Match the app.js cache key in packaged builds. The example has no persistent reload guard.
         version = app.UPDATER.version
@@ -408,7 +435,7 @@ def response(app, path, query):
                 'localEdit': True, 'selectionId': 'editor-example', 'console': None, 'paired': False,
                 'slots': [{k: v for k, v in slot.items() if not k.startswith('_')}], 'skipped': [], 'users': [],
                 'readyToUpload': False, 'platform': {'source': 'ps5'}, 'job': {'id': 0, 'kind': None, 'status': 'idle', 'progress': None},
-                'xboxCloud': {'supported': False}, 'update': {'state': 'idle', 'current': version}, 'editorExample': True}
+                'xboxCloud': {'supported': False}, 'update': {'state': 'idle', 'current': version}, 'editorExample': True, 'privatePreview': private is not None}
     if path == 'slot': return app.slot_detail(slot)
     if path == 'items': return app.slot_items(slot)
     if path == 'garage': return json.loads(app.slot_garage(slot))
