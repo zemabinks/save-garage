@@ -479,7 +479,13 @@ export class Viewer {
     this.lit = null;                      // the highlighted slot
     this.home = null;                     // the framed view, for reset()
     this.raf = 0;
-    this.ro = new ResizeObserver(() => this.resize());
+    this.ro = new ResizeObserver(() => {
+      // On-demand views already have a frame queue. Size the drawing buffer
+      // once there, after the surrounding layout has settled in WebKit.
+      if (!this.onDemand) { this.resize(); return; }
+      this.resizePending = true;
+      this.wake();
+    });
     this.ro.observe(host);
     this.resize();
     if (spin) this.setSpin(true);
@@ -1117,7 +1123,12 @@ export class Viewer {
     this.bdWanted = !simple;
     if (byUser) bdSetPref(simple ? '1' : '0');
     if (simple) this.bdShow(false);
-    else if (this.bd.root) this.bdShow(true);
+    else if (this.bd.root) {
+      // The room can finish loading, or the subject can change, while
+      // Plain is selected. Place it under the current model before display.
+      if (!this.bd.on) this.bdPlace();
+      this.bdShow(true);
+    }
     else if (this.bd.state !== 'loading') { this.bd.state = 'idle'; this.bdSync(); }
     this.bdButton();
     this.render();
@@ -1147,7 +1158,7 @@ export class Viewer {
   }
   async bdLoad(job) {
     const src = this.bdSrc;
-    let done = () => {};
+    let done = () => {}, drawn = false;
     try {
       if (!src) throw new ModelError('none');
       if (job !== this.bd.job || !this.renderer) return;
@@ -1163,13 +1174,15 @@ export class Viewer {
       this.render();
       this.bdButton();
       this.bdCheckSpeed();
+      drawn = true;
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(() => done()));
       else done();
     } catch {
-      done();
       if (job === this.bd.job) { this.bd.state = 'failed'; this.bdButton(); }   // the plain background stays
     } finally {
-      if (job !== this.bd.job || !this.renderer) done();
+      // A room hidden during the fetch never schedules the two-frame
+      // callback. Release its recovery guard just as the Studio hall does.
+      if (!drawn) done();
     }
   }
   // the file's chunks: floor and ceiling always drawn (the ceiling not from above it), the slices cut away towards the
@@ -1314,6 +1327,7 @@ export class Viewer {
     if (this.drawRaf || !this.renderer || this.lost || typeof requestAnimationFrame !== 'function') return;
     this.drawRaf = requestAnimationFrame(now => {
       if (!this.renderer || this.lost) { this.drawRaf = 0; return; }
+      if (this.resizePending) { this.resizePending = false; this.resize(); }
       let more = false;
       // a render() asked for by onTick (a camera move's 'change') is drawn below, in this frame: drawRaf stays set
       // until then, so it doesn't ask for another frame as well
@@ -1874,7 +1888,7 @@ export class Showroom extends Viewer {
     document.addEventListener('visibilitychange', this.vis);
     // the dark studio disc gives way to the garage's own floor while the backdrop shows (the contact shadow stays)
     this.onBackdrop = on => { for (const c of this.floor.children) if (c.userData.sgDisc) c.visible = !on; };
-    this.studio = o.studio?.(THREE, this);
+    this.studio = o.studioLayout?.(THREE, this);
     this.setQuality(this.quality);
   }
 

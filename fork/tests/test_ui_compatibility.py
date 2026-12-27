@@ -35,7 +35,9 @@ class Compatibility(unittest.TestCase):
         self.git('switch', '-qc', 'develop')
         controls = self.root / gate.CONTROLS
         controls.parent.mkdir(parents=True)
-        controls.write_text(json.dumps({tab: {'button': 2, 'input': 1} for tab in gate.SECTIONS}))
+        rows = {tab: {'button': 2, 'input': 1} for tab in gate.SECTIONS}
+        rows['teleport'] = {'button': 2, 'input checkbox group-on=places': 1}
+        controls.write_text(json.dumps(rows))
         (controls.parent / 'paired-rails.json').write_text(json.dumps({'garage': {'mine': '#ga-stage'}}))
         (self.ui / 'zema-design.js').write_text('const placement = "Tools";\n')
         (self.ui / 'fork.js').write_text('const button = \'<button data-act="fork-only">Fork</button>\';\n')
@@ -207,6 +209,7 @@ class Compatibility(unittest.TestCase):
                                      wardrobe='weapons outfits editor fursuit barber tools clothing'.split())
                              for k in ('Default', 'Zema')},
                     showroom=dict(sameRecord=True, installedAgain=True, privateBuffersFreed=True, reducedMotion=True),
+                    map={'Default': ['places'], 'Zema': ['places']},
                     journeys=['rail', 'compact', 'search-empty', 'dialog-cancel', 'dynamic-tab', 'escape', 'plate-reset'],
                     update=dict(Default=effects, Zema=effects, rejected=['missing', 'unreachable']))
 
@@ -219,6 +222,8 @@ class Compatibility(unittest.TestCase):
         self.assertFalse(gate.paired({**report, 'journeys': []}, self.before))
         self.assertFalse(gate.paired({**report, 'plate': {}}, self.before))
         self.assertFalse(gate.paired({**report, 'showroom': {}}, self.before))
+        for missing in ({}, {'Default': ['places'], 'Zema': []}, {'Default': ['wrong'], 'Zema': ['wrong']}):
+            self.assertFalse(gate.paired({**report, 'map': missing}, self.before))
         self.assertFalse(gate.paired({**report, 'stagedCandidate': self.up}, self.before))
         self.assertFalse(gate.paired({**report, 'rails': {}}, self.before))
         partial = self.evidence(self.before)

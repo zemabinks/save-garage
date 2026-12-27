@@ -6,7 +6,13 @@ This build keeps the 1.69.1-dev.1 update channel and version. Identify it by the
 
 Garage previews use the installed Studio models and the parked vehicle’s parts and paint. The Outfit Editor uses the wardrobe’s existing models, fitted accessories and saved looks. This build also fixes plate feedback, search and keyboard focus, retry visibility, narrow layouts and reduced motion. The existing save, transfer and update safeguards remain in effect.
 
-In the full-screen Studio, the car and service bay share one 3D scene. The wheel and cabin views use the model’s own reference points when available. Choose Simple background for the pink Studio. The vehicle gallery keeps keyboard focus and the selected row in place as the model catalogue arrives. Plate previews batch their layout work during bulk edits.
+In the full-screen Studio, the car and service bay share one 3D scene. The wheel and cabin views use the model’s own reference points when available. Choose Simple background for the pink Studio. If the room finishes loading while hidden, it stays hidden until selected and then aligns with the current car. Undo messages clear the part list and the category tabs.
+
+The vehicle gallery keeps keyboard focus and the selected row in place as the model catalogue arrives. Plate previews batch their layout work during bulk edits.
+
+The Studio turntable button follows the camera when a narrow window closes a wheel or cabin view. Returning to a loaded workshop fits the floor to the current vehicle. Pink stays available while a room loads or if the room cannot load.
+
+The character picker keeps focus on the next action after you pick or remove a look. On small windows the shortcut row follows the measured draft bar as text wraps.
 
 This local candidate also retains the separate Studio part paint update. It includes the Paint group, individual layer names and swatches, part search and shared colour shortcuts.
 

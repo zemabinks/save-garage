@@ -62,7 +62,8 @@
       cam.position.copy(s.position);
       cam.updateProjectionMatrix();
       orbit.update();
-      if (resume && s.spin) view.setSpin(true);
+      // Leaving a close view can happen on resize or after a toolbar refresh.
+      if (resume && s.spin) view.setSpin(true, true);
     }
 
     // Only on a deliberate category change. Save the exact free camera

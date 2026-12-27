@@ -1844,6 +1844,9 @@
   // a GET of a path already under way shares that request's answer (1.53.0: opening Wardrobe and gear sent GET /api/items
   // four times at once, and the catalogue twice); each caller still gets data of its own
   const GETS = new Map();
+  // The menu and the Garage tab share the same read for a given save
+  // revision. Replacing S.garage retires that revision's requests.
+  const menuGarages = new WeakMap();
   function getOnce(path) {
     let p = GETS.get(path);
     if (!p) {
@@ -7808,7 +7811,7 @@
       charLooks: () => nw3CharLooks(file()),
       // stage a Character look (preset id) or take the pick back (null), through Character looks' own handler
       useCharLook: (who, id) => { if (!['lucia', 'jason'].includes(who)) return false;
-        onCharLooks(id ? 'cl-use' : 'cl-unpick', {dataset: {who, id: id || ''}}); return true; },
+        onCharLooks(id ? 'cl-use' : 'cl-unpick', {dataset: {who, id: id || ''}}, true); return true; },
       // the classic page for the rest: 'charlooks' (Barber & salon, Character looks), 'modelswap' (Tools & hair,
       // Character glitches) or 'experimental' (the Experimental options switch); the editor closes as the page moves
       goTo: (place, who) => nw3GoTo(place, who),
@@ -12599,7 +12602,7 @@
     wdRender(true);
     $(`[data-cl-redraw][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true});
   }
-  async function onCharLooks(a, b) {
+  async function onCharLooks(a, b, fromPicker = false) {
     const s = slotOf(S.slot), who = b.dataset.who;
     if (!s || !['lucia', 'jason'].includes(who)) return;
     if (a === 'cl-src' || a === 'cl-more') {      // the list's group pills and its next page (1.58.0, npcall)
@@ -12760,6 +12763,14 @@
       (OE.sel[s.file] ||= {})[who] = slot;
       const n = oc.slots.findIndex(x => x.slot === slot) + 1;
       toast(T(`Added to Outfit ${n} in the Outfit editor. Check it, then press Save edits to this save.`), 'ok', {act: 'oe-undo', label: T('Undo')});
+    }
+    // Keep the open picker in the document. The edit follows the same
+    // path as Character looks, but replacing the page would close the
+    // modal and force a second layout as soon as it reopens.
+    if (fromPicker && NW3.inst?.update && NW3.root?.isConnected) {
+      wdRender(false);
+      NW3.inst.update();
+      return;
     }
     wdRender(true);
     ($(`.cl-sec [data-act][data-who="${CSS.escape(who)}"]`) || $(`.bs-view [data-act="${CSS.escape(a)}"][data-who="${CSS.escape(who)}"]`))?.focus({preventScroll: true});
@@ -30381,8 +30392,13 @@
       if (!GE.viewer) {
         GE.el = document.createElement('div'); GE.el.className = 'm3d-canvas gp-canvas';
         main.querySelector('[data-ge3d-host]')?.append(GE.el);
-        GE.viewer = new mod.Showroom(GE.el, {quality: q, studio: globalThis.SGZemaStudio});
-        GE.el.addEventListener('sg-spin', () => geRefresh());
+        GE.viewer = new mod.Showroom(GE.el, {quality: q, studioLayout: globalThis.SGZemaStudio});
+        // Orbit drags and a layout change can stop or resume the turntable.
+        // Keep its state in sync without rebuilding the Studio during resize.
+        GE.el.addEventListener('sg-spin', e => {
+          if (e.currentTarget !== GE.el) return;
+          for (const b of main.querySelectorAll('[data-act="ge-spin"]')) b.setAttribute('aria-pressed', String(e.detail));
+        });
         GE.el.addEventListener('sg-3d-lost', e => geLost(e.detail?.quality));
       } else GE.viewer.setQuality(q);
       GE.q = q;
@@ -34931,10 +34947,7 @@
     if (e.target?.matches?.('img[data-ms-img]')) e.target.classList.add('is-in');
   }, true);
 
-  // The picture menu can read the garage before its tab opens. Share that read with
-  // the tab, but leave draft reconciliation to the ordinary editor. The per-revision
-  // cache object is replaced when a different save or a different revision arrives.
-  const menuGarages = new WeakMap();
+  // The menu can read the garage early. Leave draft reconciliation to the tab.
   function menuGarage() {
     const file = S.slot, cache = S.garage;
     if (cache[file]) return Promise.resolve(cache[file]);
@@ -34995,15 +35008,15 @@
     if (g.remove[spot] || g.replace[spot]) return {html};
     // Use Studio's own build of this record, without selecting a Studio car.
     const library = MMHQ.data, local = mmHqOn() && (MMHQ.state === 'idle' || MMHQ.state === 'wait' || !!MMHQ.cars[v.model]);
-    const standard = !!m3dFor('vehicle', v.model);
-    if (!local && !standard) return {html};
     const car = {id: 'v:' + (v.key || spot), kind: 'car', v, model: v.model};
+    const source = geSource(car), standard = !!(source.gv || source.one);
+    if (!local && !standard) return {html};
     const view = geView(file, car), foreign = geForeign(file, car), E = S.ga.ge;
     const paint = E.paint[car.id], tint = E.tint[car.id] || 0, quality = m3dQuality() === 'simple' ? 'simple' : 'web';
     const valid = () => S.garage[file] === garage && S.slot === file && S.tab === 'garage' && MMHQ.data === library;
     const vehicle = {
       garage, library, valid, manifest: S.models3d?.manifest, quality, auto: gpAuto(), motionOK,
-      key: JSON.stringify([file, car.id, car.model, E.cfg[car.id], view, foreign, paint, tint, quality,
+      key: JSON.stringify([file, car.id, car.model, source.cfg, view, foreign, paint, tint, quality,
         local, standard, g.finish?.[v.key], pmStore(file, car)]),
       // Keep graphics recovery protection, without initiating a draft flush
       // just because a design was selected. User-invoked viewers keep theirs.
@@ -38434,9 +38447,10 @@
       setTimeout(() => { if (owner?.open && owner === updDlg) owner.close(); });
       return;
     }
+    if (b.tagName === 'A') return;
     // The map owns its native checkboxes and file picker. Cancelling their
     // click here prevents the change event from reaching the map.
-    if (b.tagName === 'A' || (b.tagName === 'INPUT' && b.closest('[data-tpm-host]'))) return;
+    if (b.tagName === 'INPUT' && b.closest('[data-tpm-host]')) return;
     e.preventDefault();
     if (a === 'support') { openSupport('panel', b); return; }   // the masthead pill, the footer link, Help's button
     if (a === 'support-open') { supportPanel(); return; }       // the question's Support Save Garage: the tip choices

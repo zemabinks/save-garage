@@ -64,6 +64,30 @@ class Studio(unittest.TestCase):
             (d / 'zema-studio.js').write_bytes((ROOT / 'ui/zema-studio.js').read_bytes())
             self.assertTrue(node(FIXTURE + script + '\nconsole.log(true);', cwd=d))
 
+    def test_resize_out_of_a_close_view_reports_resumed_turntable_once(self):
+        self.exercise("""
+const reports = [];
+view.setSpin = function(on, report) {
+  this.spin = on;
+  if (report) reports.push(on);
+};
+studio.inspect('wheels');
+assert(!view.spin && studio.category === 'wheels');
+mode = 'compact';
+studio.resize(780, 670);
+studio.resize(790, 670);
+assert(view.spin && !studio.category);
+assert.deepEqual(reports, [true]);
+mode = 'wide';
+studio.resize(1440, 900);
+studio.inspect('interior');
+studio.manual();
+mode = 'compact';
+studio.resize(780, 670);
+assert(!view.spin && !studio.category);
+assert.deepEqual(reports, [true]);
+""")
+
     def test_return_to_manual_view_and_preserve_resize(self):
         self.exercise("""
 assert(camera.view.offsetX < 0);
@@ -122,6 +146,91 @@ assert(view.spin && !camera.view.enabled);
 assert.deepEqual(camera.position.toArray(), initial.toArray());
 assert.equal(camera.near, .06);
 assert.equal(camera.fov, 42);
+""")
+
+    def test_return_to_room_after_loading_behind_plain_and_changing_car(self):
+        self.exercise("""
+const {Showroom, setBackdrops, setGuard} = await import('./viewer3d.js');
+const prefs = new Map([['sg.backdrop', '0']]);
+globalThis.localStorage = {getItem: k => prefs.get(k), setItem: (k,v) => prefs.set(k,v)};
+globalThis.location = new URL('https://fixture.invalid/');
+globalThis.fetch = async () => ({ok:true, headers:{get:()=>null}, arrayBuffer: async()=>new ArrayBuffer(4)});
+setBackdrops({garage:{url:'/room.glb'}});
+let resolveRoom, started, guards = 0, finishes = 0;
+const parsing = new Promise(r=>{started=r;});
+setGuard(() => { guards++; return () => { finishes++; }; });
+const v = Object.assign(Object.create(Showroom.prototype), {
+  vehicle:view.vehicle, home:view.home, root:car, view:new T.Vector3(0,0,-1),
+  bd:{kind:'garage',state:'loading',job:1,on:false}, renderer:{}, studio,
+  parse: () => new Promise(resolve => { resolveRoom=resolve; started(); }),
+  bdAdopt(o) { this.bd.root=o; o.visible=false; }, bdButton(){}, render(){}, bdLook(){}
+});
+car.add(new T.Mesh(new T.BoxGeometry(2,1.6,4), new T.MeshBasicMaterial()));
+const loading = v.bdLoad(1);
+await parsing;
+v.setSimple(true, true);
+resolveRoom(room);
+await loading;
+assert.equal(v.bd.state, 'ready');
+assert.equal(room.visible, false);
+assert.equal(prefs.get('sg.backdrop'), '1');
+assert.equal(guards, 1);
+assert.equal(finishes, 1, 'a successful hidden load must disarm crash recovery');
+v.setSimple(false, true);
+assert.equal(room.visible, true);
+assert.equal(room.rotation.y, Math.PI/2);
+const pad=room.getObjectByName('studio-service-pad');
+assert(pad?.visible);
+v.setSimple(true, true);
+car.position.set(1,2,-3);
+view.home.vehicleSize.z = 8;
+v.bdSync();
+assert.equal(room.visible, false);
+v.setSimple(false, true);
+assert.equal(room.position.x, 1);
+assert.equal(room.position.z, -3);
+assert(Math.abs(room.position.y - (2-.8-.065)) < 1e-6);
+assert.equal(pad.scale.x, 9.4);
+assert.equal(room.children.length, 1);
+assert.equal(prefs.get('sg.backdrop'), '0');
+assert.equal(guards, 1);
+assert.equal(finishes, 1);
+""")
+
+    def test_room_recovery_marker_covers_visible_frames_and_clears_on_failure(self):
+        self.exercise("""
+const {Viewer, setBackdrops, setGuard} = await import('./viewer3d.js');
+globalThis.location = new URL('https://fixture.invalid/');
+const frames = [], events = [];
+globalThis.requestAnimationFrame = fn => frames.push(fn);
+globalThis.fetch = async () => ({ok:true,headers:{get:()=>null},arrayBuffer:async()=>new ArrayBuffer(4)});
+setBackdrops({garage:{url:'/room.glb'}});
+setGuard(() => { events.push('begin'); return () => events.push('finish'); });
+const create = () => Object.assign(Object.create(Viewer.prototype), {
+  bd:{kind:'garage',state:'loading',job:1,on:false}, renderer:{},
+  parse:async()=>new T.Group(), bdAdopt(o){ this.bd.root=o; },
+  bdButton(){}, bdPlace(){}, bdLook(){}, bdCheckSpeed(){}, render(){ events.push('draw'); }
+});
+const visible = create();
+await visible.bdLoad(1);
+assert(visible.bd.on && visible.bd.root.visible);
+assert.deepEqual(events, ['begin','draw']);
+frames.shift()();
+assert.deepEqual(events, ['begin','draw']);
+frames.shift()();
+assert.deepEqual(events, ['begin','draw','finish']);
+const missing = create();
+missing.parse = async () => { throw Error('unavailable'); };
+await missing.bdLoad(1);
+assert.equal(missing.bd.state,'failed');
+assert.equal(missing.bd.on,false);
+assert.deepEqual(events.splice(3), ['begin','finish']);
+const replaced = create();
+replaced.parse = async () => { replaced.bd.job++; return new T.Group(); };
+await replaced.bdLoad(1);
+assert(!replaced.bd.root);
+assert.deepEqual(events.slice(3), ['begin','finish']);
+assert.equal(frames.length,0);
 """)
 
     def test_3d_pad_shared_material_and_contact_with_real_transforms(self):

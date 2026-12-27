@@ -655,15 +655,16 @@ const CHAR_TIPS = ['Load the save as Jason, then switch to Lucia.', 'If the look
   'Another save slot may keep the look until you load that slot again.'];
 function charsInfo(ctx) { try { return ctx.host.charLooks?.() || null; } catch { return null; } }
 // the Looks card's name tags: the characters on offer, the dressed character's first (game names, never translated)
-function charsCard(ctx) {
+function charsCard(ctx, info) {
   const el = q(ctx, '[data-wdx-chars-names]');
-  if (!el) { drawNpc(ctx); return; }                // (1.62.0: no card any more; the picker is in the Characters sheet)
-  const R = charsInfo(ctx), who = ctx.store?.get().who === 'jason' ? 'jason' : 'lucia', other = who === 'jason' ? 'lucia' : 'jason';
+  if (!el) { drawNpc(ctx, info); return; }          // (1.62.0: no card any more; the picker is in the Characters sheet)
+  const R = info === undefined ? charsInfo(ctx) : info;
+  const who = ctx.store?.get().who === 'jason' ? 'jason' : 'lucia', other = who === 'jason' ? 'lucia' : 'jason';
   const names = R ? [...(R.who?.[who]?.presets || []), ...(R.who?.[other]?.presets || [])].map(p => String(p.name || '').trim()).filter((x, i, a) => x && a.indexOf(x) === i) : [];
   const text = names.length ? names.slice(0, 3).join(' · ') + (names.length > 3 ? ` +${names.length - 3}` : '') : '';
   if (el.textContent !== text) el.textContent = text;
   el.hidden = !text;
-  drawNpc(ctx);
+  drawNpc(ctx, R);
 }
 // 1.60.0 (npcdress; the owner: dress the NPC swap models in the Wardrobe too): which model the character is dressed as
 // ("Dressing Lucia as Mandy", in the bar and at the top of Looks), the model picker (the character's own look and NPC
@@ -674,10 +675,11 @@ const NPC_NOTE = 'The clothes here are the ones the character can buy in the gam
 const NPC_WEAR = 'A saved outfit can’t hold the NPC’s face, so wearing it at a wardrobe in the game may bring the own face back. Wear it now puts the clothes into the outfit the character has on, and keeps the NPC’s face, hair and body there.';
 const NPC_3D = 'The 3D view keeps the player’s own model: there are no 3D models of the game’s other people yet.';
 function npcLook(ctx, who) { try { return ctx.host.npcLook?.(who) || null; } catch { return null; } }
-function drawNpc(ctx) {
+function drawNpc(ctx, info) {
   const el = q(ctx, '[data-wdx-npc]'), tag = q(ctx, '[data-wdx-npc-tag]');
   if (!el) return;
-  const who = ctx.store?.get().who === 'jason' ? 'jason' : 'lucia', L = charsInfo(ctx)?.who?.[who], x = npcLook(ctx, who);
+  const R = info === undefined ? charsInfo(ctx) : info;
+  const who = ctx.store?.get().who === 'jason' ? 'jason' : 'lucia', L = R?.who?.[who], x = npcLook(ctx, who);
   const npc = !!x && !x.own, label = npc ? x.label : `Dressing ${WHO_NAME[who]}`, E = ctx.esc;
   if (tag) {
     tag.hidden = !npc;
@@ -685,7 +687,7 @@ function drawNpc(ctx) {
     if (t && t.textContent !== label) t.textContent = label;
   }
   if (!L || !Array.isArray(L.presets)) { el.hidden = true; el.textContent = ''; delete el.dataset.wdxNpcKey; return; }
-  const exp = !!charsInfo(ctx)?.experimental, sel = npc && x.id ? x.id : '', g = p => p.confirmed ? 'confirmed' : p.kind === 'people' ? 'people' : 'story';
+  const exp = !!R.experimental, sel = npc && x.id ? x.id : '', g = p => p.confirmed ? 'confirmed' : p.kind === 'people' ? 'people' : 'story';
   // (1.61.0, wdx3d: lane A's hook) the "keeps the player's own model" note only while the stage doesn't draw the NPC's own
   const m3 = !!sel && (() => { try { return ctx.viewer?.stats?.()?.model === sel; } catch { return false; } })();
   const key = JSON.stringify([who, label, sel, exp, !!x?.staged, L.presets.length, m3]);
@@ -779,7 +781,9 @@ function drawChars(ctx) {
     <div class="wdx-npc" data-wdx-npc hidden></div>
     ${body}
     <div class="wdx-dlg-acts"><button type="button" class="btn" data-wdx-dlg-close>Close</button></div></div>`;
-  charsCard(ctx);
+  // The host sorts every available character to produce R. Use the same
+  // result for the picker and the labels during this draw only.
+  charsCard(ctx, R);
   if (!was) return;
   if (was === 'q' || was.startsWith('more:')) {       // the search keeps its caret; Show more keeps focus in its section
     const el = was === 'q' ? dlg.querySelector('[data-wdx-chars-q]') : dlg.querySelector(`[data-wdx-chars-more="${was.slice(5)}"]`) || dlg.querySelector('h2');
@@ -838,7 +842,9 @@ function useChar(ctx, who, id, el) {
   try { ok = !!ctx.host.useCharLook?.(who, id || null); } catch (e) { ctx.bus.emit('error', {module: 'index', code: 'charlooks', detail: String(e?.message || e)}); }
   if (ok && id) ctx.announce('Look picked. It is written when you save.');
   const dlg = q(ctx, '[data-wdx-chars-dlg]');
-  if (dlg?.open) drawChars(ctx);          // focus back on the same character's button (Remove pick, or Use this look)
+  // The host can redraw the sheet synchronously in update(). Keep the
+  // replacement button and its focus. A host without a redraw still needs one.
+  if (dlg?.open && dlg.contains(el)) drawChars(ctx);
   if (current) current.ui.charsFocus = '';
 }
 
@@ -1199,13 +1205,13 @@ export function update() {
   if (q3 && q3 !== ctx.store.get().quality) ctx.store.set({quality: q3});
   drawQuality(ctx);
   drawFooter(ctx);
-  charsCard(ctx);
   // a redraw of the page moves the editor's root (app.js nw3Mount): a dialog that was open is shown as a modal again
   for (const d of ctx.root.querySelectorAll('dialog[open]')) {
     try { if (typeof d.matches === 'function' && !d.matches(':modal')) { d.close(); d.showModal(); } } catch { /* an old browser: left as it is */ }
   }
   const cd = q(ctx, '[data-wdx-chars-dlg]');
   if (cd?.open) drawChars(ctx);
+  else charsCard(ctx);
   ctx.bus.emit('host:update', {});
   openEdit(ctx).catch(() => {});
 }

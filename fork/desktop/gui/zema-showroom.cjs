@@ -7,7 +7,8 @@ function triangle() {
   const positions = new Float32Array([-1,0,-1, 1,0,-1, 0,1,1]);
   const body = Buffer.from(positions.buffer);
   const json = JSON.stringify({
-    asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],
+    asset:{version:'2.0'},scene:0,scenes:[{nodes:[0,1]}],
+    nodes:[{mesh:0},{name:'wheel_lf',translation:[-.75,.31,-.6]}],
     meshes:[{primitives:[{attributes:{POSITION:0},material:0}]}],materials:[{name:'paint_P'}],
     buffers:[{byteLength:body.length}],bufferViews:[{buffer:0,byteLength:body.length}],
     accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[-1,0,-1],max:[1,1,1]}]
@@ -46,6 +47,7 @@ module.exports = async function check(start, browser, base) {
               const distance = home.position.distanceTo(home.target);
               const {width, height} = this.renderer.domElement.getBoundingClientRect();
               return {width, height, aspect: camera.aspect, distance, zoom: off.length()/distance,
+                preset: this.studio?.category || '', spinning: this.spin, rotating: controls.autoRotate,
                 lens: camera.view?.enabled ? camera.view.offsetX : 0, direction: off.normalize().toArray()};
             };
             let painted = 0;
@@ -133,6 +135,23 @@ module.exports = async function check(start, browser, base) {
   assert(Math.abs(tall.distance-again.distance)<.001, 'Resizing back must not accumulate drift');
   await page.click('.st-cams [data-do=reset]');
   assert(Math.abs((await camera(original.width,original.height)).zoom-1)<.001);
+  // A close view pauses the turntable. Leaving the wide layout can
+  // resume it without a click or a redraw of the category controls.
+  const spin = page.locator('.st-cams [data-act="ge-spin"]');
+  await camera(1440,900);
+  if (await spin.getAttribute('aria-pressed') === 'false') await spin.click();
+  await page.click('.st [data-act="st-cat"][data-cat=wheels]');
+  const close = await camera(1440,900);
+  assert.equal(close.preset,'wheels');
+  assert(!close.spinning && !close.rotating);
+  assert.equal(await spin.getAttribute('aria-pressed'),'false');
+  const resumed = await camera(780,670);
+  assert.equal(resumed.preset,'');
+  assert(resumed.spinning && resumed.rotating);
+  assert.equal(await spin.getAttribute('aria-pressed'),'true','Report turntable restart after resize');
+  await camera(original.width,original.height);
+  await spin.click();
+  assert.equal(await spin.getAttribute('aria-pressed'),'false');
   // Keep the second option in Favourites without changing the car, even
   // when the panel redraws between a keyboard press and the next action.
   await page.click('.st [data-act="st-cat"][data-cat=body]');
@@ -156,16 +175,43 @@ module.exports = async function check(start, browser, base) {
   const choice = page.locator(`.st [data-act=st-chpick][data-w="${w}"]`);
   const current = await choice.getAttribute('aria-pressed');
   assert.equal(current, 'false');
+  // A favourite changes a local bookmark, never the undo stack for vehicle
+  // edits. Its notification must not undo the preceding change to the car.
+  const notice = page.locator('.st .st-toast[role=status]');
+  const checkNotice = async editable => {
+    await notice.waitFor();
+    assert.equal(await notice.locator('button[data-act=st-undo]').count(), Number(editable),
+      'Undo in a Studio notification must belong to that change');
+    assert(await notice.evaluate(el => {
+      const t = el.getBoundingClientRect();
+      return t.width > 0 && t.height > 0 && t.left >= 0 && t.right <= innerWidth &&
+        ['.st-rail', '.st-list', '.st-gbar', '.z-st-facts'].every(sel => {
+          const b = document.querySelector('.st ' + sel)?.getBoundingClientRect();
+          return !b?.width || !b.height || t.bottom <= b.top || t.top >= b.bottom || t.right <= b.left || t.left >= b.right;
+        });
+    }), 'Studio notification covers a part, category or stats');
+  };
   await choice.focus();
   await page.keyboard.press('Tab');
   for (const [key, pressed] of [['Enter','true'],['Space','false']]) {
-    assert.equal(await star.evaluate(b => b === document.activeElement), true);
+    assert.equal(await star.and(page.locator(':focus')).count(), 1);
     await page.keyboard.press(key);
     assert.equal(await star.getAttribute('aria-pressed'), pressed);
+    await checkNotice(false);
     assert.equal(await choice.getAttribute('aria-pressed'), current);
     assert.equal(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled(), true);
   }
+  // At the smallest width for the wide layout, a genuine change to
+  // the synthetic part must still have its own unobstructed Undo.
+  await camera(1001,636);
+  await choice.click();
+  await checkNotice(true);
+  await notice.locator('button[data-act=st-undo]').click();
+  await notice.waitFor({state:'detached'});
+  assert.equal(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled(), true);
+  assert.equal(await choice.getAttribute('aria-pressed'), current);
   await page.click('.st [data-act=st-chclose]');
+  await camera(original.width,original.height);
   // Reopening a search must leave the browser editing the same input.
   // Detaching on focus can insert the next query before the old one.
   const search = page.locator('.st [data-st-gq]');
