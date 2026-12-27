@@ -142,7 +142,10 @@ export function create(ctx = {}) {
   const offs = [];
   let el = null, body = null;
   const cache = {story: {}, save: {}};                  // who -> Promise<[Look]>
-  const thumbs = new Map();                             // look id -> data URL (story and save looks, this session)
+  // Both characters use save:current and can have the same numbered slots.
+  // Keep the original IDs for the editor and scope session pictures by wearer.
+  const thumbs = new Map();
+  const thumbKey = l => `${l.who || who()}:${l.id}`;
   // hdLook: the story look shown whole in high detail on the stage (viewer.showLook), until anything is put on
   const view = {open: null, q: '', shown: PAGE, tag: '', panel: null, removed: null, rename: null, more: null, busy: '', cmp: null, hdLook: null, backup: false};
   let pool = null;                                      // Randomise's pieces by group: {who, n, groups: {key: [Item]}}
@@ -188,17 +191,20 @@ export function create(ctx = {}) {
         try { got = await (source === 'story' ? ctx.data?.storyLooks?.(w) : ctx.data?.saveOutfits?.(w)) || []; } catch (e) { emit('error', {module: NAME, code: source, detail: String(e?.message || e)}); }
         let out = got.map(l => toLook(l, source, w)).filter(Boolean);
         if (!out.length) out = source === 'story' ? await fallbackStory(host, w, ctx.signal) : await fallbackSave(host, w);
-        return out.map(l => (thumbs.has(l.id) && !l.thumb ? {...l, thumb: {url: thumbs.get(l.id)}} : l));
+        return out;
       })();
       const out = await cache[source][w];
-      return out.map(l => (!l.thumb && thumbs.has(l.id) ? {...l, thumb: {url: thumbs.get(l.id)}} : l));
+      return out.map(withThumb);
     }
     if (source === 'mine') return mine().filter(l => l.who === w).map(withThumb);
     if (source === 'favs') return favsOf().looks.map(l => toLook(l, l?.source || 'mine', l?.who)).filter(l => l && l.who === w).map(withThumb);
     if (source === 'recent') return recentOf().looks.map(l => toLook(l, l?.source || 'mine', l?.who)).filter(l => l && l.who === w).map(withThumb);
     return [];
   }
-  const withThumb = l => (!l.thumb && thumbs.has(l.id) ? {...l, thumb: {url: thumbs.get(l.id)}} : l);
+  const withThumb = l => {
+    const url = !l.thumb && thumbs.get(thumbKey(l));
+    return url ? {...l, thumb: {url}} : l;
+  };
   // a Look by id among what this rail knows (for wear(id), Compare, favourites)
   async function find(id, w = who()) {
     for (const s of ['mine', 'save', 'story', 'favs', 'recent']) {
@@ -215,7 +221,7 @@ export function create(ctx = {}) {
     if (!l) return;
     emit('look:wear', {look: l, source: l.source});
     remember('look', l);
-    if (!l.thumb && !thumbs.has(l.id)) afterDress(l);
+    if (!l.thumb && !thumbs.has(thumbKey(l))) afterDress(l);
   }
 
   // ---- My looks
@@ -286,7 +292,7 @@ export function create(ctx = {}) {
   }
   // a favourite look keeps a copy of the look: keep it in step with a rename
   function syncFav(l) {
-    const f = favsOf(), i = f.looks.findIndex(x => x.id === l.id);
+    const f = favsOf(), i = f.looks.findIndex(x => x.id === l.id && x.who === l.who);
     if (i >= 0) { f.looks[i] = {...l, thumb: null}; write(KEYS.favs, f); }
   }
 
@@ -302,9 +308,9 @@ export function create(ctx = {}) {
     } else if (kind === 'look') {
       const lk = typeof id === 'object' ? toLook(id, id.source || 'mine', id.who) : null, key = lk ? lk.id : String(id || '');
       if (!key) return false;
-      f.looks = f.looks.filter(x => x.id !== key);
+      f.looks = f.looks.filter(x => x.id !== key || x.who !== (lk?.who || w));
       if (on) {
-        if (!lk) { find(key).then(l => { if (l) favourite('look', l, true); }); return true; }
+        if (!lk) { find(key, w).then(l => { if (l) favourite('look', l, true); }); return true; }
         f.looks.unshift({...lk, thumb: lk.source === 'mine' ? null : lk.thumb});
       }
     } else return false;
@@ -314,7 +320,7 @@ export function create(ctx = {}) {
   }
   function isFavourite(kind, id, w = who()) {
     const f = favsOf();
-    return kind === 'item' ? f.items.some(x => x?.id === id && (!x.who || x.who === w)) : kind === 'look' ? f.looks.some(x => x.id === id) : false;
+    return kind === 'item' ? f.items.some(x => x?.id === id && (!x.who || x.who === w)) : kind === 'look' ? f.looks.some(x => x.id === id && x.who === w) : false;
   }
   // the character's favourite pieces (garment ids, each the colour it was favoured in), newest first; kind 'look': the
   // favourite looks' ids
@@ -329,7 +335,7 @@ export function create(ctx = {}) {
   function remember(kind, x) {
     const r = recentOf();
     if (kind === 'item') { r.items = [{id: x, who: who()}, ...r.items.filter(y => y.id !== x)].slice(0, RECENT_MAX); }
-    else { r.looks = [{...x, thumb: null}, ...r.looks.filter(y => y.id !== x.id)].slice(0, RECENT_MAX); }
+    else { r.looks = [{...x, thumb: null}, ...r.looks.filter(y => y.id !== x.id || y.who !== x.who)].slice(0, RECENT_MAX); }
     write(KEYS.recent, r);
     if (view.open === 'recent') draw();
   }
@@ -487,13 +493,15 @@ export function create(ctx = {}) {
   // still that look
   function afterDress(l) {
     if (!bus) return;
+    const file = lastFile;
+    const current = () => alive && file === lastFile && l.who === who() && sameAsDraft(l.outfit, l.who);
     let stop = null, timer = null;
     const done = () => { stop?.(); clearTimeout(timer); };
     stop = bus.on('viewer:progress', d => {
       if (!(d && d.loaded >= d.total)) return;
       done();
-      if (!sameAsDraft(l.outfit, l.who)) return;
-      snap(null).then(url => { if (url) { thumbs.set(l.id, url); draw(); } });
+      if (!current()) return;
+      snap(null).then(url => { if (url && current()) { thumbs.set(thumbKey(l), url); draw(); } });
     });
     timer = setTimeout(done, 8000);
     offs.push(done);
@@ -501,7 +509,7 @@ export function create(ctx = {}) {
   // "Make pictures": the section's shown looks without one, dressed and rendered in turn, then the draft back on
   async function makePictures(looks) {
     const w = who(), file = lastFile;
-    const todo = looks.filter(l => (!l.who || l.who === w) && !l.thumb && !thumbs.has(l.id)).slice(0, PICTURES_AT_ONCE);
+    const todo = looks.filter(l => (!l.who || l.who === w) && !l.thumb && !thumbs.has(thumbKey(l))).slice(0, PICTURES_AT_ONCE);
     if (!todo.length || view.busy) return 0;
     let n = 0;
     view.busy = 'pictures';
@@ -512,7 +520,7 @@ export function create(ctx = {}) {
       const url = await job(async () => w === who() && file === lastFile && view.busy === 'pictures' ?
         shrink(await render(l.outfit.pieces), !!body?.closest?.(':root[data-z-outfit]')) : null);
       if (!alive || w !== who() || file !== lastFile) break;
-      if (url) { thumbs.set(l.id, url); n++; }
+      if (url) { thumbs.set(thumbKey(l), url); n++; }
       else if (n === 0) break;                          // no picture at all: the 3D view isn't there
     }
     if (w === who() && file === lastFile) await job(async () => w === who() && file === lastFile && putBack());
@@ -567,7 +575,7 @@ export function create(ctx = {}) {
   const mb = b => `${(b / 1048576).toFixed(1)} MB`;
 
   function picHtml(l) {
-    const url = l.thumb?.url || thumbs.get(l.id);
+    const url = l.thumb?.url || thumbs.get(thumbKey(l));
     return `<span class="wdx-lk-pic">${url && SAFE_URL.test(url) ? `<img src="${esc(url)}" alt="" decoding="async" loading="lazy">` : SILHOUETTE}</span>`;
   }
   // Match the displayed pieces and how they are worn, independent of slot or name.
@@ -580,7 +588,7 @@ export function create(ctx = {}) {
     }
   }
   function cardHtml(l, sec) {
-    const fav = isFavourite('look', l.id), isMine = l.source === 'mine' && sec === 'mine';
+    const fav = isFavourite('look', l.id, l.who), isMine = l.source === 'mine' && sec === 'mine';
     // game text and the player's own names are never translated; ours ("Wearing now", "Outfit slot 3") are
     const nm = !l.name ? '<span>Untitled look</span>' : l.game || l.source === 'mine' ? `<span data-no-i18n>${esc(l.name)}</span>` : `<span>${esc(l.name)}</span>`;
     const tags = l.tags.filter(k => k !== 'story').map(k => `<span class="wdx-lk-tag">${esc(STYLE_TAGS.find(x => x[0] === k)[1])}</span>`).join('');
@@ -694,7 +702,7 @@ export function create(ctx = {}) {
     }
     if (sec === 'mine' && view.removed) top += `<p class="wdx-lk-undo" role="status"><span>Look deleted.</span> <button type="button" class="btn small quiet" data-wdx-lk-act="undo-delete">Undo</button></p>`;
     if ((sec === 'story' || sec === 'save' || sec === 'mine') && looks.length && ctx.viewer?.renderTo) {
-      const need = looks.slice(0, view.shown).filter(l => !l.thumb && !thumbs.has(l.id));
+      const need = looks.slice(0, view.shown).filter(l => !l.thumb && !thumbs.has(thumbKey(l)));
       if (view.busy === 'pictures') {
         top += `<button type="button" class="btn small quiet wdx-lk-pics" data-wdx-lk-act="stop-pictures">${ICON('image')}<span>Stop making pictures</span></button>`;
       } else if (need.length && !view.busy) {
@@ -848,7 +856,7 @@ export function create(ctx = {}) {
       ctx.prefs?.set('looks.open', view.open || '');
       draw();
     } else if (a === 'wear' || a === 'compare' || a === 'pictures') await activate(b, a);
-    else if (a === 'fav') { const l = await lookOf(b); if (l) favourite('look', l, !isFavourite('look', l.id)); }
+    else if (a === 'fav') { const l = await lookOf(b); if (l) favourite('look', l, !isFavourite('look', l.id, l.who)); }
     else if (a === 'hd') showHd(await lookOf(b));
     else if (a === 'more-tools') { const id = b.closest('[data-wdx-lk-id]').dataset.wdxLkId; view.more = view.more === id ? null : id; draw(); }
     else if (a === 'rename') { view.more = null; view.rename = b.closest('[data-wdx-lk-id]').dataset.wdxLkId; await draw(); body.querySelector('[data-wdx-lk-newname]')?.select(); }

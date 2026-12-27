@@ -1,4 +1,4 @@
-"""Wardrobe regressions using the real slot, pose and cache code with synthetic Three.js meshes."""
+"""Wardrobe regressions using synthetic Three.js meshes and disposable outfit slots."""
 import sys
 import unittest
 from pathlib import Path
@@ -67,7 +67,115 @@ wardrobe.mount({});
 await wardrobe.setCharacter('lucia');
 assert.deepEqual(errors, []);
 const v = wardrobe.three().viewer;
+const drain = () => new Promise(setImmediate);
+async function finishFades() {
+  v.onTick(performance.now() + 2000);
+  await drain();
+}
 """
+
+LAYERS = r"""
+v.setTier = q => { v.quality = q; };  // no WebGL swap chain in this fixture
+function indexed(name) {
+  const obj = model(name), g = obj.getObjectByName(name).geometry;
+  g.setIndex([0, 1, 2]);
+  g.computeVertexNormals();
+  return source(name + '.glb', obj);
+}
+const top = {id: 'aaaaaaaa'}, jacket = {id: 'bbbbbbbb'};
+items[top.id] = {slot: 'top', layer: 'top', src: {web: indexed('shirt')}};
+items[jacket.id] = {slot: 'jacket', layer: 'jacket', hides: [['top', '01']], src: {web: indexed('coat')}};
+const slot = id => v.slots.get(id)?.root;
+const temp = top.id + '#hd';
+async function startFade() {
+  items[top.id].src.hd = indexed('detailed');
+  await wardrobe.dress([top, jacket]);
+  await drain();
+  assert.ok(slot(temp).getObjectByName('detailed'));
+}
+// Stop at the real frame boundary between building the outer shell and
+// reading the inner geometry. Releasing a copy clears its shared attributes.
+async function pauseCover(mesh) {
+  const inner = mesh.geometry;
+  const outer = slot(jacket.id).getObjectByName('coat').geometry;
+  const resume = await new Promise(resolve => { globalThis.requestAnimationFrame = resolve; });
+  globalThis.requestAnimationFrame = queueMicrotask;
+  assert.ok(outer.getAttribute('position').sgShell);
+  assert.ok(inner.getAttribute('position'));
+  return async () => {
+    assert.equal(inner.getAttribute('position'), undefined);
+    resume();
+    await drain();
+    assert.deepEqual(errors, []);
+  };
+}
+"""
+
+
+SHELF = r"""
+import assert from 'node:assert/strict';
+import {create} from './wardrobe/looks.js';
+let who = 'lucia';
+const memory = new Map(), id = 'save:current';
+const looks = create({
+  host: {who: () => who},
+  local: {getItem: k => memory.get(k), setItem: (k, v) => memory.set(k, v)},
+  data: {saveOutfits: w => [{id, who: w, source: 'save', name: 'Wearing now',
+    outfit: {who: w, pieces: [{id: w === 'lucia' ? 'aaaaaaaa' : 'bbbbbbbb'}]}}]},
+  viewer: {dress() {}, renderTo: () => who}
+});
+const current = async () => (await looks.list('save'))[0];
+"""
+
+
+@unittest.skipUnless(NODE, 'Node.js is not installed')
+class WardrobeShelf(unittest.TestCase):
+    def check_shelf(self, script):
+        with Sandbox() as d:
+            (d / 'wardrobe').symlink_to(WD, target_is_directory=True)
+            node(SHELF + script + '\nlooks.dispose(); console.log("true");', cwd=d)
+
+    def test_pictures_stay_with_the_character_in_a_shared_save_slot(self):
+        self.check_shelf("""
+globalThis.createImageBitmap = person => ({width: 3, height: 4, person});
+globalThis.document = {createElement: () => {
+  let person;
+  return {getContext: () => ({drawImage: bmp => { person = bmp.person; }}),
+    toDataURL: () => 'data:image/webp;base64,' + Buffer.from(person).toString('base64')};
+}};
+const pictures = [];
+for (who of ['lucia', 'jason']) {
+  assert.equal((await current()).thumb, null);
+  assert.equal(await looks.makePictures([await current()]), 1);
+  pictures.push((await current()).thumb.url);
+}
+assert.notEqual(...pictures);
+who = 'lucia';
+assert.equal((await current()).thumb.url, pictures[0]);
+assert.equal(await looks.makePictures([await current()]), 0);
+assert.equal(memory.size, 0);
+""")
+
+    def test_favouriting_the_same_slot_for_each_character(self):
+        self.check_shelf("""
+looks.favourite('look', await current());
+who = 'jason';
+assert.equal(looks.isFavourite('look', id), false);
+looks.favourite('look', await current());
+for (const w of ['lucia', 'jason']) assert.deepEqual(looks.favourites('look', w), [id]);
+looks.favourite('look', id, false);
+assert.equal(looks.isFavourite('look', id, 'lucia'), true);
+assert.equal(looks.isFavourite('look', id, 'jason'), false);
+""")
+
+    def test_recent_looks_keep_both_characters_in_a_shared_slot(self):
+        self.check_shelf("""
+for (who of ['lucia', 'jason', 'lucia']) looks.wear(await current());
+for (const w of ['lucia', 'jason']) {
+  const recent = await looks.list('recent', w);
+  assert.deepEqual(recent.map(l => [l.who, l.id]), [[w, id]]);
+}
+""")
 
 
 @unittest.skipUnless(NODE, 'Node.js is not installed')
@@ -126,6 +234,135 @@ assert.equal(web.parent, null);
 assert.equal(hd.parent, v.base.root);
 assert.ok(hd.getObjectByName('hd')?.visible);
 assert.equal(hd.getObjectByName('hd').skeleton.bones[0], v.base.bones.get('SKEL_ROOT'));
+""")
+
+    def test_switch_character_during_coverage(self):
+        self.check_stage(LAYERS + """
+manifest.chars.jason = {base: manifest.chars.lucia.base};
+await wardrobe.dress([top, jacket]);
+await drain();
+const resume = await pauseCover(slot(top.id).getObjectByName('shirt'));
+await wardrobe.setCharacter('jason');
+assert.equal(wardrobe.three().viewer, v);
+await resume();
+assert.equal(v.slots.size, 0);
+""")
+
+    def test_remove_fading_hd_piece_during_coverage(self):
+        self.check_stage(LAYERS + """
+await startFade();
+await wardrobe.dress([jacket]);
+await drain();
+const resume = await pauseCover(slot(temp).getObjectByName('detailed'));
+await finishFades();
+await resume();
+assert.deepEqual([...v.slots.keys()], [jacket.id]);
+""")
+
+    def test_switch_base_to_web_during_coverage(self):
+        self.check_stage(LAYERS + """
+manifest.chars.lucia.base.hd = indexed('skinHD');
+manifest.chars.lucia.layers = {skinHD: 'top'};
+await wardrobe.dress([jacket]);
+await drain();
+await finishFades();
+const old = v.base.root.getObjectByName('skinHD');
+const done = wardrobe.setQuality('web');
+await drain();
+assert.ok(v.base.root.getObjectByName('skin'));
+const resume = await pauseCover(old);
+await finishFades();
+await done;
+await resume();
+""")
+
+    def test_rewear_during_fade_keeps_the_new_hd_piece(self):
+        self.check_stage(LAYERS + """
+await startFade();
+const first = slot(temp);
+await wardrobe.dress([jacket]);
+await wardrobe.dress([top, jacket]);
+await drain();
+const fresh = slot(temp);
+assert.ok(fresh && fresh !== first);
+await finishFades();
+assert.ok(slot(top.id) === fresh);
+assert.ok(fresh.parent);
+assert.equal(slot(temp), undefined);
+""")
+
+    def test_removal_during_web_fade_cannot_resurrect_a_piece(self):
+        self.check_stage(LAYERS + """
+await startFade();
+await finishFades();
+const done = wardrobe.setQuality('web');
+await drain();
+assert.ok(slot(temp).getObjectByName('shirt'));
+await wardrobe.dress([jacket]);
+await finishFades();
+await done;
+assert.deepEqual([...v.slots.keys()], [jacket.id]);
+""")
+
+    def test_reverse_quality_mid_fade(self):
+        for quality in ('web', 'hd'):
+            with self.subTest(quality=quality):
+                self.check_stage(LAYERS + f"const quality = '{quality}';\n" + """
+await startFade();
+if (quality === 'hd') await finishFades();
+const original = slot(top.id);
+const prior = quality === 'hd' ? wardrobe.setQuality('web') : null;
+await drain();
+assert.ok(slot(temp));
+await wardrobe.setQuality(quality);
+await finishFades();
+await prior;
+assert.ok(slot(top.id) === original);
+assert.equal(slot(temp), undefined);
+assert.equal(original.userData.sgU.sgFade.value, 1);
+assert.equal(original.userData.sgU.sgFadeSide.value, 0);
+""")
+
+    def test_web_return_recomputes_coverage_for_the_new_mesh(self):
+        self.check_stage(LAYERS + """
+await startFade();
+await finishFades();
+const hd = slot(top.id);
+const done = wardrobe.setQuality('web');
+await drain();
+const web = slot(temp);
+await finishFades();
+await done;
+assert.ok(slot(top.id) === web && web.parent === v.base.root);
+assert.equal(hd.parent, null);
+assert.equal(slot(temp), undefined);
+const shirt = web.getObjectByName('shirt');
+if (!shirt.userData.sgCover) await new Promise((resolve, reject) => {
+  const cull = v.cull.bind(v);
+  const timer = setTimeout(() => reject(new Error('No coverage for new shirt')), 3000);
+  v.cull = draw => {
+    cull(draw);
+    if (shirt.userData.sgCover) { clearTimeout(timer); resolve(); }
+  };
+});
+assert.equal(shirt.userData.sgCover.length, shirt.geometry.getAttribute('position').count);
+""")
+
+    def test_switch_character_before_old_hair_fade_finishes(self):
+        self.check_stage("""
+manifest.chars.jason = {base: manifest.chars.lucia.base, hair: {
+  web: source('web.glb', model('hair-a')), hd: source('hd.glb', model('hair-detailed'))
+}};
+manifest.chars.lucia.hair = {web: source('hair.glb', model('hair-b'))};
+await wardrobe.setCharacter('jason');
+await drain();
+assert.ok(v.slots.has('base-hair#n'));
+await wardrobe.setCharacter('lucia');
+const fresh = v.slots.get('base-hair').root;
+assert.ok(fresh.getObjectByName('hair-b'));
+await finishFades();
+assert.ok(v.slots.get('base-hair')?.root === fresh);
+assert.ok(fresh.parent);
 """)
 
     def test_hd_head_keeps_the_animated_bones_only_when_bind_poses_match(self):
