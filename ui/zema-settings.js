@@ -66,6 +66,16 @@
       const label = row.querySelector('.cv-opt-name, .ap-size-name, span');
       name.textContent = (label || title).textContent;
       detail.textContent = description ? description.textContent : '';
+      // Mirror the current privacy selection without copying any private data.
+      if (group?.hasAttribute('data-privacy-panel')) {
+        const enabled = group.querySelector('#ap-privacy-enabled').checked;
+        const hidden = Array.from(group.querySelectorAll('[data-privacy-options] input:checked + span'),
+          n => n.textContent);
+        const tr = word => window.SGI18N?.tr(word) || word;
+        detail.textContent = enabled && hidden.length
+          ? tr('Hide') + ' · ' + hidden.join(', ')
+          : tr('Privacy Mode') + ' · ' + tr(enabled ? 'On' : 'Off');
+      }
     }
     const focused = () => list.contains(document.activeElement) ? document.activeElement : list.querySelector('input:checked');
     for (const event of ['focusin', 'change']) list.addEventListener(event, e => show(e.target));

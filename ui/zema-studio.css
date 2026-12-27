@@ -4,6 +4,58 @@
    viewport so enlarged text and touch controls never sit over the model. */
 :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):not([data-st-workshop]) .st[data-st] {
   --z-showroom: compact;
+  & .st-view > .st-rz {
+    border: 1px solid var(--z-line); border-radius: 0; box-shadow: none;
+    background: radial-gradient(ellipse at 86% 0, #9a588e, #693f73 52%, #422e51 100%);
+  }
+  & .st-rz-status {
+    border-block-start: 2px solid #ff94bd;
+    background: linear-gradient(90deg, #211d328c, transparent);
+  }
+  & .st-rz-status [data-rz-retry] {
+    background: #f1ebef; color: #242132; min-height: 2.4rem; padding-inline: 1rem;
+  }
+  & .st-rz-status [data-rz-retry]:is(:focus-visible,:hover) {
+    outline: 2px solid white; outline-offset: 2px;
+  }
+  & .st-view > .st-rz { container-type: inline-size; }
+  & .st-rz-cap { background: #211f2ded; }
+  @container (max-width: 24rem) {
+    & .st-rz-cap { padding: .2rem .4rem; }
+    & .st-rz-help { display: none; }
+  }
+  & :is(.st-fit:not(.st-tag),.st-pvtag,.st-basic,.st-chip,.st-fitc,.st-pill,.st-toast button,.st-hand-bar,.st-imp-bar) {
+    border-radius: 0; box-shadow: none;
+  }
+  & .st-fit:not(.st-tag) {
+    border: 0; border-block-end: 1px solid var(--z-line); padding: .6rem .45rem .8rem;
+    background: rgb(26 24 38 / 65%);
+  }
+  & .st-fit-h { flex-wrap: wrap; }
+  & .st-fitcs { gap: .22rem; }
+  & .st-panel :is(.st-chip,.st-fitc) {
+    height: auto; min-height: 2.2rem; min-width: 2.2rem; border: 1px solid #fff3;
+    background: #232331c7; color: #f9f8fc; padding: .3rem .6rem; transition: none;
+    font: 550 1rem/1.18 var(--sg-font-text); white-space: normal; overflow-wrap: anywhere;
+  }
+  & .st-panel :is(.st-chip,.st-fitc).is-on {
+    border-color: #ff9dc3; background: #ff9dc3; color: var(--z-ink);
+  }
+  & .st-panel :is(.st-chip,.st-fitc):not(:disabled):is(:hover,:focus-visible,.is-pv) {
+    background: var(--z-menu-hilite); color: var(--z-ink); border-color: white;
+  }
+  & .st-panel .st-fitc .st-opt-n { color: inherit; font: inherit; }
+  @media (pointer: coarse) {
+    & .st-panel :is(.st-chip,.st-fitc) { min-height: 2.75rem; min-width: 2.75rem; }
+  }
+  & .st-stage:not(:has(canvas)) {
+    background: radial-gradient(ellipse at 62% 41%, #fa749f 0%, #ae476e 44%, #482b48 78%, #231d32 100%);
+  }
+  & .st-stage:not(:has(canvas)) ~ .st-msg:not(:empty) {
+    top: 50%; padding: .7rem 1rem; border-radius: 0; background: #1e1e2beb; color: white;
+    font: 550 1rem/1.35 var(--sg-font-text); overflow-wrap: anywhere;
+    border-block-start: 2px solid #ff94bc;
+  }
 }
 @media (min-width: 1001px) and (min-height: 636px) and (forced-colors: none) {
   :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette], [data-text-size]):not([data-st-workshop]) .st[data-st] {
@@ -152,8 +204,22 @@
     }
     & .st-cams button { min-width: 2.25rem; min-height: 2.25rem; }
     & :is(.st-msg, .st-basic, .st-model-retry) { z-index: 4; }
+    /* Leave the whole category strip clear, including the scrollable
+       space past the last tab. It sits above the 3D view. */
+    & .st-view > .st-model-retry {
+      top: clamp(4.5rem, 7.7vh, 7.5rem);
+      border-radius: 0; background: var(--shop-base); color: white;
+    }
     & :is(.st-msg, .st-basic) { inset-inline: 32% 21%; max-width: 47%; transform: translateY(-50%); }
-    & .st-view > .st-rz { top: 4rem; inset-inline-end: 0; max-height: calc(100% - 15rem); }
+    & .st-stage:not(:has(canvas)) ~ .st-msg:not(:empty) {
+      inset-inline: calc(var(--shop-rail) + 1rem) calc(var(--shop-stats) + 1rem);
+      width: fit-content; margin-inline: auto;
+      max-width: calc(100% - var(--shop-rail) - var(--shop-stats) - 2rem);
+    }
+    & .st-view > .st-rz {
+      top: 4rem; inset-inline-end: 0;
+      width: min(32%, 31rem, 53vh); max-height: calc(100% - 10rem);
+    }
     & .st-view:has(.st-rz) .z-st-facts .vs-card { display: none; }
 
     & .st-strip {
@@ -197,4 +263,101 @@
     & .z-st-facts .vs-bar i { background: #fff; border-radius: 0; }
     & .z-st-facts .vs-bar b { background: #ff94c3; }
   }
+}
+
+/* The vehicle list and folder picker share the settings surface. Keep their
+   native controls, including list scrolling, favourites and path privacy. */
+:root[data-design="zema"] {
+  & dialog.st-finder, & .st[data-st] .st-imp-box {
+    width: min(53rem, 100vw - 2 * var(--z-menu-inset));
+    max-height: calc(100dvh - 2 * var(--z-menu-inset));
+    overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+    color: var(--sg-text-1); border-radius: 0; border: 0;
+    background: var(--z-settings-palms, none) bottom right / min(83%, 45rem) auto no-repeat, var(--z-menu-scene);
+    box-shadow: 0 1.2rem 5rem #0005;
+  }
+  & dialog.st-finder .dialog-box, & .st[data-st] .st-imp-box {
+    gap: .75rem; padding: var(--z-menu-inset);
+  }
+  & dialog.st-finder .st-find-head:first-child, & .st[data-st] .st-imp-h, & dialog.ge-photo h2 {
+    border-block-end: 1px solid var(--sg-text-accent); padding-bottom: .65rem;
+  }
+  & #st-finder-title, & .st[data-st] .st-imp-h h3, & #ge-photo-title {
+    margin: 0; font: 690 var(--z-menu-title)/1.07 var(--sg-font-display); font-stretch: 67%;
+    text-transform: uppercase; letter-spacing: .012em;
+  }
+  & dialog.st-finder {
+    /* A filter can take the list down to zero. Keep the controls stationary. */
+    & ul { height: min(45dvh, 30rem); scrollbar-gutter: stable; }
+    & .st-find-checks label { display: flex; gap: .4rem; align-items: center; min-height: 2rem; }
+    & .st-find-filters label, & .st-find-checks label, & small { color: inherit; font-size: .96rem; }
+    & ul { margin: 0; max-height: min(47dvh, 30rem); }
+    & li { padding: .18rem 0; border-block-end: 1px solid var(--z-line); }
+    & [data-pick-car] {
+      min-height: var(--z-menu-row); padding: .5rem; border: 0; border-radius: 0; background: none;
+      font: 500 1.08rem/1.26 var(--sg-font-text); color: inherit;
+    }
+    & [data-pick-car]:is(:focus-visible, :hover, [aria-pressed=true]) {
+      background: var(--z-menu-hilite); color: var(--z-ink); outline-offset: -3px;
+    }
+    & [data-pick-car][aria-pressed=true] { box-shadow: inset .23rem 0 var(--sg-text-accent); }
+    & .st-find-pic { width: min(19vw, 5.2rem); }
+    & :is(.search, select) { border-radius: 0; min-height: 2.45rem; }
+  }
+  & .st[data-st] .st-imp-box {
+    & > * { flex-shrink: 0; }
+    & :is(.st-note, .st-imp-st, .st-imp-found) { margin: 0; font: 470 1rem/1.42 var(--sg-font-text); color: inherit; }
+    & .st-imp-list { border: 0; background: none; gap: 0; min-height: 6rem; padding: .15rem 0; }
+    & .st-imp-list .st-opt {
+      font-size: 1.06rem; padding: .55rem .8rem; min-height: 2.8rem; background: transparent;
+      border: 0; border-block-end: 1px solid var(--z-line);
+    }
+    & .st-imp-path .st-search { min-width: 0; }
+    & .st-imp-list .st-opt:is(:hover, :focus-visible):enabled {
+      background: var(--z-menu-hilite); color: var(--z-ink); outline-offset: -3px;
+      & :is(.st-opt-n, .st-opt-sub, .icon) { color: inherit; }
+    }
+    & .st-chip { min-height: 2.65rem; height: auto; white-space: normal; font-size: 1rem; }
+    & .st-imp-f { justify-content: flex-end; gap: .55rem; }
+  }
+  & .st[data-st] [data-st-ask] {
+    align-items: end;
+    & .st-imp-ask {
+      width: 100%; padding: clamp(1.2rem, 4.5vh, 4rem) calc(2 * var(--z-menu-inset));
+      background: var(--z-rail-bg); border-block-start: 1px solid var(--z-line);
+    }
+    & .st-note, & .st-imp-st { max-width: 71ch; font-size: min(1.25rem, var(--z-menu-size)); }
+  }
+  /* Photo adjustments are judged on the car while the dialog is open. */
+  & dialog.ge-photo {
+    width: min(24rem, 100vw - 2 * var(--z-menu-inset)); margin-inline-end: var(--z-menu-inset);
+    background: var(--z-rail-bg); border-radius: 0; border: 0; color: var(--sg-text-1);
+    &::backdrop { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    & .dialog-box { gap: .85rem; padding: clamp(1rem, 1.45vw, 1.6rem); }
+    & :is(label, output) { font: 500 1rem/1.32 var(--sg-font-text); color: inherit; }
+    & select { border-radius: 0; min-height: 2.5rem; }
+    & input[type=range] { accent-color: var(--sg-text-accent); min-height: 1.45rem; }
+    & .dialog-actions { flex-wrap: wrap; }
+  }
+}
+
+/* Match Studio's plain scene when the smaller viewers have no room. */
+:root[data-z-view="garage"]:not([data-cv], [data-theme="light"], [data-palette]) #ga-stage .gp-editor:not(.st) {
+  border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none;
+  & .gp-stage, & .gp-stage-wrap { border-radius: 0; border: 0; }
+  & .gp-stage {
+    background: radial-gradient(ellipse at 60% 41%, #e379a4, #904a79 44%, #502d51 75%, #292237);
+  }
+  & .gp-ed-head { padding: .65rem 1rem; background: var(--z-rail-bg); }
+  & .gp-ed-head .ga-sub { font-size: 1.45rem; }
+  & .gp-ed-name { font-size: 1rem; }
+  & .gp-poster .note { padding: .55rem 1rem; background: var(--z-rail-bg); color: var(--sg-text-1); }
+  & .gp-tools { padding: .65rem 0; gap: .5rem; border-block-end: 1px solid var(--z-line); }
+  & .gp-tools .btn { min-height: 2.5rem; border-radius: 0; }
+}
+
+/* Fullscreen promotes the canvas alone. Carry the stage behind transparent pixels. */
+:root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette])
+  [data-ge3d-host] canvas:is(:fullscreen, :-webkit-full-screen) {
+  background: radial-gradient(ellipse at 60% 41%, #e379a4, #904a79 44%, #502d51 75%, #292237);
 }

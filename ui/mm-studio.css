@@ -300,6 +300,16 @@ body.st-open #toast { z-index: 960; }
 .st-rz-host { position: absolute; inset: 0; }
 .st-rz-host .m3d-canvas, .st-rz-host canvas { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0 !important; }
 .st-rz-host button { display: none !important; }
+/* Keep the renderer measurable. A previous roll must never accept picks during a change. */
+.st-rz-host:not([data-preview="ready"]) { visibility: hidden; pointer-events: none; }
+.st-rz-status {
+  position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column;
+  align-items: center; justify-content: safe center; gap: .6rem; padding: .5rem;
+  color: var(--sg-text-1); text-align: center;
+}
+.st-rz-status [data-rz-retry][hidden],
+.st-rz-host[data-preview="ready"] + .st-rz-status,
+.st-rz-host:not([data-preview="ready"]) ~ .st-rz-cap { display: none; }
 .st-rz-cap { position: absolute; inset-inline: 0; bottom: 0; padding: .35rem .6rem; background: rgb(13 12 32 / .72); color: var(--sg-text-1); font-size: var(--sg-text-label);
   font-weight: 650; pointer-events: none; }
 .st-basic { position: absolute; inset-inline-end: var(--sg-space-3); bottom: calc(var(--sg-space-3) + 3rem); z-index: 2; margin: 0; max-width: min(24rem, 60%); padding: .35rem .7rem;

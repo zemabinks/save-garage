@@ -2926,7 +2926,13 @@
     const codeShown = !!main.querySelector('[data-signin-code]');
     const newView = view !== S.shownView;
     const had = main.contains(document.activeElement) && document.activeElement !== main ? focusKey(document.activeElement) : null;
-    const cardFocus = had && !newView && document.activeElement.closest('[data-ga-standout-card]')
+    const previous = had && !newView && document.documentElement.dataset.design === 'zema' ? document.activeElement : null;
+    // Choosing an entire list can insert several rows above the control.
+    const gunFocus = had && !newView && document.documentElement.dataset.design === 'zema' &&
+      document.activeElement.closest('[data-gun-scope]');
+    // A Tools & hair search can land before the gallery above it is ready.
+    const repairHeading = previous?.matches('.sh-fix-h, .wd-rmclothes > h3');
+    const cardFocus = had && !newView && (gunFocus || repairHeading || document.activeElement.closest('[data-ga-standout-card]'))
       ? document.activeElement.getBoundingClientRect() : null;
     // a text box with focus gets its caret (or selection) back on the new drawing (sendv4-161: the PS5's IP address field)
     const caret = had && document.activeElement.matches?.('input:not([type]), input[type="text"], input[type="search"], textarea')
@@ -2979,8 +2985,18 @@
     else if (stripFocus?.isConnected && !newView) stripFocus.focus({preventScroll: true});
     else if (had && !newView && !(kept && main.querySelector('.w3e')?.contains(document.activeElement))) {
       try {
-        const back = main.querySelector(had);
+        let back = main.querySelector(had);
+        // Pick all and Clear take turns being disabled. Keep focus in this
+        // character's row, even when the same action exists in other lists.
+        if (gunFocus && back?.matches('button:disabled')) {
+          back = back.closest('.row')?.querySelector('button:enabled') || back;
+        }
+        if (repairHeading && back) {
+          back.tabIndex = -1;
+          if (previous.classList.contains('is-found')) findFlash(back);
+        }
         back?.focus({preventScroll: true});
+        if (previous && document.activeElement === document.body) window.SGZema?.focusReplacement?.(previous);
         // A late catalogue can change the heights above a focused card.
         // Restore its position only if the user was looking at it.
         if (cardFocus && cardFocus.bottom > 0 && cardFocus.top < innerHeight && back === document.activeElement) {
@@ -3050,6 +3066,23 @@
     // A Studio category can hold hundreds of parts. Restore the exact
     // option or star, including the donor car when it is a search result.
     if (el.dataset.act?.startsWith('st-')) keys.push('m', 'w', 'k', 's');
+    if (document.documentElement.dataset.design === 'zema') {
+      if (el.dataset.act === 'st-open') keys.push('slot');
+      // Crew shares the experimental switch with the Outfit Editor.
+      if (el.hasAttribute('data-wd-exp')) return 'input[data-wd-exp]';
+      // These hosts are rebuilt as a model moves through loading, failure
+      // and retry. Keep the same keyboard camera when geometry arrives.
+      if (el.hasAttribute('data-ge3d-host')) return '[data-ge3d-host]';
+      if (el.hasAttribute('data-gp3d-host')) return '[data-gp3d-host]';
+    }
+    if (document.documentElement.dataset.design === 'zema' && el.closest('[data-gun-scope]')) {
+      keys.push('gunMode', 'arm', 'sw', 'swWho', 'gvar', 'gvarSwap');
+    }
+    if (document.documentElement.dataset.design === 'zema' && el.closest('#wd-stage')) {
+      if (el.matches('.sh-fix-h')) return '#wd-stage .sh-fix-h';
+      if (el.matches('.wd-rmclothes > h3')) return '#wd-stage .wd-rmclothes > h3';
+      keys.push('slot', 'oe', 'w3e', 'ndModel', 'w3dLights');
+    }
     const attrs = keys.filter(k => el.dataset[k] != null).map(k => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(el.dataset[k])}"]`);
     // Discover can show one part both in Favourites and in this roll.
     const standout = el.closest('[data-ga-standout-card]');
@@ -5978,6 +6011,20 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') dkFlush(true); });
   // the calm banner over the Edit step: "You have N unsaved changes from <time>", for the save, Keep them or Discard
   let keepEl = null;
+  // Both the recovery list and the pending strip rebuild outside the editor.
+  // Show the save name with its action, even after dismissing a lower offer.
+  function focusAfterDraft(fromOffer) {
+    if (document.documentElement.dataset.design !== 'zema') return;
+    const offer = fromOffer && !keepEl.hidden && keepEl.querySelector('[data-act="sv3-keep"]');
+    const strip = !pendingEl.hidden && !pendingEl.classList.contains('is-leaving');
+    const target = offer ||
+      (strip && pendingEl.querySelector('[data-act="sv3-ask-no"], [data-act="pending-fold"], [data-act="review"]')) ||
+      main.querySelector('.z-tile.is-picked, #z-section-title');
+    if (!target) return;
+    if (offer) offer.closest('.sv3-keep-row')?.scrollIntoView({block: 'nearest'});
+    target.focus({preventScroll: true});
+    target.scrollIntoView({block: 'nearest'});
+  }
   function renderKeep() {
     const st = S.state;
     const list = Object.entries(DK.offers).map(([key, o]) => [key, o, (st?.slots || []).find(x => x.draftKey === key && x.file === o.file)]).filter(([, , s]) => s);
@@ -7521,7 +7568,10 @@
     if (kind === 'garment') {
       const who = S.wd?.who === 'jason' ? 'jason' : 'lucia', other = who === 'jason' ? 'lucia' : 'jason';
       const it = A?.items?.[who]?.[key] || A?.items?.[other]?.[key];
-      if (it) return {from: 'assets', src: m3dTier(it.src), tint: it.tint, slot: it.slot, who: A.items[who]?.[key] ? who : other, item: key};
+      // The preview keeps this descriptor open across quality changes.
+      // Resolve the source again when retrying, including High to Normal.
+      if (it) return {from: 'assets', get src() { return m3dTier(it.src); },
+        tint: it.tint, slot: it.slot, who: A.items[who]?.[key] ? who : other, item: key};
       const a = A?.garments?.[key];
       return a ? {from: 'assets', src: a.src, tint: a.tint, slot: a.slot} : null;
     }
@@ -7721,7 +7771,10 @@
       const b = e.target.closest('[data-m3d]');
       if (!b || b.disabled) return;
       if (b.dataset.m3d === 'close') d.close();
-      else if (b.dataset.m3d === 'retry') run();
+      else if (b.dataset.m3d === 'retry') {
+        if (document.documentElement.dataset.design === 'zema') stage.focus({preventScroll: true});
+        run();
+      }
       else if (b.dataset.m3d === 'spin') { turning = !(turning && !wear); if (turning && wear) { wear = false; const w = d.querySelector('[data-m3d-wear]'); if (w) w.checked = false; run(); } else spun(); }
       else act(b.dataset.m3d);
     });
@@ -7757,7 +7810,11 @@
       viewer?.dispose(); viewer = null;
       if (m3dDlg === d) m3dDlg = null;
       d.remove();
-      if (back?.isConnected) back.focus({preventScroll: true});
+      if (back?.isConnected) {
+        back.focus({preventScroll: true});
+        // Resizing an open preview can move its tile several rows down.
+        if (document.documentElement.dataset.design === 'zema') back.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      }
     });
     document.body.append(d);
     d.showModal();
@@ -9209,7 +9266,11 @@
   });
   // Escape closes the phone's clothes sheet
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && e.target.dataset?.w3e === 'q' && e.target.value) { e.preventDefault(); clearTimeout(oeTimer); w3eSearch(''); return; }   // Escape clears the search first
+    if (e.key === 'Escape' && e.target.dataset?.w3e === 'q' && e.target.value) {
+      e.preventDefault(); clearTimeout(oeTimer); w3eSearch('');
+      if (document.documentElement.dataset.design === 'zema') $('[data-w3e="q"]')?.focus({preventScroll: true});
+      return;
+    }
     if (e.key !== 'Escape' || !W3E.sheet || !e.target.closest?.('.w3e-picker')) return;
     W3E.sheet = false; wdRender(true); $('[data-act="w3e-sheet"]')?.focus({preventScroll: true});
   });
@@ -16017,7 +16078,9 @@
         <ul class="of-slot-list" aria-label="Your outfit slots">${slotRows.map(r => ofSlotRow(c, s.file, r, titleDisp, titleOf)).join('')}</ul>
         <div class="row"><button type="button" class="btn small quiet" data-act="osh-pack" data-who="${who}">${ic('download')}<span>${esc(`Download ${whoName(who)}’s outfits as one file`)}</span></button></div></div>` : '';
     const artCount = Object.keys(S.outfitArt?.items || {}).length + Object.keys(ART.outfits || {}).length;
-    const artTip = `<details class="of-art-tip"><summary>${ic('image')}<span>Local outfit screenshots</span><span class="ga-flag" data-no-i18n>${nf.format(artCount)}</span></summary>
+    // Keep the local photo tools open when a refresh redraws Saved outfits.
+    const artOpen = document.documentElement.dataset.design === 'zema' && $('.of-art-tip[open]');
+    const artTip = `<details class="of-art-tip"${artOpen ? ' open' : ''}><summary>${ic('image')}<span>Local outfit screenshots</span><span class="ga-flag" data-no-i18n>${nf.format(artCount)}</span></summary>
       <div class="of-art-tip-body">
         <p class="note">Set photo keeps a screenshot you pick on this computer, in Save Garage’s data folder. Nothing is uploaded.</p>
         <p class="note">You can also put your own PS5 screenshots (PNG, JPG or WebP) in its outfit-art folder, or in the app’s ui/art/outfits folder, named after the outfit, for example:</p>
@@ -21092,6 +21155,9 @@
     if (!look) return '';
     const src = gpSource(look), tier = m3dQuality() === 'hd' ? 'hd' : 'web', vw = GP.viewer;
     const loaded = !!vw && GP.key.startsWith(look.id + '|');
+    // Auto-preview can be requested before the catalogue resolves. Keep
+    // the availability message in view if there is no model to mount.
+    const unavailable = (src.wait || src.none) && document.documentElement?.dataset?.design === 'zema';
     const cfgs = src.gv ? Object.keys(src.gv.configs) : [];
     const sw = src.gv && G3D_MOD_SYNC ? G3D_MOD_SYNC.swatches(src.gv, src.cfg) : [];
     const paint = P.paint[look.id] || (src.gv ? src.gv.configs[src.cfg]?.paint : null);
@@ -21113,7 +21179,7 @@
       <div class="gp-ed-head"><h4 class="ga-sub" id="gp-ed-h">3D preview</h4><span class="gp-ed-name" data-no-i18n>${esc(look.label)}</span></div>
       <div class="gp-stage-wrap">
         <div class="gp-stage m3d-stage" data-gp3d-host data-no-i18n tabindex="0" role="img" aria-roledescription="${esc(T('3D model'))}" aria-label="${esc(`${T('3D model')}: ${look.label}`)}" aria-describedby="gp-keys"></div>
-        ${loaded || P.want ? '' : `<div class="gp-poster">${(src.gv || src.one) ? `<button type="button" class="btn primary" data-act="ga-pol-load">${ic('eye')}Load the 3D preview</button>
+        ${loaded || (P.want && !unavailable) ? '' : `<div class="gp-poster">${(src.gv || src.one) ? `<button type="button" class="btn primary" data-act="ga-pol-load">${ic('eye')}Load the 3D preview</button>
           <p class="note">${esc(src.gv ? `About ${M3D_MB(G3D_MOD_SYNC?.assemble(src.gv, src.cfg, tier)?.bytes || 0)} MB` : `About ${M3D_MB(src.one.size || 0)} MB`)}</p>` : `<p class="note">${srcNote}</p>`}</div>`}
       </div>
       <p class="vh" id="gp-keys">Arrow keys turn the car, plus and minus zoom.</p>
@@ -24346,7 +24412,7 @@
           && !stCarData(car.model)?.o?.[slot]?.includes(word) && !stConfiguredOptions(s, car, slot)?.[word]
           && word !== stInfo(s, car).now(sl))) return;
     }
-    if (!standardPick && a !== 'st-enter' && a !== 'st-exit' && (ST.hqWay || ['st-aero', 'st-addcar', 'st-carbon-at', 'st-chclose', 'st-chopen', 'st-dec', 'st-fav', 'st-gall', 'st-gcar', 'st-gclose', 'st-gno3d', 'st-gown', 'st-hand', 'st-help', 'st-hsec', 'st-hq-close', 'st-hq-go', 'st-hq-import', 'st-hq-later', 'st-hq-open', 'st-hq-path', 'st-light', 'st-liv-all', 'st-light-pick', 'st-noop', 'st-rz-all', 'st-rz-roll', 'st-swmode'].includes(a)) && typeof stActHq === 'function') { stActHq(b); return; }
+    if (!standardPick && a !== 'st-enter' && a !== 'st-exit' && (ST.hqWay || ['st-aero', 'st-addcar', 'st-carbon-at', 'st-chclose', 'st-chopen', 'st-dec', 'st-fav', 'st-gall', 'st-gcar', 'st-gclose', 'st-gno3d', 'st-gown', 'st-hand', 'st-help', 'st-hsec', 'st-hq-close', 'st-hq-go', 'st-hq-import', 'st-hq-later', 'st-hq-open', 'st-hq-path', 'st-light', 'st-liv-all', 'st-light-pick', 'st-noop', 'st-rz-all', 'st-rz-retry', 'st-rz-roll', 'st-swmode'].includes(a)) && typeof stActHq === 'function') { stActHq(b); return; }
     const keepY = () => { const l = main.querySelector('.st .st-list'); ST.y = l ? l.scrollTop : 0; };
     if (a === 'st-enter') { stEnter(b.dataset.car); return; }
     if (a === 'st-exit') {
@@ -26377,7 +26443,10 @@
       <section class="st-view">
         ${stShopFacts(s, car, pills)}
         <div class="st-stage" data-ge3d-host data-no-i18n tabindex="0" role="img" aria-label="${esc(`${T('3D model')}: ${car.label}`)}"></div>
-        ${ST.cat === 'discover' && ST.rz && !ST.g && !ST.all ? `<div class="st-rz"><div class="st-rz-host" data-rz-host aria-busy="true" data-no-i18n></div><span class="st-rz-cap">${esc(T('Randomizer'))} · ${nf.format(ST.rz.rows?.length || 0)} ${esc(T('random parts'))} · ${esc(T('click a part to put it on your car'))}</span></div>` : ''}
+        ${ST.cat === 'discover' && ST.rz && !ST.g && !ST.all ? `<div class="st-rz"><div class="st-rz-host" data-rz-host aria-busy="true" data-no-i18n></div>
+          <div class="st-rz-status"><span role="status"></span>
+            <button type="button" class="st-chip" data-act="st-rz-retry" data-rz-retry hidden>${esc(T('Try again'))}</button>
+          </div><span class="st-rz-cap">${esc(T('Randomizer'))} · ${nf.format(ST.rz.rows?.length || 0)}<span class="st-rz-help"> ${esc(T('random parts'))} · ${esc(T('click a part to put it on your car'))}</span></span></div>` : ''}
         <div class="st-cams" role="group" aria-label="${esc(T('View controls'))}">${cam('left', 'Turn left', '⟲')}${cam('in', 'Zoom in', ic('plus'))}${cam('reset', 'Reset view', ic('refresh'))}${cam('out', 'Zoom out', ic('minus'))}${cam('right', 'Turn right', '⟳')}<button type="button" data-act="ge-photo" aria-haspopup="dialog" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Photo mode'))}" title="${esc(T('Photo mode'))}">${ic('camera')}</button><button type="button" data-act="ge-spin" aria-pressed="${!!vw?.spin}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Turntable'))}" title="${esc(T('Turntable'))}">${ic('refresh')}</button>${vw?.hasSirens ? `<button type="button" data-act="ge-lights" aria-pressed="${!!vw.sirens.on}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T('Light bar'))}" title="${esc(T('Light bar'))}">${ic('sparkles')}</button>` : ''}<button type="button" class="st-solo" data-act="pm-solo" aria-pressed="${!!GE.solo}" ${loaded && !GE.busy ? '' : 'disabled'} title="${esc(T('Hide this car and show only the parts from other cars. Click one to hide or remove it.'))}">${esc(T(GE.solo ? 'Show car' : 'Parts only'))}</button></div>
         <p class="st-msg${GE.err ? ' is-err' : ''}${GE.hqFailure ? ' is-fallback' : ''}" role="status" aria-live="polite">${esc(GE.msg)}</p>
         ${!GE.busy && (GE.fail || GE.hqFailure) ? `<button type="button" class="st-chip st-model-retry" data-act="ge-retry">${esc(T('Try again'))}</button>` : ''}
@@ -27929,7 +27998,7 @@
   // vehicle on it, drawn in its own small 3D view at the top right. Each part is one click away from the real car, in
   // the list or on the small view itself, and from Favourites. The parts come from the search index (every list of
   // every vehicle): one part per list, from a vehicle whose files are on this PC
-  const RZ = {viewer: null, el: null, key: '', fail: '', busy: false, ctl: null, model: ''};
+  const RZ = {viewer: null, el: null, key: '', fail: null, busy: false, ctl: null, roll: null};
   const stRzCar = car => ({id: 'rz:' + car.model, kind: 'model', model: car.model, label: '', where: '', rz: ST.rz.words, rzFrom: ST.rz.from});
   function stRzNew(car, n) { ST.rz = {car: car.model, n: n || ST.rz?.n || 80, words: null, rows: [], from: {}}; }
   // the roll itself, once the part names are read: 'ok', 'wait' or 'failed'
@@ -27986,7 +28055,7 @@
   document.addEventListener('pointerdown', e => { if (e.button === 0 && e.target.closest?.('[data-rz-host]')) RZ.down = {x: e.clientX, y: e.clientY, t: Date.now()}; }, true);
   document.addEventListener('pointerup', e => {
     const D = RZ.down; RZ.down = null;
-    if (!D || !e.target.closest?.('[data-rz-host]') || !RZ.viewer?.mmPick || Math.hypot(e.clientX - D.x, e.clientY - D.y) > 5 || Date.now() - D.t > 600) return;
+    if (!D || RZ.busy || !e.target.closest?.('[data-rz-host][data-preview="ready"]') || !RZ.viewer?.mmPick || Math.hypot(e.clientX - D.x, e.clientY - D.y) > 5 || Date.now() - D.t > 600) return;
     const hit = RZ.viewer.mmPick(e.clientX, e.clientY), w = hit?.hq ? Number(String(hit.hq.grp).split(':')[1]) >>> 0 : null;
     const row = w == null ? null : main.querySelector(`.st-panel .st-g-main[data-w="${w}"]`);
     if (!row) return;
@@ -27994,21 +28063,37 @@
     if (!row.disabled && !row.classList.contains('is-on')) row.click();
   }, true);
   document.addEventListener('pointermove', e => { if (RZ.viewer?.mmHover && !RZ.busy && !e.buttons) { const on = e.target.closest?.('[data-rz-host]'); if (on || RZ.hov) { RZ.hov = !!on; RZ.viewer.mmHover(on ? e.clientX : null, on ? e.clientY : null); } } }, true);
-  const rzDrop = () => { RZ.ctl?.abort(); RZ.ctl = null; RZ.viewer?.dispose(); RZ.viewer = null; RZ.el?.remove(); RZ.el = null; RZ.key = ''; RZ.busy = false; };
+  const rzDrop = () => { RZ.ctl?.abort(); RZ.ctl = null; RZ.viewer?.dispose(); RZ.viewer = null; RZ.el?.remove(); RZ.el = null; RZ.key = ''; RZ.roll = null; RZ.busy = false; };
+  function rzState(host, mode) {
+    const busy = mode === 'loading', box = host.parentNode;
+    host.dataset.preview = mode;
+    host.setAttribute('aria-busy', String(busy));
+    box.querySelector('[data-rz-retry]').hidden = mode !== 'failed';
+    box.querySelector('[role="status"]').textContent = busy ? T('Loading…')
+      : mode === 'failed' ? T('3D preview') + ' · ' + T('Failed')
+      : mode === 'missing' ? T('No 3D model yet.') : '';
+  }
   // the randomizer's own 3D view: kept across redraws like the big one, closed when its box isn't on the page
   async function rzMount() {
     const host = main.querySelector('[data-rz-host]');
-    if (!host) { if (RZ.viewer || RZ.busy) rzDrop(); return; }
+    if (!host) { if (RZ.viewer || RZ.busy) rzDrop(); RZ.fail = null; return; }
     if (RZ.el && RZ.el.parentNode !== host) host.append(RZ.el);
     requestAnimationFrame(() => RZ.viewer?.resize());
     const s = slotOf(S.slot);
     const car0 = geCar();
-    if (!s || !car0 || !ST.rz?.words || ST.rz.car !== car0.model) return;
+    if (!s || !car0 || !ST.rz || ST.rz.car !== car0.model) return rzState(host, 'missing');
+    if (!ST.rz.words) return rzState(host, STS.state === 'none' ? 'missing' : 'loading');
     const hq = mmHqSpec(s.file, stRzCar(car0));
-    if (!hq || hq === 'wait') return;
+    if (!hq || hq === 'wait') return rzState(host, hq ? 'loading' : 'missing');
     const key = `${car0.model}|${hq.sig}|${hq.lsig}`, same = RZ.key.split('|')[0] === car0.model;
-    if (key === RZ.key) { host.setAttribute('aria-busy', 'false'); return; }
-    if (key === RZ.fail || RZ.busy) return;
+    if (RZ.busy) return rzState(host, 'loading');
+    // Print metadata can change the render signature while a roll is loading.
+    // Keep an error with the actual parts until a retry or a different roll.
+    const roll = ST.rz.words;
+    if (roll === RZ.fail) return rzState(host, 'failed');
+    RZ.roll = roll;
+    if (key === RZ.key) return rzState(host, 'ready');
+    rzState(host, 'loading');
     RZ.busy = true;
     const ctl = RZ.ctl = new AbortController();
     try {
@@ -28018,19 +28103,26 @@
         RZ.el = document.createElement('div'); RZ.el.className = 'm3d-canvas gp-canvas';
         main.querySelector('[data-rz-host]')?.append(RZ.el);
         RZ.viewer = new mod.Showroom(RZ.el, {quality: m3dQuality() === 'simple' ? 'simple' : 'web'});
-        RZ.el.addEventListener('sg-3d-lost', () => { rzDrop(); RZ.fail = key; });
+        RZ.el.addEventListener('sg-3d-lost', e => {
+          if (e.currentTarget !== RZ.el) return;
+          RZ.fail = RZ.roll;
+          rzDrop();
+          rzMount();
+        });
       }
       await RZ.viewer.loadHQ({...hq}, {signal: ctl.signal, keepView: same});
       if (ctl.signal.aborted) return;
-      RZ.key = key; RZ.fail = '';
-      main.querySelector('[data-rz-host]')?.setAttribute('aria-busy', 'false');
+      RZ.key = key; RZ.fail = null;
       RZ.viewer.resize();
-    } catch (e) {
-      if (!ctl.signal.aborted && e?.name !== 'AbortError') RZ.fail = key;
+    } catch {
+      if (ctl.signal.aborted) return;
+      RZ.fail = roll;
+      rzDrop();
     } finally {
       if (RZ.ctl === ctl) { RZ.busy = false; RZ.ctl = null; }
     }
-    if (RZ.key === key && main.querySelector('[data-rz-host]')) rzMount();
+    // A redraw or another roll may have replaced the destination during either load.
+    rzMount();
   }
   let hqStudioPresets = [], presetLoad, presetError = '';
   const stPreAllHq = () => hqStudioPresets.filter(p => p.format !== 'standard');
@@ -28597,8 +28689,24 @@
     // arrow: the vehicle that has the part (tried on; none named: this car) with the part's list open and the part marked
     if (a === 'st-gclose') { ST.g = false; ST.y = ST.gBack || 0; geRefresh(); return; }
     if (a === 'st-gopen') { keepY(); const g = stsFind(pmNorm(ST.gq), ST.gNo3d).groups[Number(b.dataset.g)]; ST.gOpen = g && ST.gOpen !== g.k ? g.k : ''; geRefresh(); return; }
-    if (a === 'st-gall') { keepY(); ST.gAll = true; geRefresh(); return; }
-    if (a === 'st-liv-all') { keepY(); STL.all = !STL.all; geRefresh(); return; }   // EXPCODES' FORK: Liveries of other vehicles (stLivUi)
+    if (a === 'st-gall' || a === 'st-liv-all') {
+      const liveries = a === 'st-liv-all';
+      const selector = liveries ? '.st .st-g-list .st-g-main' : '.st .st-list .st-g-main';
+      const follow = document.documentElement.dataset.design === 'zema' && document.activeElement === b;
+      const count = follow && main.querySelectorAll(selector).length;
+      keepY();
+      if (liveries) STL.all = !STL.all;
+      else ST.gAll = true;
+      geRefresh();
+      if (follow) {
+        // Keep keyboard navigation at the join between the old and new
+        // results. On collapse the toggle itself comes back into view.
+        const next = main.querySelectorAll(selector)[count] || main.querySelector('.st [data-act="st-liv-all"]');
+        next?.focus({preventScroll: true});
+        next?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      }
+      return;
+    }
     if (a === 'st-gno3d') { ST.gNo3d = !ST.gNo3d; ST.gOpen = ''; ST.gAll = false; ST.y = 0; geRefresh(); return; }
     if (a === 'st-gown') { ST.gOwn = !!b.dataset.v; ST.gOpen = ''; ST.gAll = false; ST.y = 0; geRefresh(); return; }
     if (a === 'st-gcar') {
@@ -28784,6 +28892,10 @@
         (rest[index] || rest[index - 1] || main.querySelector('.st-rail [aria-pressed=true]'))?.focus({preventScroll: true});
       }
       return;
+    }
+    if (a === 'st-rz-retry') {
+      main.querySelector('.st [data-act="st-rz-roll"]')?.focus({preventScroll: true});
+      RZ.fail = null; rzMount(); return;
     }
     if (a === 'st-rz-roll') { const car = geCar(); if (!car) return; stRzNew(car, Number(b.dataset.n) || 0); ST.y = 0; geRefresh(); return; }
     if (a === 'st-rz-all') {
@@ -30264,6 +30376,12 @@
         || !hq || missing.library !== MMHQ.data || missing.body !== hq.body?.url)) GE.hqFailure = null;
     const art = () => {
       if (!stOn || !host.querySelector || host.querySelector('[data-ge-art]')) return;
+      // Zema keeps the thumbnail in Your cars. An unavailable model
+      // leaves the pink stage and its live status in the viewer.
+      if (document.documentElement?.dataset?.design === 'zema') {
+        host.setAttribute('aria-label', car.label + ' · ' + GE.msg);
+        return;
+      }
       const card = main.querySelector('.st-car.is-on');
       if (card?.dataset.car !== car.id) return;
       const original = card.querySelector('.st-car-pic img');
@@ -30422,6 +30540,11 @@
     if ((ST.pv || ST.fitDrag?.el.isConnected) && old.matches('.st')) { const m = old.querySelector('.st-msg'); if (m) { m.textContent = GE.msg || ''; m.classList.toggle('is-err', !!GE.err); } old.querySelectorAll('.st-cams button, .st-solo').forEach(b => { b.disabled = !GE.viewer || !!GE.busy; }); geMount(); return; }
     const models = old.querySelector('.st-model-list'), modelTop = models?.scrollTop;
     const had = old.contains(document.activeElement) ? focusKey(document.activeElement) : null;
+    const inStudio = had && ST.on && document.documentElement.dataset.design === 'zema';
+    const shop = inStudio && document.activeElement.closest('.st-panel');
+    const modelAction = inStudio && document.activeElement.dataset.act;
+    const entering = shop && document.activeElement.matches('.st-row[data-act]');
+    const leaving = shop && document.activeElement.matches('.st-back');
     // EXPCODES' FORK: a search box being typed in keeps its caret across the redraw (the studio's search over every vehicle)
     const caret = had && document.activeElement.matches?.('input[type="search"]') ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     const strip = old.querySelector(':scope > .st-strip');
@@ -30495,7 +30618,44 @@
     } else old.replaceWith(neu);
     if (modelTop && nextModels) nextModels.scrollTop = modelTop;
     if (had) { try { const n = main.querySelector(had); if (n && n !== document.activeElement) { n.focus({preventScroll: true}); if (caret) n.setSelectionRange(caret[0], caret[1]); } } catch { /* not a selector */ } }
+    if (inStudio && (modelAction === 'ge-ps-open' || had === '#ge-ps-h')) {
+      const target = main.querySelector('#ge-ps-donor') || main.querySelector('#ge-ps-h');
+      if (target?.id === 'ge-ps-h') target.tabIndex = -1;
+      target?.focus({preventScroll: true});
+      target?.scrollIntoView({block: 'nearest'});
+    }
+    if (document.activeElement === document.body && (modelAction === 'st-pickcar' ||
+        modelAction === 'ge-retry' || modelAction === 'st-addcar')) {
+      const target = main.querySelector(modelAction === 'st-addcar' ? '.st .st-car.is-on' : '.st .st-stage');
+      target?.focus({preventScroll: true});
+      if (modelAction === 'st-addcar') target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    }
+    // A sublist replaces both its opener and its Back button. Remember the
+    // exact row on this Studio instance while the parts list is up.
+    if (shop && document.activeElement === document.body && (entering || leaving)) {
+      const panel = main.querySelector('.st .st-panel');
+      const back = panel?.querySelector('.st-ph .st-back');
+      if (entering && back) {
+        // Undo redraws the whole Garage, including the Studio container.
+        ST.zReturn = {opener: had, car: S.ga.ge.sel, category: ST.cat};
+        const current = panel.querySelector('.st-opt.is-on:enabled, .st-swo.is-on:enabled');
+        (current || back).focus({preventScroll: true});
+        current?.scrollIntoView({block: 'nearest'});
+      } else if (leaving && panel) {
+        const from = ST.zReturn;
+        const row = from && from.car === S.ga.ge.sel && from.category === ST.cat && panel.querySelector(from.opener);
+        const target = row || panel.querySelector('.st-rail-b.is-on');
+        target?.focus({preventScroll: true});
+        target?.scrollIntoView({block: 'nearest'});
+        delete ST.zReturn;
+      }
+    }
     geMount();
+    // Mount restores the previous list offset. A donor change can insert
+    // the fitted part above the current row, moving the target below it.
+    if (inStudio && document.activeElement.closest('.st .ge-ps')) {
+      document.activeElement.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    }
   }
   function geClose() {
     document.body.classList.remove('st-open');   // EXPCODES' FORK: CAR EDITOR STUDIO
@@ -30558,6 +30718,7 @@
       const car = geCar(), g = s && gaDraft(s.file), sl = b.dataset.slot;
       if (!car || !g || !/^[a-z0-9_]{1,40}$/.test(sl || '')) return;
       const writes = geSwapWrites(s.file, car), store = writes ? (g.swaps[car.v.key] ||= {}) : ((E.psLook ||= {})[car.id] ||= {});
+      const removedPart = a === 'ge-ps-off' && document.documentElement.dataset.design === 'zema' ? store[sl]?.part : null;
       const on = a === 'ge-ps-fit' && store[sl]?.part !== b.dataset.part && /^[0-9a-f]{8}$/.test(b.dataset.part || '');
       if (on) store[sl] = {part: b.dataset.part, from: /^[0-9a-f]{8}$/.test(b.dataset.from || '') ? b.dataset.from : ''}; else delete store[sl];
       // one part per slot: a mod picked for the slot gives way
@@ -30565,7 +30726,10 @@
       if (on && E.look[car.id]) delete E.look[car.id][sl];
       if (writes && !Object.keys(store).length) delete g.swaps[car.v.key];
       gaTidy(s.file); E.want = E.want || gpAuto(); geRefresh();
-      $(`[data-act="ge-ps-fit"][data-slot="${CSS.escape(sl)}"][data-part="${CSS.escape(b.dataset.part || '')}"]`)?.focus({preventScroll: true});
+      const button = $(`[data-act="ge-ps-fit"][data-slot="${CSS.escape(sl)}"][data-part="${CSS.escape(b.dataset.part || removedPart || '')}"]`);
+      const target = button || (removedPart ? $('#ge-ps-donor') : null);
+      target?.focus({preventScroll: true});
+      if (removedPart && !ST.on) target?.scrollIntoView({block: 'nearest'});
       return;
     }
     if (a === 'ge-ps-stock') {                            // a part from another car in the save back to the stock (a mod)
@@ -33689,7 +33853,7 @@
       <p class="vh" id="tpm-help">${tpHelp()}</p>
       <div class="tp-grid st3-tp tp3d-under">
         <div class="tp-side">
-          <div class="tp-read" id="tp-read">${tpReadout(s, P, st, t)}</div>
+          <div class="tp-read" id="tp-read" aria-busy="${!D}">${tpReadout(s, P, st, t)}</div>
           <fieldset class="tp-level st3-level"><legend>Which floor</legend>${TP_LEVELS.map(([k, label]) => `<label><input type="radio" name="tp-level" value="${k}" data-tp-level ${tpLevel(st) === k ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset>
         </div>
         <div class="tp-side">
@@ -33848,14 +34012,16 @@
     try {
       // the map's code and the assets address at once, the ground grid alongside: the map's own bar and panel show
       // straight away, with the map loading in them
-      const modP = import('./map3d/map3d.js');
       const infoP = m3dLoad().catch(() => {});             // the assets address: the art follows when it is known
-      await Promise.race([infoP, new Promise(r => setTimeout(r, 1500))]);
+      // Observe import failures immediately, even while the asset probe is
+      // pending. The same fallback handles a missing module and a failed scene.
+      const [{createMap3d}] = await Promise.all([
+        import('./map3d/map3d.js'), Promise.race([infoP, new Promise(r => setTimeout(r, 1500))])
+      ]);
       const assets = S.models3d?.assets?.base || '';
       const artP = Promise.race([infoP, new Promise(r => setTimeout(r, 20000))])
         .then(() => { const a = S.models3d?.assets?.base || ''; return S.models3d?.mapArt || (a ? a + 'map/' : null); });
       const s0 = slotOf(S.slot), P0 = s0 && tpTeleport(s0);
-      const {createMap3d} = await modP;
       const h = $('[data-tpm-host]') || host;
       h.querySelector('.tpm-wait')?.remove();
       const made = createMap3d(h, {
@@ -33872,12 +34038,10 @@
       });
       S.tpMap = {mode: 'loading', el: h.querySelector(':scope > .lm3:last-of-type')};
       if (S.tpReveal) { S.tpReveal = false; tpReveal(h); }   // the map's bar in view now, while it loads
-      try {
-        S.tpMap = await made;
-        S.tpMap.spotsFor = s0?.file;
-      } catch (e) {
-        console.error('Teleport map', e); S.tpMap?.el?.remove(); S.tpMap = null; S.tpMapFailed = true;
-      }
+      S.tpMap = await made;
+      S.tpMap.spotsFor = s0?.file;
+    } catch (e) {
+      console.error('Teleport map', e); S.tpMap?.el?.remove(); S.tpMap = null; S.tpMapFailed = true;
     } finally { S.tpMounting = false; }
     if (S.tab === 'teleport') { S.mainKey = ''; renderMain(); }
   }
@@ -36278,8 +36442,9 @@
     }
     return scored;
   }
-  let findDlg = null, findSel = 0, findList = [];
+  let findDlg = null, findSel = 0, findList = [], findTimer;
   function findOpen() {
+    clearTimeout(findTimer);
     if (!findDlg) {
       findDlg = document.createElement('dialog');
       findDlg.className = 'ffd'; findDlg.id = 'find-dialog'; findDlg.setAttribute('aria-labelledby', 'find-h'); findDlg.setAttribute('aria-modal', 'true');
@@ -36328,6 +36493,7 @@
   }
   // go to a target: a step, an Edit section (and sub-tab), a Help answer; then open the fold and bring the place into view
   function findGo(go) {
+    clearTimeout(findTimer);
     window.SGZema?.reveal(go);
     const show = v => {
       if (SIDE.includes(v) && !SIDE.includes(S.manualView)) S.sideFrom = S.manualView;
@@ -36382,26 +36548,47 @@
   // the heading, fold or label the entry names, once the section has read its part of the save (up to 10 s)
   function findLocate(text, open, at) {
     const want = text ? [fold(T(text)), fold(text)] : [];
+    const tab = S.tab, view = S.manualView, slot = S.slot;
     let tries = 0;
     const look = () => {
+      if (tab !== S.tab || view !== S.manualView || slot !== S.slot) return;
       let el = null;
+      const split = document.documentElement.hasAttribute('data-z-mode');
       if (want.length) {
-        const cands = $$('h1, h2, h3, h4, summary, legend, label, .name, button, .lbl, strong', main).filter(x => x.getClientRects().length || x.closest('details:not([open])'));
+        const cands = $$('h1, h2, h3, h4, summary, legend, label, .name, button, .lbl, strong, .pp3-fact > span', split ? $('#panel') || main : main)
+          .filter(x => x.getClientRects().length || x.closest('details:not([open])') ||
+            (split && x.closest('[data-z-off], [data-z-unfold] > summary') && !x.closest('[hidden], [inert], .pp3-switch')));
         const textOf = x => fold((x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim());
         el = cands.find(x => want.includes(textOf(x))) || cands.find(x => want.some(w => textOf(x).startsWith(w)));
+        // A warning in a previously selected row can have the same label as
+        // the section switch. Find must land on the switch without toggling it.
+        if (split && text === 'Experimental') {
+          const gate = {garage: '#ga-exp', ammo: '#guns-exp', completion: '#comp-exp'}[tab];
+          if (gate) el = $(gate, main) || el;
+        }
+        // The extra gun lists only exist after an explicit opt-in. Show
+        // the switch and its warning without ever turning it on for Find.
+        if (!el && split && tab === 'ammo' && ['More guns', 'Standout weapons', 'Copy guns between Lucia and Jason'].includes(text))
+          el = $('#guns-exp:not(:checked)');
+        // Some saves have neither a stash nor pending deposits.
+        if (!el && split && tab === 'money' && $('.mg3-money') && !$('.mg3-money .loading')) {
+          toast(T(text) + ' · ' + T('not in this save'));
+          el = $('.z-title');
+        }
       } else if (open) el = main.querySelector(`details[data-keep="${open}"] > summary`);
-      else if (at) el = main.querySelector(at);
-      if (!el && tries++ < 50 && (want.length || open || at)) { setTimeout(look, 200); return; }
+      else if (at) el = main.querySelector(split && at.startsWith('#panel ') ? '.z-title' : at);
+      if (!el && tries++ < 50 && (want.length || open || at)) { findTimer = setTimeout(look, 200); return; }
       if (!el) el = main.querySelector('[data-edit-nav] .round[aria-selected="true"]') || main.querySelector('h1');
       for (let d = el?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
       if (el?.tagName === 'SUMMARY') el.parentElement.open = true;
       if (!el) return;
-      el.scrollIntoView({block: 'start', behavior: motionOK() ? 'smooth' : 'auto'});   // below the sticky bar (scroll-margin-top)
+      el = window.SGZema?.locate(el) || el;
+      el.scrollIntoView({block: split ? 'nearest' : 'start', behavior: motionOK() ? 'smooth' : 'auto'});   // below the sticky bar (scroll-margin-top)
       if (!el.matches('button, summary, a, input, select, textarea, [tabindex]')) el.setAttribute('tabindex', '-1');
       el.focus({preventScroll: true});
       findFlash(el);
     };
-    setTimeout(look, 60);
+    findTimer = setTimeout(look, 60);
   }
   function findFlash(el) {
     if (!el) return;
@@ -38432,7 +38619,18 @@
     if (a === 'gg3-try') { gg3Try(b); return; }
     if (a === 'gg3-who') { S.wd.who = b.dataset.who === 'jason' ? 'jason' : 'lucia'; wdRender(true); return; }   // the search stays
     if (a === 'gg3-editor') { W3E.q = S.wd.q.slice(0, 80); W3E.cat = 'all'; W3E.sub = 'all'; W3E.typed = true; w3eRemember(); S.wd.sub = 'editor'; wdRender(true); $('[data-w3e="q"]')?.focus({preventScroll: true}); return; }
-    if (a === 'gg3-more') { (S.wd.gg3Open ||= new Set()).add(b.dataset.key); const m = $('#wd-items'), sl = slotOf(S.slot); if (m && sl) m.innerHTML = wdList(sl); $(`[data-gg3="${CSS.escape(b.dataset.key)}"] .gg3-sw:last-child input`)?.focus({preventScroll: true}); return; }
+    if (a === 'gg3-more') {
+      (S.wd.gg3Open ||= new Set()).add(b.dataset.key);
+      const m = $('#wd-items'), sl = slotOf(S.slot);
+      const start = b.closest('.gg3-sw')?.parentElement?.children.length - 1;
+      if (m && sl) m.innerHTML = wdList(sl);
+      const tile = m?.querySelector(`[data-gg3="${CSS.escape(b.dataset.key)}"]`);
+      const next = document.documentElement.dataset.design === 'zema' &&
+        Array.from(tile?.querySelectorAll('.gg3-sw') || []).slice(start).map(sw =>
+          sw.matches('[tabindex]') ? sw : $('input:enabled', sw)).find(Boolean);
+      (next || tile?.querySelector('.gg3-sw:last-child input'))?.focus({preventScroll: true});
+      return;
+    }
     if (a.startsWith('w3e-')) { w3eAct(a, b); return; }
     if (a === 'lightbox-close') { lightboxDlg?.close(); return; }
     if (a === 'go') {
@@ -39658,6 +39856,9 @@
         }
       }
       S.mainKey = ''; renderMain(); renderPending(); renderCounts();
+      if (what === 'teleport' && document.documentElement.dataset.design === 'zema') {
+        $('[data-act="tp-fill"]')?.focus({preventScroll: true});
+      }
       return;
     }
     if (a === 'ct-pick') {                      // a phone contact put back or added, or taken back (phonecontacts.py)
@@ -39706,14 +39907,34 @@
     }
     if (a === 'reload') { const f = S.slot; delete S.detail[f]; delete S.stats[f]; delete S.comp[f]; delete S.trophies[f]; delete S.missions[f]; delete S.world[f]; delete S.sd[f]; delete S.preview[f]; delete S.items[f]; delete S.garage[f]; menuGarages.get(S.garage)?.delete(f); eqForget(f); oeForget(f);
       if (S.catalog?.failed) S.catalog = null; if (S.garments?.failed) { S.garments = null; GMX = null; } S.outfitArt = null; S.mainKey = ''; renderMain(); return; }
-    if (a === 'more') { S.find.limit += 300; $('#allrows').innerHTML = allRows(slotOf(S.slot)); return; }
+    if (a === 'more') {
+      const rows = $('#allrows'), firstNew = S.find.limit;
+      S.find.limit += 300;
+      rows.innerHTML = allRows(slotOf(S.slot));
+      // The old Show more button disappears. Continue at the first new stat,
+      // ahead of its details and edit controls in keyboard order.
+      if (document.documentElement.dataset.design === 'zema') {
+        const row = $('.pp3-raws', rows)?.children[firstNew];
+        if (row) {
+          row.tabIndex = -1;
+          row.addEventListener('blur', () => row.removeAttribute('tabindex'), {once: true});
+          row.focus({preventScroll: true});
+          row.scrollIntoView({block: 'center'});
+        }
+      }
+      return;
+    }
     if (a === 'pending-fold') {
       S.pendingFold = S.pendingFold ? null : {file: S.slot, selectionId: S.state.selectionId};
       renderPending();
       pendingEl.querySelector('[data-act="pending-fold"]')?.focus({preventScroll: true});
       return;
     }
-    if (a === 'review') { S.reviewOpen = !S.reviewOpen; renderPending(); return; }
+    if (a === 'review') {
+      S.reviewOpen = !S.reviewOpen; renderPending();
+      if (document.documentElement.dataset.design === 'zema') pendingEl.querySelector('[data-act="review"]')?.focus();
+      return;
+    }
     if (a === 'discard') {
       const s = slotOf(S.slot);
       if (!s) return;
@@ -39725,7 +39946,9 @@
       if (s.draftKey && DK.offers[s.draftKey]) { dkDrop(s.draftKey); renderKeep(); }
       try { dkFlush(false); } catch { /* kept with the next change */ }
       S.saveAsk = canUndoSaved(s) ? {file: s.file, kind: 'undo'} : null;
-      S.mainKey = ''; renderMain(); renderPending(); return;
+      S.mainKey = ''; renderMain(); renderPending();
+      focusAfterDraft(false);
+      return;
     }
     if (a === 'undo-saved') {                  // the bar's Undo these edits: asked in the bar first (S.saveAsk 'undo')
       const s = slotOf(S.slot);
@@ -39795,7 +40018,7 @@
     if (a === 'sv3-keep' || a === 'sv3-drop') {   // the drafts kept from before a restart: back, or gone
       const key = b.dataset.key, o = DK.offers[key];
       if (!o) return;
-      if (a === 'sv3-drop') { dkDrop(key); renderKeep(); return; }
+      if (a === 'sv3-drop') { dkDrop(key); renderKeep(); focusAfterDraft(true); return; }
       delete DK.offers[key];
       S.drafts[o.file] = o.draft; S.stuntKeys[o.file] = new Set(o.stunts);
       DK.sent[key] = undefined;                // kept again, with the time of this choice
@@ -39809,6 +40032,7 @@
       const moved = S.slot !== o.file, to = slotOf(o.file);
       S.slot = o.file; S.saveAsk = null; S.localError = null; S.mainKey = '';
       renderKeep(); safely('main', renderMain); renderPending(); safely('counts', renderCounts); dkSchedule();
+      focusAfterDraft(true);
       toast(pspecFixed ? 'Your changes are back. Police spec was taken off a car to add that it can’t go with: see the note under that car in the Garage.'
         : moved && to ? backOn(to) : 'Your changes are back. Save them when you’re ready.', 'ok');
       return;
@@ -39915,7 +40139,10 @@
   $('#passed').addEventListener('click', () => { $('#passed').hidden = true; });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !$('#passed').hidden) { e.preventDefault(); $('#passed').hidden = true; return; }   // "Edits saved" consumes this Escape
-    if (e.key === 'Escape' && e.target.type === 'search' && !e.target.value) { e.target.blur(); return; }
+    if (e.key === 'Escape' && e.target.type === 'search' && !e.target.value) {
+      if (!e.defaultPrevented || document.documentElement.dataset.design !== 'zema') e.target.blur();
+      return;
+    }
     if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey) && !e.altKey && !$('dialog[open]')) { e.preventDefault(); findOpen(); return; }   // Find a feature
     if (e.key === '/' && !e.defaultPrevented && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && !$('dialog[open]')) {
       const tag = e.target.tagName;

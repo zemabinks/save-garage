@@ -474,21 +474,30 @@ export function create(ctx = {}) {
   }
   // viewer work, one job at a time (a job that fails gives null)
   const job = fn => (queue = queue.then(() => (alive ? fn() : null)).catch(() => null));
+  async function stageReady(person, file) {
+    const request = ctx.dressing;
+    if (request?.ready && !await request.ready) return false;
+    return alive && request === ctx.dressing && person === who() && file === lastFile &&
+      (!ctx.viewer?.readyFor || ctx.viewer.readyFor(person));
+  }
   // the stage as a picture; with pieces: dressed in them first (the caller puts the draft back)
   async function render(pcs, w = THUMB.w * 2, h = THUMB.h * 2) {
     const v = ctx.viewer;
     if (!v?.renderTo) return null;
     const outfit = w === THUMB.w * 2 && !!body?.closest?.(':root[data-z-outfit]');
     const person = who(), file = lastFile;
+    if (!await stageReady(person, file)) return null;
     if (outfit) v.holdPose?.(true);
     try {
       if (pcs) await v.dress(pcs);
-      if (outfit && (!alive || person !== who() || file !== lastFile)) return null;
+      if (!await stageReady(person, file)) return null;
       return await v.renderTo(w, h, {transparent: true, scale: outfit ? 2 : 1, outfit});
     } finally { if (outfit) v.holdPose?.(false); }
   }
   const snap = pcs => job(async () => shrink(await render(pcs)));
-  const putBack = () => ctx.viewer?.dress?.(store?.outfit(who()).pieces || []);
+  const putBack = async () => {
+    if (await stageReady(who(), lastFile)) await ctx.viewer?.dress?.(store?.outfit(who()).pieces || []);
+  };
   // after a look is worn: its picture once the stage has drawn it (viewer:progress reaching its total), if the draft is
   // still that look
   function afterDress(l) {
@@ -800,7 +809,15 @@ export function create(ctx = {}) {
     if (edit && edited !== undefined && edit.dataset.wdxLkRename === rename.dataset.wdxLkRename)
       edit.querySelector('[data-wdx-lk-newname]').value = edited;
     if (keep) {
-      const x = body.querySelector(keep);
+      let x = body.querySelector(keep);
+      // The active button changes identity twice during picture generation.
+      // Return to the same shelf, without taking focus back from another field.
+      if (!x && body.closest?.(':root[data-z-outfit]') && act.matches('.wdx-lk-pics')) {
+        const shelf = act.closest('[data-wdx-lk-sec]')?.dataset.wdxLkSec;
+        const group = shelf && body.querySelector(`[data-wdx-lk-sec="${CSS.escape(shelf)}"]`);
+        x = group?.querySelector(`.wdx-lk-pics[data-wdx-lk-for="${who()}"]`)
+          || group?.querySelector('.wdx-lk-pics') || group?.querySelector('[data-wdx-lk-act="open"]');
+      }
       x?.focus({preventScroll: true});
       if (typed) x?.setSelectionRange?.(...typed);
     }

@@ -203,7 +203,11 @@ export function create(ctx = {}) {
     on(dom.view, 'click', e => {
       const b = e.target.closest?.('button');
       if (!b || !dom.view.contains(b)) return;
-      if (b.dataset.wdxCam) { camera(b.dataset.wdxCam); camPop(false); }
+      if (b.dataset.wdxCam) {
+        const fromMenu = dom.camPop?.contains(b);
+        camera(b.dataset.wdxCam); camPop(false);
+        if (fromMenu) dom.camMenu?.focus({preventScroll: true});
+      }
       else if ('wdxCamMenu' in b.dataset) camPop(dom.camPop?.hidden);
       else if ('wdxIdle' in b.dataset) setIdle(!idle.on);
       else if (b.dataset.wdxTurn) turn(Number(b.dataset.wdxTurn) * 0.4);
@@ -808,13 +812,17 @@ export function create(ctx = {}) {
   // ---- dressing
   // exactly these pieces ([{id, state, hidden}]): web tier first, what is no longer worn comes off when what replaces it
   // is drawn (so nothing flashes bare), HD after. Answers when the web tier is on screen
-  async function dress(pieces = []) {
+  async function dress(pieces = [], {reframe = false} = {}) {
     const seen = new Set();
     want = (Array.isArray(pieces) ? pieces : []).filter(p => p && HEX8.test(p.id || '') && !seen.has(p.id) && seen.add(p.id)).map(p => ({id: p.id, hidden: !!p.hidden}));
     if (!base || !view?.renderer || charBusy) return;           // a model being made dresses itself when drawn
     lookCtl?.abort(); hideLook();
     const job = ++dressJob;
-    return dressNow(want, job);
+    await dressNow(want, job);
+    // Footwear can raise the head after the new character was first framed.
+    // Refit once on character change. Leave manual or in-progress views alone.
+    if (reframe && job === dressJob && base && !cam.moved && !cam.tween &&
+        dom.view?.closest?.(':root[data-z-outfit]')) moveTo(viewOf(cam.preset), true);
   }
   const loading = new Map();                     // id -> {ctl, promise}: web loads of pieces being put on
   async function dressNow(list, job) {
@@ -1974,6 +1982,7 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-view]')?.remove?.();
     el = null; dom = {}; stage = null;
   }
-  return {mount, setCharacter, dress, preview, endPreview, camera, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, repaint, redraw, dispose,
+  const readyFor = person => !!base && !charBusy && who === person && base.src === C?.base;
+  return {mount, setCharacter, dress, readyFor, preview, endPreview, camera, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, repaint, redraw, dispose,
     previewShape, shape: w => who === w ? shape : ''};
 }

@@ -140,6 +140,9 @@ export function createFlat(stage, B, opts = {}) {
   resize();
   return {
     kind: '2d', canvas,
+    // Let a new camera reuse decoded source data. Tile caches and drawing
+    // surfaces stay private to each renderer.
+    get surface() { return {land: P.land, game: P.game, mm: P.mm}; },
     setCam(c) { cam = {...c, tilt: 0, bearing: 0}; request(); return cam; },
     get cam() { return cam; },
     setLook, setFlat() {}, setLevel() { request(); },

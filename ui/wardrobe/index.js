@@ -311,8 +311,15 @@ function syncBar(ctx) {
   sh.dataset.wdxWhoNow = who;
   for (const b of qa(ctx, '[data-wdx-who]')) b.setAttribute('aria-pressed', String(b.dataset.wdxWho === who));
   const u = q(ctx, '[data-wdx-undo]'), r = q(ctx, '[data-wdx-redo]'), h = store.history(who);
+  const active = sh.ownerDocument?.activeElement;
   if (u) { u.disabled = !store.canUndo(who); u.title = u.disabled ? ctx.t('Undo') : `${ctx.t('Undo')}: ${ctx.t(h.undo[h.undo.length - 1] || '')}`; }
   if (r) { r.disabled = !store.canRedo(who); r.title = r.disabled ? ctx.t('Redo') : `${ctx.t('Redo')}: ${ctx.t(h.redo[h.redo.length - 1] || '')}`; }
+  // At the end of the history the pressed button becomes disabled.
+  // Keep the keyboard in this toolbar without arming the reverse action.
+  if ((active === u || active === r) && active?.disabled &&
+      sh.ownerDocument.documentElement.dataset.design === 'zema') {
+    q(ctx, '[data-wdx-who][aria-pressed=true]')?.focus({preventScroll: true});
+  }
 }
 
 // the 3D quality picker (its options are in the page's language: a select's text isn't translated by the page)
@@ -382,6 +389,13 @@ function note(ctx, text, ms = 8000) {
   note.t = setTimeout(() => { el.hidden = true; }, ms);
 }
 
+function hideSnack(ctx, el) {
+  const doc = el.ownerDocument;
+  const restore = doc?.documentElement?.dataset?.design === 'zema' && el.contains(doc.activeElement);
+  el.hidden = true;
+  if (restore) q(ctx, '[data-wdx-who][aria-pressed=true]')?.focus({preventScroll: true});
+}
+
 // a toast with Undo (what came off, a look loaded): the shell's own, since the page's toast can't call the builder
 function snack(ctx, text, kind) {
   const el = q(ctx, '[data-wdx-snack]');
@@ -391,7 +405,7 @@ function snack(ctx, text, kind) {
     <button type="button" class="wdx-sb wdx-snack-x" data-wdx-snack-close aria-label="Close">${icon('x')}</button>`;
   el.hidden = false;
   clearTimeout(snack.t);
-  snack.t = setTimeout(() => { el.hidden = true; }, 6500);
+  snack.t = setTimeout(() => hideSnack(ctx, el), 6500);
 }
 
 // ---- the layout: which one, and the state of the rail, the drawer, the sheet and full screen
@@ -432,11 +446,26 @@ function setLayout(ctx, width) {
   if (!sh) return;
   const L = layoutFor(width);
   if (sh.dataset.wdxLayout === L) return;
+  const doc = sh.ownerDocument;
+  const active = doc?.documentElement?.dataset?.design === 'zema' ? doc.activeElement : null;
+  const wearing = active && sh.contains(active) && areaOf(ctx, active) === 'wearing';
+  const tab = active && sh.contains(active) && active.closest?.('[data-wdx-tab]');
   sh.dataset.wdxLayout = L;
   if (L !== 'tablet' && current) current.ui.drawer = false;
   if (!ctx.store) return;
   applyUi(ctx);
   ctx.bus.emit('layout:change', {layout: L});
+  // On a phone the Wearing strip becomes a tab behind the current sheet.
+  // Keep the sheet open and leave its neighbour one keystroke away.
+  if (wearing && L === 'phone' && sh.dataset.wdxFull === 'true' && sh.dataset.wdxPanel !== 'wearing') {
+    q(ctx, '[data-wdx-tab="wearing"]')?.focus({preventScroll: true});
+  } else if (tab && L !== 'phone') {
+    const k = tab.dataset.wdxTab;
+    const dest = k === 'wearing' ? areaTarget(ctx, k) : q(ctx, `[data-wdx-side-tab="${k}"]`);
+    const back = dest?.getClientRects().length ? dest : q(ctx, '[data-wdx-drawer-toggle]');
+    back?.focus({preventScroll: true});
+    back?.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
+  }
 }
 
 function setUi(ctx, patch) { ctx.store.set({ui: {...ctx.store.get().ui, ...patch}}); }
@@ -898,6 +927,13 @@ function splitHandlers(ctx, el) {
 async function setWho(ctx, who) {
   if (!['lucia', 'jason'].includes(who)) return;
   const request = ctx.dressing = {};
+  // The tabs update immediately. A picture requested from the new shelf
+  // needs both the selected model and the first outfit on that model.
+  request.ready = dressCharacter(ctx, who, request);
+  return request.ready;
+}
+
+async function dressCharacter(ctx, who, request) {
   const current = () => ctx.dressing === request && !ctx.signal?.aborted && ctx.store.get().who === who;
   const changed = ctx.store.get().who !== who;
   ctx.store.set({who, selected: null, hover: null});
@@ -914,7 +950,7 @@ async function setWho(ctx, who) {
     ctx.builder.refresh?.();
     await ctx.viewer.setCharacter(who);
     if (!current()) return;
-    await ctx.viewer.dress(ctx.store.outfit(who).pieces);
+    await ctx.viewer.dress(ctx.store.outfit(who).pieces, {reframe: changed});
   } catch (e) {
     if (current()) ctx.bus.emit('error', {module: 'index', code: 'load', detail: String(e?.message || e)});
     if (current()) ctx.browse.refresh();
@@ -1020,7 +1056,9 @@ export async function mount(root, host = {}) {
     B.on('photo:close', () => setUi(ctx, {photo: false})),
     B.on('error', d => {
       try { console.warn('New Wardrobe:', d?.module || '?', d?.code || '', d?.detail || ''); } catch { /* no console */ }
-      if (d?.code !== 'load' || d?.module !== 'index') note(ctx, 'Part of the editor had a problem. The rest still works.');
+      if (d?.module === 'viewer' && d.code === 'offline' && root.ownerDocument?.documentElement?.dataset?.design === 'zema') {
+        note(ctx, ctx.t('Some 3D models couldn’t load. You can still edit the outfit.'));
+      } else if (d?.code !== 'load' || d?.module !== 'index') note(ctx, 'Part of the editor had a problem. The rest still works.');
     }),
   );
   const leaveFull = () => {
@@ -1044,8 +1082,8 @@ export async function mount(root, host = {}) {
     if (t.closest?.('[data-wdx-classic]')) { host.close?.(); return; }
     if (t.closest?.('[data-wdx-undo]')) { ctx.builder.undo(); return; }
     if (t.closest?.('[data-wdx-redo]')) { ctx.builder.redo(); return; }
-    if (t.closest?.('[data-wdx-snack-undo]')) { ctx.builder.undo(); q(ctx, '[data-wdx-snack]').hidden = true; return; }
-    if (t.closest?.('[data-wdx-snack-close]')) { q(ctx, '[data-wdx-snack]').hidden = true; return; }
+    if (t.closest?.('[data-wdx-snack-undo]')) { ctx.builder.undo(); hideSnack(ctx, q(ctx, '[data-wdx-snack]')); return; }
+    if (t.closest?.('[data-wdx-snack-close]')) { hideSnack(ctx, q(ctx, '[data-wdx-snack]')); return; }
     if (t.closest?.('[data-wdx-share]')) { B.emit('share:open', {}); return; }          // the Share module opens its sheet
     if (t.closest?.('[data-wdx-write]')) { openWrite(ctx); return; }
     if (t.closest?.('[data-wdx-write-go]')) { writeGo(ctx); return; }

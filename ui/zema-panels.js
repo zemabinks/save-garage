@@ -277,14 +277,14 @@
       // The parent also holds the no-results message, garage capacity warning
       // and the Add a garage action on an empty save. Individual groups and
       // upgrades have their own rows and stay gated independently.
-      // Only the capacity meters belong to Search. gaSummary replaces its
+      // Show capacity on Search and on the two fleet actions. gaSummary replaces its
       // children on a draft change, including live warnings and repair links.
       add('search', 'Search', [find('.ga-mine-bar', own), cars], {group: 'Your garages', art: 'motel'});
       const up = find('.ga-up-bar', cars);
       add('upgrades', 'Performance upgrades', up, {group: 'Your garages', art: 'motel'});
       for (const [i, node] of tools.concat(extras).entries()) {
         const name = title(node) || (node.matches('button') && node.firstChild.textContent.trim()) || 'More options';
-        add('tool-' + i, name, node, {group: 'More', art: 'motel'});
+        add('tool-' + i, name, node, {group: 'More', art: 'motel', capacity: node.matches('[aria-haspopup="dialog"]')});
       }
       about(heads, list('.ga3-lead, .ga-own > .section-head, .ga-own > .note, .ga-own > .ga3-h'), 'motel');
       if (!rows.some(r => r.key?.startsWith('ga-s-'))) initial = rows.find(row => row.key === 'search');
@@ -376,7 +376,7 @@
       }
       stage.toggleAttribute('data-wide', !row.narrow);
       panel.toggleAttribute('data-z-narrow', !!row.narrow);
-      panel.toggleAttribute('data-z-capacity', c.tab === 'garage' && row.key === 'search');
+      panel.toggleAttribute('data-z-capacity', c.tab === 'garage' && (row.key === 'search' || !!row.capacity));
       const title = row.input ? row.value() : row.show;
       call.hidden = !row.narrow || !title;
       text(big, row.literal || row.input ? title : tr(title || ''));
@@ -454,7 +454,18 @@
         const control = narrow ? compact : row.button;
         control.focus({preventScroll: true});
         control.scrollIntoView({block: 'nearest', inline: 'nearest'});
-        if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({block: 'start'});
+        // The global picks and warnings can fill a short window. Keep them
+        // above the chosen section and reveal its first options on selection.
+        if (c.tab === 'completion' || c.tab === 'trophies') {
+          const part = row.parts[0].getBoundingClientRect();
+          const offset = (narrow ? compact.offsetHeight : 0) + 24;
+          const bottom = foot.getBoundingClientRect().top - 16;
+          const visible = Math.min(part.height, (bottom - offset) * .74);
+          if (part.top < offset || part.top + visible > bottom) {
+            const edge = part.top < offset ? offset : bottom - visible;
+            window.scrollBy({top: part.top - edge, behavior: 'instant'});
+          }
+        } else if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({block: 'start'});
       }
     }
     function activate(row) {
@@ -512,6 +523,21 @@
     return {
       rememberScroll,
       who(k) { select(rows.find(r => r.person === k)); },
+      locate(node) {
+        const owns = row => row.parts.some(part => part.contains(node));
+        // Several rows can share an inventory or category grid. Respect
+        // the current filter and never activate a proxy while locating it.
+        const group = node.closest('.pp3-char, .pp3-group');
+        const row = current && owns(current) ? current :
+          rows.find(r => owns(r) && (!r.proxy || r.on) && !r.enter) ||
+          rows.find(r => owns(r) && r.key === 'weapons') ||
+          (group && rows.find(r => r.path.has(group)));
+        if (row && row !== current) select(row, true);
+        if (!row || node.getClientRects().length) return node;
+        // An unfolded disclosure no longer has a separate summary. Its
+        // selected row (or the compact selector) is the visible heading.
+        return root.hasAttribute('data-z-small') ? compact : row.button;
+      },
       reveal(node) {
         if (!node?.closest('[data-z-off]')) return;
         const row = rows.find(r => r.parts.some(part => part.contains(node)));
