@@ -431,7 +431,23 @@ async function reachable(locator) {
 }
 
 async function example(browser, base, zema) {
-  const {page, enter, finish} = await start(browser, base, zema, true);
+  // The parked preview reads the handling catalogue in the background. Make
+  // it arrive *during* confirmation, when losing a DOM-only choice is visible.
+  let releaseStats, releaseModels;
+  const pending = new Promise(resolve => { releaseStats = resolve; });
+  const models = new Promise(resolve => { releaseModels = resolve; });
+  const {page, enter, finish} = await start(browser, base, zema, true, async p => {
+    await p.route(url => url.origin === base.origin && url.pathname === '/api/models3d', async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      await models;
+      await route.fulfill({json:{assets:null}});
+    });
+    if (zema) await p.route(url => url.origin === base.origin && url.pathname === '/studio/studio-cars.json', async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      await pending;
+      await route.fallback();
+    });
+  });
   const open = page.locator('[data-act=example-open]'), apply = page.locator('[data-act=example-apply]');
   const check = page.getByLabel('Confirm', {exact:true}), count = page.locator('.ga-subtabs output');
   const effects = [], rejected = [];
@@ -462,6 +478,22 @@ async function example(browser, base, zema) {
     await check.focus();
     await page.keyboard.press('Space');
     assert(await check.isChecked());
+    if (width === 1440) {
+      const before = await check.elementHandle();
+      const stage = await page.locator('#ga-stage').elementHandle();
+      if (zema) assert.equal(await page.locator('.z-workshop .vs-card').count(), 0);
+      releaseStats();
+      if (zema) {
+        await page.locator('.z-workshop .vs-card').waitFor({state:'visible'});
+        assert(await stage.evaluate(el => el.isConnected), 'A parked estimate rebuilt the Garage');
+      }
+      assert(await before.evaluate(el => el.isConnected && el.checked && el === document.activeElement),
+        'The handling catalogue interrupted a pending Garage action');
+      releaseModels();
+      await page.waitForFunction(el => !el.isConnected, stage);
+      assert(await before.evaluate(el => el.isConnected && el.checked && el === document.activeElement),
+        'The model list interrupted a pending Garage action');
+    }
     if (zema && width === 1440) {
       // Same number of elements and handlers, but hidden by a stale style.
       const bad = await page.addStyleTag({content:'html[data-design=zema] .ga-subtabs {display:none!important}'});
