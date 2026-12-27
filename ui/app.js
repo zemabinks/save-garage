@@ -25627,6 +25627,18 @@
     if (model === '3e3d1f59') return 'Roof panel';
     return ST_REAR_COVER.has(model) ? 'Rear engine cover' : 'Trunk';
   }
+  // The mapped-surface summary compares part names before translation.
+  // Localise the finish for menus, or return the original key for that comparison.
+  function stResprayName(name, category, model, translate) {
+    if (category === 0xad04b881 && name === 'Bonnet Respray') return translate(stLidName(model, true) + ' finish');
+    if (category === 0x8de64860 && name === 'Boot Respray') return translate(stLidName(model, false) + ' finish');
+    if (category === 0x6de8311a && name === 'Wings Respray') return translate('Front fender finish');
+    if (category === 0xe68e11f7 && name === 'All Doors Respray') return translate('Door finish');
+    if (category === 0x0d18aab9 && name === 'Exterior Wing Mirror Respray') return translate('Side mirror finish');
+    if (category === 0x624e5db0 && name === 'Exterior Wing Mirror Detail Respray') return translate('Side mirror detail finish');
+    if (category === 0xb19577af && name === 'Bonnet Respray') return translate('Hood material');
+    return name.replace(/Res(?:erv|ov)ior/, 'Reservoir').replace('Pullies', 'Pulleys');
+  }
   // Some local libraries repeat interior labels for two separate wear
   // categories. Keep other categories and any custom descriptions intact.
   const stChTxt = (t, category, word, model) => {
@@ -25636,14 +25648,7 @@
       if (category === 0x369585aa) return name.replace('Interior', 'Wheel');
     }
     if (word != null) return stPanelName(category, word, name);
-    if (category === 0xad04b881 && name === 'Bonnet Respray') return T(stLidName(model, true) + ' finish');
-    if (category === 0x8de64860 && name === 'Boot Respray') return T(stLidName(model, false) + ' finish');
-    if (category === 0x6de8311a && name === 'Wings Respray') return T('Front fender finish');
-    if (category === 0xe68e11f7 && name === 'All Doors Respray') return T('Door finish');
-    if (category === 0x0d18aab9 && name === 'Exterior Wing Mirror Respray') return T('Side mirror finish');
-    if (category === 0x624e5db0 && name === 'Exterior Wing Mirror Detail Respray') return T('Side mirror detail finish');
-    if (category === 0xb19577af && name === 'Bonnet Respray') return T('Hood material');
-    if (category != null && name.endsWith(' Respray')) return name.replace(/Res(?:erv|ov)ior/, 'Reservoir').replace('Pullies', 'Pulleys');
+    if (category != null && name.endsWith(' Respray')) return stResprayName(name, category, model, T);
     return name;
   };
   // EXPCODES' FORK: does any option of this category change the 3D? (a piece, a hidden part, an effect, a zone to colour, a
@@ -27718,7 +27723,8 @@
       for (const [id, label] of r.label) {
         if (!/ Respray$/.test(label)) continue;
         const regions = r.byCat.get(String(id)) || (MMHQ.labelRegions?.[label] || []).filter(z => r.zoned.has(z) && !r.claimed.has(z));
-        const name = stChTxt(label, id, null, car.model).replace(/ (?:finish|respray)$/i, '');
+        const name = stResprayName(label, id, car.model, String).replace(/ (?:finish|respray)$/i, '')
+          .replace(/^(Front|Rear) Bumper$/, '$1 bumper');
         for (const z of regions) labels.set(z, labels.has(z) && labels.get(z) !== name ? '' : name);
       }
     }

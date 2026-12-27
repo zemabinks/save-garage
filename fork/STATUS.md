@@ -18,6 +18,8 @@ Parked vehicle estimates appear in place as the catalogue loads. The Garage keep
 
 This local candidate also retains the separate Studio part paint update. It includes the Paint group, individual layer names and swatches, part search and shared colour shortcuts. Vehicle-specific paint labels and search aliases distinguish front lids and rear covers. Studio also lists the visible parts that use the selected paint layer when the model provides that information.
 
+Studio now matches paint layers to the car’s panels before translating their names. The preview distinguishes a whole panel from a detail on the same mesh in all 15 translations. The shared-save search also recognises the memory.dat filename in every language.
+
 Run the [paired checks](UI-COMPATIBILITY.md) against both the source and staged editor before distribution. Keep the private comparison archive, test profiles and model libraries outside the package.
 
 ## 1.66.0 · Studio model downloads

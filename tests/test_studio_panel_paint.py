@@ -1,4 +1,5 @@
 """Studio part-paint labels, search aliases and parked-car edits."""
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,6 +10,26 @@ import garage
 
 
 APP = (Path(__file__).parents[1] / 'ui/app.js').read_text(encoding='utf-8')
+
+
+class PanelPaintLanguages(unittest.TestCase):
+    def test_paint_picker_and_surface_notes_in_every_language(self):
+        names = ('Front lid', 'Rear panel', 'Front lid trim', 'Rear deck cover',
+                 'Roof panel', 'Rear engine cover', 'Front fender', 'Side mirror', 'Side mirror detail')
+        keys = set(names) | {name + ' finish' for name in names} | {
+            'Hood material', 'Part colours', 'Choose a paint layer or material for each part.', 'Painted',
+            'Two layers have the same base colour.', 'Colour changes apply to all parts on this layer.',
+            'This part’s 3D colour is unverified on this model.', 'No mapped 3D surface on this model.',
+            'Mapped in 3D', 'detail', 'Other surfaces', 'Wiper detail', 'Front fenders', 'Side mirrors',
+            'Door', 'Door Handle', 'Exterior Side Skirt',
+        }
+        for layer in ('primary', 'secondary', 'tertiary'):
+            keys.update(('Edit ' + layer + ' colour', layer.title() + ' body paint'))
+        languages = sorted((Path(__file__).parents[1] / 'ui/i18n').glob('*.json'))
+        self.assertGreaterEqual(len(languages), 15)
+        for path in languages:
+            words = json.loads(path.read_text(encoding='utf-8'))
+            self.assertFalse([key for key in sorted(keys) if not words.get(key, '').strip()], path.name)
 
 
 @unittest.skipUnless(shutil.which('node'), 'requires Node')
@@ -85,7 +106,8 @@ setImmediate(()=>{
         summary = APP[APP.index('  function stPaintTargets('):APP.index('  function stPaintUi(')]
         slots = APP[APP.index('  const stSlotText ='):APP.index('  // HANDLING IN PLAIN NAMES:')]
         subprocess.run(['node'], input=labels + summary + slots + r"""
-const assert=require('node:assert/strict'), T=String;
+const assert=require('node:assert/strict');
+let T=String;
 const car={id:'a',model:'98f65a5e'}, mmHqCar=()=> 'demo', MMHQ={data:{demo:{}}};
 const mmHqRegs=()=>({label:new Map([[0xad04b881,'Bonnet Respray'],[0x8de64860,'Boot Respray'],
   [0x35c7e31d,'Door Handle Respray'],[0x6de8311a,'Wings Respray']]),
@@ -101,6 +123,15 @@ assert.equal(note('S'),'Mapped in 3D · Front lid, Rear engine cover, Door Handl
 assert.equal(note('T'),'No mapped 3D surface on this model.');
 view.mmPaintTargets.P=['|boot_mesh'];
 assert.equal(note('P'),'Mapped in 3D · Front lid (detail)');
+// In translation the finish name need not contain the part name. A detail
+// stays a detail even if the primary layer has no zone of its own.
+const words={'Front lid finish':'Finition du capot avant','Front lid':'Capot avant',
+  'Rear engine cover':'Capot moteur arrière',detail:'détail','Mapped in 3D':'Surfaces en 3D'};
+T=key=>words[key] || key;
+assert.equal(stChTxt('Bonnet Respray',0xad04b881,null,car.model),'Finition du capot avant');
+assert.equal(note('P'),'Surfaces en 3D · Capot avant (détail)');
+assert.equal(note('S'),'Surfaces en 3D · Capot avant, Capot moteur arrière, Door Handle, Front fender');
+T=String;
 view.mmPaintTargets.S=['lid|boot_mesh','lid|wiper_blade_lf'];
 assert.equal(note('S'),'Mapped in 3D · Front lid, Wiper detail');
 view.mmPaintTargets.S=['handle|door_dside_f','unknown|bonnet_mesh'];
