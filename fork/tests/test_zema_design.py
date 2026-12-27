@@ -51,6 +51,69 @@ class ZemaDesign(unittest.TestCase):
         for path in re.findall(r'url\(["\']?([^)"\']+)', css):
             self.assertTrue((UI / path).is_file(), path)
 
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_garage_refresh_keeps_only_the_same_live_strip(self):
+        source = (UI / 'app.js').read_text(encoding='utf-8')
+        strip = source[source.index('  const garageStrips ='):source.index('  function renderMain()')]
+        subprocess.run(['node', '-e', strip + r"""
+const assert = require('node:assert/strict');
+const S = {garage:{one:{}, two:{}}, models3d:{loading:true}};
+const document = {activeElement:{}};
+let live;
+const main = {querySelector:() => live};
+function render(file, markup, change) {
+  const old = live, restore = keepGarageStrip({file});
+  live = {outerHTML:markup, contains:x=>x===document.activeElement, replaceWith(el){ live=el; }};
+  assert.equal(restore(),change ? document.activeElement : undefined);
+  assert.equal(live===old,change);
+}
+render('one','A',false);
+live.outerHTML='A with unsaved interaction';
+S.models3d.manifest={};
+render('one','A',true);
+render('one','A',false);
+S.models3d={failed:true};
+render('one','B',false);   // changed conditional controls
+S.models3d={};
+render('two','B',false);   // same labels, different save
+S.garage.two={};
+S.models3d={};
+render('two','B',false);   // same file, new garage records
+"""], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_late_handling_data_only_updates_the_current_preview(self):
+        source = (UI / 'app.js').read_text(encoding='utf-8')
+        read = source[source.index('  const SD ='):source.index('  const stCarData =')]
+        preview = source[source.index('  function selectedWorkshop('):source.index('  // ---- after the edit view renders')]
+        subprocess.run(['node', '--input-type=module', '-e', r"""
+import assert from 'node:assert/strict';
+for (const mode of ['parked','detached','replaced','normal','studio','failed']) {
+""" + read + preview + r"""
+  const S={garage:{f:{}},slot:'f',tab:'garage',ga:{open:{}}}, ST={on:false};
+  const gaPlan=()=>({spots:new Map([['a',{car:{v:{model:'car',perf:{}}}}]])});
+  const gaDraft=()=>({remove:{a:true}}), gaUpgradeCtl=()=>'controls', gaStatsCtl=()=>'stats';
+  const calls=[], gaRender=()=>calls.push('normal'),geRefresh=()=>calls.push('studio');
+  let requests=0;
+  const fetch=async()=>{requests++;return {ok:mode!=='failed',json:()=>({format:SD_FORMAT,cars:{},names:{},fit:{},slots:{}})}};
+  const first=selectedWorkshop('a','1');
+  assert.equal(first.html,'controls');
+  const host={isConnected:true,insertAdjacentHTML:(where,stats)=>calls.push(where+':'+stats)};
+  const late=first.addStats(host);
+  if(mode==='detached') host.isConnected=false;
+  if(mode==='replaced') S.garage.f={};
+  if(mode==='normal'||mode==='studio') {
+    host.isConnected=false;
+    ST.on=mode==='studio';
+    stData();
+  }
+  await late;
+  assert.equal(requests,1);
+  assert.deepEqual(calls,mode==='parked'?['beforeend:stats']:['normal','studio'].includes(mode)?[mode]:[]);
+  if(mode==='parked')assert.equal(selectedWorkshop('a','1').html,'controlsstats');
+}
+"""], check=True, timeout=30)
+
     def test_browser(self):
         destination = os.environ.get('FORK_SYNC_OUTPUT')
         evidence = Path(destination) / 'paired-ui.json' if destination else None

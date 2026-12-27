@@ -2863,6 +2863,27 @@
     const r = b.getBoundingClientRect(), w = row.getBoundingClientRect();
     if (r.left < w.left) row.scrollLeft -= w.left - r.left; else if (r.right > w.right) row.scrollLeft += r.right - w.right;
   }
+  // Loading the model manifest can replace the vehicle art while a control
+  // beside the Garage tabs is in use. Compare the original markup (before
+  // translation, mirrors or live state), never the user's current DOM.
+  const garageStrips = new WeakMap();
+  function keepGarageStrip(s) {
+    const old = main.querySelector('.ga-subtabs'), before = garageStrips.get(old);
+    const focus = old?.contains(document.activeElement) ? document.activeElement : null;
+    return () => {
+      const strip = main.querySelector('.ga-subtabs');
+      if (!strip) return;
+      const media = S.models3d?.manifest || S.models3d?.error || S.models3d;
+      const state = {file: s.file, garage: S.garage[s.file], media, html: strip.outerHTML};
+      if (before && before.media !== media && before.file === state.file &&
+          before.garage === state.garage && before.html === state.html) {
+        strip.replaceWith(old);
+        garageStrips.set(old, state);
+        return focus;
+      }
+      garageStrips.set(strip, state);
+    };
+  }
   function renderMain() {
     const st = S.state;
     const view = viewFor(st);
@@ -2912,11 +2933,13 @@
       ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     S.mainKey = key; S.shownView = view;
     const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null;
+    const garageStrip = view === 'edit' && S.tab === 'garage' && s ? keepGarageStrip(s) : null;
     main.innerHTML = (xboxUI() && view === 'edit' ? window.SGXboxFlow.editorNav() : '') + ({connect: viewConnect, signin: viewSignin, pair: viewPair, download: viewDownload, edit: viewEdit, send: viewSend, credits: viewCredits, help: viewHelp, usage: viewUsage, discord: viewDiscord})[view]();
     if (['connect', 'signin', 'pair', 'download'].includes(view)) main.insertAdjacentHTML('afterbegin', editorPreview.entry());
     if (view === 'send') main.querySelector('.title-card')?.insertAdjacentHTML('afterend', exportRow(s));
     if (xboxUI() && view === 'edit') main.insertAdjacentHTML('beforeend', window.SGXboxFlow.editorSend());
     const kept = editor ? editor() : false;      // the wardrobe editor: the same elements, patched (keepEditor), before anything mounts in it
+    const stripFocus = garageStrip?.();
     // Choose the visible section before measuring help text or mounting a
     // viewer. Otherwise a single navigation lays out the whole inventory twice.
     window.SGZema?.draw();
@@ -2953,6 +2976,7 @@
     if (!newView) inner();                       // the panels that scroll on their own (the Wardrobe's clothes picker) stay where they were
     if (!kept) pickerBack();
     if (S.refocus) { main.querySelector('.round[aria-selected="true"]')?.focus({preventScroll: true}); S.refocus = false; }   // keyboard: stay on the section buttons
+    else if (stripFocus?.isConnected && !newView) stripFocus.focus({preventScroll: true});
     else if (had && !newView && !(kept && main.querySelector('.w3e')?.contains(document.activeElement))) {
       try {
         const back = main.querySelector(had);
@@ -23270,11 +23294,19 @@
   const SD = {state: 'idle', d: null};
   const SD_FORMAT = 'save-garage-studio-cars/1';
   const stDataOk = j => !!j && j.format === SD_FORMAT && !!j.cars && typeof j.cars === 'object' && !!j.names && !!j.fit && !!j.slots;
-  function stData() {
+  function stData(preview = false) {
+    // The parked preview can fill its estimate in place. If a normal editor
+    // requests the same pending catalogue, it still gets its full redraw.
+    if (!preview && !SD.d) SD.redraw = true;
     if (SD.state === 'idle' && typeof fetch === 'function') {
       SD.state = 'wait';
-      fetch('studio/studio-cars.json').then(r => (r.ok ? r.json() : null)).then(j => { SD.d = stDataOk(j) ? j : null; SD.state = SD.d ? 'ok' : 'none'; if (ST.on) geRefresh(); else if (SD.d && S.tab === 'garage') gaRender(); })
-        .catch(() => { SD.state = 'none'; });
+      SD.ready = fetch('studio/studio-cars.json').then(r => (r.ok ? r.json() : null)).then(j => {
+        SD.d = stDataOk(j) ? j : null;
+        SD.state = SD.d ? 'ok' : 'none';
+        if (!SD.redraw) return;
+        if (ST.on) geRefresh();
+        else if (SD.d && S.tab === 'garage') gaRender();
+      }).catch(() => { SD.state = 'none'; });
     }
     return SD.d;
   }
@@ -34920,14 +34952,23 @@
     if (S.tab !== 'garage' || !garage || !spot || S.ga.open[`${file}:${spot}`]) return null;
     const v = gaPlan(file).spots.get(spot)?.car?.v;
     if (!v) return null;
-    const html = gaUpgradeCtl(file, v, sid) + gaStatsCtl(file, v);
+    const preview = {html: gaUpgradeCtl(file, v, sid)};
+    if (v.model && v.perf) {
+      if (stData(true)) preview.html += gaStatsCtl(file, v);
+      else if (SD.state === 'wait') preview.addStats = host => SD.ready.then(() => {
+        // A new selection, a switch to Default or an open workshop removes
+        // the old host. Never update the replacement with the previous car.
+        if (SD.d && host.isConnected && S.slot === file && S.garage[file] === garage && S.tab === 'garage')
+          host.insertAdjacentHTML('beforeend', gaStatsCtl(file, v));
+      });
+    }
     const g = gaDraft(file);
-    if (g.remove[spot] || g.replace[spot]) return {html};
+    if (g.remove[spot] || g.replace[spot]) return preview;
     // Use Studio's own build of this record, without selecting a Studio car.
     const library = MMHQ.data, local = mmHqOn() && (MMHQ.state === 'idle' || MMHQ.state === 'wait' || !!MMHQ.cars[v.model]);
     const car = {id: 'v:' + (v.key || spot), kind: 'car', v, model: v.model};
     const source = geSource(car), standard = !!(source.gv || source.one);
-    if (!local && !standard) return {html};
+    if (!local && !standard) return preview;
     const view = geView(file, car), foreign = geForeign(file, car), E = S.ga.ge;
     const paint = E.paint[car.id], tint = E.tint[car.id] || 0, quality = m3dQuality() === 'simple' ? 'simple' : 'web';
     const valid = () => S.garage[file] === garage && S.slot === file && S.tab === 'garage' && MMHQ.data === library;
@@ -34995,7 +35036,7 @@
         }};
       }
     };
-    return {html, vehicle};
+    return {...preview, vehicle};
   }
 
   // ---- after the edit view renders: load what it needs
