@@ -2500,8 +2500,8 @@ export class Showroom extends Viewer {
     const car = this.vehicle?.root;
     if (!car || !look) return;
     this.mmLookState = look;
-    const painted = new Set();
-    this.mmPaintLayers = null;
+    const painted = new Set(), targets = new Map();
+    this.mmPaintLayers = this.mmPaintTargets = null;
     this.mmLookRoot = car;
     const LAYER = {P: '7ed76b9f', S: '4c440679', T: 'a16130b6', Q: '70decfae', V: '13c5157c'};
     const lin = {}, colOf = k => {
@@ -2572,8 +2572,12 @@ export class Showroom extends Viewer {
     const decXf = dec ? [Number(dec.layout[1]) || 1, Number(dec.layout[2]) || 1, Number(dec.layout[3]) || 0, Number(dec.layout[4]) || 0] : [1, 1, 0, 0];
     car.traverse(o => {
       if (!o.isMesh || !o.geometry) return;
-      let asset = null, role = '';
-      for (let p = o; p; p = p.parent) { asset ||= p.userData.mmAsset || null; role ||= p.userData.sgRole || ''; }
+      let asset = null, role = '', visible = true;
+      for (let p = o; p; p = p.parent) {
+        asset ||= p.userData.mmAsset || null;
+        role ||= p.userData.sgRole || '';
+        if (p.visible === false) visible = false;
+      }
       const mats = [].concat(o.material);
       const layerOf = m => { const x = /^paint_([pstqv])/i.exec(matName(m)); return x ? LAYER[x[1].toUpperCase()] : null; };
       const meshLayer = LAYER[look.meshPaint?.[o.name]] || null;
@@ -2612,7 +2616,8 @@ export class Showroom extends Viewer {
       // glass, trim, donor pieces and separately painted zones keep their own finish.
       const shellKey = look.shellFinish && role === 'body' && !rz && o.name.endsWith('@bodyshell')
         && mats.length === 1 && /^(?:paint_P|paint_P#paint)$/.test(matName(mats[0])) ? look.shellFinish : null;
-      const zones = zonesOf(asset);
+      const zones = zonesOf(asset), panel = o.name.split('@')[1] || '';
+      let lastKey, lastRegion;
       // A local colour preview has evidence only on native body paint with UV2.
       const receivesDecal = local ? role === 'body' && this.mmPatternSurface(o, dec)
         : dec?.group === 'livery.liveries.patterns' ? this.mmPatternSurface(o, dec)
@@ -2621,10 +2626,11 @@ export class Showroom extends Viewer {
       for (const m of mats) if (m && !m.userData.mmBase) m.userData.mmBase = m.color ? m.color.clone() : new THREE.Color(1, 1, 1);
       for (let i = 0; i < n; i++) {
         const m = mats[vm[i]] || mats[0];
-        let key = null;
+        let key = null, region = null;
         if (rz) key = rimKey[rz[i]];
         else if (z) {
-          const zi = Math.round((zw ? z.getW(i) : z.getZ(i)) * 255), region = zones[zi];
+          const zi = Math.round((zw ? z.getW(i) : z.getZ(i)) * 255);
+          region = zones[zi];
           key = region ? look.regions[region] ?? null : meshKey;
           if (receivesDecal && decZones.has(zi)) decw[i] = 1;
         }
@@ -2637,7 +2643,17 @@ export class Showroom extends Viewer {
         if (key != null && !colOf(key) && colOf(look.regions[key])) key = look.regions[key];
         let c = colOf(key) || colOf(native);
         c ||= m?.userData.mmBase || new THREE.Color(1, 1, 1);
-        if (key && m?.isMeshStandardMaterial) painted.add(key);
+        if (key && m?.isMeshStandardMaterial) {
+          painted.add(key);
+          // Record the resolved surface, not every possible paint assignment.
+          // Adjacent vertices normally share both values.
+          if (visible && m.visible !== false && (key !== lastKey || region !== lastRegion)) {
+            if (!targets.has(key)) targets.set(key, new Set());
+            targets.get(key).add((region || '') + '|' + panel);
+            lastKey = key;
+            lastRegion = region;
+          }
+        }
         cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
         const f = look.finishes?.[key];
         fin[i * 3] = Array.isArray(f) && Number.isFinite(f[0]) ? f[0] : -1;
@@ -2691,6 +2707,7 @@ export class Showroom extends Viewer {
       }
     });
     this.mmPaintLayers = Object.keys(LAYER).filter(l => painted.has(LAYER[l]));
+    this.mmPaintTargets = Object.fromEntries(Object.entries(LAYER).map(([l, k]) => [l, [...(targets.get(k) || [])]]));
     this.mmTints();
     // A refreshed look rebuilds material colours. Restore this car's showroom
     // level, including zero, on panes left free by the saved film.

@@ -14,7 +14,7 @@ The Studio turntable button follows the camera when a narrow window closes a whe
 
 The character picker keeps focus on the next action after you pick or remove a look. On small windows the shortcut row follows the measured draft bar as text wraps.
 
-This local candidate also retains the separate Studio part paint update. It includes the Paint group, individual layer names and swatches, part search and shared colour shortcuts.
+This local candidate also retains the separate Studio part paint update. It includes the Paint group, individual layer names and swatches, part search and shared colour shortcuts. Vehicle-specific paint labels and search aliases distinguish front lids and rear covers. Studio also lists the visible parts that use the selected paint layer when the model provides that information.
 
 Run the [paired checks](UI-COMPATIBILITY.md) against both the source and staged editor before distribution. Keep the private comparison archive, test profiles and model libraries outside the package.
 
