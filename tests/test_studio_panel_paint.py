@@ -13,6 +13,25 @@ APP = (Path(__file__).parents[1] / 'ui/app.js').read_text(encoding='utf-8')
 
 
 class PanelPaintLanguages(unittest.TestCase):
+    def test_layer_menus_and_warnings_in_every_language(self):
+        keys = {
+            'Base colour', 'Paint highlight', 'Keep current highlight',
+            'Mapped on this model', 'No paint layers mapped on this model.',
+            'Experimental save edit', 'Only mapped surfaces change here. In-game appearance is unverified.',
+            'Reported pairing. Sets both colours and keeps the finish. A gradient is not guaranteed.',
+            'Reset the three-layer coat to edit individual finishes.',
+            'Unset values use the model defaults. Keep a backup before saving.',
+            'Base colours pair with matching highlights unless you choose your own. The finish controls reflections. '
+            'Pearl can shift with the viewing angle. Some materials replace the paint.',
+            'Simple background', 'Show a plain background instead of the game’s room',
+        }
+        for layer in ('Primary', 'Secondary', 'Tertiary', 'Fourth', 'Fifth'):
+            keys.update(layer + ' ' + part for part in ('colour', 'finish', 'highlight colour'))
+        for path in sorted((Path(__file__).parents[1] / 'ui/i18n').glob('*.json')):
+            with self.subTest(language=path.stem):
+                words = json.loads(path.read_text(encoding='utf-8'))
+                self.assertFalse([key for key in sorted(keys) if not words.get(key, '').strip()])
+
     def test_paint_picker_and_surface_notes_in_every_language(self):
         names = ('Front lid', 'Rear panel', 'Front lid trim', 'Rear deck cover',
                  'Roof panel', 'Rear engine cover', 'Front fender', 'Side mirror', 'Side mirror detail')

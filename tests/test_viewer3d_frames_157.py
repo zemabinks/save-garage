@@ -128,6 +128,26 @@ w.host.clientWidth = 480; w.ro.notify();
 out.beforeFrame = widths.slice();
 out.resized = frames(rw, 3);
 out.widths = widths;
+// The stage contains model names and is excluded from the page translator.
+// Check the real button in both the standalone viewer and a localised editor.
+function backdropText() {
+  const stage = {bdOwnButton:true, bd:{kind:'garage'}, bdSrc:'room', host:host(), quality:'web'};
+  const create = document.createElement;
+  document.createElement = tag => {
+    const node = create(tag);
+    if (tag === 'button') node.append = (...children) => { node.lastElementChild = children.at(-1); };
+    return node;
+  };
+  try {
+    V.Viewer.prototype.bdButton.call(stage);
+    return [stage.bd.btn.lastElementChild.textContent, stage.bd.btn.title];
+  } finally { document.createElement = create; }
+}
+out.plain = backdropText();
+globalThis.SGI18N = {tr: key => ({'Simple background':'Fond simple',
+  'Show a plain background instead of the game’s room':'Afficher un fond uni'})[key]};
+out.translated = backdropText();
+delete globalThis.SGI18N;
 out.freed = [];
 const cached = {userData:{sgCached:true}, dispose:()=>out.freed.push('shared')};
 V.disposeTree({traverse:visit => visit({isSkinnedMesh:true, geometry:cached,
@@ -177,6 +197,10 @@ class OneDrawAFrame(unittest.TestCase):
 
     def test_the_plain_viewers_turntable(self):
         self.assertEqual(self.out['viewerSpin']['draws'], [1] * 4)
+
+    def test_backdrop_label_and_hint_follow_the_editor_language(self):
+        self.assertEqual(self.out['plain'], ['Simple background', 'Show a plain background instead of the game’s room'])
+        self.assertEqual(self.out['translated'], ['Fond simple', 'Afficher un fond uni'])
 
     def test_on_demand_view_draws_once_and_then_stops(self):
         # three frames of turning, one draw each; then no frame asked for (none spent drawing nothing)

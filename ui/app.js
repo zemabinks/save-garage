@@ -27779,7 +27779,7 @@
       + `<p class="st-note" data-st-paint-layers>${esc(stPaintCoverage(car))}</p>`
       + (stPurplePair() ? `<div class="st-chips"><button type="button" class="st-chip" data-act="st-purple" title="0xb5ce070f + 0x4c19fab1">${esc(T('Secondary'))} · Purple Met</button></div><p class="st-note">${esc(T('Reported pairing. Sets both colours and keeps the finish. A gradient is not guaranteed.'))}</p>` : '')
       + (coat ? '<p class="st-note">' + esc(T("Reset the three-layer coat to edit individual finishes.")) + '</p>' : '')
-      + ST_PAINT_LAY.map(([l, n]) => `<div class="st-lay"><span class="st-lay-n">${esc(T(n))}</span>${ST_PAINT_ROW.map(([r]) => cell('p' + l + r, r === 'c' ? 'Base colour' : r === 's' ? 'Highlight' : 'Finish', n)).join('')}</div>`).join('')
+      + ST_PAINT_LAY.map(([l, n]) => `<div class="st-lay"><span class="st-lay-n">${esc(T(n))}</span>${ST_PAINT_ROW.map(([r]) => cell('p' + l + r, r === 'c' ? 'Base colour' : r === 's' ? 'Paint highlight' : 'Finish', n)).join('')}</div>`).join('')
       + `<p class="st-note">${esc(T('Unset values use the model defaults. Keep a backup before saving.'))}</p>`;
   }
   // what the record's paint words say, per layer: {P: {hex, spec, f: [roughness, metalness, weave], fx: [clear coat, its

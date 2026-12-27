@@ -20,6 +20,8 @@ This local candidate also retains the separate Studio part paint update. It incl
 
 Studio now matches paint layers to the car’s panels before translating their names. The preview distinguishes a whole panel from a detail on the same mesh in all 15 translations. The shared-save search also recognises the memory.dat filename in every language.
 
+The paint picker, panel help, save warnings and Simple background switch follow the selected language. Switch between the 3D workshop and the plain backdrop without losing the car’s position or edits.
+
 Run the [paired checks](UI-COMPATIBILITY.md) against both the source and staged editor before distribution. Keep the private comparison archive, test profiles and model libraries outside the package.
 
 ## 1.66.0 · Studio model downloads

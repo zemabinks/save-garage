@@ -114,9 +114,9 @@ const geSelect = el => {
   if (part === rec) delete set[slot]; else set[slot] = part;
   if (Object.keys(set).length) draft.mods[c.v.key] = set; else delete draft.mods[c.v.key];
 };
-// The standard picker uses the same model-specific lid names as the high-quality picker.
-eval(take('  const ST_REAR_COVER =', '  const stChTxt =') +
-  take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') + `
+// Handling and parity tests share the prefix up to the Studio block.
+eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') +
+  take('  const ST_REAR_COVER =', '  const stChTxt =') + `
   const s = {file: 'f'}, X = gaIndex();
   SD.state = 'ok';
   SD.d = {format: 'save-garage-studio-cars/1', slots: {}, names: {'0000000d': 'Gloss Carbon Door', '000000d2': 'Large Forged Dry Carbon', '0000000f': 'Stripe 2', '00000010': 'Stripe 10', '00000011': 'Stripe 1'},

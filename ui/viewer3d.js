@@ -1098,16 +1098,18 @@ export class Viewer {
     if (!this.bdOwnButton || !this.bd?.kind || !this.host || !this.bdSrc) return;
     let b = this.bd.btn;
     if (!b) {
+      // The stage skips automatic translation so vehicle and part names stay intact.
+      const translate = text => globalThis.SGI18N?.tr?.(text) ?? text;
       b = this.bd.btn = document.createElement('button');
       b.type = 'button';
       b.className = 'bd3-toggle';
-      b.title = 'Show a plain background instead of the game’s room';
+      b.title = translate('Show a plain background instead of the game’s room');
       const box = document.createElement('span'); box.className = 'bd3-box'; box.setAttribute('aria-hidden', 'true');
       const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
       svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'bd3-icon'); svg.setAttribute('aria-hidden', 'true');
       path.setAttribute('d', 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5');    // a picture: the plain background
       svg.append(path);
-      const txt = document.createElement('span'); txt.className = 'bd3-label'; txt.textContent = 'Simple background';
+      const txt = document.createElement('span'); txt.className = 'bd3-label'; txt.textContent = translate('Simple background');
       b.append(box, svg, txt);
       b.addEventListener('click', () => this.setSimple(!simpleBackground(), true));
       this.host.append(b);
