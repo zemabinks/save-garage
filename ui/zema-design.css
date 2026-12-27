@@ -12,7 +12,7 @@
   --z-list: clamp(14rem, 23.89vw, 31rem);
   --z-top: 10.25rem;
   --z-footer: 3rem;
-  --z-pending: 0px;
+  --z-pending: var(--bar-h, 0px);
   --z-line: rgb(224 210 244 / 15%);
   --z-selected: linear-gradient(100deg, #fff 0%, #fff 63%, #e8e5eb);
   --z-ink: #1c1824;
@@ -149,6 +149,36 @@
 :root[data-z-view] main#main { width: 100%; margin: 0; padding: 0 var(--z-edge) 2rem; min-width: 0; animation: none; }
 :root[data-z-view] .foot { padding: 1.5rem var(--z-edge); background: var(--sg-bg); }
 :root[data-z-view] #pending { max-height: min(60vh, calc(100vh - var(--z-footer) - 5rem)); }
+/* A short, uncomplicated draft fits in two lines at the minimum Mac size.
+   Keep the destination and all actions visible. Allow each group to wrap
+   for translations, zoom and narrower phones. Warnings use the full bar. */
+@media (max-width: 600px) {
+  :root[data-z-view] #pending:has(> .sum > .pending-fold) {
+    padding-block: .5rem;
+    row-gap: .5rem;
+  }
+  :root[data-z-view] #pending:has(> .sum > .pending-fold) > .row .btn.primary {
+    flex: 1 1 auto;
+  }
+  :root[data-z-view] #pending > .sum:has(> .pending-fold) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 600px), (any-pointer: coarse) {
+  :root[data-z-view] #pending > .sum:has(> .pending-fold) {
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: .25rem .75rem;
+  }
+  :root[data-z-view] #pending > .sum > .pending-fold {
+    min-height: 44px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  :root[data-z-view] #pending > .sum:has(> .pending-fold) > small { grid-column: 1 / -1; }
+  :root[data-z-view] #pending > .sum .slot-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}
 :root[data-z-view] :is(#toast, #passed) { margin-bottom: var(--z-footer); }
 :root[data-z-view] .edit-nav {
   position: static; margin-inline: calc(-1 * var(--z-edge)); padding-inline: var(--z-edge);

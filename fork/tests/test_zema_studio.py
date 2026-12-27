@@ -64,6 +64,30 @@ class Studio(unittest.TestCase):
             (d / 'zema-studio.js').write_bytes((ROOT / 'ui/zema-studio.js').read_bytes())
             self.assertTrue(node(FIXTURE + script + '\nconsole.log(true);', cwd=d))
 
+    def test_resize_out_of_a_close_view_reports_resumed_turntable_once(self):
+        self.exercise("""
+const reports = [];
+view.setSpin = function(on, report) {
+  this.spin = on;
+  if (report) reports.push(on);
+};
+studio.inspect('wheels');
+assert(!view.spin && studio.category === 'wheels');
+mode = 'compact';
+studio.resize(780, 670);
+studio.resize(790, 670);
+assert(view.spin && !studio.category);
+assert.deepEqual(reports, [true]);
+mode = 'wide';
+studio.resize(1440, 900);
+studio.inspect('interior');
+studio.manual();
+mode = 'compact';
+studio.resize(780, 670);
+assert(!view.spin && !studio.category);
+assert.deepEqual(reports, [true]);
+""")
+
     def test_return_to_manual_view_and_preserve_resize(self):
         self.exercise("""
 assert(camera.view.offsetX < 0);

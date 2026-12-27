@@ -5,6 +5,54 @@ const assert = require('node:assert/strict');
 const {chromium} = require('playwright-core');
 const verifyCompatibility = require('./ui-compatibility.cjs');
 
+// A wrapping shortcut row reduces the space available to a tall draft.
+// Both bars are siblings. Changing the height of one during the other's
+// ResizeObserver delivery loses a notification in WebKit and Chromium.
+async function checkDraftLayout(page) {
+  const previous = page.viewportSize();
+  await page.setViewportSize({width: 520, height: 392});
+  await page.waitForSelector('html[data-z-tiny]');
+  const result = await page.evaluate(async () => {
+    const errors = [], heights = [];
+    const onError = e => errors.push(e.message);
+    const foot = document.querySelector('.z-foot'), pending = document.querySelector('#pending');
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const settled = async () => {
+      for (let i = 0; i < 5; i++) await frame();
+      const bar = pending.getBoundingClientRect(), shortcuts = foot.getBoundingClientRect();
+      heights.push([bar.height, shortcuts.height, Math.abs(bar.top - shortcuts.bottom)]);
+    };
+    addEventListener('error', onError);
+    try {
+      pending.style.height = '100vh';
+      await settled();
+      foot.style.minHeight = '8rem';
+      await settled();
+    } finally {
+      foot.style.removeProperty('min-height');
+      pending.style.removeProperty('height');
+      await settled();
+      removeEventListener('error', onError);
+    }
+    const buttons = [...pending.querySelectorAll(':scope > .row > button')].map(button => {
+      const {top, left, right, bottom, height} = button.getBoundingClientRect();
+      return {top, height, inside: left >= 0 && right <= innerWidth && bottom <= innerHeight};
+    });
+    return {heights, errors, buttons, limit: innerHeight / 3};
+  });
+  assert.deepEqual(result.errors, [], 'Draft and shortcut bars must settle without observer errors');
+  const [normal, wrapped, restored] = result.heights;
+  assert(wrapped[0] < normal[0] && wrapped[1] > normal[1] && Math.abs(restored[1] - normal[1]) <= 1);
+  assert(result.heights.every(([bar, foot, gap]) => bar > 0 && foot > 0 && gap <= 1));
+  // The example has a short English label and a single unsaved edit. Its
+  // actions fit on one row here. Longer translations may wrap as needed.
+  assert(restored[0] <= result.limit, 'Keep at least two thirds of the minimum window above the draft');
+  assert(result.buttons.length >= 3 && result.buttons.every(b =>
+    b.height >= 44 && b.inside && Math.abs(b.top - result.buttons[0].top) <= 1));
+  await page.setViewportSize(previous);
+  await page.waitForSelector('html:not([data-z-tiny])');
+}
+
 async function run(base) {
   const local = new URL(base);
   assert.equal(local.hostname, '127.0.0.1');
@@ -169,6 +217,7 @@ async function run(base) {
     await page.waitForSelector('.z-tab[data-z-sub="merge"]');
     assert.equal(await page.locator('.z-tab').count(), await page.locator('.ga-subtabs .ga-tab').count());
     assert.equal(await page.locator('#pending:not([hidden])').count(), 1);
+    await checkDraftLayout(page);
     await page.click('.z-back');
     await page.setViewportSize({width: 520, height: 420});
     await page.emulateMedia({reducedMotion: 'reduce'});

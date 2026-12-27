@@ -201,8 +201,10 @@ assert.deepEqual(action(first, build(null, first.lsig)), ['load']);
             '  function stShopExtras(', '  // EXPCODES\' FORK: IMPORT 3D MODELS. A folder')
         code += section('  const ST_PLATE_DESIGN =', '  // EXPCODES\' FORK: TYRE WALL AND TREAD PICTURES')
         code += section('  function stPlateThumb(', '  // the car, the detail, the look, and each mod slot')
+        code += section('  function stShopFacts(', '  // CONDITION (garage.py')
         subprocess.run(['node'], input=code + """
 const assert = require('node:assert/strict');
+const document={documentElement:{dataset:{}}};
 const S={ga:{ge:{paint:{}}}}, GE={}, ST={cat:'plate',hist:[],fut:[],q:'',help:false};
 const ST_CATS_HQ=[['plate','Plate','tag']], ST_HID='hidden', ST_GORDER=[], PM_BADGE='';
 const empty=()=>'', T=String, esc=String, ic=empty, stViewTab=empty, stImpAsk=empty, riskTag=empty;
@@ -219,6 +221,18 @@ const stNoWrite=()=> 'Read only',ERR={save_mod_slot_locked:'Locked'},gaExpOn=()=
 let experimental=false;
 const car={id:'a',kind:'car',v:{modEdit:true,mods:{slots:{}}}};
 const render=()=>stEditorHq({file:'synthetic'},[],{},car,{merged:[],pieces:[],missing:[]});
+const gaStatsCtl=(file,vehicle)=>{
+  assert.equal(file,'synthetic');
+  assert.equal(vehicle,car.v);
+  return 'Live vehicle stats';
+};
+assert.doesNotMatch(render(),/z-st-facts|Live vehicle stats/);
+document.documentElement.dataset.design='zema';
+const shop=render();
+assert.match(shop,/class="z-st-facts"/);
+assert.match(shop,/Live vehicle stats/);
+assert.match(shop,/data-act="st-open" data-slot="plate_front_rear"/);
+delete document.documentElement.dataset.design;
 assert.match(render(),/data-act="st-open" data-slot="plate_front_rear"/);
 categories.push(cat);assert.doesNotMatch(render(),/data-act="st-open"/);categories.pop();
 assert.deepEqual(stShopExtras(null,slots),[]);

@@ -50,7 +50,7 @@
   // WebKit can scroll a transformed button behind the fixed pending bar.
   // Read the final position after the selection has expanded. Never pull the
   // user back from the save picker or follow a mouse hovering over the deck.
-  let visibilityFrame = 0;
+  let visibilityFrame = 0, footerFrame = 0;
   function showSelection(tapped) {
     if (!deck || (!root.hasAttribute('data-z-stack') && !root.hasAttribute('data-z-tiny'))) return;
     if (visibilityFrame) cancelAnimationFrame(visibilityFrame);
@@ -342,10 +342,15 @@
     mast.prepend(close);
     if (window.ResizeObserver) {
       pendingSize = new ResizeObserver(entries => {
-        for (const {target, contentRect} of entries) {
-          const key = target === foot ? '--z-footer' : '--z-pending';
-          const height = contentRect.height ? target.offsetHeight : 0;
-          if (root.style.getPropertyValue(key) !== height + 'px') root.style.setProperty(key, height + 'px');
+        // The app already measures the draft in --bar-h. Adjusting its
+        // maximum height during this delivery can resize an observed sibling
+        // before WebKit has delivered that sibling's notification.
+        if (entries.some(entry => entry.target === foot) && !footerFrame) {
+          footerFrame = requestAnimationFrame(() => {
+            footerFrame = 0;
+            const value = foot.offsetHeight + 'px';
+            if (root.style.getPropertyValue('--z-footer') !== value) root.style.setProperty('--z-footer', value);
+          });
         }
         showSelection();
       });
@@ -647,8 +652,9 @@
       $('.z-close', mast)?.remove();
       stage = foot = null;
       pendingSize?.disconnect();
+      if (footerFrame) cancelAnimationFrame(footerFrame);
+      footerFrame = 0;
       root.style.removeProperty('--z-footer');
-      root.style.removeProperty('--z-pending');
     }
     context = null;
     active = false;

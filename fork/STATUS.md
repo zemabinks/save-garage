@@ -10,6 +10,10 @@ In the full-screen Studio, the car and service bay share one 3D scene. The wheel
 
 The vehicle gallery keeps keyboard focus and the selected row in place as the model catalogue arrives. Plate previews batch their layout work during bulk edits.
 
+The Studio turntable button follows the camera when a narrow window closes a wheel or cabin view. Returning to a loaded workshop fits the floor to the current vehicle. Pink stays available while a room loads or if the room cannot load.
+
+The character picker keeps focus on the next action after you pick or remove a look. On small windows the shortcut row follows the measured draft bar as text wraps.
+
 Run the [paired checks](UI-COMPATIBILITY.md) against both the source and staged editor before distribution. Keep the private comparison archive, test profiles and model libraries outside the package.
 
 ## 1.66.0 · Studio model downloads
