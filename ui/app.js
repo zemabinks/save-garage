@@ -38720,8 +38720,16 @@
       S.localError = null; S.manualView = v === 'back' ? S.sideFrom || null : v; if (v !== 'signin') S.signinFor = null; S.mainKey = '';
       renderRoute(); renderMain(); renderSigninLeft(); renderJob(); renderPending();
       if (v === 'help' && b.dataset.help) { helpGo(b.dataset.help, b.dataset.entry); return; }   // a Help link: its answer, open
-      const top = !!b.closest('.foot') || v === 'back';   // Credits, Help and back from the footer: from the bottom of the page to the top
-      if (top) window.scrollTo({top: 0}); main.focus({preventScroll: !top}); return;
+      // Start side pages at their return link. Focusing a long main element
+      // with automatic scrolling can jump halfway through the new page.
+      const top = SIDE.includes(v) || v === 'back' || !!b.closest('.foot');
+      main.focus({preventScroll: true});
+      if (top) {
+        const mast = $('#mast');
+        if (mast && getComputedStyle(mast).top === 'auto') main.scrollIntoView({block: 'start', behavior: 'instant'});
+        else window.scrollTo({top: 0, behavior: 'instant'});
+      }
+      return;
     }
     if (a === 'copy-code') {                    // a command in Help: to the clipboard, else selected for Ctrl+C
       const pre = document.getElementById(b.dataset.code), text = pre?.textContent || '';
