@@ -9,9 +9,10 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / 'engine'), str(ROOT / 'scripts')]
+sys.path[:0] = [str(ROOT / 'engine'), str(ROOT / 'scripts'), str(ROOT / 'tools')]
 import fork_channel as channel
 import sign_release
+import ui_compatibility
 import updater as up
 
 
@@ -45,7 +46,7 @@ def request_approval(app, target, version, index):
                     hashlib.sha256(index).hexdigest(), channel.PIN.hex()], check=True)
 
 
-def process(folder, version, commit, notes, *, verify=False, owner_app=None):
+def process(folder, version, commit, notes, *, verify=False, owner_app=None, compatibility=None):
     if owner_app is not None and verify:
         raise ValueError('Verification never requests signing')
     target = folder / channel.INDEX
@@ -58,6 +59,10 @@ def process(folder, version, commit, notes, *, verify=False, owner_app=None):
         raise ValueError('Expected an explicit development version and an independent fork pin')
     if not re.fullmatch('[0-9a-f]{40}', commit):
         raise ValueError('Use the full reviewed commit')
+    if not verify:
+        # Check both preparation routes, including retries, before writing the
+        # update list or requesting approval. Older signatures stay verifiable.
+        ui_compatibility.require_release(compatibility or folder / 'paired-editor', commit)
     info = json.loads((folder / 'BUILD-INFO.json').read_bytes())
     if (info['version'] != version or info['sourceCommit'] != commit or info['official'] is not False
             or info['source'] != 'https://github.com/' + channel.REPO):
@@ -99,11 +104,12 @@ if __name__ == '__main__':
     parser.add_argument('--commit', required=True)
     parser.add_argument('--notes', type=Path, required=True)
     parser.add_argument('--owner-app', type=Path, help='Local Sign Update.app for the sign action only')
+    parser.add_argument('--compatibility', type=Path, help='Directory with both UI reports (default: FOLDER/paired-editor)')
     args = parser.parse_args()
     if (args.action == 'sign') != (args.owner_app is not None):
         parser.error('Only sign requires --owner-app')
     try:
         process(args.folder, args.version, args.commit, args.notes.read_text(encoding='utf-8'),
-                verify=args.action == 'verify', owner_app=args.owner_app)
+                verify=args.action == 'verify', owner_app=args.owner_app, compatibility=args.compatibility)
     except subprocess.CalledProcessError as error:
         sys.exit(f'Release approval did not complete (exit {error.returncode}). Do not publish.')

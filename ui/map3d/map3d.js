@@ -373,6 +373,7 @@ export async function createMap3d(host, opts = {}) {
     recluster();
     onFrame(true);
     floorsCheck();
+    zCardSide();
     writeHash();
     store.set('view', {cam, style: look.style, night: look.night, is3d, size: sizeKey, names});
   }
@@ -633,10 +634,19 @@ export async function createMap3d(host, opts = {}) {
       if (!$('.lm3-picker').hidden) { $('.lm3-picker').hidden = true; stage.focus(); e.preventDefault(); return; }
       if (!$('.lm3-results').hidden) { closeResults(); e.preventDefault(); return; }
       if (sel !== null || point) { closeCard(); stage.focus(); e.preventDefault(); return; }
+      if (zWide() && zExpanded()) {
+        zBrowse(false);
+        zToggle.focus({preventScroll: true});
+        e.preventDefault();
+        return;
+      }
       if ($('.lm3-panel').dataset.stop !== 'peek' && narrow()) { sheet('peek'); e.preventDefault(); }
       return;
     }
     if (inField || e.altKey || e.ctrlKey || e.metaKey) return;
+    // Enter belongs to a focused button or link. Only the map itself uses
+    // Enter to put the marker at the centre.
+    if (e.key === 'Enter' && e.target !== stage) return;
     if (e.target.closest('.lm3-card, .lm3-panel, .lm3-results') && !['/', '[', ']'].includes(e.key)) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, far = e.shiftKey ? 4 : 1, stepM = cam.dist * 0.12 * far;
     const b = cam.bearing * Math.PI / 180, move = (fx, fy) => { stop(); applyCam({...cam, x: cam.x + (fx * Math.cos(b) + fy * Math.sin(b)) * stepM, y: cam.y + (-fx * Math.sin(b) + fy * Math.cos(b)) * stepM}); };
@@ -648,7 +658,7 @@ export async function createMap3d(host, opts = {}) {
       r: () => is3d && applyCam({...cam, tilt: cam.tilt + 7}), f: () => (sel !== null ? toggleFound(sel) : is3d && applyCam({...cam, tilt: cam.tilt - 7})),
       n: () => fly({bearing: 0, tilt: 0}), t: () => cycleTilt(), h: () => fly(home()),
       1: () => setLevel('all'), 2: () => setLevel('above'), 3: () => setLevel('street'), 4: () => setLevel('below'),
-      '/': () => { $('.lm3-q').focus(); }, ']': () => stepUnfound(1), '[': () => stepUnfound(-1),
+      '/': () => { if (zWide()) zBrowse(true); $('.lm3-q').focus(); }, ']': () => stepUnfound(1), '[': () => stepUnfound(-1),
       Enter: () => { if (app && opts.onPick && e.target === stage) opts.onPick(cam.x, cam.y); },
     }[k];
     if (act) { e.preventDefault(); act(); }
@@ -718,6 +728,97 @@ export async function createMap3d(host, opts = {}) {
     const ex = extraCats();
     return ex.length ? [...B.places.groups, {id: '_tp', name: 'Teleport', cats: ex.map(c => c.id)}] : B.places.groups;
   }
+  // Wide Zema map. Shortcuts move to the real filters without changing their state.
+  const zNav = app ? document.createElement('div') : null;
+  const zToggle = app ? document.createElement('button') : null;
+  const zWide = () => document.documentElement.dataset.design === 'zema' && !!zNav?.getClientRects().length;
+  const zExpanded = () => zToggle?.getAttribute('aria-expanded') === 'true';
+
+  function zBrowse(open) {
+    if (!zNav) return;
+    if (!open) closeResults();
+    if (zExpanded() !== open) zToggle.setAttribute('aria-expanded', String(open));
+  }
+
+  if (zNav) {
+    const panel = $('.lm3-panel'), search = $('.lm3-search');
+    panel.id = 'lm3-filter-panel';
+    search.id = 'lm3-map-search';
+    zNav.className = 'lm3-znav';
+    zNav.setAttribute('role', 'group');
+    zNav.setAttribute('aria-label', t('Categories'));
+    zToggle.type = 'button';
+    zToggle.className = 'lm3-ztoggle';
+    zToggle.innerHTML = SVG.layers;
+    zToggle.title = t('Filters') + ' · ' + t('Search the map');
+    zToggle.setAttribute('aria-label', zToggle.title);
+    zToggle.setAttribute('aria-controls', search.id + ' ' + panel.id);
+    zToggle.setAttribute('aria-expanded', 'true');
+    zToggle.addEventListener('click', () => {
+      zBrowse(!zExpanded());
+      (zExpanded() ? $('.lm3-q') : zToggle).focus({preventScroll: true});
+    });
+    zNav.append(zToggle);
+    $('.lm3-body').prepend(zNav);
+    // Keep the focused filter visible when a narrow host grows across the breakpoint.
+    for (const node of [panel, search]) node.addEventListener('focusin', () => zBrowse(true));
+  }
+
+  function zGroups() {
+    if (!zNav) return;
+    const groups = allGroups();
+    const old = [...zNav.querySelectorAll('[data-z-group]')];
+    const rebuild = old.length !== groups.length || groups.some((g, i) => old[i].dataset.zGroup !== g.id);
+    const focused = rebuild && old.find(b => b === document.activeElement);
+    if (rebuild) old.forEach(b => b.remove());
+    groups.forEach((g, i) => {
+      const b = rebuild ? document.createElement('button') : old[i];
+      if (rebuild) {
+        b.type = 'button';
+        b.dataset.zGroup = g.id;
+        b.addEventListener('click', () => {
+          closeResults();
+          zBrowse(true);
+          const selector = '[data-group="' + CSS.escape(g.id) + '"] .lm3-gname';
+          const group = $(selector);
+          if (group?.getAttribute('aria-expanded') === 'false') group.click();
+          // The native handler recreates the tree, including this group's button.
+          const target = $(selector);
+          target?.focus({preventScroll: true});
+          target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+        });
+        zNav.append(b);
+      }
+      const cat = metaCat(g.cats[0]);
+      b.title = t(g.name);
+      b.setAttribute('aria-label', b.title);
+      b.dataset.state = groupState(g, on);
+      if (b.dataset.icon !== (cat?.icon || '')) {
+        b.dataset.icon = cat?.icon || '';
+        b.innerHTML = cat ? iconSvg(cat, 24, 'lm3-zglyph') : SVG.layers;
+      }
+    });
+    if (focused) {
+      const id = CSS.escape(focused.dataset.zGroup);
+      (zNav.querySelector('[data-z-group="' + id + '"]') || zToggle).focus({preventScroll: true});
+    }
+  }
+
+  // A tapped marker can already be in the card's column. Use the other side without
+  // moving the camera. The existing search flight ends in the centre.
+  function zCardSide(direct = false) {
+    if (sel === null || !zWide()) return;
+    const [x, , visible] = engine.project(PL.x[sel], PL.y[sel], PL.z[sel]);
+    const w = stage.getBoundingClientRect().width;
+    const logicalX = getComputedStyle(stage).direction === 'rtl' ? w - x : x;
+    const flip = visible && logicalX > w * .53;
+    if (direct && flip && zExpanded()) {
+      if (document.activeElement?.closest('.lm3-search,.lm3-panel')) stage.focus({preventScroll: true});
+      zBrowse(false);
+    }
+    $('.lm3-card').toggleAttribute('data-z-start', flip);
+  }
+
   function tree() {
     const C = counts(PL, found);
     const open = store.get('open', {});
@@ -742,6 +843,7 @@ export async function createMap3d(host, opts = {}) {
     for (const gr of allGroups()) { const i = el.querySelector(`[data-group-on="${CSS.escape(gr.id)}"]`); if (i) i.indeterminate = groupState(gr, on) === 'mixed'; }
     const shown = [...on].reduce((a, id) => a + (metaCat(id)?.n || 0), 0);
     $('.lm3-shown').textContent = t('{0} shown', nf.format(shown));
+    zGroups();
   }
   async function setOn(next, why) {
     on = new Set(next);
@@ -764,7 +866,11 @@ export async function createMap3d(host, opts = {}) {
     const id = PL.ids[g];
     if (found.has(id)) found.delete(id); else found.add(id);
     saveFound(); updateStates(); tree();
-    if (sel === g) card();
+    if (sel === g) {
+      const focused = document.activeElement === $('.lm3-card [data-act="found"]');
+      card();
+      if (focused) $('.lm3-card [data-act="found"]')?.focus({preventScroll: true});
+    }
     say(found.has(id) ? t('Marked as found.') : t('Marked as not found.'));
   }
   function stepUnfound(dir) {
@@ -802,6 +908,8 @@ export async function createMap3d(host, opts = {}) {
     updateStates();
     if (o.fly) fly({x: PL.x[g], y: PL.y[g], dist: Math.min(cam.dist, 900)});
     card();
+    if (o.fly) $('.lm3-card').removeAttribute('data-z-start');
+    else zCardSide(true);
     say(placeText(PL, g).title + ', ' + c.name);
     writeHash();
   }
@@ -849,6 +957,7 @@ export async function createMap3d(host, opts = {}) {
   }
   function showPoint(p) {
     sel = null; point = p;
+    $('.lm3-card').removeAttribute('data-z-start');
     const cd = $('.lm3-card'), c = engine.cell?.(p.x, p.y);
     cd.innerHTML = `<div class="lm3-chead"><span class="lm3-pdot"></span><div class="lm3-ctitle"><h3>${esc(t('A point on the map'))}</h3>
         <p class="lm3-cpath" data-no-i18n>${esc(placeName(p.x, p.y))}</p></div>
@@ -1102,6 +1211,7 @@ export async function createMap3d(host, opts = {}) {
       if (!s) { note.textContent = t('That file isn’t map progress from Save Garage.'); return; }
       for (const id of s) found.add(id);
       saveFound(); updateStates(); tree();
+      if (sel !== null) card();
       note.textContent = t('{0} found places loaded.', s.size);
     }
   });
@@ -1232,7 +1342,7 @@ export async function createMap3d(host, opts = {}) {
     setMarker(m) { pin = m ? {...m, z: m.z ?? engine.heightAt(m.x, m.y)} : null; onFrame(); },
     setNow(p) { const had = !!nowP; nowP = p ? {...p, z: (p.z ?? 1) - 1.5} : null; if (had !== !!nowP) tree(); onFrame(); },
     setSpots,
-    setFound(set) { found = new Set(set); saveFound(); updateStates(); tree(); },
+    setFound(set) { found = new Set(set); saveFound(); updateStates(); tree(); if (sel !== null) card(); },
     get found() { return new Set(found); },
     select(id) { if (PL.byId.has(id)) choose(PL.byId.get(id), {fly: true}); },
     view(kind) {

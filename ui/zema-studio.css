@@ -1,0 +1,186 @@
+/* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE.
+   The same live Showroom fills the stage behind the controls. The car, its
+   room and the free camera stay together. The compact layout keeps a separate
+   viewport so enlarged text and touch controls never sit over the model. */
+.z-st-facts { display: none; }
+:root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):has(> head > link[href^="mm-studio.css"]:not([disabled])) .st[data-st] {
+  --z-showroom: compact;
+}
+@media (min-width: 1001px) and (min-height: 636px) and (forced-colors: none) {
+  :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette], [data-text-size]):has(> head > link[href^="mm-studio.css"]:not([disabled])) .st[data-st] {
+    --z-showroom: wide;
+    --shop-gap: clamp(.85rem, 1.7vw, 2.4rem);
+    --shop-rail: clamp(22rem, 26.1vw, 38rem);
+    --shop-width: calc(100vw - 2 * var(--shop-gap));
+    --shop-base: rgb(30 30 43 / 92%);
+    --shop-ink: #232331;
+    --st-row-h: clamp(2.6rem, 5.85vh, 4.5rem);
+    grid-template-columns: var(--shop-rail) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: calc(var(--shop-gap) * .55) var(--shop-gap) calc(var(--shop-gap) * .53) !important;
+    gap: clamp(.3rem, .86vh, .7rem);
+    isolation: isolate;
+
+    /* Status and warnings stay visible. A shorter toolbar can use the
+       second copy of the exact status markup in the vehicle panel. */
+    & .st-top {
+      grid-column: 1 / -1; grid-row: 1; z-index: 4;
+      align-items: center; flex-wrap: wrap; gap: .45rem;
+      background: none; border: 0; padding: 0;
+    }
+    & .st-top .st-brand { order: -1; font-size: clamp(1.46rem, 1.98vw, 2.7rem); letter-spacing: .03em; }
+    & .st-top :is(.st-save, .st-icon, .st-impb) { background-color: var(--shop-base); border-radius: 0; }
+    & .st-top .st-title {
+      order: 0; min-width: 0; flex: 0 1 auto; flex-wrap: wrap; margin: 0; padding: 0;
+      font-size: .82rem; overflow: visible; text-shadow: 0 1px 3px #000;
+    }
+    & .st-top .st-title :is(.st-kicker, b) { display: none; }
+    & .st-pill { background: var(--shop-base); overflow-wrap: anywhere; }
+    & .z-st-badges { display: none; }
+    & .st-top .st-count { text-shadow: 0 1px 3px #000; }
+    & .st-top :is(.st-icon, .st-impb) { justify-content: center; align-items: center; }
+    & .st-top :is(.st-impb, .st-save, .st-done) { font-size: clamp(.97rem, 1.14vw, 1.23rem); padding-inline: .64rem; }
+    & .st-top .st-impb .icon { margin: auto; }
+    & .st-top > .st-icon { order: 4; }
+    & .st-top .risk { max-width: 16rem; white-space: normal; }
+    @media (max-width: 1600px) {
+      & .st-top .st-impb { padding: 0; min-width: 2.55rem; gap: 0; font-size: 0; }
+      & .st-top .st-brand { font-size: clamp(1.3rem, 1.68vw, 2.1rem); }
+    }
+    @media (max-width: 1360px) {
+      & .st-top .st-title { display: none; }
+      & .z-st-badges:not(:empty) {
+        display: flex; flex-wrap: wrap; gap: .25rem; margin-block-start: .4rem;
+        font-family: var(--sg-font-text); text-transform: none; letter-spacing: 0;
+        & .st-pill { white-space: normal; border-radius: 0; }
+      }
+    }
+
+    /* The strip of categories spans the screen. Only the list below it
+       intercepts pointer input over the left side of the live car. */
+    & .st-panel {
+      grid-column: 1; grid-row: 2; z-index: 3;
+      align-self: stretch; min-width: 0; width: var(--shop-width);
+      overflow: visible; pointer-events: none; padding: 0; margin: 0; border: 0; background: none;
+      & > * { pointer-events: auto; max-width: var(--shop-rail); }
+    }
+    & .st-panel .st-rail {
+      display: flex; flex-flow: row nowrap; flex: none; align-self: flex-start;
+      width: var(--shop-width); max-width: none; min-height: 2.4rem; max-height: 25%;
+      margin: 0 0 clamp(.45rem, 1.85vh, 1.25rem); padding: 1px .2rem .25rem;
+      overflow: auto hidden; scrollbar-width: thin; scroll-padding-inline: .5rem; gap: .3rem;
+    }
+    & .st-rail .st-rail-b {
+      min-width: fit-content; flex: none; flex-wrap: nowrap; align-self: stretch;
+      min-height: clamp(2.2rem, 3.38vh, 3rem); margin: 0;
+      padding: .18rem clamp(.58rem, .76vw, 1.53rem);
+      transform: none; color: #eeeaf1; background: none; white-space: nowrap;
+      --zg-tab: rgb(32 32 45 / 72%);
+    }
+    & .st-rail .st-rail-b:hover:not(.is-on) { --zg-tab: #4a4655; }
+    & .st-rail .st-rail-b:is(:focus-visible, .is-on) { color: #1b1b24; --zg-tab: #fff; }
+    & .st-rail .st-rail-b::before { border: 1px solid #fff4; }
+    & .st-rail .st-rail-ic { display: none; }
+    & .st-rail .st-rail-t { white-space: nowrap; font-size: clamp(1.06rem, 1.35vw, 1.82rem); }
+    & .st-gbar { padding: .1rem 0 .45rem; margin: 0; background: none; }
+    & .st-ph { padding-inline: .5rem; }
+    & .st-panel .st-list {
+      width: var(--shop-rail); padding-inline: 0; padding-block-start: 0; gap: 1px; align-content: start;
+      grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none;
+    }
+    & .st-panel .st-list > :is(.st-row, .st-choice, .st-opt) {
+      border-radius: 0; border-width: 0 0 1px; border-color: #ffffff3d;
+      gap: .5rem; padding-inline: clamp(.65rem, .86vw, 1.2rem);
+      font-size: clamp(.94rem, 1.18vw, 1.6rem);
+    }
+    & .st-panel .st-list > :is(.st-row, .st-opt):not(:hover, :focus-visible, .is-on) { background: transparent; }
+    & .st-panel :is(.st-row, .st-opt):not(:disabled, .is-on):is(:hover, :focus-visible),
+    & .st-panel .st-list:not(:has(:hover, :focus-visible, .is-on)) > .st-row:nth-child(1 of .st-row:not(:disabled)) {
+      background: var(--z-menu-hilite); color: var(--shop-ink);
+      & :is(.st-row-v, .st-opt-n, .st-opt-sub, .icon, .st-tag, .st-row-n, .st-row-t, .st-check, .st-no3d, .st-only) { color: inherit; }
+    }
+    & .st-row-n, & .st-opt-n { font-size: clamp(.99rem, 1.25vw, 1.68rem); font-weight: 500; line-height: 1.26; }
+    & .st-row-v { font-weight: 500; font-size: clamp(.83rem, .96vw, 1.15rem); color: #ddd6e2; }
+    & .st-list .st-row:is([data-act=st-chopen], [data-act=st-open]):has(> .st-row-v) {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      & > .st-row-n { white-space: normal; overflow-wrap: anywhere; }
+      & > .st-row-v { grid-column: 2; text-align: end; max-width: calc(var(--shop-rail) * .38); }
+      & > .icon { grid-column: 3; grid-row: 1; }
+    }
+    & .st-list .st-row[data-act=st-chopen] > .st-row-n {
+      display: block;
+      &::first-letter { text-transform: uppercase; }
+    }
+    & .st-panel .st-note { color: #eeeaf2; }
+
+    /* A translucent edge wash keeps text readable over both the plain
+       background and the 3D service bay. */
+    & .st-view {
+      grid-column: 1 / -1; grid-row: 2; z-index: 1;
+      margin: 0; padding: 0; border: 0; overflow: visible;
+      background: none; box-shadow: none; align-self: stretch; min-height: 0;
+    }
+    & .st-stage { position: fixed; inset: 0; }
+    & .st-view::after {
+      content: ""; position: fixed; inset: 0; pointer-events: none;
+      background: linear-gradient(to right, #191927f2, #1d1b2bce calc(var(--shop-rail) - 3rem), transparent calc(var(--shop-rail) + 10vw)),
+                  linear-gradient(to bottom, #120e1be6, #120e1b21 21%, transparent 52%, #120e1b44 82%, #120e1bbd);
+    }
+    &:dir(rtl) .st-view::after { transform: scaleX(-1); }
+    & .st-view .bd3-toggle {
+      position: absolute; bottom: var(--shop-bottom, 6.5rem); inset-inline-end: var(--shop-gap); min-height: 2.25rem;
+      max-width: calc(17vw - .4rem);
+      background: #1b1924ef; color: white; border-radius: 0;
+    }
+    & .st-cams {
+      inset-block: auto .1rem; inset-inline: var(--shop-rail) 17%;
+      justify-content: safe center; flex-wrap: nowrap; overflow: auto hidden;
+    }
+    & .st-cams button { min-width: 2.25rem; min-height: 2.25rem; }
+    & :is(.st-msg, .st-basic, .st-model-retry) { z-index: 4; }
+    & :is(.st-msg, .st-basic) { inset-inline: 32% 21%; max-width: 47%; transform: translateY(-50%); }
+    & .st-view > .st-rz { top: 4rem; inset-inline-end: 0; max-height: calc(100% - 15rem); }
+    & .st-view:has(.st-rz) .z-st-facts .vs-card { display: none; }
+
+    & .st-strip {
+      grid-column: 1 / -1; grid-row: 3; z-index: 4;
+      display: flex; flex-direction: row; align-items: center;
+      padding: 0; min-height: 0; max-height: none; gap: .38rem;
+      overflow: hidden; background: none; border: 0; margin: 0;
+    }
+    & .st-strip-h { flex: none; padding: 0; padding-inline-end: .7rem; color: #fff; }
+    & .st-strip .st-allb { width: auto; flex: none; margin: 0; padding: .4rem .7rem; background: var(--shop-base); min-height: 2.55rem; }
+    & .st-strip .st-cars { display: flex; flex-flow: row nowrap; height: auto; min-width: 0; gap: .4rem; overflow: auto hidden; }
+    & .st-strip .st-car { flex: 0 0 clamp(11rem, 13.4vw, 16rem); width: auto; min-height: 3.3rem; padding: .23rem .5rem; }
+    & .st-strip .st-car:not(.is-on) { background: var(--shop-base); }
+    @media (max-width: 1250px) {
+      & .st-strip .st-car { display: grid; grid-template-columns: 3.8rem minmax(0, 1fr); }
+      & .st-strip .st-car-t { display: grid; text-align: start; }
+      & .st-top .st-brand { font-size: 1.28rem; }
+      & .st-top .st-count { font-size: .76rem; }
+    }
+
+    /* Leave labels, units and the Estimate badge intact. The long
+       explanation and upgrade list are available in the original panel. */
+    & .z-st-facts {
+      position: absolute; z-index: 2; inset-inline-end: 0; bottom: 3.7rem;
+      display: block; width: clamp(14.5rem, 21.8vw, 30rem); max-height: 72%;
+      overflow: auto; scrollbar-width: thin; color: #f5f4f5; background: rgb(24 23 32 / 78%);
+      font: 700 clamp(1.04rem, 1.33vw, 1.82rem)/1.16 var(--sg-font-display);
+      font-stretch: 65%; text-transform: uppercase; letter-spacing: .018em;
+    }
+    & .z-st-facts > header {
+      display: grid; background: var(--shop-base); padding: .59rem .93rem; line-height: 1.04;
+      overflow-wrap: anywhere;
+    }
+    & .z-st-facts > header span { order: -1; color: #cecad7; font-size: .86em; }
+    & .z-st-facts .vs-card { display: block; border: 0; padding: .65rem .93rem; font: inherit; background: none; margin: 0; color: inherit; }
+    & .z-st-facts .st-card-k { font: inherit; margin: 0 0 .3em; display: flex; align-items: baseline; justify-content: space-between; color: inherit; }
+    & .z-st-facts :is(.vs-fit, .st-card-s) { display: none; }
+    & .z-st-facts .vs-r { display: grid; grid-template-columns: 1fr auto; gap: .2rem .65rem; padding: .35rem 0; font: inherit; line-height: 1.1; }
+    & .z-st-facts :is(.vs-v, .vs-k, .vs-d) { font: inherit; color: inherit; }
+    & .z-st-facts .vs-bar { grid-column: 1/-1; grid-row: 2; width: auto; height: clamp(.42rem, .92vh, .7rem); background: #ffffff40; border-radius: 0; }
+    & .z-st-facts .vs-bar i { background: #fff; border-radius: 0; }
+    & .z-st-facts .vs-bar b { background: #ff94c3; }
+  }
+}

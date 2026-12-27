@@ -90,6 +90,13 @@ def stage(version):
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / p, dst)
             if p.suffix == '.html': dst.write_bytes(dst.read_bytes().replace(b'\r\n',b'\n'))
+    for asset in ('zema-design.js', 'zema-design.css', 'zema-panels.js', 'zema-panels.css',
+                  'zema-vehicle.js', 'zema-sections.css', 'zema-outfit.css', 'zema-silhouettes.svg',
+                  'zema-studio.css', 'zema-studio.js',
+                  'zema-menu.css', 'zema-settings.js', 'zema-settings.css', 'art/zema-wardrobe.jpg',
+                  'art/zema-progress.jpg', 'art/zema-plane.svg', 'art/zema-palms.svg'):
+        if not (target / 'ui' / asset).is_file():
+            raise ValueError(f'Build is missing a tracked design asset: {asset}')
     for module in ('fork_boot.py', 'fork_channel.py', 'fork_release.py'):
         shutil.copyfile(ROOT / 'fork/desktop' / module, target / 'engine' / module)
     cleanup = release_cleanup(version)

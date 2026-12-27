@@ -37,16 +37,30 @@ jobs:
     timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 90 || 60 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: ${{ runner.os == 'Linux' && '0' || '1' }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
+      - name: Require paired editor checks before packaging
+        if: runner.os == 'Linux'
+        run: |
+          git remote add upstream https://github.com/NotHGM/save-garage.git
+          git fetch --no-tags upstream refs/heads/main:refs/remotes/upstream/main
+          npm ci --ignore-scripts --no-audit --no-fund --prefix fork/desktop/gui
+          google-chrome --version
+          mkdir -p "$RUNNER_TEMP/paired-editor"
+          echo "FORK_SYNC_OUTPUT=$RUNNER_TEMP/paired-editor" >> "$GITHUB_ENV"
       - name: Complete source and fork checks
         shell: bash
         run: |
           set -o pipefail
           python -m pytest tests -q | tee compatibility-tests.txt
           python -m pytest fork/tests -q | tee fork-tests.txt
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            python tools/ui_compatibility.py --release --output "$FORK_SYNC_OUTPUT"
+          fi
           git ls-files 'ui/*.js' 'ui/*.mjs' | while read -r file; do node --check "$file"; done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
@@ -55,6 +69,7 @@ jobs:
           path: |
             compatibility-tests.txt
             fork-tests.txt
+            ${{ runner.temp }}/paired-editor/*.json
   upgrade:
     if: github.repository == 'zemabinks/save-garage' && inputs.test_upgrades
     strategy:

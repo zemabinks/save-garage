@@ -406,7 +406,15 @@ export function create(ctx = {}) {
     if (f) { filter = f.dataset.wdxOcFilter; draw(); toResults(); return; }
     const c = e.target.closest && e.target.closest('[data-wdx-oc-char]');
     if (c) { charFilter = c.dataset.wdxOcChar; const w = charFilter; if (w !== 'both') ensureWho(w).then(() => { cat = {lucia: null, jason: null}; draw(); toResults(); }); else { draw(); toResults(); } return; }
-    if (e.target.closest && e.target.closest('[data-wdx-oc-qclear]')) { q = ''; const i = box.querySelector('[data-wdx-oc-q]'); if (i) i.value = ''; box.querySelector('[data-wdx-oc-qx]').hidden = true; draw(); return; }
+    if (e.target.closest && e.target.closest('[data-wdx-oc-qx]')) {
+      q = '';
+      const i = box.querySelector('[data-wdx-oc-q]');
+      if (i) i.value = '';
+      box.querySelector('[data-wdx-oc-qx]').hidden = true;
+      draw();
+      focusSearch();
+      return;
+    }
     if (e.target.closest && e.target.closest('[data-wdx-oc-addtry]')) { if (HEX8.test(addHash)) tryOn(addHash, curWho()); return; }
     const t = e.target.closest && e.target.closest('[data-wdx-oc-try]');
     if (t) { tryOn(t.dataset.wdxId, t.dataset.wdxWho); }

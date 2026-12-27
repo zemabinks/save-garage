@@ -230,6 +230,7 @@ export function hairMaterial(THREE, shared, {msaa = true, width = 1, taper = 0.3
   m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
   m.name = 'sg_hair';
   m.userData.sgHair = true;
+  m.userData.sgSpec = spec;
   return m;
 }
 
@@ -341,7 +342,7 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
 // a ribbon mesh's level of detail, just before it is drawn (on every copy, as the pointer test): how wide its strands
 // would be on screen at the hair's distance, the share of them drawn (lodShare) and how much wider each is drawn, so
 // the hair covers the same share of the picture at any distance. Answers the share (for tests)
-export function hairLod(THREE) {
+export function hairLod(THREE, fineBeard) {
   const c = new THREE.Vector3();
   return function (renderer, scene, camera, geometry, material) {
     const L = geometry?.userData?.sgLod, U = material?.uniforms;
@@ -353,6 +354,14 @@ export function hairLod(THREE) {
       // perspective: pixels per metre at that depth; orthographic: the same everywhere
       const ppm = camera.isOrthographicCamera ? e[5] * 0.5 * ry : e[5] * 0.5 * ry / Math.max(0.05, -c.z);
       share = lodShare(L.w * (U.sgWidth?.value ?? 1) * ppm);
+    }
+    // At head-and-shoulders distance the usual LOD widens scattered stubble
+    // about tenfold. Keep its actual strands, still subject to the live cap.
+    // A design switch can reuse the same material, so restore its own shine.
+    if (fineBeard && this?.userData?.sgHair === 'beard') {
+      const fine = fineBeard();
+      if (fine) share = 1;
+      if (U.sgSpec) U.sgSpec.value = (material.userData.sgSpec ?? 1) * (fine ? .45 : 1);
     }
     // while the view moves, a big style draws at most its share of LIVE_SEGS; the still picture draws it all
     if (!(U.sgStochastic?.value > 0.5)) share = Math.min(share, L.cap ?? 1);

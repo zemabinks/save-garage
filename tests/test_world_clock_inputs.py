@@ -21,7 +21,10 @@ const input = (world, value) => ({dataset:{world}, value,
   get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); },
   setAttribute(k,v) { this[k] = v; }, closest() { return null; }});
 const hour = input('hour','9'), minute = input('minute','35');
-const $ = id => ({'#w-hour':hour, '#w-min':minute})[id], $$ = () => [hour,minute];
+const warning = {hidden:true}, midnight = input('preset', '');
+midnight.dataset.hour = '0';
+const $ = id => ({'#w-hour':hour, '#w-min':minute, '[data-clock-rewind]':warning})[id];
+const $$ = sel => sel.includes('world-time') ? [midnight] : [hour,minute];
 function edit(field, value) { field.value = value; onWorld(field); }
 edit(hour,'12');
 assert.deepEqual(draft.world.time, {hour:12,minute:35});
@@ -50,9 +53,17 @@ for (const value of ['', '60', '-1', '1.5']) {
 edit(minute,'00');
 assert.equal(minute['aria-invalid'], 'false');
 assert.deepEqual(draft.world.time, {hour:0,minute:0});
+assert.equal(warning.hidden, false);
+assert.equal(midnight['aria-pressed'], 'true');
+edit(minute,'60');
+assert.equal(warning.hidden, true);
+assert.equal(midnight['aria-pressed'], 'false');
+edit(minute,'00');
 edit(hour,'9');
 edit(minute,'35');
 assert.deepEqual(draft.world, {health:80});
+assert.equal(warning.hidden, true);
+assert.equal(midnight['aria-pressed'], 'false');
 """
         result = nodescript.run(['node', '-e', handler + '\n' + script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)

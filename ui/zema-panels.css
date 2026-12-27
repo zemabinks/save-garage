@@ -1,0 +1,385 @@
+/* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE. */
+/* Compact editor. Scope selectors to the active index, including during reflow.
+   Without an index, complex forms use the full width of the themed editor. */
+:root[data-z-mode] #panel :is(.mg3-cards, .pp3-duo, .pp3-cards, .ga3-cars, .wd-layout) {
+  grid-template-columns: minmax(0, 1fr);
+}
+:root[data-z-mode] #panel :is(.mg3-name, .pp3-char-t h3, .ms-ch-head h3, .ga3-car .ga-vcard-title > .nm) {
+  font: 730 1.65rem/1.1 'Archivo SG', sans-serif;
+  font-stretch: 65%; text-transform: uppercase; letter-spacing: 0; color: var(--sg-text-1);
+}
+:root[data-z-mode] #panel :is(.mg3-card, .pp3-field, .ga3-gsec, .wd3-who-row, .ga3-car:not(.is-open), .ms-ch) {
+  border-radius: 0; padding: 0; margin: 0; border: 0; box-shadow: none; background: transparent;
+}
+:root[data-z-mode] #panel .ga-exp-top {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-block: 0 1.35rem;
+  padding: .5rem 0 1rem; border: 0; border-radius: 0; box-shadow: none;
+  border-bottom: 1px solid var(--z-line); background: transparent;
+}
+:root[data-z-mode] #panel .ga-exp-top .note {
+  flex: 1 1 14rem; font-size: .87rem; line-height: 1.38; padding: 0; margin: 0; color: var(--sg-text-2);
+}
+:root[data-z-mode] #panel .ga-exp-top .toggle { font-size: .95rem; min-width: 0; margin: 0; }
+:root[data-z-mode] #panel .ga-exp-top .track, :root[data-z-mode] #panel .exp-state { border-radius: .1rem; }
+:root[data-z-mode] #panel .ga-exp-top .exp-state { padding: .15rem .5rem; }
+:root[data-z-mode] #panel .ga-exp-top.is-on { border-inline-start: .19rem solid #ffe34d; padding-inline-start: .65rem; }
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga-exp-top { gap: .32rem; padding-block-end: .68rem; }
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga-exp-top .note {
+  flex-basis: 100%; hyphens: manual; text-wrap: pretty;
+}
+:root[data-z-mode="wardrobe"] #panel .ga-exp-top { margin-block-end: .5rem; }
+:root[data-z-mode] #panel [data-z-unfold] > :is(div,section) { margin-top: 0; }
+:root[data-z-mode] #panel .mx-head { margin: 0 0 1.2rem; }
+:root[data-z-mode] #panel :is(.mx-page, .mg3, .mg3-cards) { max-width: none; }
+:root[data-z-mode] #panel .field.edited {
+  box-shadow: inset .19rem 0 var(--sg-text-accent); padding-inline-start: .72rem;
+}
+/* Balances. The input reads and validates the application's actual amount.
+   All available quick-add or max buttons share the row below it. */
+:root[data-z-mode="money"] #panel .mg3-card {
+  display: flex; flex-direction: column; align-items: stretch; gap: 1.65rem; max-width: none;
+}
+:root[data-z-mode="money"] #panel .mg3-card > * { margin-block: 0; }
+:root[data-z-mode="money"] #panel .mg3-card-head { justify-content: flex-start; gap: .92rem; }
+:root[data-z-mode="money"] #panel .tier { border-radius: .1rem; font-size: .825rem; background: var(--sg-surface-2); }
+:root[data-z-mode="money"] #panel .mg3-now { display: grid; gap: .34rem; margin: 0; }
+:root[data-z-mode="money"] #panel .mg3-now .fig {
+  color: var(--sg-text-1); text-align: start; font: 790 2.64rem/1.16 'Archivo SG', sans-serif; font-stretch: 91%;
+}
+:root[data-z-mode="money"] #panel .with-unit { display: flex; flex-wrap: wrap; gap: .54rem; }
+:root[data-z-mode="money"] #panel .with-unit input[data-edit="money"] {
+  flex: 1 1 100%; width: 100%; min-width: 0; max-width: none; padding: .55rem .85rem;
+  font: 770 2.45rem/1.2 'Archivo SG', sans-serif; font-stretch: 91%; min-height: 4.25rem;
+  letter-spacing: .006em; font-variant-numeric: tabular-nums;
+}
+:root[data-z-mode="money"] #panel .with-unit .btn { flex: 1 1 6rem; min-height: 2.75rem; }
+:root[data-z-mode="money"] #panel .mg3-over { padding-block-start: .85rem; }
+:root[data-z-mode="money"] #panel .mg3-over summary { font-size: .92rem; font-weight: 500; }
+/* Crew. Keep the three working dials on one line when there is space. */
+:root[data-z-mode="world"] .z-stage:is([data-art="lucia"], [data-art="jason"]) {
+  --z-size: auto 213%; --z-pos: right 50%;
+}
+:root[data-z-mode="world"] .z-backdrop {
+  -webkit-mask-image: linear-gradient(90deg, transparent 49%, #0001 57%, #0005 65%, #000 78%);
+  mask-image: linear-gradient(90deg, transparent 49%, #0001 57%, #0005 65%, #000 78%);
+}
+:root[data-z-mode="world"] #panel .pp3-duo > .pp3-char:not([data-z-off]) { display: block; }
+:root[data-z-mode="world"] #panel .pp3-char-head {
+  margin-bottom: .6rem; padding: .25rem 0 1rem; border-bottom: 1px solid var(--z-line); padding-inline-start: .1rem;
+}
+:root[data-z-mode="world"] #panel .pp3-field-head { flex-direction: column; align-items: start; gap: .35rem; }
+:root[data-z-mode="world"] #panel .pp3-ctl .levels { display: flex; align-items: start; flex-wrap: wrap; gap: 1rem; }
+:root[data-z-mode="world"] #panel .pp3-ctl .levels .lvl { flex: 0 1 auto; min-width: 0; }
+:root[data-z-mode="world"] #panel .stepper {
+  border-radius: 0; background: var(--sg-input-bg); border: 1px solid var(--sg-line-2);
+}
+:root[data-z-mode="world"] #panel .stepper input { border: 0; }
+:root[data-z-mode="world"] #panel .ring-val { font-weight: 660; }
+:root[data-z-mode="world"] #panel .ring-lbl { line-height: 1.23; }
+:root[data-z-mode="world"] #panel .pp3-ctl :is(.row,.link) { margin-block: .6rem; }
+/* Ammo. Each paired label is still available to assistive technology. */
+:root[data-z-mode="ammo"] #panel .mg3-who .section-head { margin: .2rem 0 1.2rem; }
+:root[data-z-mode="ammo"] #panel .mg3-who .mg3-cards { display: grid; gap: 1.52rem; }
+:root[data-z-mode="ammo"] #panel .mg3-who .mg3-ammo {
+  display: grid; align-items: center; column-gap: .5rem; row-gap: .13rem;
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head input" "now input";
+}
+:root[data-z-mode="ammo"] #panel .mg3-ammo .mg3-card-head { grid-area: head; margin: 0; }
+:root[data-z-mode="ammo"] #panel .mg3-ammo .mg3-now { grid-area: now; margin: 0; line-height: 1.38; }
+:root[data-z-mode="ammo"] #panel .mg3-ammo .mg3-now .fig { font-size: 1rem; }
+:root[data-z-mode="ammo"] #panel .mg3-ammo .inputs { grid-area: input; align-self: center; margin: 0; }
+:root[data-z-mode="ammo"] #panel .mg3-ammo .inputs label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+:root[data-z-mode="ammo"] #panel .mg3-ammo .with-unit { gap: .48rem; }
+:root[data-z-mode="ammo"] #panel .mg3-ammo .with-unit input {
+  flex: 0 0 6rem; width: 6rem; min-width: 0; font-size: 1.1rem; min-height: 2.82rem;
+}
+:root[data-z-mode="ammo"] #panel .mg3-ammo > :is(.help,.mg3-wait,.note) { grid-column: 1 / -1; }
+:root[data-z-mode="ammo"] #panel .mg3-ammo .btn { min-width: 3.65rem; }
+:root[data-z-mode="ammo"] .z-stage:is([data-art="lucia"], [data-art="jason"]) { --z-size: auto 130%; --z-pos: right 15%; }
+:root[data-z-mode="ammo"] .z-backdrop {
+  -webkit-mask-image: linear-gradient(90deg, transparent 51%, #0001 60%, #0004 66%, #000 74%);
+  mask-image: linear-gradient(90deg, transparent 51%, #0001 60%, #0004 66%, #000 74%);
+}
+
+
+/* Garage. The index supplies the garage name, while card flags and warnings
+   such as a vehicle being removed or a full garage remain beside the controls. */
+:root[data-z-mode="garage"] #panel :is(.ga3-page, .ga-stage, .ga-own, .ga3-gsec, #ga-mine-body) {
+  display: block; min-width: 0; max-width: none; margin-block: 0;
+}
+:root[data-z-mode="garage"] #panel .ga3-gsec > .ga-gsec-head:not(:has(.new,.ga3-wait)) {
+  position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden;
+}
+:root[data-z-mode="garage"] #panel:not([data-z-capacity]) #ga-sum { display: contents; }
+:root[data-z-mode="garage"] #panel:not([data-z-capacity]) #ga-sum > .ga-hud { display: none; }
+:root[data-z-mode="garage"] #panel .ga3-gsec > .ga-gsec-head { margin: 0 0 .4rem; }
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-cars { display: block; margin: 1.22rem 0 0; padding: 0; }
+:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) :is(.ga-vcard-top, .ga-vcard-body) {
+  display: block; padding: 0; margin: 0; border: 0; min-height: 0;
+}
+:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga-vcard-media {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; background: none;
+  padding: 0; width: auto; height: auto; aspect-ratio: auto; margin: 0 0 .75rem;
+}
+:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga-vcard-media > * { position: static; }
+:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga-vcard-media::after { display: none; }
+:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga-vcard-pic {
+  width: 5.5rem; height: auto; aspect-ratio: 16 / 9; border-radius: 0; flex: none;
+}
+:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga-spot-badge { border-radius: .12rem; }
+:root[data-z-mode="garage"] #panel .ga3-car .ga-vcard-title > .nm { font-size: 2.4rem; line-height: 1.06; }
+:root[data-z-mode="garage"] #panel .ga-vcard-sub { color: var(--sg-text-2); font-size: .85rem; }
+:root[data-z-mode="garage"] #panel .ga-car-meta { width: auto; margin-top: .5rem; }
+:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga3-acts {
+  justify-content: flex-start; display: flex; flex-wrap: wrap; padding: 0; margin-block: .58rem .55rem;
+}
+:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga3-acts .btn { flex: 0 1 auto; min-height: 2.1rem; }
+:root[data-z-mode="garage"] #panel .ga3-full { font-size: .86rem; padding: .6rem 0; line-height: 1.38; }
+.z-workshop { margin: .25rem 0 0; }
+.z-workshop .ga-mod-sec { padding: .24rem 0 .31rem; margin: 0; border: 0; background: none; }
+.z-workshop .ga-mod-sec-head { margin-block-end: .3rem; justify-content: flex-start; gap: .75rem; }
+.z-workshop .ga-mod-sec-head .btn.quiet:not(:hover, :focus-visible) {
+  color: var(--sg-text-1); background: color-mix(in srgb, var(--sg-bg) 82%, transparent);
+}
+.z-workshop .ga-mod-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; }
+.z-workshop .ga-mod-tile { padding: .56rem; background: var(--sg-input-bg); border-radius: 0; }
+.z-workshop .ga-mod-tile.is-on { background: var(--sg-surface-3); box-shadow: inset 0 0 0 1px var(--sg-text-accent); }
+.z-workshop .ga-mod-tile-top { gap: .35rem; }
+.z-workshop .ga-mod-note { color: var(--sg-text-2); font-size: .86rem; line-height: 1.46; }
+.z-workshop .vs-card { margin-block-start: .5rem; }
+.z-workshop .vs-bar { background-color: var(--sg-input-bg); }
+.z-workshop .vs-bar i { background: var(--z-dim); }
+.z-workshop .vs-r { gap: .8rem; min-height: 1.24rem; }
+:root[data-z-mode="garage"] .z-vehicle img { filter: contrast(1.13); }
+:root[data-z-mode="garage"] .z-vehicle img[src="art/vehicles/sandking_4dr-320.webp"] { filter: brightness(.81) contrast(1.06); }
+:root[data-z-mode="garage"] .z-stage[data-art="car"]::after {
+  background: linear-gradient(0deg, var(--sg-bg) -2%, transparent 22%, transparent 83%, var(--sg-bg) 105%);
+}
+/* Wardrobe. The grid uses the original item controls, colour values and previews. */
+:root[data-z-mode="wardrobe"] #panel .wd3-who-row > .wd3-step-h { position: absolute; clip-path: inset(50%); }
+:root[data-z-mode="wardrobe"] #panel .wd3-who-row { margin-bottom: 1.05rem; }
+:root[data-z-mode="wardrobe"] #panel .wd-who {
+  display: grid; gap: .18rem; grid-template-columns: repeat(auto-fit,minmax(min(100%, 11rem), 1fr));
+  width: min(100%, 34rem); margin: 0;
+}
+:root[data-z-mode="wardrobe"] #panel .wd-who-card {
+  justify-self: stretch; width: 100%; max-width: none; min-width: 0; padding: 0;
+  background: var(--sg-surface-2); border: 0; border-radius: 0; color: var(--sg-text-1); text-align: start;
+}
+:root[data-z-mode="wardrobe"] #panel .wd-who-card.is-on { background: var(--z-selected); color: var(--z-ink); }
+:root[data-z-mode="wardrobe"] #panel .wd-who-inner {
+  min-height: 5.15rem; padding: .85rem; display: flex; justify-content: start; gap: .55rem;
+}
+:root[data-z-mode="wardrobe"] #panel .wd-who-card :is(.wd-who-nm, .wd-who-sub) { color: inherit; font-size: .92rem; }
+:root[data-z-mode="wardrobe"] #panel .wd-layout { display: block; margin: 0; }
+:root[data-z-mode="wardrobe"] #panel .wd-main { width: 100%; margin: 0; }
+:root[data-z-mode="wardrobe"] #panel .wd-tools {
+  display: flex; flex-wrap: wrap; gap: .86rem 1.5rem; padding: 0; margin: .5rem 0 .8rem;
+  background: none; box-shadow: none; border: 0;
+}
+:root[data-z-mode="wardrobe"] #panel .wd-tools > .search { flex: 1 1 18rem; max-width: none; }
+:root[data-z-mode="wardrobe"] #panel .wd-tools > .toggle { flex-basis: 100%; }
+:root[data-z-mode="wardrobe"] #panel .wd-tools .track { border-radius: 0; }
+:root[data-z-mode="wardrobe"] #panel .gg3-wlist {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.95rem), 1fr));
+  gap: 1.4rem .8rem;
+}
+:root[data-z-mode="wardrobe"] #panel .gg3-wtile {
+  position: relative; background: none; border: 0; border-radius: 0; padding: 0; gap: .48rem;
+}
+:root[data-z-mode="wardrobe"] #panel .gg3-wtile .gg3-pic {
+  border-radius: 0; border: 0; background: var(--sg-input-bg); display: grid; place-items: center;
+}
+:root[data-z-mode="wardrobe"] #panel .gg3-pic .gg3-img { width: 100%; height: auto; aspect-ratio: 1; }
+:root[data-z-mode="wardrobe"] #panel .gg3-img.is-ic { display: grid; place-items: center; }
+:root[data-z-mode="wardrobe"] #panel .gg3-img.is-ic .icon { width: 48%; height: 48%; opacity: .8; }
+:root[data-z-mode="wardrobe"] #panel .gg3-img:has(.z-illustration) > .icon { display: none; }
+.z-illustration { display: block; width: 100%; height: 100%; filter: brightness(.9) contrast(1.09); }
+:root[data-z-mode="wardrobe"] #panel .gg3-img.is-ic:has(.z-illustration) {
+  background: radial-gradient(ellipse at 50% 56%, #46405563, transparent 71%);
+}
+:root[data-z-mode="wardrobe"] #panel .gg3-nm { font-weight: 580; font-size: .92rem; line-height: 1.3; }
+:root[data-z-mode="wardrobe"] #panel .gg3-body { gap: .15rem; }
+:root[data-z-mode="wardrobe"] #panel .gg3-sw { min-height: 2rem; }
+:root[data-z-mode="wardrobe"] #panel .gg3-chip { border-radius: 50%; }
+:root[data-z-mode="wardrobe"] #panel .gg3-wsws { gap: .42rem; }
+:root[data-z-mode="wardrobe"] #panel .gg3-wtile:is(:focus-within, :has(.gg3-sw:hover)) .gg3-cur:not(:empty) {
+  position: absolute; inset: .15rem .15rem auto; display: block; padding: .18rem .3rem;
+  background-color: #110c1eeb; color: white; font: 520 .81rem/1.26 var(--sg-font-text);
+  overflow-wrap: anywhere; pointer-events: none; z-index: 1;
+}
+:root[data-z-mode="wardrobe"] #panel .gg3-foot { margin: 0; }
+/* Missions. A decorative place image sits behind completed chapters when
+   optional thumbnails are unavailable. Unplayed mission art stays hidden. */
+:root[data-z-mode="missions"] #panel :is(.ms-card, .ms-chip, .ms-pill, .ms-seg, .ms-seg-b) { border-radius: .1rem; }
+:root[data-z-mode="missions"] #panel .ms-ch-head h3 { font-size: 1.72rem; }
+:root[data-z-mode="missions"] #panel .ms-ch-head { align-items: baseline; margin: .4rem 0 1.05rem; }
+:root[data-z-mode="missions"] #panel .ms-ch-c { font-size: .94rem; }
+:root[data-z-mode="missions"] #panel :is(.ms-chip, .ms-seg-b)[aria-pressed=true],
+:root[data-z-mode="missions"] #panel .ms-chip[aria-pressed=true] .ms-chip-n { color: var(--z-ink); background: var(--z-selected); }
+:root[data-z-mode="missions"] #panel .ms-chip-n { font-weight: 630; }
+:root[data-z-mode="missions"] #panel .ms-chip { padding: .4rem .82rem; }
+:root[data-z-mode="missions"] #panel .ms-find { flex: 1 1 12rem; }
+:root[data-z-mode="missions"] #panel .ms-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18.5rem), 1fr)); }
+:root[data-z-mode="missions"] #panel .ms-card-b { padding: .75rem 1rem; gap: .6rem; }
+:root[data-z-mode="missions"] #panel .ms-card-t { font-size: 1.28rem; text-transform: uppercase; }
+:root[data-z-mode="missions"] #panel .ms-band { height: 3.5rem; aspect-ratio: auto; }
+:root[data-z-mode="missions"] #panel .ms-band-n { font-size: 2.55rem; bottom: -.115em; }
+:root[data-z-mode="missions"] #panel .ms-card.is-done .ms-band:not(.has-pic) {
+  background: linear-gradient(0deg, #1d142bc2, #25163326), var(--z-scene, url("art/place-port-gellhorn-1600.webp")) center 56% / cover;
+}
+:root[data-z-mode="missions"] .ms-card:nth-child(6n+1) { --z-scene: url("art/place-leonida-keys-1600.webp"); }
+:root[data-z-mode="missions"] .ms-card:nth-child(6n+2) { --z-scene: url("art/texture-sunset-palms-1600.webp"); }
+:root[data-z-mode="missions"] .ms-card:nth-child(6n+3) { --z-scene: url("art/place-mount-kalaga-1600.webp"); }
+:root[data-z-mode="missions"] .ms-card:nth-child(6n+4) { --z-scene: url("art/extra-vice-city-sign-1600.webp"); }
+:root[data-z-mode="missions"] .ms-card:nth-child(6n+6) { --z-scene: url("art/texture-night-city-1600.webp"); }
+:root[data-z-mode="missions"]:not([data-cv]) #panel .ms-card.is-next { border-color: var(--sg-text-accent); }
+:root[data-z-mode="missions"]:not([data-cv]) #panel .ms-pill.is-next { background: #ffaccb; color: #28182d; }
+
+
+/* Side pages use the same frame. Keep the original headings in the
+   accessibility tree for their labelled regions and the in-page finder. */
+/* Hide only the buttons represented above. A sibling utility, even one
+   inserted asynchronously, keeps the actual native strip in its own place. */
+:root[data-z-view] .z-head[data-z-subtabs] ~ #panel :not([data-z-reading]) > [data-z-mirrored],
+:root[data-z-view] .z-head[data-z-subtabs] ~ #panel :is(.ga-subtabs, .wd3-tabs):not([data-z-reading],:has(> :not([data-z-mirrored]))),
+:root[data-z-view] .z-head[data-z-subtabs] ~ #panel .wd3-what-h:not(:has(button, input, select, a, [tabindex])) { display: none; }
+:root[data-z-view] #panel :is(.pp3-adv-head, .ns-head, .bs-head, .tp-page > .mx-head, .st3-fixes > .section-head) > h2,
+:root:is([data-z-view="trophies"], [data-z-view="completion"], [data-z-view="fix"]) #panel > .section-head > h2 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+:root[data-z-view] .z-head[data-z-badge] ~ #panel > .section-head > .risk,
+:root[data-z-view] .z-head[data-z-badge] ~ #panel :is(.ns-head, .bs-head) > .risk,
+:root[data-z-view] .z-head[data-z-badge] ~ #panel .tp-page > .mx-head > .mx-eyebrow { display: none; }
+:root[data-z-view] #panel :is(.ns-head, .bs-head, .tp-page > .mx-head) { margin: 0 0 1.15rem; }
+:root[data-z-view] #panel :is(.ga-tabs, .wd3-tabs) + * { min-width: 0; }
+:root[data-z-view] #panel :is(.ga3-lead, .wd3-intro, .pp3-adv, .cp3-hero, .st3-fix, .tp-grid .group, .group.bs-sec) {
+  border-radius: .12rem; box-shadow: none; border-color: var(--z-line); background: var(--z-panel);
+}
+:root[data-z-view] #panel :is(.ns-who-card, .bs-code input, .cp3-fold, .ga-mine-bar, .wd3-fold, .pp3-jump a, .pp3-boost, .cp3-trgroup, .st3-fix-card) {
+  border-radius: .12rem;
+}
+:root[data-z-view] #panel .ns-who-card[aria-pressed="true"] { border-color: var(--sg-text-1); }
+:root[data-z-view] #panel .ns-who-card[aria-pressed="true"] :is(.ns-who-nm, .ns-who-now) { color: inherit; }
+:root[data-z-mode="consumables"] #panel .consfield .cons {
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .75rem;
+}
+:root[data-z-mode="consumables"] .consfield h3 {
+  font: 745 1.62rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
+}
+:root[data-z-mode="consumables"] #panel .consfield .cons > li:not(.on) { background: var(--z-panel); }
+:root[data-z-mode="consumables"] #panel .consfield .cons > li { border-radius: .12rem; }
+:root[data-z-mode="consumables"] #panel .cons-ctl { flex-wrap: wrap; }
+:root[data-z-view] #panel .pp3-adv { padding: .85rem 1rem; border-inline-start: .22rem solid var(--sg-sign-yellow-text); }
+:root[data-z-view] #panel :is(.pp3-stats, .pp3-data, .pp3-all, .tp-page, .bs-view) {
+  width: 100%; max-width: none; min-width: 0; margin-inline: 0;
+}
+:root[data-z-view] #panel :is(.pp3-stats, .pp3-data, .pp3-all) > * { min-width: 0; }
+:root[data-z-view] #panel .pp3-sgroup { padding: .45rem 0 1rem; border: 0; background: none; box-shadow: none; }
+:root[data-z-view] #panel .pp3-tools { background: var(--sg-surface-1); padding: .65rem; border-radius: .12rem; }
+:root[data-z-view] #panel .pp3-sgroup .section-head > h3 {
+  font: 720 1.6rem/1.15 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
+}
+:root[data-z-view]:not([data-z-medium]) #panel :is(.pp3-stats, .pp3-data:where([data-pp3-scope="data"]), .pp3-all, .bs-view:where(:not(:has(.is-docked)))) {
+  display: grid; align-items: start; grid-template-columns: minmax(0, var(--z-list)) minmax(0, 1fr); column-gap: var(--z-gap);
+}
+:root[data-z-view]:not([data-z-medium]) #panel .pp3-stats > *,
+:root[data-z-view]:not([data-z-medium]) #panel .pp3-data > :is(.pp3-sgroup, .empty),
+:root[data-z-view]:not([data-z-medium]) #panel .pp3-all > #allrows { grid-column: 2; }
+:root[data-z-view]:not([data-z-medium]) #panel :is(.pp3-stats, .pp3-data, .pp3-all) > .pp3-adv {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem;
+}
+:root[data-z-view]:not([data-z-medium]) #panel .pp3-adv-line { flex: 1 1 22rem; max-width: none; }
+:root[data-z-view]:not([data-z-medium]) #panel .pp3-adv:has(.pp3-more[open]) .pp3-more { flex: 1 0 100%; }
+:root[data-z-view]:not([data-z-medium]) #panel :is(.pp3-stats > .pp3-jump, .pp3-data > .pp3-tools, .pp3-all > .pp3-tools) {
+  grid-column: 1; grid-row: 2 / span 24; position: sticky; top: .8rem; align-self: start;
+  display: flex; flex-direction: column; flex-wrap: nowrap; gap: 0;
+  max-height: max(10rem, calc(100dvh - var(--z-footer) - var(--z-pending) - 1.8rem));
+  overflow: auto; margin: 0; scrollbar-width: thin;
+}
+:root[data-z-view]:not([data-z-medium]) #panel :is(.pp3-data, .pp3-all) > .pp3-tools {
+  gap: .9rem; align-items: stretch; padding: 0; background: none;
+}
+:root[data-z-view]:not([data-z-medium]) #panel .pp3-tools > :is(.pp3-filters, .search) { flex: auto; }
+:root[data-z-view]:not([data-z-medium]) #panel .pp3-jump > a {
+  display: flex; flex: none; justify-content: flex-start; align-items: center; min-height: 2.88rem; padding: .42rem .88rem;
+  font: 440 1.0625rem/1.28 var(--sg-font-text); text-transform: none; letter-spacing: 0; white-space: normal;
+  background: none; color: var(--sg-text-1); border: 0; border-bottom: 1px solid var(--z-line); border-radius: 0;
+}
+:root[data-z-view]:not([data-z-medium]) #panel .pp3-jump > a:is(:hover, :focus-visible) {
+  background: var(--z-selected); color: var(--z-ink); outline-offset: -3px;
+}
+:root[data-z-view]:not([data-z-medium]) #panel .bs-view:not(:has(.is-docked)) > .ns-step { grid-column: 1; grid-row: 2; }
+:root[data-z-view]:not([data-z-medium]) #panel .bs-view:not(:has(.is-docked)) > :is(.ga-exp-top, .bs-sec) { grid-column: 2; margin-top: 0; }
+:root[data-z-view]:not([data-z-medium]) #panel .bs-view:not(:has(.is-docked)) .ns-who { display: grid; grid-template-columns: minmax(0, 1fr); }
+:root[data-z-view="teleport"] #panel .tp-page { padding: 0; background: none; border: 0; box-shadow: none; }
+:root[data-z-view="teleport"] #panel .lm3:not(:fullscreen) { border-radius: .15rem; }
+:root[data-z-view="teleport"] #panel .lm3:not(:fullscreen) :is(.lm3-card, .lm3-panel, .lm3-ctrl) { border-radius: .12rem; }
+
+
+/* Subtabs that already have a complete workspace keep it intact. Use the
+   left column for the live garage summary and the experimental permission. */
+:root[data-z-view="garage"]:not([data-z-mode]) .z-head[data-z-subtabs] ~ #panel > .ga3-page {
+  width: 100%; max-width: none; margin: 0; min-width: 0;
+}
+:root[data-z-view="garage"]:not([data-z-mode]) .z-head[data-z-subtabs] ~ #panel .ga3-page > .mx-head { margin: 0; }
+:root[data-z-view="garage"]:not([data-z-mode]) .z-head[data-z-subtabs] ~ #panel .ga3-page > .mx-head .mx-title,
+:root[data-z-view="garage"]:not([data-z-mode]) .z-head[data-z-subtabs][data-z-badge] ~ #panel .ga3-page > .mx-head .mx-eyebrow {
+  position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+}
+:root[data-z-view="garage"]:not([data-z-mode]) #panel .ga3-page > .mx-head .mx-lead {
+  font: 440 1rem/1.53 var(--sg-font-text); color: var(--sg-text-2); margin: .25rem 0 0;
+}
+:root[data-z-view="garage"]:not([data-z-mode]) #panel .ga3-page .ga3-lead {
+  background: transparent; padding: 0 0 .96rem; border: 0; border-bottom: 1px solid var(--z-line);
+}
+:root[data-z-view="garage"]:not([data-z-mode]) #panel .ga3-lead-t,
+:root[data-z-view="garage"]:not([data-z-mode]) #panel .ga-stage .section-head > :is(h2,h3) {
+  font: 710 1.48rem/1.2 'Archivo SG', sans-serif; font-stretch: 67%; text-transform: uppercase;
+  letter-spacing: 0; max-width: none;
+}
+:root[data-z-view="garage"]:not([data-z-mode]) #panel .ga-stage > .group:not(.st) {
+  box-shadow: none; border: 0; padding: 0; background: none;
+}
+/* A two-column Studio list can leave a value only a few letters wide. */
+:root[data-design="zema"] .st .st-list .st-row:not(.st-layc):has(> .st-row-v) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .4rem;
+}
+:root[data-design="zema"] .st .st-list .st-row:not(.st-layc) > .st-row-v {
+  grid-column: 1; margin: 0; text-align: start; white-space: normal; overflow-wrap: anywhere;
+}
+:root[data-design="zema"] .st .st-list .st-row:not(.st-layc) > .icon { grid-column: 2; grid-row: 1 / span 2; }
+:root[data-z-view="garage"]:not([data-z-mode], [data-z-medium]) .z-head[data-z-subtabs] ~ #panel > .ga3-page {
+  display: grid; align-items: start; grid-template-columns: minmax(0, var(--z-list)) minmax(0, 1fr);
+  grid-template-rows: min-content min-content min-content minmax(0, 1fr); gap: 1.15rem var(--z-gap);
+}
+:root[data-z-view="garage"]:not([data-z-mode], [data-z-medium]) #panel .ga3-page > .ga-stage {
+  grid-column: 2; grid-row: 1 / 5; margin: 0;
+}
+:root[data-z-view="garage"]:not([data-z-mode], [data-z-medium]) #panel .ga3-page > .ga-exp-top {
+  display: grid; margin: 0; padding: .8rem; grid-template-columns: minmax(0, 1fr); border-radius: .12rem;
+  gap: .7rem; font-size: .94rem;
+}
+:root[data-z-view="garage"]:not([data-z-mode], [data-z-medium]) #panel .ga-sum .ga-hud {
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem;
+}
+:root[data-z-view="garage"] #panel .ga-sum .ga-stat { padding: .68rem; border-radius: .12rem; overflow-wrap: anywhere; }
+:root[data-z-view="garage"] #panel :is(.ga3-page > .ga-stage, .ga-stage > .group, .ga3-steps) { min-width: 0; }
+:root[data-z-view="garage"] #panel :is(.ga-card, .ga-card-pic, .ga-tr-car, .ga-tr-box, .ga3-steps, .ga-shared, .ga-ed) {
+  border-radius: .14rem;
+}
+/* Improve contrast through the last input column. Leave game art unfiltered. */
+:root[data-z-mode="money"] .z-backdrop, :root[data-z-mode="consumables"] .z-backdrop {
+  -webkit-mask-image: linear-gradient(90deg, transparent 47%, #0001 57%, #0004 65%, #000 76%);
+  mask-image: linear-gradient(90deg, transparent 47%, #0001 57%, #0004 65%, #000 76%);
+}
+/* The catalogue's first page stays fully laid out. Skip painting distant
+   cards after expansion, retaining their measured sizes for return scroll. */
+:root[data-z-view="garage"] #ga-models .ga-grid > .ga-card:nth-child(n+61) {
+  content-visibility: auto; contain-intrinsic-block-size: auto 16.5rem;
+}
+:root[data-z-view="garage"] #ga-models .ga-list > li:nth-child(n+61) {
+  content-visibility: auto; contain-intrinsic-block-size: auto 5.3rem;
+}

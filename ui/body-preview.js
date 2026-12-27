@@ -290,59 +290,8 @@ function coverSleeves(root, jacket) {
   });
 }
 
-// A heel's shoe mesh already has an arch, but the exported bare foot is flat.
-// Measure the sole below the ball of the foot in shared bind space. This also
-// handles colour/print variants whose filenames are absent from HEELS.
-export function heelDrop(sole, foot) {
-  const gap = foot - sole;
-  return gap > .032 && gap < .15 ? Math.min(.105, gap - .008) : 0;
-}
-
-function fitFeet(root, shoes) {
-  if (!shoes.length) return false;
-  const p = new THREE.Vector3();
-  let fitted = false;
-  root.traverse(o => {
-    if (!o.isSkinnedMesh || ![].concat(o.material).some(look.isSkin)) return;
-    const joint = name => {
-      const i = o.skeleton.bones.findIndex(b => b.name === name);
-      return i < 0 ? null : new THREE.Vector3().setFromMatrixPosition(o.skeleton.boneInverses[i].clone().invert());
-    };
-    const ankle = joint('SKEL_L_Foot'), toe = joint('SKEL_L_Toe0');
-    if (!ankle || !toe || toe.z <= ankle.z) return;
-    const pos = o.geometry.attributes.position;
-    let floor = Infinity, sole = Infinity;
-    for (let i = 0; i < pos.count; i++) {
-      p.fromBufferAttribute(pos, i).applyMatrix4(o.bindMatrix);
-      if (Math.abs(p.z - toe.z) < .04) floor = Math.min(floor, p.y);
-    }
-    for (const shoe of shoes) shoe.traverse(mesh => {
-      if (!mesh.isSkinnedMesh) return;
-      const a = mesh.geometry.attributes.position;
-      for (let i = 0; i < a.count; i++) {
-        p.fromBufferAttribute(a, i).applyMatrix4(mesh.bindMatrix);
-        if (Math.abs(p.z - toe.z) < .05) sole = Math.min(sole, p.y);
-      }
-    });
-    const drop = heelDrop(sole, floor);
-    if (!drop) return;
-    const inverse = o.bindMatrix.clone().invert(), next = pos.clone();
-    for (let i = 0; i < pos.count; i++) {
-      p.fromBufferAttribute(pos, i).applyMatrix4(o.bindMatrix);
-      if (p.y >= ankle.y + .03) continue;
-      const t = THREE.MathUtils.smoothstep(p.z, ankle.z - .01, toe.z + .018) *
-        (1 - THREE.MathUtils.smoothstep(p.y, toe.y, ankle.y + .03));
-      p.y -= drop * t;
-      p.z -= drop * .76 * t;
-      p.applyMatrix4(inverse);
-      next.setXYZ(i, p.x, p.y, p.z);
-    }
-    // Keep the authored split normals and seams on the rest of the leg.
-    o.geometry.setAttribute('position', next);
-    fitted = true;
-  });
-  return fitted;
-}
+// Body and the Outfit Editor share a single bind-space shoe fit.
+export const heelDrop = look.heelDrop;
 
 // Exported helper meshes can push the bounds far beyond the visible figure.
 // Aim at the posed skeleton so the full-body presets and reset agree.
@@ -385,7 +334,7 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
     look.weldSeams(THREE, root);
     look.markInset(THREE, root);
     look.patchTree(THREE, root, look.pieceUniforms(THREE), {base: true});
-    const heels = fitFeet(root, clothes.filter((_, i) => pieces[i].slot === 'feet'));
+    const heels = look.fitFeet(THREE, root, clothes.filter((_, i) => pieces[i].slot === 'feet'));
     viewer.useBase(root, {meshLayers: baked ? {} : C.layers});
     pending.delete(root);
     if (C === player && !baked) referenceRigs.set(player, viewer.base.rest);

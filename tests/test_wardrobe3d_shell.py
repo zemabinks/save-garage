@@ -293,6 +293,7 @@ fire(root, 'click', q('[data-wdx-tab="looks"]')); out.tab = [sh.dataset.wdxFull,
 fire(root, 'click', q('[data-wdx-grip]')); out.grip = sh.dataset.wdxSheet;
 fire(root, 'keydown', q('[data-wdx-grip]'), {key: 'ArrowDown'}); out.down = sh.dataset.wdxSheet;
 fire(root, 'keydown', q('[data-wdx-region="stage"]'), {key: 'Escape'}); out.esc = sh.dataset.wdxSheet;
+out.escaped = [sh.dataset.wdxFull, globalThis.__focus === q('[data-wdx-full-on]')];
 out.inert = [q('[data-wdx-panel-of="browse"]').inert, q('[data-wdx-panel-of="looks"]').inert];
 I.unmount();
 console.log(JSON.stringify(out));''' % json.dumps((WD / 'index.js').as_uri()))
@@ -302,7 +303,31 @@ console.log(JSON.stringify(out));''' % json.dumps((WD / 'index.js').as_uri()))
         self.assertEqual(out['grip'], 'full')
         self.assertEqual(out['down'], 'half')
         self.assertEqual(out['esc'], 'half')
+        self.assertEqual(out['escaped'], ['false', True], 'Escape returns to the page and its open button')
         self.assertEqual(out['inert'], [True, False], 'the other panel is out of the tab order')
+
+    def test_slash_opens_browse_from_looks(self):
+        out = self.run_shell('''
+// The shell fixture does not mount the catalogue. Give its region both search fields.
+const panel = q('[data-wdx-region="browse"]');
+const wardrobe = new El('input', {'data-wdx-q': ''});
+const other = new El('div', {'data-wdx-br-other-host': '', hidden: ''});
+const npc = new El('input', {'data-wdx-oc-q': ''});
+other.append(npc);
+panel.append(wardrobe, other);
+const looks = q('[data-wdx-side-tab="looks"]');
+fire(root, 'click', looks);
+const side = () => q('[data-wdx-side-tab="browse"]').attrs['aria-selected'];
+out.before = side();
+fire(root, 'keydown', q('[data-wdx-region="stage"]'), {key: '/'});
+out.browse = side();
+out.search = globalThis.__focus === wardrobe;
+other.hidden = false;
+fire(root, 'click', looks);
+fire(root, 'keydown', q('[data-wdx-region="stage"]'), {key: '/'});
+out.npc = globalThis.__focus === npc;
+''')
+        self.assertEqual([out['before'], out['browse'], out['search'], out['npc']], ['false', 'true', True, True])
 
 
 class Css(unittest.TestCase):

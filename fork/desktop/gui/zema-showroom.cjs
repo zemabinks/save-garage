@@ -1,0 +1,190 @@
+// Fork regression. One synthetic triangle in memory, no model library or saves.
+// Both paths must assemble the same parked record using the real Showroom.
+'use strict';
+const assert = require('node:assert/strict');
+
+function triangle() {
+  const positions = new Float32Array([-1,0,-1, 1,0,-1, 0,1,1]);
+  const body = Buffer.from(positions.buffer);
+  const json = JSON.stringify({
+    asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],
+    meshes:[{primitives:[{attributes:{POSITION:0},material:0}]}],materials:[{name:'paint_P'}],
+    buffers:[{byteLength:body.length}],bufferViews:[{buffer:0,byteLength:body.length}],
+    accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[-1,0,-1],max:[1,1,1]}]
+  });
+  const description = Buffer.from(json.padEnd(Math.ceil(json.length/4)*4));
+  const header = (...numbers) => {
+    const b = Buffer.alloc(numbers.length*4);
+    numbers.forEach((value,i) => b.writeUInt32LE(value,4*i));
+    return b;
+  };
+  return Buffer.concat([header(0x46546c67,2,28+description.length+body.length,description.length,0x4e4f534a),
+    description,header(body.length,0x004e4942),body]);
+}
+
+module.exports = async function check(start, browser, base) {
+  const requests = [];
+  const {page,enter,finish} = await start(browser, base, true, false, async page => {
+    await page.route(url => url.origin === base.origin &&
+      ['/api/models3d','/viewer3d.js','/mm-hq/'].some(p => url.pathname.startsWith(p)), async route => {
+      const req = route.request(), path = new URL(req.url()).pathname;
+      if (req.method() !== 'GET') return route.fallback();
+      if (path === '/api/models3d') return route.fulfill({json:{assets:null}});
+      if (path === '/viewer3d.js') {
+        const response = await route.fetch({maxRedirects:0});
+        // Observe inputs and resource ownership without replacing any rendering.
+        return route.fulfill({response,body:await response.text() + `
+          window.renderChecks = {builds:[],freed:0,wrong:0};
+          const loadForTest = Showroom.prototype.loadHQ;
+          Showroom.prototype.loadHQ = async function(spec, options) {
+            const input = JSON.stringify(spec);
+            const where = this.host.closest('.z-turntable') ? 'garage' : 'studio';
+            const car = await loadForTest.call(this, spec, options);
+            if (where === 'studio') renderChecks.camera = () => {
+              const {camera, controls, home} = this;
+              const off = camera.position.clone().sub(controls.target);
+              const distance = home.position.distanceTo(home.target);
+              const {width, height} = this.renderer.domElement.getBoundingClientRect();
+              return {width, height, aspect: camera.aspect, distance, zoom: off.length()/distance,
+                lens: camera.view?.enabled ? camera.view.offsetX : 0, direction: off.normalize().toArray()};
+            };
+            let painted = 0;
+            car.traverse(o => {
+              if (!o.userData.mmOwnGeo) return;
+              painted++;
+              if (o.geometry.userData.sgCached) renderChecks.wrong++;
+              o.geometry.addEventListener('dispose', () => renderChecks.freed++);
+            });
+            renderChecks.builds.push({where, input, painted, asset:spec.asset});
+            return car;
+          };`});
+      }
+      requests.push(path);
+      if (path === '/mm-hq/index.json') return route.fulfill({json:{studioIndex:2,
+        cars:{'16186345':'first', '440851d8':'second'}, files:['first.glb', 'second.glb']}});
+      if (path.endsWith('.glb')) return route.fulfill({body:triangle(),contentType:'model/gltf-binary'});
+      if (path.endsWith('_parts.opts.json')) return route.fulfill({json:{labels:{},partGeometry:{}}});
+      if (path.endsWith('.opts.json')) return route.fulfill({json:{factory:{},
+        categories:[{id:1234, group:'body.exhaust', label:'Sample exhaust', options:[1201,1202]}]}});
+      if (path.endsWith('search.json')) return route.fulfill({json:{words:[],lists:[],has:[],cars:[],cats:[]}});
+      return route.fulfill({status:404,json:{error:'not_found'}});
+    });
+  });
+  page.setDefaultTimeout(30000);
+  await page.evaluate(() => {
+    sessionStorage.setItem('mm-hq-ask','0');
+    localStorage.setItem('save-garage-studio-tips','1');
+  });
+  await enter('garage');
+  const ready = async (count,asset) => page.waitForFunction(([count,asset]) =>
+    window.renderChecks?.builds.length >= count && renderChecks.builds.at(-1).asset === asset &&
+    document.querySelectorAll('.z-stage[data-z-model] .z-turntable canvas').length === 1, [count,asset]);
+  await ready(1,'first');
+  assert.equal(await page.locator('.z-spin').isVisible(), false, 'Reduced motion must start still');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.locator('.z-spin[aria-pressed=true]').click();
+  await page.locator('.z-spin[aria-pressed=false]').waitFor();
+  await page.locator('.z-pick').nth(1).click();
+  await ready(2,'second');
+  // An import at exactly the same location must invalidate both viewers.
+  await page.evaluate(() => dispatchEvent(new Event('sg-car-models-installed')));
+  await ready(3,'second');
+  assert.equal(requests.filter(s => s === '/mm-hq/second.glb').length,2);
+  await page.locator('.z-tab[data-z-sub=merge]').click();
+  const record = page.locator('.st .st-car[data-car="v:00001002"]');
+  await record.waitFor();
+  if (await record.getAttribute('aria-pressed') !== 'true') await record.click();
+  await page.waitForFunction(() => renderChecks.builds.some(b => b.where === 'studio' && b.asset === 'second'));
+  const {builds,freed,wrong} = await page.evaluate(() => window.renderChecks);
+  assert.equal(builds.findLast(b => b.where === 'studio' && b.asset === 'second').input, builds[2].input);
+  assert(builds[0].painted > 0 && freed >= 3 && !wrong, 'paint copies must be released independently');
+  assert.equal(await page.locator('.z-turntable canvas').count(),0);
+  assert.equal(await page.locator('.st [data-ge3d-host] canvas').count(),1);
+  const original = page.viewportSize();
+  const camera = async (width,height) => {
+    await page.setViewportSize({width,height});
+    return page.evaluate(async () => {
+      for (let i=0; i<4; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+      return renderChecks.camera();
+    });
+  };
+  const stage = await camera(1440,900);
+  assert.equal(stage.width,1440, 'Studio should use the entire viewport for the live car');
+  assert.equal(stage.height,900);
+  assert(stage.lens < 0, 'Keep the vehicle clear of the parts list');
+  await page.waitForFunction(() => {
+    const rail = document.querySelector('.st .st-rail'), list = document.querySelector('.st .st-list');
+    return rail && list && rail.getBoundingClientRect().bottom <= list.getBoundingClientRect().top + 1
+      && document.querySelectorAll('.st .z-st-facts').length === 1;
+  });
+  assert.equal((await camera(1440,900)).lens,stage.lens, 'A settled frame keeps its lens shift');
+  await camera(1040,940);
+  await page.click('.st-cams [data-do=left]');
+  await page.click('.st-cams [data-do=in]');
+  const tall = await camera(1040,940);
+  const wide = await camera(520,420);
+  assert.equal(wide.lens,0, 'The separate compact stage has no lens shift');
+  assert(tall.zoom < .99, 'Zoom button must change the camera');
+  assert(wide.aspect > 1.5*tall.aspect && wide.distance < tall.distance*.89,
+    'Resizing must refit the car to the new stage');
+  assert(Math.abs(tall.zoom-wide.zoom)<.001, 'Keep the manual zoom');
+  assert(tall.direction.every((v,i)=>Math.abs(wide.direction[i]-v)<.001), 'Keep the manual turn');
+  const again = await camera(1040,940);
+  assert(Math.abs(tall.distance-again.distance)<.001, 'Resizing back must not accumulate drift');
+  await page.click('.st-cams [data-do=reset]');
+  assert(Math.abs((await camera(original.width,original.height)).zoom-1)<.001);
+  // Keep the second option in Favourites without changing the car, even
+  // when the panel redraws between a keyboard press and the next action.
+  await page.click('.st [data-act="st-cat"][data-cat=body]');
+  const row = page.locator('.st [data-act=st-chopen][data-cat="1234"]');
+  await row.hover();
+  await page.waitForFunction(() => {
+    const b = document.querySelector('.st [data-act=st-chopen][data-cat="1234"]');
+    return b?.matches(':hover') && !b.getAnimations({subtree:true}).some(a => a.playState === 'running');
+  });
+  assert.equal(await row.evaluate(b => {
+    const note = b.querySelector('.st-no3d');
+    return note && note.getClientRects().length > 0 && getComputedStyle(note).color === getComputedStyle(b).color;
+  }), true, 'Keep the preview limitation legible on a highlighted row');
+  await page.click('.st [data-act=st-chopen][data-cat="1234"]');
+  const stars = page.locator('.st [data-act=st-fav]');
+  await stars.nth(1).waitFor();
+  const star = stars.nth(1);
+  assert.equal(await star.evaluate(b => b.tagName === 'BUTTON' && !b.parentElement.closest('button')), true,
+    'Favourites must be independent keyboard controls');
+  const w = await star.getAttribute('data-w');
+  const choice = page.locator(`.st [data-act=st-chpick][data-w="${w}"]`);
+  const current = await choice.getAttribute('aria-pressed');
+  assert.equal(current, 'false');
+  await choice.focus();
+  await page.keyboard.press('Tab');
+  for (const [key, pressed] of [['Enter','true'],['Space','false']]) {
+    assert.equal(await star.evaluate(b => b === document.activeElement), true);
+    await page.keyboard.press(key);
+    assert.equal(await star.getAttribute('aria-pressed'), pressed);
+    assert.equal(await choice.getAttribute('aria-pressed'), current);
+    assert.equal(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled(), true);
+  }
+  await page.click('.st [data-act=st-chclose]');
+  // Reopening a search must leave the browser editing the same input.
+  // Detaching on focus can insert the next query before the old one.
+  const search = page.locator('.st [data-st-gq]');
+  await search.fill('rim');
+  await page.click('.st [data-act=st-gclose]');
+  assert.equal(await search.inputValue(), 'rim');
+  await search.fill('bumper');
+  assert.equal(await search.inputValue(), 'bumper');
+  assert.equal(await search.evaluate(el => el === document.activeElement), true);
+  await search.fill('');
+  await page.click('.st [data-act=st-chopen][data-cat="1234"]');
+  await stars.nth(1).click();
+  await page.click('.st [data-act=st-cat][data-cat=merge]');
+  const remove = page.locator('.st .st-fav-box [data-act=st-fav]');
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await remove.count(), 0);
+  assert.equal(await page.locator('.st [data-act=st-cat][data-cat=merge]').evaluate(b => b === document.activeElement), true,
+    'Removing the final favourite must return focus to the current section');
+  await finish();
+  return {sameRecord:true, installedAgain:true, privateBuffersFreed:true, reducedMotion:true};
+};

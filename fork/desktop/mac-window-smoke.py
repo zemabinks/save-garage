@@ -21,7 +21,14 @@ def check(app):
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
         conflicting = folder / 'must-not-be-used'
-        env = dict(os.environ, SAVEGARAGE_PORT=str(port), GARAGEDEV_DATA_DIR=str(folder / 'profile'), SAVEGARAGE_DATA=str(conflicting))
+        profile = folder / 'profile'
+        profile.mkdir()
+        (profile / 'config.json').write_text('{"autoUpdate": false}', encoding='utf-8')
+        env = dict(os.environ, SAVEGARAGE_PORT=str(port), GARAGEDEV_DATA_DIR=str(profile), SAVEGARAGE_DATA=str(conflicting),
+                   HOME=str(folder), CFFIXED_USER_HOME=str(folder))
+        for key in ('SAVEGARAGE_TOKEN', 'SAVEGARAGE_SHELL', 'SAVEGARAGE_UPDATE_TRIAL', 'SAVEGARAGE_UPDATE_CHOSEN',
+                    'SAVEGARAGE_DEV_PREVIEW', 'SAVEGARAGE_DEV_WORKER_KEY', 'GITHUB_TOKEN', 'GH_TOKEN'):
+            env.pop(key, None)
         log = folder / 'window.log'
         with log.open('wb') as output:
             shell = subprocess.Popen([app / 'Contents/MacOS' / info['CFBundleExecutable']], env=env,

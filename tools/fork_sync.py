@@ -69,10 +69,27 @@ def synchronize(upstream=UPSTREAM, verify=None, output=None):
         if verify:
             verify()
         else:
-            run(sys.executable, '-m', 'pytest', 'fork/tests', '-q')
+            # An incoming merge cannot replace the gate or approve its own UI
+            # changes. Reviewed changes to these files must already be on the
+            # fork. Keep the pre-merge gate in charge through publication.
+            protected = ('tools/fork_sync.py', 'tools/ui_compatibility.py', 'fork/ui-review.json',
+                         'fork/desktop/gui', 'fork/tests/test_zema_design.py',
+                         'fork/tests/test_ui_compatibility.py', '.github/workflows/upstream-sync.yml',
+                         '.github/workflows/development-downloads.yml', '.github/workflows/mac-development-fallback.yml')
+            if git('diff', '--name-only', report['enhanced_before'], 'HEAD', '--', *protected).stdout.strip():
+                raise RuntimeError('The merge changed the fork compatibility gate. Review on develop first.')
+            fork_tests = run(sys.executable, '-m', 'pytest', 'fork/tests', '-q', check=False)
+            # Compare both histories even if a failed earlier attempt already
+            # advanced the mirror. The fork tests also supply paired UI evidence.
+            run(sys.executable, 'tools/ui_compatibility.py', '--upstream', tip,
+                '--previous', report['enhanced_before'], '--output', str(output))
+            if fork_tests.returncode:
+                raise RuntimeError('Fork tests failed. See checks.log.')
             run(sys.executable, '-m', 'pytest', 'tests', '-q')
             for name in git('ls-files', 'ui/*.js').stdout.splitlines():
                 run('node', '--check', name)
+        if sha('HEAD') != report['candidate'] or git('status', '--porcelain', '--untracked-files=no').stdout.strip():
+            raise RuntimeError('Candidate changed during verification')
         # Both references move together, only by a fast-forward. A concurrent update rejects this push.
         report['status'] = 'publishing'
         git('push', '--atomic', 'origin', 'HEAD:refs/heads/develop', 'HEAD:refs/heads/enhanced/last-known-working')

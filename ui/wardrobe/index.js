@@ -105,7 +105,7 @@ function shellHtml(who) {
     <header class="wdx-bar" data-wdx-region="bar">
       <button type="button" class="wdx-sb wdx-back" data-wdx-full-off aria-label="Back to the page">${icon('chevron-right')}</button>
       <div class="wdx-who" role="group" aria-label="Lucia or Jason">${b('lucia')}${b('jason')}</div>
-      <button type="button" class="wdx-chars-b" data-wdx-chars aria-haspopup="dialog">${icon('user')}<span class="wdx-chars-bt">Play as another character</span>${exp}</button>
+      <button type="button" class="wdx-chars-b" data-wdx-chars aria-haspopup="dialog" title="Play as another character">${icon('user')}<span class="wdx-chars-bt">Play as another character</span>${exp}</button>
       <span class="wdx-npc-tag" data-wdx-npc-tag hidden>${icon('user')}<span data-wdx-npc-tag-t></span></span>
       <div class="wdx-bar-end">
         <button type="button" class="wdx-quick-on" data-wdx-quick aria-pressed="false" title="No 3D view: faster, like the classic editor">${icon('gauge')}<span>Quick mode</span></button>
@@ -116,8 +116,8 @@ function shellHtml(who) {
         <button type="button" class="wdx-sb wdx-drawer-b" data-wdx-drawer-toggle aria-expanded="false" aria-controls="wdx-side" aria-label="Browse">${icon('search')}</button>
         <button type="button" class="wdx-sb wdx-full-b" data-wdx-full-on aria-label="Open the editor full screen">${icon('zoom')}</button>
         <div class="wdx-more">
-          <button type="button" class="wdx-sb wdx-more-b" data-wdx-more aria-expanded="false" aria-controls="wdx-more-p" aria-label="More" title="More">${icon('dots')}</button>
-          <div class="wdx-more-p" id="wdx-more-p" data-wdx-more-p role="group" aria-label="More" hidden>
+          <button type="button" class="wdx-sb wdx-more-b" data-wdx-more aria-expanded="false" aria-controls="wdx-toolbar-more" aria-label="More" title="More">${icon('dots')}</button>
+          <div class="wdx-more-p" id="wdx-toolbar-more" data-wdx-more-p role="group" aria-label="More" hidden>
             <button type="button" class="wdx-mi wdx-mi-chars" data-wdx-chars aria-haspopup="dialog">${icon('user')}<span>Play as another character</span>${exp}</button>
             <label class="wdx-mi wdx-q">${icon('sparkles')}<span>3D quality</span><select data-wdx-quality aria-label="3D quality"></select></label>
             <button type="button" class="wdx-mi wdx-quick-b" data-wdx-quick aria-pressed="false">${icon('gauge')}<span class="wdx-mi-t"><span>Quick mode</span><span class="wdx-mi-d">No 3D view: faster, like the classic editor</span></span><span class="wdx-mi-sw" aria-hidden="true"></span></button>
@@ -245,11 +245,25 @@ function roveKeys(me, e) {
   items[to].focus();
   return true;
 }
+// Only inspect the ends of the tab order. Large catalogues can have
+// hundreds of controls, and the active sheet changes while it is open.
+function phoneBoundary(sh, back) {
+  const nodes = sh.querySelectorAll('button, input, select, textarea, a[href], summary, [tabindex]');
+  for (let i = back ? nodes.length - 1 : 0; i >= 0 && i < nodes.length; i += back ? -1 : 1) {
+    const el = nodes[i];
+    if (el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[hidden], [inert]') &&
+        el.getClientRects().length && getComputedStyle(el).visibility === 'visible') return el;
+  }
+}
 // the first place to land in an area: Browse's search, the Wearing strip's chip, the 3D view itself, Looks' first button
 function areaTarget(ctx, area) {
   const tabbable = el => el && [...el.querySelectorAll('button, input, select, [tabindex]')].find(x => x.tabIndex >= 0 && !x.disabled && !x.closest('[hidden], [inert]') && x.getClientRects().length);
   if (area === 'stage') return q(ctx, '[data-wdx-canvas]') || tabbable(ctx.region('stage'));
-  if (area === 'browse') return q(ctx, '[data-wdx-q]') || tabbable(ctx.region('browse'));
+  if (area === 'browse') {
+    const other = q(ctx, '[data-wdx-br-other-host]');
+    const input = other && !other.hidden ? '[data-wdx-oc-q]' : '[data-wdx-q]';
+    return q(ctx, input) || tabbable(ctx.region('browse'));
+  }
   if (area === 'wearing') return q(ctx, '[data-wdx-region="wearing"] [data-wdx-b="select"][tabindex="0"]') || tabbable(ctx.region('wearing'));
   return tabbable(q(ctx, '[data-wdx-panel-of="looks"]'));
 }
@@ -831,9 +845,18 @@ function useChar(ctx, who, id, el) {
 // ---- the splitter between the stage and Browse (1.57.0, wardrobeux): drag it, or arrows on it, to give Browse more or
 // less room; kept in ctx.prefs 'browseW' (px), never narrower than 300 px nor squeezing the stage under 360 px
 const SPLIT = {min: 300, stage: 360, step: 24};
+// In the wide Zema editor Browse precedes the stage and Wearing has its own column.
+const sideFirst = sh => !!sh?.matches?.(':root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:is([data-wdx-layout=desktop],[data-wdx-layout=compact]):not([data-wdx-quick=true],[data-wdx-photo=true],[data-wdx-full=true])');
 function splitBounds(ctx) {
   const sh = shell(ctx), w = sh?.getBoundingClientRect?.().width;
   if (!Number.isFinite(w) || w <= 0) return null;
+  if (sideFirst(sh)) {
+    const rail = q(ctx, '.wdx-wearing')?.getBoundingClientRect().width || 0;
+    const gap = parseFloat(getComputedStyle(sh).columnGap) || 0;
+    const rem = parseFloat(getComputedStyle(sh.ownerDocument.documentElement).fontSize) || 16;
+    const min = Math.round(rem * 18.75);
+    return {min, max: Math.max(min, Math.floor(w - rail - 2 * gap - 22.5 * rem))};
+  }
   return {min: SPLIT.min, max: Math.max(SPLIT.min, Math.round(w - SPLIT.stage - 12))};
 }
 function setSplit(ctx, px, save = false) {
@@ -846,15 +869,15 @@ function setSplit(ctx, px, save = false) {
 }
 function splitHandlers(ctx, el) {
   let start = null;
-  const sh = shell(ctx), rtl = () => typeof getComputedStyle === 'function' && getComputedStyle(sh).direction === 'rtl';
+  const sh = shell(ctx), growsRight = () => (typeof getComputedStyle === 'function' && getComputedStyle(sh).direction === 'rtl') !== sideFirst(sh);
   const width = () => q(ctx, '.wdx-side')?.getBoundingClientRect?.().width || 400;
-  const down = e => { if (e.button > 0) return; start = {x: e.clientX, w: width()}; el.setPointerCapture?.(e.pointerId); sh.dataset.wdxSplitting = 'true'; e.preventDefault(); };
-  const move = e => { if (!start) return; const dx = e.clientX - start.x; setSplit(ctx, start.w + (rtl() ? dx : -dx)); };
+  const down = e => { if (e.button > 0) return; start = {x: e.clientX, w: width(), sign: growsRight() ? 1 : -1}; el.setPointerCapture?.(e.pointerId); sh.dataset.wdxSplitting = 'true'; e.preventDefault(); };
+  const move = e => { if (!start) return; setSplit(ctx, start.w + start.sign * (e.clientX - start.x)); };
   const up = () => { if (!start) return; start = null; delete sh.dataset.wdxSplitting; setSplit(ctx, width(), true); };
   const key = e => {
     const b = splitBounds(ctx);
     if (!b) return;
-    const grow = rtl() ? 'ArrowRight' : 'ArrowLeft', shrink = rtl() ? 'ArrowLeft' : 'ArrowRight';
+    const grow = growsRight() ? 'ArrowRight' : 'ArrowLeft', shrink = grow === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight';
     const w = width(), to = e.key === grow ? w + SPLIT.step : e.key === shrink ? w - SPLIT.step : e.key === 'Home' ? b.min : e.key === 'End' ? b.max : null;
     if (to == null) return;
     e.preventDefault();
@@ -868,6 +891,8 @@ function splitHandlers(ctx, el) {
 
 async function setWho(ctx, who) {
   if (!['lucia', 'jason'].includes(who)) return;
+  const request = ctx.dressing = {};
+  const current = () => ctx.dressing === request && !ctx.signal?.aborted && ctx.store.get().who === who;
   const changed = ctx.store.get().who !== who;
   ctx.store.set({who, selected: null, hover: null});
   ctx.bus.emit('char:change', {who});
@@ -875,8 +900,22 @@ async function setWho(ctx, who) {
   syncBar(ctx);
   drawFooter(ctx);
   charsCard(ctx);
-  try { await ctx.data.load(who); await ctx.viewer.setCharacter(who); await ctx.viewer.dress(ctx.store.outfit(who).pieces); } catch (e) { ctx.bus.emit('error', {module: 'index', code: 'load', detail: String(e?.message || e)}); }
-  ctx.browse.refresh();
+  try {
+    await ctx.data.load(who);
+    if (!current()) return;
+    // The first pass may have used only manifest IDs while the character's
+    // catalogue, names and colour groups were still on their way.
+    ctx.builder.refresh?.();
+    await ctx.viewer.setCharacter(who);
+    if (!current()) return;
+    await ctx.viewer.dress(ctx.store.outfit(who).pieces);
+  } catch (e) {
+    if (current()) ctx.bus.emit('error', {module: 'index', code: 'load', detail: String(e?.message || e)});
+    if (current()) ctx.browse.refresh();
+    return false;
+  }
+  if (current()) ctx.browse.refresh();
+  return current();
 }
 
 // 1.60.0 (editpremade): the page's Change it in the Outfit editor on a saved outfit (a ready-made one such as SWAT too)
@@ -975,6 +1014,12 @@ export async function mount(root, host = {}) {
       if (d?.code !== 'load' || d?.module !== 'index') note(ctx, 'Part of the editor had a problem. The rest still works.');
     }),
   );
+  const leaveFull = () => {
+    me.ui.full = false;
+    ctx.prefs.set('full', false);
+    applyUi(ctx);
+    q(ctx, '[data-wdx-full-on]')?.focus();
+  };
   const onClick = e => {
     const t = e.target;
     const w = t.closest?.('[data-wdx-who]');
@@ -1013,7 +1058,7 @@ export async function mount(root, host = {}) {
     if (cg) { q(ctx, '[data-wdx-chars-dlg]')?.close(); ctx.host.goTo?.(cg.dataset.wdxCharsGo, ctx.store.get().who); return; }
     if (t.closest?.('[data-wdx-drawer-toggle]')) { me.ui.drawer = !me.ui.drawer; applyUi(ctx); if (me.ui.drawer) ctx.browse.focusSearch?.(); return; }
     if (t.closest?.('[data-wdx-full-on]')) { me.ui.full = true; ctx.prefs.set('full', true); applyUi(ctx); q(ctx, '[data-wdx-full-off]')?.focus(); return; }
-    if (t.closest?.('[data-wdx-full-off]')) { me.ui.full = false; ctx.prefs.set('full', false); applyUi(ctx); q(ctx, '[data-wdx-full-on]')?.focus(); return; }
+    if (t.closest?.('[data-wdx-full-off]')) { leaveFull(); return; }
     const tab = t.closest?.('[data-wdx-tab]');
     if (tab) {                                                   // a phone's Looks or Browse: the sheet, full screen
       if (sh.dataset.wdxLayout === 'phone' && !me.ui.full) { me.ui.full = true; ctx.prefs.set('full', true); }
@@ -1033,6 +1078,12 @@ export async function mount(root, host = {}) {
   // the editor's keys (CONTRACT.md "index.js"; SHORTCUTS): never while typing, never over a module's own handling
   const onKey = e => {
     const t = e.target, typing = t.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    if (e.key === 'Tab' && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        sh.dataset.wdxFull === 'true' && !t.closest?.('dialog') && t === phoneBoundary(sh, !e.shiftKey)) {
+      e.preventDefault();
+      phoneBoundary(sh, e.shiftKey)?.focus();
+      return;
+    }
     if (e.key === 'F6' && !e.ctrlKey && !e.metaKey && !e.altKey && !t.closest?.('dialog')) {   // the next or previous area
       const list = AREAS.map(a => a[0]).filter(a => a !== 'stage' || sh.dataset.wdxQuick !== 'true'), at = list.indexOf(areaOf(ctx, t));   // goArea opens a phone's sheet or the drawer
       const to = at < 0 ? (e.shiftKey ? list.length - 1 : 0) : (at + (e.shiftKey ? list.length - 1 : 1)) % list.length;
@@ -1061,14 +1112,13 @@ export async function mount(root, host = {}) {
       if (ui.photo) { e.preventDefault(); ctx.lighting.closePhoto(); }
       else if (me.ui.drawer) { e.preventDefault(); me.ui.drawer = false; applyUi(ctx); q(ctx, '[data-wdx-drawer-toggle]')?.focus(); }
       else if (sh.dataset.wdxLayout === 'phone' && ui.sheet === 'full') { e.preventDefault(); setSheet(ctx, 'half'); }
+      else if (sh.dataset.wdxFull === 'true') { e.preventDefault(); leaveFull(); }
       return;
     }
     if (typing) return;
     if (e.key === '/') {
       e.preventDefault();
-      if (sh.dataset.wdxLayout === 'tablet' && !me.ui.drawer) { me.ui.drawer = true; applyUi(ctx); }
-      if (sh.dataset.wdxLayout === 'phone') openPanel(ctx, 'browse');
-      ctx.browse.focusSearch();
+      goArea(ctx, 'browse');
     } else if (e.key === '?') { e.preventDefault(); openKeys(ctx); }
   };
   const onInput = e => { if (e.target.matches?.('[data-wdx-chars-q]')) charsSearch(ctx, e.target); };   // the sheet's search (1.58.0)

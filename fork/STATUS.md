@@ -1,5 +1,15 @@
 # Development checkpoint
 
+## Private candidate · Zema Design
+
+This build keeps the 1.69.1-dev.1 update channel and version. Identify it by the full source commit in the build metadata. It includes the earlier 1.69.1 changes and adds a reversible Zema Design choice in Colours. Default remains available. The [visual guide](ZEMA-DESIGN.md) covers the editor, full menus and supporting screens.
+
+Garage previews use the installed Studio models and the parked vehicle’s parts and paint. The Outfit Editor uses the wardrobe’s existing models, fitted accessories and saved looks. This build also fixes plate feedback, search and keyboard focus, retry visibility, narrow layouts and reduced motion. The existing save, transfer and update safeguards remain in effect.
+
+In the full-screen Studio, the car and service bay share one 3D scene. The wheel and cabin views use the model’s own reference points when available. Choose Simple background for the pink Studio. The vehicle gallery keeps keyboard focus and the selected row in place as the model catalogue arrives. Plate previews batch their layout work during bulk edits.
+
+Run the [paired checks](UI-COMPATIBILITY.md) against both the source and staged editor before distribution. Keep the private comparison archive, test profiles and model libraries outside the package.
+
 ## 1.66.0 · Studio model downloads
 
 Both providers use the in-app installer. Keep one pinned MM-HQ ZIP and the original Ra1nbox URL available to older releases. Check both choices, cross-provider resume, checksum rejection, cache-only downloads and previous-library upgrades before release. The mirror supplies a public file ID and the decryption key stays in the client. Never record ticket URLs in checkpoints or diagnostics.

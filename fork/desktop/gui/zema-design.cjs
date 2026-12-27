@@ -1,0 +1,236 @@
+// Save Garage fork. GPL v3 with the additional terms in NOTICE.
+// Offline exercise of both presentations over the built-in read-only example.
+'use strict';
+const assert = require('node:assert/strict');
+const {chromium} = require('playwright-core');
+const verifyCompatibility = require('./ui-compatibility.cjs');
+
+async function run(base) {
+  const local = new URL(base);
+  assert.equal(local.hostname, '127.0.0.1');
+  assert.equal(local.protocol, 'http:');
+  const browser = await chromium.launch({
+    ...(process.env.SG_CHROMIUM ? {executablePath: process.env.SG_CHROMIUM} : {channel: 'chrome'}),
+    // The test profile is loopback-only. Permit software WebGL on headless CI.
+    args:['--enable-unsafe-swiftshader', '--disable-background-networking']
+  });
+  try {
+    const context = await browser.newContext({viewport: {width: 1320, height: 805},
+      locale: 'en-US', reducedMotion: 'no-preference', colorScheme: 'dark', hasTouch: true});
+    const page = await context.newPage(), errors = [], writes = [];
+    page.setDefaultTimeout(20000);
+    page.on('pageerror', e => errors.push(e.message));
+    await context.route('**/*', route => {
+      const request = route.request(), url = new URL(request.url());
+      if (url.origin !== local.origin) return route.abort();
+      if (request.method() !== 'GET') {
+        writes.push(request.method() + ' ' + url.pathname);
+        return route.abort();
+      }
+      return route.continue();
+    });
+    await require('./plate-previews.cjs')(context, local);
+    const load = async () => {
+      await page.goto(new URL('?editor-example=1', local).href, {waitUntil: 'domcontentloaded'});
+      await page.locator('.hub').waitFor({state: 'attached'});
+    };
+    const mode = () => page.getAttribute('html', 'data-design');
+    const on = () => page.getAttribute('html', 'data-z-view');
+    const expected = async (selector, value) =>
+      page.waitForFunction(([sel, v]) => document.querySelector(sel)?.value === v, [selector, value]);
+    const toggle = async (enabled, button = '#cv-opt-zema') => {
+      await page.click('#cv-pill');
+      assert.deepEqual(await page.locator('#cv-dialog input[name=cv-set]').evaluateAll(ns => ns.map(n => n.value)),
+        ['default', 'protanopia', 'deuteranopia', 'tritanopia', 'high-contrast']);
+      assert.equal(await page.locator('.cv-opt').nth(1).getAttribute('for'), 'cv-opt-zema');
+      await page.click(button);
+      assert.equal(await mode(), enabled ? 'zema' : null);
+      await page.click('#cv-close');
+      await page.locator('#cv-dialog').waitFor({state: 'detached'});
+    };
+    await load();
+    assert.equal(await mode(), null);
+    assert.equal(await page.locator('.z-deck').count(), 0);
+    await toggle(true);
+    assert.equal(await on(), 'overview');
+    // Help and the connection pages keep the live mast. Its drawer must
+    // also work outside the editor and release focus on a design switch.
+    await page.click('.z-foot .z-menu');
+    await page.click('#help-pill');
+    await page.waitForSelector('.help-toc');
+    assert.equal(await page.locator('#mast .z-menu').count(), 1);
+    await page.waitForSelector('.help-toc a[aria-current="location"]');
+    await page.setViewportSize({width: 390, height: 780});
+    await page.waitForSelector('#mast #help-pill[aria-current="page"]');
+    await page.focus('#mast .z-menu');
+    await page.keyboard.press('m');
+    await page.waitForSelector('#find-pill:focus');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#mast .z-menu[aria-expanded="false"]:focus');
+    await toggle(false);
+    assert.equal(await page.locator('#mast .z-menu, html[data-z-outer]').count(), 0);
+    await toggle(true);
+    await page.click('.side-back button');
+    await page.waitForSelector('.z-deck');
+    assert.equal(await page.locator('.z-menu').count(), 1);
+    assert.equal(await page.locator('#mast .z-menu, html[data-z-outer]').count(), 0);
+    await page.setViewportSize({width: 1320, height: 805});
+    const picked = '.z-tile.is-picked';
+    assert.deepEqual(await page.locator('.z-tile').evaluateAll(ns => ns.map(n => n.dataset.tab)),
+      ['world', 'wardrobe', 'garage', 'ammo', 'money', 'completion', 'teleport', 'fix']);
+    // Sample an actual visible picture. A wider DOM rect extends behind its
+    // neighbour and cannot serve as a reliable pointer target.
+    for (const key of ['extras', 'crew', 'progress', 'garage']) {
+      const [x, y] = await page.evaluate(key => {
+        const y = Math.floor(document.querySelector('.z-deck').getBoundingClientRect().bottom / 2);
+        const xs = [];
+        for (let x = 4; x < innerWidth; x += 8)
+          if (document.elementFromPoint(x, y)?.closest('.z-tile')?.dataset.zKey === key) xs.push(x);
+        return [xs[Math.floor(xs.length / 2)], y];
+      }, key);
+      await page.mouse.move(x, y);
+      assert.equal(await page.getAttribute(picked, 'data-z-key'), key);
+      assert.equal(await page.locator('.z-tile').evaluateAll(tiles =>
+        tiles.some(tile => tile.getAnimations().some(a => a.transitionProperty === 'transform'))),
+        false, 'A menu hit target moves after the pointer lands');
+      if (key === 'progress') {
+        await page.mouse.click(x, y);
+        const cards = '.z-progress[open] .z-category';
+        await page.waitForSelector(cards);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        const chosen = () => page.getAttribute(cards + ':focus', 'data-tab');
+        assert.equal(await chosen(), 'completion', 'A stationary cursor changed the new menu selection');
+        await page.hover(cards + '[data-tab=missions]');
+        assert.equal(await chosen(), 'missions');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await chosen(), 'trophies');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector(picked + '[data-z-key=progress]:focus');
+      }
+    }
+    await page.click('.z-this');
+    await page.waitForSelector('.save-head:focus');
+    assert.equal(await page.locator('.z-files-home').count(), 1);
+    await page.click('.z-files-home');
+    await page.waitForSelector(picked + ':focus');
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    await page.focus(picked);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.getAttribute(picked, 'data-tab'), 'money');
+    await page.keyboard.press('Enter');
+    const bank = '.mx-primary input[data-edit="money"]';
+    await page.waitForSelector(bank);
+    assert.equal(await on(), 'money');
+    const original = await page.locator(bank).elementHandle();
+    const initial = await original.inputValue();
+    const draft = String(Number(initial) + 723);
+    await original.fill(draft);
+    await expected(bank, draft);
+    await page.waitForSelector('#pending:not([hidden])');
+    const balance = await page.locator('.z-bank').textContent();
+    assert.equal(balance.replace(/\D/g, ''), draft);
+    const keep = await page.locator('.mx-primary .mg3-over').first().elementHandle();
+    await page.locator('.mx-primary .mg3-over summary').first().click();
+    for (let i = 0; i < 2; i++) {
+      await toggle(false, i === 0 ? '#cv-opt-default' : '#cv-opt-zema');
+      assert.equal(await on(), null);
+      assert.equal(await page.locator('.z-head, .z-rail, .z-stage, [data-z-off], [data-z-unfold]').count(), 0);
+      assert.equal(await keep.evaluate(d => d.open), true);
+      assert.equal(await original.evaluate((el, q) => el === document.querySelector(q), bank), true);
+      assert.equal(await original.inputValue(), draft);
+      await toggle(true);
+      assert.equal(await original.inputValue(), draft);
+      assert.equal(await page.locator('.z-bank').textContent(), balance);
+    }
+    await original.fill('');
+    await toggle(false);
+    assert.equal(await original.inputValue(), '');
+    await toggle(true);
+    assert.equal(await original.inputValue(), '');
+    await original.fill(draft);
+    await page.locator('.z-pick').nth(1).click();
+    assert.equal(await page.isVisible('.mx-more input[data-edit="money"]'), true);
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await original.isVisible(), true);
+    await page.click('.z-menu');
+    for (const id of ['help-pill', 'discord-pill', 'support-pill', 'vip-pill', 'cv-pill', 'ap-pill', 'lang'])
+      assert(await page.isVisible('#' + id), id + ' is accessible in the menu');
+    await page.keyboard.press('Escape');
+    await page.click('.z-find');
+    await page.waitForSelector('#find-q');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#find-dialog', {state: 'hidden'});
+    assert.equal(await on(), 'money');
+    await page.click('.z-back');
+    await page.waitForSelector('.z-deck');
+    await page.locator('.z-tile[data-tab="garage"]').focus();
+    await page.keyboard.press('Space');
+    await page.waitForSelector('.z-tab[data-z-sub="merge"]');
+    assert.equal(await page.locator('.z-tab').count(), await page.locator('.ga-subtabs .ga-tab').count());
+    assert.equal(await page.locator('#pending:not([hidden])').count(), 1);
+    await page.click('.z-back');
+    await page.setViewportSize({width: 520, height: 420});
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.waitForSelector('html[data-z-stack]');
+    // A wrapping flex column can leave the entire second half of a short
+    // screen's menu off the side of the viewport, even with visible nodes.
+    await page.click('.z-menu');
+    await page.waitForSelector('html[data-z-menu] #find-pill:focus');
+    assert(await page.locator('#mast').evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+    await page.locator('#ap-pill').scrollIntoViewIfNeeded();
+    assert(await page.locator('#ap-pill').evaluate(n => {
+      const b = n.getBoundingClientRect();
+      return n.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+    }));
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('html:not([data-z-menu]) .z-deck');
+    await page.tap('.z-tile[data-tab="money"]');
+    assert.equal(await on(), 'overview');
+    await page.tap('.z-tile[data-tab="money"]');
+    await expected(bank, draft);
+    await page.waitForSelector('.z-compact');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.selectOption('.z-compact', {index: 1});
+    await page.waitForSelector('.mx-more input[data-edit="money"]');
+    // At the minimum native frame the pending bar and shortcuts can occupy
+    // over half the viewport. The focused label must stay above both.
+    const focusedTitle = tab => page.waitForFunction(t => {
+      const tile = document.activeElement;
+      if (!tile.matches('.z-tile.is-picked') || tile.dataset.tab !== t) return false;
+      const box = tile.querySelector('.z-word').getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= document.querySelector('.z-foot').getBoundingClientRect().top;
+    }, tab, {timeout: 3000});
+    await page.click('.z-back');
+    await focusedTitle('money');
+    await page.setViewportSize({width: 520, height: 392});
+    await focusedTitle('money');
+    for (const [key, tab] of [['End', 'fix'], ['Home', 'world'], ['ArrowLeft', 'fix']]) {
+      await page.keyboard.press(key);
+      await focusedTitle(tab);
+    }
+    await page.focus('.z-tile[data-tab="money"]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.mx-more input[data-edit="money"]');
+    await page.setViewportSize({width: 1160, height: 800});
+    await page.waitForSelector('.z-rail');
+    assert.equal(await page.isVisible('.mx-more input[data-edit="money"]'), true);
+    // Reopen a fresh page in the same profile. The example is deliberately
+    // ephemeral. Only the design should persist, never the temporary edits.
+    await load();
+    await page.waitForSelector('.z-deck');
+    await page.locator('.z-tile[data-tab=money]').focus();
+    await page.keyboard.press('Enter');
+    await expected(bank, initial);
+    await toggle(false);
+    await load();
+    assert.equal(await mode(), null);
+    await require('./zema-looks.cjs')(page);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+    const report = await verifyCompatibility(browser, local);
+    console.log(JSON.stringify(report));
+  } finally { await browser.close(); }
+}
+
+run(process.argv[2]).catch(e => { console.error(e); process.exitCode = 1; });

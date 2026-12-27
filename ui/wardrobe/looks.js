@@ -161,6 +161,9 @@ export function create(ctx = {}) {
     try { local()?.setItem(key, JSON.stringify({...x, v: 1})); return true; } catch { return false; }
   }
   const mine = () => (read(KEYS.looks, {looks: []}).looks || []).map(l => toLook(l, 'mine', l?.who)).filter(Boolean);
+  // Only the local shelf combines characters. Keep the public list API,
+  // save slots, story outfits and the comparison picker character-specific.
+  const sharedShelf = () => !!body?.closest?.(':root[data-z-outfit]');
   // My looks, kept; when the browser is out of room the oldest pictures go first, then it gives up (false)
   function keepMine(list) {
     let looks = list.slice(0, LOOKS_MAX);
@@ -190,7 +193,7 @@ export function create(ctx = {}) {
       const out = await cache[source][w];
       return out.map(l => (!l.thumb && thumbs.has(l.id) ? {...l, thumb: {url: thumbs.get(l.id)}} : l));
     }
-    if (source === 'mine') return mine().filter(l => l.who === w);
+    if (source === 'mine') return mine().filter(l => l.who === w).map(withThumb);
     if (source === 'favs') return favsOf().looks.map(l => toLook(l, l?.source || 'mine', l?.who)).filter(l => l && l.who === w).map(withThumb);
     if (source === 'recent') return recentOf().looks.map(l => toLook(l, l?.source || 'mine', l?.who)).filter(l => l && l.who === w).map(withThumb);
     return [];
@@ -226,7 +229,7 @@ export function create(ctx = {}) {
     const look = {id, who: w, source: 'mine', name: clean, game: false, tags: [...new Set(tags)].filter(x => TAG_KEYS.has(x)), outfit: o, hd: null, thumb: null, at: Date.now()};
     if (!keepMine([look, ...all])) return '';
     // the picture: what the stage shows now, when it is this outfit
-    if (!outfit || sameAsDraft(o, w)) {
+    if (w === who() && (!outfit || sameAsDraft(o, w))) {
       snap(null).then(url => {
         if (url) { const now = mine(); const i = now.findIndex(x => x.id === id); if (i >= 0) { now[i] = {...now[i], thumb: {url}}; keepMine(now); draw(); } }
       });
@@ -267,11 +270,12 @@ export function create(ctx = {}) {
     if (!l) return '';
     return saveLook(`${l.name} (${t('copy')})`, {tags: l.tags, outfit: l.outfit});
   }
-  // move one of My looks by delta places among the character's looks (drag or Alt+arrows)
+  // Move by the same order the user sees, by drag or Alt+arrows.
   function moveLook(id, delta) {
     const all = mine(), i = all.findIndex(l => l.id === id);
     if (i < 0) return false;
-    const same = all.map((l, j) => [l, j]).filter(([l]) => l.who === all[i].who).map(([, j]) => j);
+    const both = sharedShelf();
+    const same = all.map((l, j) => [l, j]).filter(([l]) => both || l.who === all[i].who).map(([, j]) => j);
     const at = same.indexOf(i), to = same[Math.max(0, Math.min(same.length - 1, at + delta))];
     if (to === undefined || to === i) return false;
     const [x] = all.splice(i, 1);
@@ -348,8 +352,8 @@ export function create(ctx = {}) {
   // a random outfit as one undo step (through the builder): what is pinned and what isn't rolled stays on
   function randomise(opts = {}) {
     const w = WHO.includes(opts.who) ? opts.who : who(), rnd = typeof opts.random === 'function' ? opts.random : Math.random;
-    const groups = pieces(w), o = store?.outfit(w);
-    if (!groups || !o) return false;
+    const o = store?.outfit(w);
+    if (!o) return false;
     const item = id => ctx.data.item(id, w);
     const exp = !!host.experimental?.() && opts.experimental !== false && (opts.experimental === true || !!prefRoll().experimental);
     const owned = !!opts.owned, keepHair = opts.keepHair !== false;
@@ -358,6 +362,31 @@ export function create(ctx = {}) {
     if (keepHair && (all || !opts.slots.includes('hair'))) roll.delete('hair');
     const gOf = p => groupOf(item(p.id));
     const pinned = o.pieces.filter(p => p.pinned);
+    if (opts.coloursOnly) {
+      // Recolour the exact garments. Keep locks, pins, wear states and the
+      // outfit slot intact, and do not infer permission for experimental kits.
+      const taken = new Set(o.pieces.map(p => p.id));
+      let n = 0;
+      const pieces = o.pieces.map(p => {
+        const from = item(p.id);
+        if (p.pinned || !from?.model || !from.slot || !roll.has(gOf(p))) return p;
+        const options = (from.colours || []).map(item).filter(it =>
+          it && it.model === from.model && it.slot === from.slot && it.part === from.part &&
+          !taken.has(it.id) && (!owned || it.owned === true) &&
+          (!p.state || ctx.builder?.wearStates?.({id: it.id}, w)?.includes(p.state)) &&
+          ['safe', 'added'].includes(ctx.builder?.status?.(it.id, w)));
+        if (!options.length) return p;
+        const id = options[Math.min(options.length - 1, Math.floor(rnd() * options.length))].id;
+        taken.add(id); n++;
+        return {...p, id};
+      });
+      if (!n) { toast('Nothing fits these choices. Try fewer limits.'); return false; }
+      const changed = ctx.builder.apply({type: 'load', who: w, outfit: {...o, pieces}});
+      if (changed) emit('announce', {text: n === 1 ? 'Randomised: 1 piece changed.' : `Randomised: ${n} pieces changed.`});
+      return !!changed;
+    }
+    const groups = pieces(w);
+    if (!groups) return false;
     for (const p of pinned) { const g = gOf(p); roll.delete(g); if (g === 'full') { roll.delete('tops'); roll.delete('bottoms'); } if (g === 'tops' || g === 'bottoms') roll.delete('full'); }
     // a one-piece and separates never together: a full roll picks one of the two; a worn one-piece comes off with a
     // rolled top or bottoms (and both are rolled then)
@@ -413,19 +442,25 @@ export function create(ctx = {}) {
   }
   // Randomise's choices, kept in the page's preferences
   const ROLL_DEFAULT = {locked: [], sameColour: false, owned: false, experimental: false, keepHair: true};
+  function surprise(mode) {
+    if (!['calm', 'wild', 'colours'].includes(mode)) return false;
+    const prefs = prefRoll();
+    return randomise({owned: prefs.owned, keepHair: prefs.keepHair, experimental: mode === 'wild' && prefs.experimental,
+      sameColour: mode === 'calm', coloursOnly: mode === 'colours'});
+  }
   const prefRoll = () => { const p = ctx.prefs?.get('looks.roll', null); return p && typeof p === 'object' ? {...ROLL_DEFAULT, ...p, locked: Array.isArray(p.locked) ? p.locked : []} : {...ROLL_DEFAULT}; };
   const setRoll = patch => ctx.prefs?.set('looks.roll', {...prefRoll(), ...patch});
 
   // ---- pictures (viewer.renderTo)
   const sameAsDraft = (o, w) => { const d = store?.outfit(w); return !!d && d.pieces.map(p => p.id).sort().join() === o.pieces.map(p => p.id).sort().join(); };
   // a PNG blob -> a small WebP (else PNG) data URL, cover-fitted
-  async function shrink(blob) {
+  async function shrink(blob, large = false) {
     if (!blob || typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
     try {
       const bmp = await createImageBitmap(blob), c = document.createElement('canvas');
-      c.width = THUMB.w; c.height = THUMB.h;
-      const g = c.getContext('2d'), s = Math.max(THUMB.w / bmp.width, THUMB.h / bmp.height);
-      g.drawImage(bmp, (THUMB.w - bmp.width * s) / 2, (THUMB.h - bmp.height * s) / 2, bmp.width * s, bmp.height * s);
+      c.width = THUMB.w * (large ? 2 : 1); c.height = THUMB.h * (large ? 2 : 1);
+      const g = c.getContext('2d'), s = Math.max(c.width / bmp.width, c.height / bmp.height);
+      g.drawImage(bmp, (c.width - bmp.width * s) / 2, (c.height - bmp.height * s) / 2, bmp.width * s, bmp.height * s);
       bmp.close?.();
       const url = c.toDataURL('image/webp', 0.82);
       return url.startsWith('data:image/webp') ? url : c.toDataURL('image/png');
@@ -437,8 +472,14 @@ export function create(ctx = {}) {
   async function render(pcs, w = THUMB.w * 2, h = THUMB.h * 2) {
     const v = ctx.viewer;
     if (!v?.renderTo) return null;
-    if (pcs) await v.dress(pcs);
-    return v.renderTo(w, h, {transparent: true, scale: 1});
+    const outfit = w === THUMB.w * 2 && !!body?.closest?.(':root[data-z-outfit]');
+    const person = who(), file = lastFile;
+    if (outfit) v.holdPose?.(true);
+    try {
+      if (pcs) await v.dress(pcs);
+      if (outfit && (!alive || person !== who() || file !== lastFile)) return null;
+      return await v.renderTo(w, h, {transparent: true, scale: outfit ? 2 : 1, outfit});
+    } finally { if (outfit) v.holdPose?.(false); }
   }
   const snap = pcs => job(async () => shrink(await render(pcs)));
   const putBack = () => ctx.viewer?.dress?.(store?.outfit(who()).pieces || []);
@@ -459,20 +500,24 @@ export function create(ctx = {}) {
   }
   // "Make pictures": the section's shown looks without one, dressed and rendered in turn, then the draft back on
   async function makePictures(looks) {
-    const todo = looks.filter(l => !l.thumb && !thumbs.has(l.id)).slice(0, PICTURES_AT_ONCE);
+    const w = who(), file = lastFile;
+    const todo = looks.filter(l => (!l.who || l.who === w) && !l.thumb && !thumbs.has(l.id)).slice(0, PICTURES_AT_ONCE);
     if (!todo.length || view.busy) return 0;
     let n = 0;
     view.busy = 'pictures';
     draw();
     for (const l of todo) {
-      if (!alive || view.busy !== 'pictures') break;
+      if (!alive || view.busy !== 'pictures' || w !== who() || file !== lastFile) break;
       setStatus(`Making pictures: ${n + 1} of ${todo.length}`);
-      const url = await job(async () => shrink(await render(l.outfit.pieces)));
+      const url = await job(async () => w === who() && file === lastFile && view.busy === 'pictures' ?
+        shrink(await render(l.outfit.pieces), !!body?.closest?.(':root[data-z-outfit]')) : null);
+      if (!alive || w !== who() || file !== lastFile) break;
       if (url) { thumbs.set(l.id, url); n++; }
       else if (n === 0) break;                          // no picture at all: the 3D view isn't there
     }
-    await job(async () => putBack());
+    if (w === who() && file === lastFile) await job(async () => w === who() && file === lastFile && putBack());
     view.busy = '';
+    if (!alive || w !== who() || file !== lastFile) { setStatus(''); draw(); return n; }
     setStatus(n ? (n === 1 ? 'Made 1 picture.' : `Made ${n} pictures.`) : 'Pictures need the 3D view, which isn’t ready yet.');
     draw();
     return n;
@@ -525,17 +570,27 @@ export function create(ctx = {}) {
     const url = l.thumb?.url || thumbs.get(l.id);
     return `<span class="wdx-lk-pic">${url && SAFE_URL.test(url) ? `<img src="${esc(url)}" alt="" decoding="async" loading="lazy">` : SILHOUETTE}</span>`;
   }
+  // Match the displayed pieces and how they are worn, independent of slot or name.
+  const outfitKey = outfit => (outfit?.pieces || []).map(p => `${p.id}:${p.state || ''}:${+!!p.hidden}`).sort().join();
+  function markWorn() {
+    if (!body?.querySelectorAll) return;
+    const key = outfitKey(store?.outfit(who()));
+    for (const card of body.querySelectorAll('[data-wdx-z-outfit-key]')) {
+      card.toggleAttribute('data-wdx-z-worn', !!key && card.dataset.wdxLkWho === who() && key === card.dataset.wdxZOutfitKey);
+    }
+  }
   function cardHtml(l, sec) {
     const fav = isFavourite('look', l.id), isMine = l.source === 'mine' && sec === 'mine';
     // game text and the player's own names are never translated; ours ("Wearing now", "Outfit slot 3") are
     const nm = !l.name ? '<span>Untitled look</span>' : l.game || l.source === 'mine' ? `<span data-no-i18n>${esc(l.name)}</span>` : `<span>${esc(l.name)}</span>`;
     const tags = l.tags.filter(k => k !== 'story').map(k => `<span class="wdx-lk-tag">${esc(STYLE_TAGS.find(x => x[0] === k)[1])}</span>`).join('');
     const editing = view.rename === l.id;
-    return `<li class="wdx-lk-card" data-wdx-lk-id="${esc(l.id)}"${isMine ? ' draggable="true"' : ''}>
+    return `<li class="wdx-lk-card" data-wdx-lk-id="${esc(l.id)}" data-wdx-lk-who="${l.who}" data-wdx-z-outfit-key="${esc(outfitKey(l.outfit))}"${isMine ? ' draggable="true"' : ''}>
       ${editing ? `<form class="wdx-lk-rename" data-wdx-lk-rename="${esc(l.id)}">${picHtml(l)}<label class="wdx-lk-field"><span class="vh">New name</span><input type="text" maxlength="60" value="${esc(l.name)}" data-wdx-lk-newname data-no-i18n></label>
         <span class="wdx-lk-row"><button type="submit" class="btn small primary">Rename</button><button type="button" class="btn small quiet" data-wdx-lk-act="rename-cancel">Cancel</button></span></form>`
     : `<button type="button" class="wdx-lk-wear" data-wdx-lk-act="wear" title="Wear this look">${picHtml(l)}<span class="wdx-lk-txt"><span class="wdx-lk-name">${nm}</span>
-        <span class="wdx-lk-meta"><span>${countText(l.outfit.pieces.length)}</span>${l.hd ? `<span>HD ${mb(l.hd.bytes)}</span>` : ''}</span>${tags ? `<span class="wdx-lk-tags">${tags}</span>` : ''}</span></button>
+        <span class="wdx-lk-meta"><span class="wdx-z-lk-person" data-no-i18n>${l.who === 'jason' ? 'Jason' : 'Lucia'} · </span><span>${countText(l.outfit.pieces.length)}</span>${l.hd ? `<span>HD ${mb(l.hd.bytes)}</span>` : ''}</span>${tags ? `<span class="wdx-lk-tags">${tags}</span>` : ''}</span>
+        <span class="wdx-z-lk-action"><span>Put it on</span><span>${ICON('check')}<span>Wearing now</span></span></span></button>
       <span class="wdx-lk-tools">
         <button type="button" class="wdx-lk-tool" data-wdx-lk-act="fav" aria-pressed="${fav}" title="${fav ? 'Remove from favourites' : 'Add to favourites'}">${ICON('heart')}<span class="vh">Favourite</span></button>
         <button type="button" class="wdx-lk-tool" data-wdx-lk-act="compare" title="Compare with what you’re wearing">${ICON('pair')}<span class="vh">Compare</span></button>
@@ -623,13 +678,14 @@ export function create(ctx = {}) {
 
   async function sectionHtml(sec) {
     const w = who();
-    let looks = await list(sec, w);
+    const mixed = sec === 'mine' && sharedShelf();
+    let looks = mixed ? mine().map(withThumb) : await list(sec, w);
     const total = looks.length;
     let top = '';
     if (sec === 'story' || sec === 'mine') {
       top += `<label class="wdx-lk-field wdx-lk-find"><span class="vh">Find a look</span><input type="search" placeholder="Find a look" value="${esc(view.q)}" data-wdx-lk-q></label>`;
       const q = view.q.trim().toLowerCase();
-      if (q) looks = looks.filter(l => l.name.toLowerCase().includes(q) || t(l.name).toLowerCase().includes(q));
+      if (q) looks = looks.filter(l => l.name.toLowerCase().includes(q) || t(l.name).toLowerCase().includes(q) || (mixed && l.who.includes(q)));
     }
     if (sec === 'mine' && total) {
       const used = STYLE_TAGS.filter(([k]) => looks.some(l => l.tags.includes(k)));
@@ -637,9 +693,17 @@ export function create(ctx = {}) {
       if (view.tag) looks = looks.filter(l => l.tags.includes(view.tag));
     }
     if (sec === 'mine' && view.removed) top += `<p class="wdx-lk-undo" role="status"><span>Look deleted.</span> <button type="button" class="btn small quiet" data-wdx-lk-act="undo-delete">Undo</button></p>`;
-    if ((sec === 'story' || sec === 'save') && looks.length && ctx.viewer?.renderTo) {
-      const need = looks.slice(0, view.shown).some(l => !l.thumb && !thumbs.has(l.id));
-      if (need || view.busy === 'pictures') top += `<button type="button" class="btn small quiet wdx-lk-pics" data-wdx-lk-act="${view.busy === 'pictures' ? 'stop-pictures' : 'pictures'}">${ICON('image')}<span>${view.busy === 'pictures' ? 'Stop making pictures' : 'Make pictures'}</span></button>`;
+    if ((sec === 'story' || sec === 'save' || sec === 'mine') && looks.length && ctx.viewer?.renderTo) {
+      const need = looks.slice(0, view.shown).filter(l => !l.thumb && !thumbs.has(l.id));
+      if (view.busy === 'pictures') {
+        top += `<button type="button" class="btn small quiet wdx-lk-pics" data-wdx-lk-act="stop-pictures">${ICON('image')}<span>Stop making pictures</span></button>`;
+      } else if (need.length && !view.busy) {
+        const named = mixed && looks.some(l => l.who !== w);
+        for (const person of new Set(need.map(l => l.who))) {
+          const label = named ? `<span data-no-i18n> · ${person === 'jason' ? 'Jason' : 'Lucia'}</span>` : '';
+          top += `<button type="button" class="btn small quiet wdx-lk-pics${sec === 'mine' ? ' wdx-z-lk-generate' : ''}" data-wdx-lk-act="pictures" data-wdx-lk-for="${person}">${ICON('image')}<span>Make pictures</span>${label}</button>`;
+        }
+      }
     }
     let items = '';
     if (sec === 'favs' || sec === 'recent') {
@@ -655,15 +719,15 @@ export function create(ctx = {}) {
     const listHtml = shown.length ? `<ul class="wdx-lk-cards" data-wdx-lk-list="${sec}" data-wdx-rove="lk-${sec}">${shown.map(l => cardHtml(l, sec)).join('')}</ul>` : '';
     const more = looks.length > shown.length ? `<button type="button" class="btn small quiet wdx-lk-more" data-wdx-lk-act="more">Show more (${looks.length - shown.length} left)</button>` : '';
     const none = !shown.length && !items ? `<p class="wdx-lk-empty">${view.q && total ? 'No look matches that.' : esc(empty[sec])}</p>` : '';
-    return {html: top + listHtml + more + items + none + (sec === 'favs' ? backupHtml() : ''), count: total + (sec === 'favs' ? favourites('item', w).length : 0)};
+    return {shown, html: top + listHtml + more + items + none + (sec === 'favs' ? backupHtml() : ''), count: total + (sec === 'favs' ? favourites('item', w).length : 0)};
   }
 
   function actionsHtml() {
     const draftEmpty = !(store?.outfit(who()).pieces.length);
     return `<div class="wdx-lk-acts" role="toolbar" aria-label="Looks" data-wdx-rove="lk-acts">
-      <button type="button" class="btn small" data-wdx-lk-act="save-open" aria-expanded="${view.panel === 'save'}" ${draftEmpty ? 'disabled title="Put something on first."' : ''}>${ICON('plus')}<span>Save this look</span></button>
+      <button type="button" class="btn small" data-wdx-lk-act="save-open" aria-expanded="${view.panel === 'save'}"${view.panel === 'save' ? ' aria-controls="wdx-lk-panel"' : ''} ${draftEmpty ? 'disabled title="Put something on first."' : ''}>${ICON('plus')}<span>Save this look</span></button>
       <span class="wdx-lk-split">
-        <button type="button" class="btn small" data-wdx-lk-act="roll">${ICON('sparkles')}<span>Randomise</span></button><button type="button" class="btn small wdx-lk-caret" data-wdx-lk-act="roll-open" aria-expanded="${view.panel === 'roll'}" aria-controls="wdx-lk-panel" title="Randomise options">${ICON('chevron-down')}<span class="vh">Randomise options</span></button>
+        <button type="button" class="btn small" data-wdx-lk-act="roll">${ICON('sparkles')}<span>Randomise</span></button><button type="button" class="btn small wdx-lk-caret" data-wdx-lk-act="roll-open" aria-expanded="${view.panel === 'roll'}"${view.panel === 'roll' ? ' aria-controls="wdx-lk-panel"' : ''} title="Randomise options">${ICON('chevron-down')}<span class="vh">Randomise options</span></button>
       </span>
       <button type="button" class="btn small" data-wdx-lk-act="compare-save">${ICON('pair')}<span>Compare</span></button>
     </div>`;
@@ -691,23 +755,47 @@ export function create(ctx = {}) {
     return '';
   }
 
-  let drawing = 0;
+  let drawing = 0, selection = 0, visibleLooks = [];
   // the rail again (the open section's list is read fresh); focus stays where it was
   async function draw() {
     if (!body || !alive) return;
-    const n = ++drawing, act = typeof document !== 'undefined' ? document.activeElement : null;
-    const keep = act && body.contains(act) ? focusKey(act) : null;
+    const n = ++drawing;
     const counts = {};
     const sec = view.open;
-    let inner = '';
-    if (sec) { const s = await sectionHtml(sec); inner = s.html; counts[sec] = s.count; }
+    const section = sec && await sectionHtml(sec);
     if (n !== drawing || !body) return;
+    if (sec) counts[sec] = section.count;
+    visibleLooks = section?.shown || [];
+    const inner = section?.html || '';
+    // A picture, a catalogue update or a design switch may finish while
+    // someone is typing. Capture the live form just before replacement.
+    const act = typeof document !== 'undefined' ? document.activeElement : null;
+    const keep = act && body.contains(act) ? focusKey(act) : null;
+    const typed = keep && act.matches('input[type="search"], input[type="text"]') ?
+      [act.selectionStart, act.selectionEnd] : null;
+    const save = body.querySelector('[data-wdx-lk-name]')?.value;
+    const tags = [...body.querySelectorAll('[data-wdx-lk-newtag]:checked')].map(x => x.value);
+    const rename = body.querySelector('[data-wdx-lk-rename]');
+    const edited = rename?.querySelector('[data-wdx-lk-newname]')?.value;
     body.innerHTML = `${actionsHtml()}${panelHtml()}<p class="wdx-lk-status" role="status" data-wdx-lk-status>${esc(view.status || '')}</p>
       ${SOURCES.map(([k, lb]) => `<section class="wdx-lk-sec" data-wdx-lk-sec="${k}">
         <h3 class="wdx-lk-h"><button type="button" class="wdx-lk-head" data-wdx-lk-act="open" aria-expanded="${sec === k}" aria-controls="wdx-lk-${k}">${ICON(sec === k ? 'chevron-down' : 'chevron-right')}<span class="wdx-lk-si">${ICON(SOURCE_ICONS[k] || 'list')}</span><span>${esc(lb)}</span>${counts[k] ? `<span class="wdx-lk-count">${counts[k]}</span>` : ''}</button></h3>
         <div class="wdx-lk-list" id="wdx-lk-${k}" ${sec === k ? '' : 'hidden'}>${sec === k ? inner : ''}</div>
       </section>`).join('')}`;
-    if (keep) { const x = body.querySelector(keep); if (x) { x.focus({preventScroll: true}); if (x.matches('input[type="search"], input[type="text"]')) { const v = x.value.length; try { x.setSelectionRange(v, v); } catch { /* not a text box */ } } } }
+    markWorn();
+    const name = body.querySelector('[data-wdx-lk-name]');
+    if (name && save !== undefined) {
+      name.value = save;
+      for (const tag of body.querySelectorAll('[data-wdx-lk-newtag]')) tag.checked = tags.includes(tag.value);
+    }
+    const edit = body.querySelector('[data-wdx-lk-rename]');
+    if (edit && edited !== undefined && edit.dataset.wdxLkRename === rename.dataset.wdxLkRename)
+      edit.querySelector('[data-wdx-lk-newname]').value = edited;
+    if (keep) {
+      const x = body.querySelector(keep);
+      x?.focus({preventScroll: true});
+      if (typed) x?.setSelectionRange?.(...typed);
+    }
   }
   function focusKey(x) {
     const id = x.closest('[data-wdx-lk-id]')?.dataset.wdxLkId, item = x.closest('[data-wdx-lk-item]')?.dataset.wdxLkItem;
@@ -727,7 +815,26 @@ export function create(ctx = {}) {
     const id = node.closest('[data-wdx-lk-id]')?.dataset.wdxLkId;
     if (!id) return null;
     const src = node.closest('[data-wdx-lk-sec]')?.dataset.wdxLkSec || 'mine';
-    return (await list(src)).find(l => l.id === id) || find(id);
+    const w = node.closest('[data-wdx-lk-id]').dataset.wdxLkWho || who();
+    return (await list(src, w)).find(l => l.id === id) || find(id, w);
+  }
+  // Resolve a mixed card against its own character. A late catalogue or
+  // model load cannot overwrite a newer selection, edit or file.
+  async function activate(node, action) {
+    const run = ++selection, file = lastFile, current = () => alive && run === selection && file === lastFile && !ctx.signal?.aborted;
+    const look = action === 'pictures' ? null : await lookOf(node);
+    const w = look?.who || node.dataset.wdxLkFor;
+    if (!current() || !WHO.includes(w)) return;
+    const shown = visibleLooks;
+    if (w !== who()) {
+      if (!sharedShelf() || !ctx.setWho) return;
+      const change = ctx.setWho(w);
+      const draft = store.outfit(w);
+      if (!await change || !current() || w !== who() || store.outfit(w) !== draft) return;
+    }
+    if (action === 'pictures') await makePictures(shown);
+    else if (action === 'compare') compare(prefCmp(), {a: look});
+    else wear(look);
   }
   async function onClick(e) {
     const b = e.target.closest?.('[data-wdx-lk-act], [data-wdx-lk-tag]');
@@ -740,9 +847,8 @@ export function create(ctx = {}) {
       view.open = view.open === k ? null : k; view.q = ''; view.tag = ''; view.shown = PAGE; view.rename = null;
       ctx.prefs?.set('looks.open', view.open || '');
       draw();
-    } else if (a === 'wear') wear(await lookOf(b));
+    } else if (a === 'wear' || a === 'compare' || a === 'pictures') await activate(b, a);
     else if (a === 'fav') { const l = await lookOf(b); if (l) favourite('look', l, !isFavourite('look', l.id)); }
-    else if (a === 'compare') { const l = await lookOf(b); if (l) compare(prefCmp(), {a: l}); }
     else if (a === 'hd') showHd(await lookOf(b));
     else if (a === 'more-tools') { const id = b.closest('[data-wdx-lk-id]').dataset.wdxLkId; view.more = view.more === id ? null : id; draw(); }
     else if (a === 'rename') { view.more = null; view.rename = b.closest('[data-wdx-lk-id]').dataset.wdxLkId; await draw(); body.querySelector('[data-wdx-lk-newname]')?.select(); }
@@ -751,7 +857,6 @@ export function create(ctx = {}) {
     else if (a === 'delete') removeLook(b.closest('[data-wdx-lk-id]').dataset.wdxLkId);
     else if (a === 'undo-delete') restoreRemoved();
     else if (a === 'more') { view.shown += PAGE; draw(); }
-    else if (a === 'pictures') makePictures((await list(view.open)).slice(0, view.shown));
     else if (a === 'stop-pictures') view.busy = 'stopping';
     else if (a === 'try') { const id = b.closest('[data-wdx-lk-item]').dataset.wdxLkItem; emit('item:try', {id, who: who()}); }
     else if (a === 'ifav') { const id = b.closest('[data-wdx-lk-item]').dataset.wdxLkItem, on = !isFavourite('item', id); favourite('item', id, on); told(id, on); emit('announce', {text: on ? 'Added to favourites.' : 'Removed from favourites.'}); }
@@ -800,7 +905,13 @@ export function create(ctx = {}) {
   }
   // Alt+Up/Down moves one of My looks; Escape closes a panel
   function onKey(e) {
-    if (e.key === 'Escape' && view.panel) { view.panel = null; draw(); return; }
+    if (e.key === 'Escape' && view.panel) {
+      e.preventDefault();
+      const opener = view.panel === 'save' ? 'save-open' : 'roll-open';
+      view.panel = null;
+      draw().then(() => body?.querySelector(`[data-wdx-lk-act="${opener}"]`)?.focus());
+      return;
+    }
     if (!e.altKey || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
     const card = e.target.closest?.('[data-wdx-lk-sec="mine"] [data-wdx-lk-id]');
     if (!card) return;
@@ -814,7 +925,8 @@ export function create(ctx = {}) {
     else if (e.type === 'dragover' && card && dragging) e.preventDefault();
     else if (e.type === 'drop' && card && dragging) {
       e.preventDefault();
-      const all = mine().filter(l => l.who === who()).map(l => l.id), from = all.indexOf(dragging), to = all.indexOf(card.dataset.wdxLkId);
+      const both = sharedShelf();
+      const all = mine().filter(l => both || l.who === who()).map(l => l.id), from = all.indexOf(dragging), to = all.indexOf(card.dataset.wdxLkId);
       if (from >= 0 && to >= 0) moveLook(dragging, to - from);
       dragging = null;
     } else if (e.type === 'dragend') { dragging = null; body?.querySelector('.wdx-lk-dragging')?.classList.remove('wdx-lk-dragging'); }
@@ -952,6 +1064,7 @@ export function create(ctx = {}) {
         const b = body?.querySelector('[data-wdx-lk-act="save-open"]'), none = !(store?.outfit(who()).pieces.length);
         // the viewer's next dress() ends a whole story look
         if (view.hdLook) { view.hdLook = null; view.status = ''; draw(); } else if (b && b.disabled !== none) draw();
+        else markWorn();
       }));
     }
     el = region;
@@ -968,6 +1081,17 @@ export function create(ctx = {}) {
     body.addEventListener('submit', onSubmit, opt);
     body.addEventListener('keydown', onKey, opt);
     for (const n of ['dragstart', 'dragover', 'drop', 'dragend']) body.addEventListener(n, onDrag, opt);
+    if (typeof MutationObserver !== 'undefined' && el.ownerDocument?.documentElement) {
+      let shared = sharedShelf();
+      const observer = new MutationObserver(() => {
+        if (shared === sharedShelf()) return;
+        shared = !shared;
+        selection++;
+        if (view.open === 'mine') draw();
+      });
+      observer.observe(el.ownerDocument.documentElement, {attributes: true, attributeFilter: ['data-z-outfit']});
+      offs.push(() => observer.disconnect());
+    }
     if (typeof window !== 'undefined') window.addEventListener('storage', e => { if (Object.values(KEYS).includes(e.key)) draw(); }, opt);
     draw();
   }
@@ -982,7 +1106,7 @@ export function create(ctx = {}) {
     body = null; el = null;
     thumbs.clear();
   }
-  return {mount, list, wear, saveLook, renameLook, removeLook, favourite, isFavourite, favourites, recent, randomise, compare, dispose,
+  return {mount, list, wear, saveLook, renameLook, removeLook, favourite, isFavourite, favourites, recent, randomise, surprise, compare, dispose,
     // lane F's own (tests and the rail): not in the contract's block
     duplicateLook, moveLook, restoreRemoved, diffOf, makePictures, favImport};
 }

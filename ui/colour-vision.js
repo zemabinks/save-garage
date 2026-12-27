@@ -27,6 +27,33 @@
     'high-contrast': 'Darker backgrounds, lighter text, stronger outlines and a yellow focus ring, with shapes.'
   };
   var root = document.documentElement;
+  // Layout is independent of colour vision, text size and palette. Remember only this
+  // viewing preference across the isolated editor preview and the ordinary window.
+  var DESIGN_KEY = 'save-garage-design';
+  var designStore;
+  try { designStore = window.localStorage; } catch (e) { /* session only */ }
+  function setDesign(on) {
+    if (on !== (root.getAttribute('data-design') === 'zema')) {
+      var finishSwitch = window.SGZema && window.SGZema.beforeSwitch();
+      if (on) root.setAttribute('data-design', 'zema'); else root.removeAttribute('data-design');
+      if (finishSwitch) finishSwitch();
+    }
+    var control = document.getElementById('cv-opt-zema');
+    if (control) control.checked = on;
+  }
+  function readDesign() {
+    try { setDesign(designStore && designStore.getItem(DESIGN_KEY) === 'zema'); } catch (e) { /* private window */ }
+  }
+  function chooseDesign(on) {
+    try {
+      if (on) designStore.setItem(DESIGN_KEY, 'zema'); else designStore.removeItem(DESIGN_KEY);
+    } catch (e) { /* still switch in this window */ }
+    setDesign(!!on);
+  }
+  readDesign();
+  window.addEventListener('storage', function (e) {
+    if (e.key === DESIGN_KEY || e.key === null) readDesign();
+  });
   var memory = null;          // the choice when this browser keeps nothing (private windows, storage turned off)
   var storageOk = true;
   var contrastQuery = null;
@@ -73,6 +100,7 @@
     return apply();
   }
   function reset() {
+    chooseDesign(false);
     keep(null);
     return apply();
   }
@@ -101,11 +129,16 @@
   }
   function body() {
     var c = current();
+    var design = window.SGZema ? '<label class="cv-opt z-choice" for="cv-opt-zema">' +
+      '<input type="checkbox" role="switch" id="cv-opt-zema" aria-describedby="cv-zema-desc"' +
+      (root.getAttribute('data-design') === 'zema' ? ' checked' : '') + '>' +
+      '<span class="cv-opt-name" data-no-i18n>Zema Design</span><span class="z-sample" aria-hidden="true"></span>' +
+      '<span class="cv-opt-desc" id="cv-zema-desc">Picture menu and split editor. Keeps your colour vision settings.</span></label>' : '';
     return '<div class="dialog-box">' +
       '<h2 id="cv-title" tabindex="-1">Colours</h2>' +
       '<p class="cv-lead" id="cv-lead">Choose the colours that work best for your eyes. This changes only Save Garage’s own screens: game colours such as paint, liveries and clothing always look as they do in the game. Your choice is kept on this computer.</p>' +
       '<fieldset class="cv-opts"><legend>Colour vision</legend>' +
-      SETS.map(function (v) { return option(v, v === c.set); }).join('') +
+      SETS.map(function (v) { return option(v, v === c.set) + (v === 'default' ? design : ''); }).join('') +
       '</fieldset>' +
       '<p class="cv-system" id="cv-system"' + (c.source === 'system' ? '' : ' hidden') + '>Your system asks for more contrast, so High contrast is on. Choose another set to change it.</p>' +
       '<p class="cv-note">Status lights also show a tick, a diamond or a cross in every set except Default, so they don’t rely on colour alone.</p>' +
@@ -158,11 +191,14 @@
     d.setAttribute('aria-labelledby', 'cv-title');
     d.setAttribute('aria-describedby', 'cv-lead');
     d.innerHTML = body();
+    if (window.SGZemaSettings) window.SGZemaSettings(d);
     d.addEventListener('change', function (e) {
       var t = e.target;
+      if (t && t.id === 'cv-opt-zema') { chooseDesign(t.checked); return; }
       if (t && t.name === 'cv-set' && t.checked) say(NAMES[choose(t.value).set]);
     });
     d.addEventListener('click', function (e) {
+      if (e.target.id === 'cv-opt-default') chooseDesign(false);
       if (e.target === d) { close(); return; }                    // the backdrop
       var b = e.target.closest ? e.target.closest('button') : null;
       if (!b) return;
@@ -175,7 +211,10 @@
       var s = stops();
       if (!s.length) return;
       var i = s.indexOf(document.activeElement);
-      if (e.shiftKey && i <= 0) { e.preventDefault(); s[s.length - 1].focus(); }
+      var design = d.querySelector('#cv-opt-zema');
+      if (e.shiftKey && design && s[0].value !== 'default' && (i === 0 || document.activeElement === design)) {
+        e.preventDefault(); (i === 0 ? design : s[s.length - 1]).focus();
+      } else if (e.shiftKey && i <= 0 && document.activeElement !== design) { e.preventDefault(); s[s.length - 1].focus(); }
       else if (!e.shiftKey && i === s.length - 1) { e.preventDefault(); s[0].focus(); }
     });
     d.addEventListener('close', function () { finish(d); });
@@ -214,6 +253,7 @@
     SETS: SETS.slice(),
     current: current,
     choose: choose,
+    chooseDesign: chooseDesign,
     reset: reset,
     open: open,
     close: close

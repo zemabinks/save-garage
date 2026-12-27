@@ -12,7 +12,40 @@ on:
 permissions:
   contents: read
 jobs:
+  compatibility:
+    if: github.repository == 'zemabinks/save-garage'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.source_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Require paired editor checks on the exact fallback source
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+          FORK_SYNC_OUTPUT: ${{ runner.temp }}/paired-editor
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_REF"
+          git remote add upstream https://github.com/NotHGM/save-garage.git
+          git fetch --no-tags upstream refs/heads/main:refs/remotes/upstream/main
+          python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
+          npm ci --ignore-scripts --no-audit --no-fund --prefix fork/desktop/gui
+          google-chrome --version
+          mkdir -p "$FORK_SYNC_OUTPUT"
+          python -m pytest -q fork/tests/test_ui_compatibility.py fork/tests/test_zema_design.py
+          python tools/ui_compatibility.py --release --output "$FORK_SYNC_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: mac-fallback-compatibility
+          path: ${{ runner.temp }}/paired-editor/*.json
   mac:
+    needs: compatibility
     if: github.repository == 'zemabinks/save-garage'
     strategy:
       fail-fast: false
