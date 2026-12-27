@@ -394,7 +394,7 @@
 }
 :root[data-z-view="garage"] #ga-stage .mm-tab:enabled { opacity: 1; }
 :root[data-z-view="garage"] #ga-stage :is(.gtr-sz, .ga-vbtn, .ga-prop-filters .ga-pill, .mm-tab)::before,
-:root[data-design="zema"]:has(> head > link[href^="mm-studio.css"]:not([disabled])) .st .st-rail-b::before {
+:root[data-design="zema"]:not([data-st-workshop]) .st .st-rail-b::before {
   content: ""; z-index: -1; position: absolute; inset: 0; pointer-events: none; background: var(--zg-tab, var(--sg-surface-2));
   clip-path: polygon(.36rem 0, 100% 0, calc(100% - .36rem) 100%, 0 100%);
 }
@@ -519,7 +519,7 @@
 
 /* Studio keeps its own camera, backdrop and lighting. The painted
    background shows through only when the room is switched off. */
-:root[data-design="zema"]:has(> head > link[href^="mm-studio.css"]:not([disabled])) .st[data-st] {
+:root[data-design="zema"]:not([data-st-workshop]) .st[data-st] {
   & .st-rail-t { font: 720 1rem/1.1 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; letter-spacing: .014em; }
   & .st-rail-b { isolation: isolate; background: none; box-shadow: none; border-color: transparent; padding-inline: .5rem; }
   & .st-rail-b:hover { --zg-tab: var(--sg-surface-3); }
@@ -553,7 +553,7 @@
   & .st-search:focus-within { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
   & .st-search input:focus-visible { outline: 0; }
 }
-:root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):has(> head > link[href^="mm-studio.css"]:not([disabled])) .st[data-st] {
+:root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):not([data-st-workshop]) .st[data-st] {
   --sg-sunset: #ff91bf; --sg-sunset-hi: #ffd1e1; --sg-text-on-accent: #1c1824;
   background: var(--z-settings-palms) bottom right / min(43rem, 43vw) auto no-repeat,
     radial-gradient(ellipse 52% 43% at 45% 58%, #e673a172, transparent),
@@ -569,7 +569,7 @@
   & .st-cams button:not([aria-pressed=true], :hover, :focus-visible) { background: rgb(23 19 32 / 82%); }
 }
 @media (max-width: 1250px), (max-height: 635px) {
-  :root[data-design="zema"]:has(> head > link[href^="mm-studio.css"]:not([disabled])) .st[data-st] .st-top .st-impb {
+  :root[data-design="zema"]:not([data-st-workshop]) .st[data-st] .st-top .st-impb {
     padding-inline: .5rem; min-width: 2.75rem; min-height: 2.75rem; gap: 0; font-size: 0; justify-content: center;
   }
 }
@@ -607,12 +607,8 @@
 }
 
 /* Save Garage fork · Zema Design · secondary Closet pages. GPL v3 with the additional terms in NOTICE.
-   Match the real panel label. All controls can clear data-z-outfit while the modular host is still mounted. */
-:root[data-z-view=wardrobe]:not([data-z-outfit],[data-z-mode]):where(:has(
-  #panel > #wd-stage:is([aria-labelledby=wd-tab-weapons], [aria-labelledby=wd-tab-outfits],
-    [aria-labelledby=wd-tab-fursuit], [aria-labelledby=wd-tab-barber], [aria-labelledby=wd-tab-tools]),
-  #panel > #wd-stage[aria-labelledby=wd-tab-editor] > .wd-stage-card > .oe-head
-)) {
+   The shell records the visible secondary page when it draws the tab strip. */
+:root[data-z-view=wardrobe]:not([data-z-outfit],[data-z-mode]):where([data-z-closet-page]) {
   /* Keep the native tab strip's scroll, badge and focus behaviour. Light, privacy and colour modes own their art. */
   &:not([data-z-small]) .z-tabs { margin-block-start: .55rem; }
   &:not([data-z-small]) .z-head { min-height: 0; padding-block-end: .75rem; }
@@ -1163,7 +1159,7 @@
   :root[data-design="zema"][data-z-view="teleport"] .tp3d > .lm3 {
     & .lm3-top::before { content: ""; flex: 1; }
     & .lm3-top .lm3-seg { gap: .4rem; }
-    & .lm3-body:has(> .lm3-znav) {
+    & .lm3-body {
       /* An explicit rail width resolves percentages against its own grid track. */
       --z-map-rail: clamp(5.25rem, 6.6cqi, 7rem);
       --zm-strip: max(56px, clamp(3.5rem, 3.9cqi, 5rem));

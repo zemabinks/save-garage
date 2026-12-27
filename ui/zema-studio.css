@@ -2,12 +2,11 @@
    The same live Showroom fills the stage behind the controls. The car, its
    room and the free camera stay together. The compact layout keeps a separate
    viewport so enlarged text and touch controls never sit over the model. */
-.z-st-facts { display: none; }
-:root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):has(> head > link[href^="mm-studio.css"]:not([disabled])) .st[data-st] {
+:root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):not([data-st-workshop]) .st[data-st] {
   --z-showroom: compact;
 }
 @media (min-width: 1001px) and (min-height: 636px) and (forced-colors: none) {
-  :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette], [data-text-size]):has(> head > link[href^="mm-studio.css"]:not([disabled])) .st[data-st] {
+  :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette], [data-text-size]):not([data-st-workshop]) .st[data-st] {
     --z-showroom: wide;
     --shop-gap: clamp(.85rem, 1.7vw, 2.4rem);
     --shop-rail: clamp(22rem, 26.1vw, 38rem);

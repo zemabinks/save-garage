@@ -1,6 +1,7 @@
 /* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE. */
 /* Only the opt-in row is added to the standard design. */
 #cv-dialog .z-choice { cursor: pointer; }
+.z-st-facts { display: none; }
 .z-choice input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--sg-text-accent); }
 .z-sample {
   width: 2.85rem; height: 1rem; transform: skew(-10deg);

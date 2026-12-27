@@ -235,23 +235,23 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   background: var(--z-panel);
 }
 @media (min-width: 65rem) {
-  :root[data-design=zema] #main:has(> .saves > [data-act=slot]) > .save-head {
+  :root[data-design=zema] #main > .save-head[data-multi] {
     float: inline-end; width: 39%; margin: 0 0 2rem; margin-inline-start: 9%;
     background: transparent; border: 0; box-shadow: none; padding: 0;
     grid-template-columns: minmax(0,1fr) minmax(0,1fr);
   }
-  :root[data-design=zema] #main:has(> .saves > [data-act=slot]) > .save-head > * { grid-column: 1 / -1; min-width: 0; max-width: 100%; }
-  :root[data-design=zema] #main:has(> .saves > [data-act=slot]) > .save-head:has(.sn-edit:only-child) > :is(.sn-show:has(+ .remove-save-row),.sn-show + .remove-save-row) { grid-column: auto; }
-  :root[data-design=zema] #main:has(> .saves > [data-act=slot]) > .save-head #save-h {
+  :root[data-design=zema] #main > .save-head[data-multi] > * { grid-column: 1 / -1; min-width: 0; max-width: 100%; }
+  :root[data-design=zema] #main > .save-head[data-multi]:has(.sn-edit:only-child) > :is(.sn-show:has(+ .remove-save-row),.sn-show + .remove-save-row) { grid-column: auto; }
+  :root[data-design=zema] #main > .save-head[data-multi] #save-h {
     font: 700 var(--z-menu-title)/1.2 var(--sg-font-display); font-stretch: 65%;
     text-transform: uppercase; letter-spacing: .018em; margin-block: .55rem; width: 100%; max-width: none;
   }
-  :root[data-design=zema] #main:has(> .saves > [data-act=slot]) > .save-head #save-h::after {
+  :root[data-design=zema] #main > .save-head[data-multi] #save-h::after {
     content: ""; display: block; width: 100%; aspect-ratio: 16 / 9;
     box-sizing: content-box; background: url("art/place-leonida-keys-1600.webp") center / cover no-repeat content-box;
     margin-block-start: .4em; padding-block-start: .46em; border-block-start: 1px solid var(--sg-text-accent);
   }
-  :root[data-design=zema] #main > .saves:has(> [data-act=slot]) ~ * { clear: both; }
+  :root[data-design=zema] #main > .save-head[data-multi] ~ .saves ~ * { clear: both; }
 }
 @media (max-width: 38rem) {
   :root[data-design=zema] #main .saves > .save[data-act=slot] { display: flex; flex-direction: column; align-items: flex-start; }
@@ -676,20 +676,21 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-z-outer] #main .sgxb-page .sgxb-kept-save:has(input:checked) {
   background: var(--z-menu-hilite); color: var(--z-ink);
 }
-:root[data-z-outer] #main .sgxb-kept-save:has(input:checked) :where(small, span, strong) { color: inherit; }
+:root[data-z-outer] #main .sgxb-kept-save input:checked + .sgxb-kept-text,
+:root[data-z-outer] #main .sgxb-kept-save input:checked + .sgxb-kept-text :where(small, span, strong) { color: inherit; }
 :root[data-z-outer] #main :is(.sgxb-place, .sgxb-kept).panel {
   min-width: 0; padding: 1.15rem; border: 0; border-top: 2px solid var(--sg-text-accent);
   border-radius: 0; background: var(--z-rail-bg);
 }
-:root[data-z-outer] #main .sgxb-page .title-card .row:has([data-xbox-action=backup]) {
+:root[data-z-outer] #main .sgxb-page[data-sgxb-screen=operations] .title-card > .row:first-of-type {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr)); gap: .35rem;
 }
-:root[data-z-outer] #main .sgxb-page .title-card .row:has([data-xbox-action=backup]) .btn {
+:root[data-z-outer] #main .sgxb-page[data-sgxb-screen=operations] .title-card > .row:first-of-type .btn {
   min-height: var(--z-menu-row); width: 100%; justify-content: flex-start; text-align: start;
   border-radius: 0; background: color-mix(in srgb, var(--sg-bg) 38%, transparent);
   color: var(--sg-text-1); border: 0; border-bottom: 1px solid var(--sg-line-2);
 }
-:root[data-z-outer] #main .sgxb-page .title-card .row:has([data-xbox-action=backup]) .btn:enabled:is(:hover, :focus-visible) {
+:root[data-z-outer] #main .sgxb-page[data-sgxb-screen=operations] .title-card > .row:first-of-type .btn:enabled:is(:hover, :focus-visible) {
   background: var(--z-menu-hilite); color: var(--z-ink);
 }
 @media (min-width: 70em) {

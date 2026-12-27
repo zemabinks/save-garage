@@ -1021,10 +1021,12 @@ html:has(.wdx-shell[data-wdx-full="true"]) { overflow: hidden; }
 /* The full-screen phone editor has its own Back, Undo and Redo controls.
    Keep the page in place for return, with its controls out of the focus
    and accessibility trees. Host dialogs and status messages stay live. */
-body:has(.wdx-shell[data-wdx-full="true"]) :is(#mast, .foot, #pending, .z-head, .z-foot, .nw3-switch),
-:is(#main, #panel, #wd-stage):has(.wdx-shell[data-wdx-full="true"]) > :not(:has(.wdx-shell), .wdx-shell, dialog, [data-z-reading]) {
+body:has(.wdx-shell[data-wdx-full="true"]) :is(#mast, .foot, #pending, .z-head, .z-foot),
+body:has(.wdx-shell[data-wdx-full="true"]) #main:not(:has([data-z-reading])) {
   visibility: hidden;
 }
+#main .wdx-shell[data-wdx-full="true"],
+body:has(.wdx-shell[data-wdx-full="true"]) #main dialog[open] { visibility: visible; }
 /* 1.57.0 (wardrobeux): "Play as another character" at the top of Clothing & style and the Barber (app.js clPromo), lit
    in Lucia's or Jason's colour so it isn't missed; the characters on offer as name tags, the Experimental tag beside */
 .cl-promo {
