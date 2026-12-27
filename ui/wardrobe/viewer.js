@@ -726,6 +726,7 @@ export function create(ctx = {}) {
   }
   function clearAll() {
     endPreview(true);
+    cancelCover();
     for (const s of slots.values()) unpin(s.key);
     for (const h of baseHair) unpin(h.key);
     if (base) unpin(base.key);
@@ -765,6 +766,8 @@ export function create(ctx = {}) {
     if (cj === charJob && n === shapeJob && !disposed) view?.setPose(spec, false);
   }
   // the default hair: one file (web, hd) or scalp and face files (HD+); nodes a worn hair piece covers stay hidden
+  // Slot names are reused when changing character. Only finish our own fade.
+  const ownsHair = h => view?.slots.get(h.slotKey)?.root.userData.sgU === h.uniforms;
   function putBaseHair(list, {fade = true} = {}) {
     const {THREE, L} = M, olds = baseHair, ins = [];
     const next = list.map(({slot, entry, tier}) => {
@@ -778,8 +781,8 @@ export function create(ctx = {}) {
     hairCover();
     if (!fade) { for (const h of olds) { if (!next.some(n => n.slotKey === h.slotKey)) view.removeSlot(h.slotKey, false); unpin(h.key); } view.render(); return Promise.resolve(); }
     return crossFade(ins, olds.map(h => h.uniforms)).then(() => {
-      for (const h of olds) { view?.removeSlot(h.slotKey, false); unpin(h.key); }
-      for (const h of next) { view?.renameSlot(h.slotKey, h.slot); h.slotKey = h.slot; }
+      for (const h of olds) { if (ownsHair(h)) view.removeSlot(h.slotKey, false); unpin(h.key); }
+      for (const h of next) if (ownsHair(h)) { view.renameSlot(h.slotKey, h.slot); h.slotKey = h.slot; }
       view?.render();
     });
   }
@@ -934,8 +937,7 @@ export function create(ctx = {}) {
   function afterChange() {
     // A replacement may release the old slot's private geometry while
     // the coverage test is yielding. Invalidate its snapshot immediately.
-    coverRun++;
-    coverBusy = false;
+    cancelCover();
     hairCover();
     pose();
     perf.bytesDirty = true;
@@ -952,7 +954,8 @@ export function create(ctx = {}) {
   const COVER = Object.freeze({cell: 0.02, near: 0.03, side: 0.012, under: 0.02, facing: 0.5});
   const coverCache = new Map();
   let coverRun = 0, coverBusy = false, coverTimer = 0;
-  function coverSoon() { clearTimeout(coverTimer); coverTimer = setTimeout(() => { coverAll().catch(e => { coverBusy = false; if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', detail: String(e?.message || e)}); }); }, 30); }
+  function cancelCover() { coverRun++; coverBusy = false; clearTimeout(coverTimer); }
+  function coverSoon() { coverTimer = setTimeout(() => { coverAll().catch(e => { coverBusy = false; if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', detail: String(e?.message || e)}); }); }, 30); }
   const attrIds = new WeakMap();
   let attrNext = 0;
   const aid = a => { let x = attrIds.get(a); if (!x) attrIds.set(a, x = ++attrNext); return x; };
@@ -1422,23 +1425,7 @@ export function create(ctx = {}) {
       const e = await template(j.src, 'hd', {signal, priority: 1});
       const now = slots.get(j.id);
       if (signal.aborted || v !== view || now !== s) { if (!signal.aborted && now !== s) return; throw abortErr(); }
-      const U = L.pieceUniforms(THREE);
-      U.sgFade.value = 0;
-      const tmp = `${j.id}#hd`, m3d = s.item.m3d;
-      // Only Fursuit supplies a paint hook. Put the new mesh on the
-      // skeleton even when the ordinary outfit editor has no hook.
-      const piece = v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
-      ctx.paint?.(j.id, piece, THREE);
-      if (lit === s.id) setRim(U, ACCENT);
-      afterChange();
-      await crossFade([U], [s.uniforms]);
-      if (slots.get(j.id) !== s || v !== view) { v.removeSlot(tmp); unpin(e.key); return; }
-      if (!v.renameSlot(tmp, j.id)) { unpin(e.key); return; }
-      unpin(s.key);
-      Object.assign(s, {key: e.key, tier: j.tier, uniforms: U});
-      if (s.hidden) v.setHidden(j.id, true, false);
-      afterChange();
-      return;
+      return fadePiece(s, e, j.tier, signal);
     }
     // the default hair: past the strand guard the hair shown stays (04-hdplus-contract.md 2.7)
     const e = await template(j.src, 'hd', {signal, priority: 3});
@@ -1448,6 +1435,32 @@ export function create(ctx = {}) {
     if (signal.aborted || v !== view) throw abortErr();
     if (j.tier === 'hdp' && !f) { await addScalp(e, j.tier); return; }
     await putBaseHair([{slot: 'base-hair', entry: e, tier: j.tier}, ...(f ? [{slot: 'base-face', entry: f, tier: j.tier}] : [])]);
+  }
+  // The wearer can remove a piece, put it back or reverse quality during a
+  // fade. Both directions must check the actual mesh before retiring a slot.
+  async function fadePiece(s, e, tier, signal) {
+    const {THREE, L} = M, v = view, tmp = `${s.id}#hd`, m3d = s.item.m3d;
+    const U = L.pieceUniforms(THREE);
+    U.sgFade.value = 0;
+    const piece = v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
+    ctx.paint?.(s.id, piece, THREE);
+    if (lit === s.id) setRim(U, ACCENT);
+    afterChange();
+    await crossFade([U], [s.uniforms]);
+    if (v !== view) return;
+    if (v.slots.get(tmp)?.root !== piece) { unpin(e.key); return; }
+    const worn = slots.get(s.id) === s;
+    const cancelled = signal ? signal.aborted : hdWanted();
+    if (worn && !cancelled && v.renameSlot(tmp, s.id)) {
+      unpin(s.key);
+      Object.assign(s, {key: e.key, tier, uniforms: U});
+      if (s.hidden) v.setHidden(s.id, true, false);
+    } else {
+      v.removeSlot(tmp, false);
+      unpin(e.key);
+      if (worn) { s.uniforms.sgFade.value = 1; s.uniforms.sgFadeSide.value = 0; }
+    }
+    afterChange();
   }
   // an HD+ scalp over the hair shown, whose own scalp strands are then hidden (its brows, lashes and beard stay)
   async function addScalp(entry, tier) {
@@ -1460,7 +1473,12 @@ export function create(ctx = {}) {
     baseHair.push(h);
     hairCover();
     await crossFade([U], old ? [old.uniforms] : []);
-    if (old) { view?.removeSlot(old.slotKey, false); unpin(old.key); baseHair = baseHair.filter(x => x !== old); view?.renameSlot(slotKey, 'base-scalp'); h.slotKey = 'base-scalp'; }
+    if (old) {
+      if (ownsHair(old)) view.removeSlot(old.slotKey, false);
+      unpin(old.key);
+      baseHair = baseHair.filter(x => x !== old);
+      if (ownsHair(h)) { view.renameSlot(slotKey, 'base-scalp'); h.slotKey = 'base-scalp'; }
+    }
     h.fading = false;
     hairCover();
     view?.render();
@@ -1765,33 +1783,31 @@ export function create(ctx = {}) {
   }
   // back to the web files of every piece shown in HD (from the cache when they're kept)
   async function downToWeb() {
-    const {THREE, L, S} = M, v = view;
+    const {THREE, L, S} = M, v = view, rig = v.base;
+    const current = () => v === view && v.base === rig && !hdWanted();
     hd.done = hd.total = 0;
     if (base && base.tier !== 'web') {
       const e = await template(S.tiersFor(C.base, 'web')[0].src, 'web', {kind: 'base'}).catch(() => null);
-      if (e && v === view) {
+      if (e && current()) {
         const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
         const r = v.replaceBase(instance(e, U, {base: true}), {meshLayers: C.layers || {}});
         const old = base; base = {key: e.key, tier: 'web', uniforms: U, src: C.base};
-        afterChange(); await crossFade([U], [old.uniforms]); v.dropMeshes(r?.old || []); unpin(old.key);
+        afterChange();
+        await crossFade([U], [old.uniforms]);
+        v.dropMeshes(r?.old || []);
+        if (v === view) afterChange();
+        unpin(old.key);
       }
     }
     for (const s of [...slots.values()]) {
-      if (s.tier === 'web' || v !== view) continue;
+      if (!current()) return;
+      if (s.tier === 'web') continue;
       const e = await template(S.tiersFor(srcOf(s.item.m3d), 'web')[0].src, 'web').catch(() => null);
-      if (!e || slots.get(s.id) !== s) continue;
-      const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
-      const tmp = `${s.id}#hd`, m3d = s.item.m3d;
-      v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
-      afterChange(); await crossFade([U], [s.uniforms]);
-      v.removeSlot(s.id, false); v.renameSlot(tmp, s.id); unpin(s.key);
-      Object.assign(s, {key: e.key, tier: 'web', uniforms: U});
-      if (s.hidden) v.setHidden(s.id, true, false);
-      afterChange();
+      if (e && current() && slots.get(s.id) === s) await fadePiece(s, e, 'web');
     }
-    if (hairTier() !== 'web' && C.hair) {
+    if (current() && hairTier() !== 'web' && C.hair) {
       const e = await template(S.tiersFor(C.hair, 'web')[0].src, 'web').catch(() => null);
-      if (e && v === view) await putBaseHair([{slot: 'base-hair', entry: e, tier: 'web'}]);
+      if (e && current()) await putBaseHair([{slot: 'base-hair', entry: e, tier: 'web'}]);
     }
   }
   // the view made again (quality in or out of Simple, after a lost context): every piece loads on the new one
@@ -1810,7 +1826,7 @@ export function create(ctx = {}) {
     fades.clear(); cam.tween = null;
     still.obj?.dispose(); still.obj = null; still.go = false;
     idle.rig?.forget(); idle.rig = null; idle.roots = []; idle.active = false; idle.amp = 0; idle.rebind = true;
-    coverRun++; coverBusy = false; clearTimeout(coverTimer); coverCache.clear();
+    cancelCover(); coverCache.clear();
     if (contact) { for (const m of [contact.body, ...contact.feet]) { m.geometry.dispose(); m.material.dispose(); } contact.tex.dispose(); contact = null; }
     if (view) { try { view.dispose(); } catch { /* gone already */ } }
     lookCtl?.abort(); lk = null;

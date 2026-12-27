@@ -14,6 +14,8 @@ The Studio turntable button follows the camera when a narrow window closes a whe
 
 The character picker keeps focus on the next action after you pick or remove a look. On small windows the shortcut row follows the measured draft bar as text wraps.
 
+The Outfit Editor keeps the current hair and clothing when you change characters or quality during a fade. Taking off a garment while a model loads leaves it off. Putting it back uses the latest selection. Pictures, favourites and recent looks stay with the right character when both share a slot number.
+
 Help, Credits, Discord and Service open at the beginning of the page. In the Default design, the enlarged header scrolls with the content in narrow or short windows so the Back link stays accessible.
 
 Parked vehicle estimates appear in place as the catalogue loads. The Garage keeps the current action and keyboard focus when new vehicle art arrives and its navigation has not changed.
