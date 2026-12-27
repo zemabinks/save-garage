@@ -217,7 +217,10 @@ async function checkStartup(browser, base) {
         assert.equal(response.status(), 200);
         const data = await response.json();
         await pg.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        await route.fulfill({json:{...data, version:'0.0.0-test'}});
+        // The packaged fork reads update.current ahead of the engine version.
+        const version = '0.0.0-test';
+        const update = data.update && {...data.update, current:version};
+        await route.fulfill({json:{...data, version, update}});
       }, {times:1});
     });
     assert(requests > 0, 'No web fonts were held for the startup check');
