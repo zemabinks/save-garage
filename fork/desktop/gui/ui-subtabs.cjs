@@ -38,9 +38,14 @@ const routes = {
 // Playwright treats opacity zero as visible. Also reject inaccessible parents.
 async function actionable(control, roving = false) {
   await control.click({trial: true});
-  assert(await control.evaluate((el, roving) =>
-    (roving || el.tabIndex >= 0) && el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) &&
-    !el.closest('[hidden], [inert], [aria-hidden=true], [aria-disabled=true]'), roving),
+  // A late catalogue can redraw the panel after the pointer check. Resolve
+  // and inspect the current control in the same task, as for focus below.
+  assert(await control.evaluateAll((nodes, roving) => {
+    const el = nodes[0];
+    return nodes.length === 1 && (roving || el.tabIndex >= 0) && !el.matches(':disabled') &&
+      el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) &&
+      !el.closest('[hidden], [inert], [aria-hidden=true], [aria-disabled=true]');
+  }, roving),
     'Control is hidden or outside keyboard navigation: ' + control);
 }
 
