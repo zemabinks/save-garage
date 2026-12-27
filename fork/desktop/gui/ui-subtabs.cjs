@@ -37,16 +37,24 @@ const routes = {
 // Trial checks scrolling, stability, enabled state and pointer interception.
 // Playwright treats opacity zero as visible. Also reject inaccessible parents.
 async function actionable(control, roving = false) {
-  await control.click({trial: true});
-  // A late catalogue can redraw the panel after the pointer check. Resolve
-  // and inspect the current control in the same task, as for focus below.
-  assert(await control.evaluateAll((nodes, roving) => {
-    const el = nodes[0];
-    return nodes.length === 1 && (roving || el.tabIndex >= 0) && !el.matches(':disabled') &&
-      el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) &&
-      !el.closest('[hidden], [inert], [aria-hidden=true], [aria-disabled=true]');
-  }, roving),
-    'Control is hidden or outside keyboard navigation: ' + control);
+  // A late catalogue can replace the panel between resolving a locator
+  // and inspecting its nodes, even with evaluateAll. Repeat both checks
+  // once for a detached node. Missing, duplicate or hidden controls fail.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await control.click({trial: true});
+    const accessible = await control.evaluateAll((nodes, roving) => {
+      if (nodes.length !== 1) return false;
+      const el = nodes[0];
+      if (!el.isConnected) return null;
+      return (roving || el.tabIndex >= 0) && !el.matches(':disabled') &&
+        el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) &&
+        !el.closest('[hidden], [inert], [aria-hidden=true], [aria-disabled=true]');
+    }, roving);
+    if (accessible === null) continue;
+    assert(accessible, 'Control is hidden or outside keyboard navigation: ' + control);
+    return;
+  }
+  assert.fail('Control repeatedly detached during inspection: ' + control);
 }
 
 async function focused(control) {
