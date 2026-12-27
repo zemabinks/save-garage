@@ -197,6 +197,43 @@ async function start(browser, base, zema, update = false, beforeLoad) {
   return {page, enter, finish};
 }
 
+// A version change can reload before the editor first draws. A late set of
+// typefaces must not scroll the first saved slot behind the taller steps.
+async function checkStartup(browser, base) {
+  let release, requests = 0;
+  const fonts = new Promise(resolve => { release = resolve; });
+  let app;
+  try {
+    app = await start(browser, base, false, false, async pg => {
+      await pg.setViewportSize({width:390, height:900});
+      await pg.route(url => url.origin === base.origin && url.pathname.endsWith('.woff2'), async route => {
+        requests++;
+        await fonts;
+        await route.fallback();
+      });
+      await pg.route(url => url.origin === base.origin && url.pathname === '/api/editor-example/state', async route => {
+        assert.equal(route.request().method(), 'GET');
+        const response = await route.fetch({maxRedirects:0});
+        assert.equal(response.status(), 200);
+        const data = await response.json();
+        await pg.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await route.fulfill({json:{...data, version:'0.0.0-test'}});
+      }, {times:1});
+    });
+    assert(requests > 0, 'No web fonts were held for the startup check');
+  } finally {
+    release();
+  }
+  const {page, finish} = app;
+  assert.equal(await page.evaluate(() => performance.getEntriesByType('navigation')[0].type), 'reload');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert.equal(await page.evaluate(() => scrollY), 0, 'First save scrolled behind the header on reload');
+  await finish();
+}
+
 // On a phone the wrapped steps can cover the entire screen. Open Help from
 // a scrolled editor and verify keyboard focus before a click can scroll it.
 async function checkHelpReturn(browser, base) {
@@ -556,6 +593,7 @@ async function example(browser, base, zema) {
 }
 
 module.exports = async function verifyCompatibility(browser, base) {
+  await checkStartup(browser, base);
   await checkHelpReturn(browser, base);
   const originals = {}, plate = {}, rails = {}, map = {};
   await audit(browser, base, false, originals, plate, rails, map);
