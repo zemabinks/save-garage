@@ -11,6 +11,7 @@
     --z-showroom: wide;
     --shop-gap: clamp(.85rem, 1.7vw, 2.4rem);
     --shop-rail: clamp(22rem, 26.1vw, 38rem);
+    --shop-stats: clamp(14.5rem, 21.8vw, 30rem);
     --shop-width: calc(100vw - 2 * var(--shop-gap));
     --shop-base: rgb(30 30 43 / 92%);
     --shop-ink: #232331;
@@ -111,6 +112,7 @@
       display: block;
       &::first-letter { text-transform: uppercase; }
     }
+    & .st-row .st-no3d { display: block; margin-inline: 0; }
     & .st-panel .st-note { color: #eeeaf2; }
 
     /* A translucent edge wash keeps text readable over both the plain
@@ -127,6 +129,19 @@
                   linear-gradient(to bottom, #120e1be6, #120e1b21 21%, transparent 52%, #120e1b44 82%, #120e1bbd);
     }
     &:dir(rtl) .st-view::after { transform: scaleX(-1); }
+    /* The viewer now extends under the category strip. Keep edit feedback
+       and its Undo action in the open space between the two side panels. */
+    & .st-view > .st-toast {
+      top: clamp(4.5rem, 7.7vh, 7.5rem);
+      inset-inline: calc(var(--shop-rail) + 1rem) calc(var(--shop-stats) + 1rem);
+      width: max-content;
+      max-width: min(32rem, calc(100% - var(--shop-rail) - var(--shop-stats) - 2rem));
+      margin-inline: auto; padding: .3rem .6rem; height: auto;
+      transform: none; animation: none; border-radius: 0;
+      background: var(--shop-base); color: white;
+      & span { white-space: normal; overflow-wrap: anywhere; }
+      & button { flex: none; color: #ffaccf; }
+    }
     & .st-view .bd3-toggle {
       position: absolute; bottom: var(--shop-bottom, 6.5rem); inset-inline-end: var(--shop-gap); min-height: 2.25rem;
       max-width: calc(17vw - .4rem);
@@ -164,7 +179,7 @@
        explanation and upgrade list are available in the original panel. */
     & .z-st-facts {
       position: absolute; z-index: 2; inset-inline-end: 0; bottom: 3.7rem;
-      display: block; width: clamp(14.5rem, 21.8vw, 30rem); max-height: 72%;
+      display: block; width: var(--shop-stats); max-height: 72%;
       overflow: auto; scrollbar-width: thin; color: #f5f4f5; background: rgb(24 23 32 / 78%);
       font: 700 clamp(1.04rem, 1.33vw, 1.82rem)/1.16 var(--sg-font-display);
       font-stretch: 65%; text-transform: uppercase; letter-spacing: .018em;

@@ -156,16 +156,43 @@ module.exports = async function check(start, browser, base) {
   const choice = page.locator(`.st [data-act=st-chpick][data-w="${w}"]`);
   const current = await choice.getAttribute('aria-pressed');
   assert.equal(current, 'false');
+  // A favourite changes a local bookmark, never the undo stack for vehicle
+  // edits. Its notification must not undo the preceding change to the car.
+  const notice = page.locator('.st .st-toast[role=status]');
+  const checkNotice = async editable => {
+    await notice.waitFor();
+    assert.equal(await notice.locator('button[data-act=st-undo]').count(), Number(editable),
+      'Undo in a Studio notification must belong to that change');
+    assert(await notice.evaluate(el => {
+      const t = el.getBoundingClientRect();
+      return t.width > 0 && t.height > 0 && t.left >= 0 && t.right <= innerWidth &&
+        ['.st-rail', '.st-list', '.st-gbar', '.z-st-facts'].every(sel => {
+          const b = document.querySelector('.st ' + sel)?.getBoundingClientRect();
+          return !b?.width || !b.height || t.bottom <= b.top || t.top >= b.bottom || t.right <= b.left || t.left >= b.right;
+        });
+    }), 'Studio notification covers a part, category or stats');
+  };
   await choice.focus();
   await page.keyboard.press('Tab');
   for (const [key, pressed] of [['Enter','true'],['Space','false']]) {
-    assert.equal(await star.evaluate(b => b === document.activeElement), true);
+    assert.equal(await star.and(page.locator(':focus')).count(), 1);
     await page.keyboard.press(key);
     assert.equal(await star.getAttribute('aria-pressed'), pressed);
+    await checkNotice(false);
     assert.equal(await choice.getAttribute('aria-pressed'), current);
     assert.equal(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled(), true);
   }
+  // At the smallest width for the wide layout, a genuine change to
+  // the synthetic part must still have its own unobstructed Undo.
+  await camera(1001,636);
+  await choice.click();
+  await checkNotice(true);
+  await notice.locator('button[data-act=st-undo]').click();
+  await notice.waitFor({state:'detached'});
+  assert.equal(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled(), true);
+  assert.equal(await choice.getAttribute('aria-pressed'), current);
   await page.click('.st [data-act=st-chclose]');
+  await camera(original.width,original.height);
   // Reopening a search must leave the browser editing the same input.
   // Detaching on focus can insert the next query before the old one.
   const search = page.locator('.st [data-st-gq]');
