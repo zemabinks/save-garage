@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1010 570">
+  <defs>
+    <path id="frond" d="M0 0C48-55 114-62 159-17Q172-4 184 25L158-4 170 19 146-8 157 19Q146 2 131-9L147 26 121-10 129 19 109-10 112 18Q102 6 96-12L97 12 86-7 83 11 74-8 72 8 66-4 59 13 56-3 46 12 40 1 36 13 30 5 22 17 20 9 11 16Z"/>
+    <path id="fan" d="M-1 0Q-5-70 68-126L51-97 83-121 62-89 95-108 71-80 94-84 64-65 93-69 64-54 82-53 53-37 72-36 37-24 47-18 25-8 17 4Z"/>
+    <g id="crown">
+      <use xlink:href="#fan" transform="rotate(-58) scale(.86)"/>
+      <use xlink:href="#fan" transform="rotate(10) scale(.84)"/>
+      <use xlink:href="#fan" transform="rotate(-17) scale(-.74 .92)"/>
+      <use xlink:href="#frond" transform="rotate(-18) scale(.95 .75)"/>
+      <use xlink:href="#frond" transform="rotate(10) scale(-1 .86)"/>
+      <use xlink:href="#frond" transform="rotate(18) scale(1.11 .85)"/>
+      <use xlink:href="#frond" transform="rotate(-11) scale(-1.04 1.05)"/>
+      <use xlink:href="#frond" transform="rotate(38) scale(.85 1.25)"/>
+      <use xlink:href="#frond" transform="rotate(-37) scale(-.91 1.52)"/>
+      <use xlink:href="#frond" transform="rotate(-59) scale(-.74 1.09)"/>
+      <use xlink:href="#frond" transform="rotate(65) scale(.88 .96)"/>
+      <use xlink:href="#frond" transform="rotate(-98) scale(-.7 .94)"/>
+      <path d="M-24-9Q-41 22-25 43L-22 31-12 63-4 47 5 62 12 38 21 54 22 31 30 40Q43 10 20-6Z"/>
+    </g>
+    <g id="palm">
+      <path d="M-15 12Q8 246-38 496L1 496Q30 226 13 9Z"/>
+      <use xlink:href="#crown"/>
+    </g>
+    <linearGradient id="depth" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".6"/>
+    </linearGradient>
+    <mask id="haze"><rect width="1010" height="570" fill="url(#depth)"/></mask>
+  </defs>
+  <g fill="#281933" mask="url(#haze)" opacity=".49">
+    <use xlink:href="#palm" transform="translate(427,151) rotate(-5) scale(1.08)"/>
+    <use xlink:href="#palm" transform="translate(257,238) rotate(13) scale(-.83 .92)"/>
+    <use xlink:href="#palm" transform="translate(573,290) rotate(7) scale(.75 .8)"/>
+    <use xlink:href="#palm" transform="translate(715,345) rotate(-12) scale(-.63 .69)"/>
+    <use xlink:href="#palm" transform="translate(877,264) rotate(8) scale(-.98 .91)"/>
+    <use xlink:href="#palm" transform="translate(109,421) rotate(7) scale(.54 .6)"/>
+    <use xlink:href="#palm" transform="translate(179,372) scale(-.63 .67)"/>
+  </g>
+</svg>

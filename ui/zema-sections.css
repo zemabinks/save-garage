@@ -1,0 +1,1301 @@
+/* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE. */
+
+/* Zema Design · shell, transfers and save management. Load after zema-design.css in ui/. */
+:root[data-design=zema] {
+  --zo-axis: 90deg;
+  --zo-width: min(calc(100% - 2 * var(--z-edge)), clamp(54rem, 66vw, 75rem));
+  --zo-tab: polygon(.43rem 0, 100% 0, calc(100% - .43rem) 100%, 0 100%);
+  --zo-label: 665 1.05rem/1.18 var(--sg-font-display);
+}
+:root[data-design=zema][dir=rtl] { --zo-axis: 270deg; }
+
+/* The mast is also the editor drawer. Keep its collapsed Colours shortcut alone. */
+:root[data-design=zema]:not([data-z-view]) #mast { position: relative; }
+:root[data-design=zema]:is([data-z-menu], :not([data-z-view])) #mast {
+  gap: .3rem .85rem; padding: .65rem var(--z-edge) .8rem; align-items: center;
+  background: linear-gradient(var(--zo-axis), var(--sg-bg), var(--sg-surface-1)); overflow-wrap: anywhere;
+}
+:root[data-design=zema] #mast :is(.brand, .development-label, .nav-links, .nav-prefs, .nav-foot, .lang, .update, .upd-actions, .status) {
+  min-width: 0; max-width: 100%; flex-wrap: wrap; gap: .25rem .55rem;
+}
+:root[data-design=zema] #mast .foot-qr[open] { flex-basis: 100%; }
+:root[data-design=zema] #mast .foot-qr-body { position: static; max-width: min(100%, 18rem); }
+:root[data-design=zema] #mast .brand-sub { display: block; }
+:root[data-design=zema] #mast .nav-foot .update { flex-basis: auto; gap: .4rem .8rem; }
+:root[data-design=zema] #mast :is(.nav-links, .nav-prefs) { gap: .12rem; }
+:root[data-design=zema] #mast .pill:not([hidden]) { display: inline-flex; white-space: normal; max-width: 100%; border-color: var(--sg-line-2); }
+:root[data-design=zema][data-z-menu] #mast #find-pill:not([hidden]) { display: inline-flex; }
+:root[data-design=zema]:is([data-z-menu], :not([data-z-view])) #mast .mast-pill {
+  font: var(--zo-label); font-stretch: 66%; text-transform: uppercase; width: auto; max-width: 100%; padding: .35rem .56rem;
+}
+:root[data-design=zema] #mast .mast-pill :is(.mast-pill-label, .find-kbd) {
+  position: static; clip: auto; clip-path: none; width: auto; height: auto; overflow: visible; white-space: normal; margin: 0;
+}
+:root[data-design=zema] #mast .mast-pill[aria-current=page] { background: var(--z-selected); color: var(--z-ink); }
+:root[data-design=zema] #mast .mast-pill[aria-current=page] .icon { color: inherit; }
+:root[data-design=zema] #route::after { bottom: -.8rem; background: var(--sg-horizon); }
+:root[data-design=zema] :is(#route .steps, .edit-nav .sections) { flex-wrap: wrap; overflow: visible; gap: .45rem .16rem; }
+:root[data-design=zema] #route .steps li { max-width: 100%; }
+:root[data-design=zema] :is(#route .step, .edit-nav .round, .sgxb-nav .btn, .sgpm-return) {
+  position: relative; isolation: isolate; background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  padding: .42rem 1rem; min-height: 2.4rem; max-width: 100%; color: var(--sg-text-1);
+  font: var(--zo-label); font-stretch: 65%; text-transform: uppercase; overflow-wrap: anywhere; white-space: normal;
+}
+/* Only cut the painted plate. The focus outline, count badge and hit area stay rectangular. */
+:root[data-design=zema] :is(#route .step, .edit-nav .round, .sgxb-nav .btn, .sgpm-return)::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  clip-path: var(--zo-tab); background: var(--zo-fill, var(--sg-surface-2));
+}
+:root[data-design=zema] :is(#route .step, .edit-nav .round, .sgxb-nav .btn, .sgpm-return):where(:enabled:hover) { --zo-fill: var(--sg-surface-3); }
+:root[data-design=zema] :is(#route .step.current, .edit-nav .round[aria-selected=true]) {
+  --zo-fill: var(--z-selected); color: var(--z-ink);
+}
+:root[data-design=zema] #route .step:disabled { opacity: .76; }
+:root[data-design=zema] #route .step .n { display: inline-flex; border-radius: .1rem; background: transparent; }
+:root[data-design=zema] #route .step.current .n { color: inherit; border-color: currentColor; }
+:root[data-design=zema] .edit-nav .round :is(.lbl, .disc, .disc .icon) { color: inherit; }
+:root[data-design=zema] .edit-nav .round .lbl { white-space: normal; }
+
+/* The readable column ends where the landscape opens up. Keep custom backgrounds intact. */
+:root[data-design=zema]:not([data-z-view]) #main { width: var(--zo-width); margin-inline: var(--z-edge) auto; padding-block-start: 1.2rem; }
+:root[data-design=zema]:not([data-z-view], [data-theme=light], [data-cv=high-contrast], [data-palette]) body {
+  background: linear-gradient(var(--zo-axis), #1f182a 1%, #1f182ae8 calc(var(--zo-width) + var(--z-edge)), #1f182a14) fixed,
+    linear-gradient(#1f182a, transparent 38% 73%, #1f182a) fixed, var(--zo-scene, url("art/place-leonida-keys-1600.webp")) center / cover fixed, #1f182a;
+}
+:root[data-design=zema]:not([data-z-view]) body:has(#main > .sgxb-page) { --zo-scene: url("art/place-mount-kalaga-1600.webp"); }
+:root[data-design=zema]:not([data-z-view]) body:has(#route :where([data-view=send]).current, #main > .sgpm) { --zo-scene: url("art/texture-night-city-1600.webp"); }
+:root[data-design=zema]:not([data-z-view]) body:has(#main > .side-back) { --zo-scene: url("art/texture-sunset-palms-1600.webp"); }
+:root[data-design=zema]:not([data-z-view]) body:has(#main > .credits) { --zo-scene: url("art/extra-vice-city-sign-1600.webp"); }
+:root[data-design=zema] #main :is(.title-card, .ep-entry) { gap: .5rem; margin-bottom: 1.1rem; overflow-wrap: anywhere; }
+:root[data-design=zema] #main .title-card { grid-template-columns: minmax(0, 1fr); }
+:root[data-design=zema] #main .title-card > h1 { font-weight: 900; font-size: clamp(2rem, 3.2vw, 3.35rem); line-height: 1.08; font-style: italic; max-width: 100%; }
+:root[data-design=zema] #main .title-card > p { font-size: 1rem; line-height: 1.5; }
+:root[data-design=zema] #main .title-card > p.note { font-size: var(--sg-text-small); }
+:root[data-design=zema] #main .ep-entry { padding: .75rem 1rem; border-inline-start: .22rem solid var(--sg-text-accent); }
+:root[data-design=zema] #main .ep-entry strong { font-size: 1.25rem; }
+:root[data-design=zema] #main .st3-where { gap: .35rem; }
+:root[data-design=zema] #main .st3-dots li { height: .3rem; transform: skewX(-12deg); border-radius: 0; box-shadow: none; }
+:root[data-design=zema] #main .st3-dots .is-here { background: var(--sg-text-1); }
+:root[data-design=zema] #main :is(.sgpm-return-row, .sgxb-nav, .side-back) { justify-content: flex-start; margin-block: 0 .65rem; }
+:root[data-design=zema] #main .back-link { border-radius: 0; font: var(--zo-label); font-stretch: 66%; text-transform: uppercase; white-space: normal; max-width: 100%; }
+
+/* Platform artwork is local. The icon, risk notice and all explanatory copy are real children. */
+:root[data-design=zema] .sgpm-platforms { grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: .35rem; }
+:root[data-design=zema][data-cv=high-contrast] .sgpm-choice { border: 1px solid currentColor; }
+:root[data-design=zema] .sgpm-other { gap: .65rem; margin-top: .65rem; }
+:root[data-design=zema] .sgpm-choice {
+  position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .32rem .75rem;
+  align-content: center; padding: 1rem clamp(1.35rem, 2vw, 2rem); min-width: 0; border: 0; box-shadow: none;
+  color: var(--sg-text-1); background: transparent; overflow-wrap: anywhere; --zo-photo: url("art/texture-night-city-1600.webp");
+}
+:root[data-design=zema] .sgpm-choice[data-sgpm-choice=playstation] { --zo-photo: url("art/place-leonida-keys-1600.webp"); }
+:root[data-design=zema] .sgpm-choice[data-sgpm-choice=xbox] { --zo-photo: url("art/place-mount-kalaga-1600.webp"); }
+:root[data-design=zema] .sgpm-choice.sgpm-vodka { --zo-photo: url("art/place-port-gellhorn-1600.webp"); }
+:root[data-design=zema] .sgpm-choice::before {
+  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; background: var(--sg-surface-1);
+  clip-path: polygon(1rem 0, 100% 0, calc(100% - 1rem) 100%, 0 100%);
+}
+:root[data-design=zema]:not([data-theme=light], [data-cv=high-contrast], [data-palette]) .sgpm-choice::before {
+  background: linear-gradient(var(--zo-axis), #251d33 4%, #251d33de max(73%, 19rem), #251d3326), var(--zo-photo) center / cover, var(--sg-surface-1);
+}
+:root[data-design=zema] .sgpm-choice > .icon { align-self: center; color: var(--sg-text-1); }
+:root[data-design=zema] .sgpm-choice > span { grid-column: 2; justify-self: start; min-width: 0; max-width: min(100%, max(72%, 15rem)); }
+:root[data-design=zema] .sgpm-name { padding: .08rem .4rem; margin-inline-start: -.4rem; font: italic 900 clamp(1.5rem, 2.3vw, 2.25rem)/1.08 var(--sg-font-display); font-stretch: 65%; text-transform: uppercase; }
+:root[data-design=zema] .sgpm-choice:is(:enabled:hover, :focus-visible) .sgpm-name { background: var(--z-selected); color: var(--z-ink); }
+:root[data-design=zema] .sgpm-sub { font-size: .95rem; }
+
+/* Connect, pair, transfer and restore. Preserve the native callout signs and all status colours. */
+:root[data-design=zema] #main :is(.st3-body, .sgxb-page, .local-picker, .edit-local, .dec-panel, .return-file, .credits, .help-group, .help-toc) {
+  min-width: 0; overflow-wrap: anywhere;
+}
+:root[data-design=zema] #main :is(.ep-entry, .title-card, .st3-body, .sgxb-page, .sgpm, .local-picker, .edit-local, .return-file, .dec-panel, .save-head) .btn {
+  min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+}
+:root[data-design=zema] #main :is(.st3-ready-h, .st3-other-h, .history-tools h3, .fp-text > strong, .sgxb-page h2, .pl-job .pl-head .stage,
+  .dec-panel > .loading, [data-pending-decrypt] strong, .kept-send > strong, .help-group > h2, .credits h2, .hub-h, .glance-h, .lf-head h2) {
+  font: 690 1.4rem/1.16 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; letter-spacing: .012em;
+}
+:root[data-design=zema] #main .st3-body { gap: 1.15rem; max-width: none; }
+:root[data-design=zema] #main .st3-body > :is(.st3-fold, .st3-trap, .st3-time, .st3-why) { margin-block: 0; }
+:root[data-design=zema] #main :is(.st3-ready, .st3-steps > .how > li, .sgxb-page .panel, .local-picker, .return-file, .plat-panel, .sgxb-kept-item) {
+  padding: clamp(.85rem, 1.45vw, 1.35rem); background-color: var(--sg-surface-1); border-radius: .1rem;
+  border: 1px solid var(--sg-line-1); box-shadow: none;
+}
+:root[data-design=zema] #main :is(.st3-ready, .st3-ready ul, .st3-steps > .how, .sgxb-kept-list, .sgxb-saves) { gap: .65rem; }
+:root[data-design=zema] #main .st3-steps > .how > li::before { border-radius: .1rem; font-stretch: 66%; }
+:root[data-design=zema] #main .sgxb-page .row { margin-block: .75rem; }
+:root[data-design=zema] #main .sgxb-page .title-card > details { margin: 0; }
+:root[data-design=zema] #main .sgxb-download-content { align-items: flex-start; text-align: start; margin: .75rem 0; }
+:root[data-design=zema] #main :is(.sgxb-saves, .sgxb-kept-saves) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin-block: .85rem; }
+:root[data-design=zema] #main .sgxb-kept-save { padding: .6rem; height: 100%; border: 1px solid var(--sg-line-2); }
+:root[data-design=zema] #main :is(.st3-body, .sgxb-page, .return-file) .job { box-shadow: none; border-radius: 0; gap: .85rem; min-width: 0; }
+:root[data-design=zema] #main :is(.transfer-summary > div, .send-slot-list li, .dl-row) { border-bottom: 1px solid var(--sg-line-1); padding-block: .45rem; }
+:root[data-design=zema] #main :is(.transfer-summary dt, .sgxb-kept-when, .dl-text > .when) { font-variant-numeric: tabular-nums; }
+:root[data-design=zema] #main :is(.kept-send, .removed-saves, .removed-send, .snapshot, .recovered, [data-pending-decrypt] .callout) { border-inline-start-width: .25rem; }
+:root[data-design=zema] #main #panel.dec-panel {
+  background: var(--sg-surface-1); border-inline-start: .25rem solid var(--sg-text-accent); padding: 1.1rem; margin-block: 1rem;
+}
+:root[data-design=zema] #main .dec-panel .dec-info { font-variant-numeric: tabular-nums; margin-top: .75rem; }
+:root[data-design=zema] #main .dec-panel .dec-stale { margin-top: .8rem; }
+:root[data-design=zema] #main :is(.file-pick, .dl-card, .dl-del, .plat-pick, .slot-tag, .sgxb-saves .save) { border-radius: .1rem; }
+:root[data-design=zema] #main .other-save:not(:where(#panel *)) > summary { padding-inline: .65rem; max-width: 100%; overflow-wrap: anywhere; }
+:root[data-design=zema] #main :is(.dl-card, .file-pick, .help-group > h2) > .porthole { border-radius: .12rem; }
+:root[data-design=zema] #main .dl-card { min-width: 0; gap: .65rem; }
+
+/* This save keeps the overview grid, original section list, selection semantics and disclosure buttons. */
+:root[data-design=zema] #main .save-head { padding: 1.1rem; background: var(--sg-surface-1); border-inline-start: .25rem solid var(--sg-text-accent); }
+:root[data-design=zema]:not([data-cv=high-contrast], [data-theme=light], [data-palette]) #main .save-head {
+  background: linear-gradient(var(--zo-axis), #251d33, #251d33ea max(65%, 35rem), #251d3399), url("art/texture-sunset-palms-1600.webp") center 48% / cover, #251d33;
+}
+:root[data-design=zema] .z-foot .z-menu[aria-expanded=true] { padding-inline: .35rem; margin-inline: -.35rem; background: var(--z-selected); color: var(--z-ink); }
+:root[data-design=zema] #main .saves .save { gap: .3rem; padding: .75rem; border-radius: 0; box-shadow: none; overflow-wrap: anywhere; }
+:root[data-design=zema] #main :is(.saves, .sgxb-saves) .save .t:not(.dec-name) { font-size: 1.3rem; }
+:root[data-design=zema] #main :is(.save[aria-pressed=true], .sgxb-kept-save:has(input:checked), .plat-pick:has(input:checked), .qa[open] > summary, .other-save[open]:not(:where(#panel *)) > summary) {
+  background: var(--z-selected); color: var(--z-ink); border-color: transparent;
+  --sg-text-1: var(--z-ink); --sg-text-2: var(--z-ink); --sg-text-3: var(--z-ink); --sg-text-accent: var(--z-ink);
+}
+:root[data-design=zema] #main .save[aria-pressed=true] :is(.slot-tag, .newest) { color: inherit; border-color: currentColor; background: transparent; }
+:root[data-design=zema] #main .plat-pick:has(input:checked)::before { border-color: currentColor; background: radial-gradient(circle, currentColor 0 3px, transparent 3.5px); }
+:root[data-design=zema] #main :is(.saves, .dl-text, .sgxb-kept-save) :is(.sn-name, .sn-note) { white-space: normal; overflow-wrap: anywhere; -webkit-line-clamp: unset; }
+:root[data-design=zema] #main .hub-grid { gap: .55rem; }
+:root[data-design=zema] #main .hub .task { gap: .4rem .8rem; padding: .95rem; border-radius: 0; box-shadow: none; }
+:root[data-design=zema] #main .hub .task-ic { border-radius: .12rem; border-width: 1px; width: 2.45rem; height: 2.45rem; }
+:root[data-design=zema] #main .hub .task-t { text-transform: uppercase; }
+
+/* Help and attribution. Keep the table of contents usable with enlarged type. */
+:root[data-design=zema] #main :is(.credits, .help-groups) { gap: 1.6rem; }
+:root[data-design=zema] #main :is(.credits section, .help-group) { min-width: 0; border-top: 1px solid var(--sg-line-2); padding-top: .85rem; }
+:root[data-design=zema] #main :is(.made li, .people, .qa-list, .dc-place, .help-toc a) { border-radius: .1rem; box-shadow: none; }
+:root[data-design=zema] #main .help-toc ol { gap: .18rem; }
+:root[data-design=zema] #main .help-toc a { min-height: 2.6rem; padding: .5rem .85rem; border-width: 0 0 1px; }
+:root[data-design=zema] #main .help-toc a:is(:hover, :focus-visible) { background: var(--z-selected); color: var(--z-ink); }
+:root[data-design=zema] #main .help-toc a .icon { color: inherit; }
+:root[data-design=zema] #main .qa > summary { padding: .78rem 1rem; }
+:root[data-design=zema] #main .qa-a { padding: 1rem; }
+:root[data-design=zema] .foot { background-color: var(--sg-bg); overflow-wrap: anywhere; }
+@media (min-width: 1100px) {
+  :root[data-design=zema] #main > div.help { grid-template-columns: minmax(0, 27%) minmax(0, 1fr); gap: var(--z-gap); }
+  :root[data-design=zema] #main .help-toc { top: .75rem; max-height: calc(100dvh - 1.5rem); overflow-y: auto; padding: .35rem; }
+}
+@media (max-width: 45rem) {
+  :root[data-design=zema] #mast :is(.nav-foot, .update, .upd-actions) { justify-content: flex-start; }
+  :root[data-design=zema] #mast :is(.mast-pill, .step, .pill-btn) { min-height: 44px; }
+  :root[data-design=zema] #mast .mast-pill::after { inset: 0; }
+  :root[data-design=zema]:is([data-z-menu], :not([data-z-view])) #mast { justify-content: flex-start; gap: .3rem .1rem; }
+  :root[data-design=zema]:is([data-z-menu], :not([data-z-view])) #mast :is(.nav-links, .nav-prefs) { display: contents; }
+  :root[data-design=zema] #mast :is(.nav-links, .nav-prefs) > * { order: 4; }
+  :root[data-design=zema] #main .sgpm-choice { grid-template-columns: minmax(0, 1fr); gap: .42rem; }
+  :root[data-design=zema] #main .sgpm-choice > span { grid-column: 1; }
+  :root[data-design=zema] #main .st3-steps > .how > li { grid-template-columns: minmax(0, 1fr); }
+  :root[data-design=zema] #main .st3-steps > .how > li::before { grid-row: auto; }
+  :root[data-design=zema] #main .st3-steps > .how > li > * { grid-column: 1; }
+  :root[data-design=zema] #main :is(.st3-ip input, .st3-screen, .st3-screen > *, .st3-menu li) { min-width: 0; max-width: 100%; }
+  :root[data-design=zema] #main .st3-power { grid-auto-flow: row; }
+  :root[data-design=zema] #main .dl-row { display: flex; flex-wrap: wrap; }
+  :root[data-design=zema] #main .dl-card { flex: 1 1 100%; }
+  :root[data-design=zema] #main .dl-del { flex: 1 1 2.75rem; width: auto; min-height: 2.75rem; }
+}
+@media (forced-colors: active) {
+  :root[data-design=zema] :is(#route .step.current, #main .edit-nav .round[aria-selected=true], #main .save[aria-pressed=true], #main .qa[open] > summary) { border: 2px solid Highlight; }
+  :root[data-design=zema] #main .sgpm-choice { border: 1px solid ButtonText; }
+}
+
+/* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE. */
+/* Map and Teleport. Keep the map's own markers, canvas and sheet states. */
+:root[data-z-view="teleport"] #panel .tp-page { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--z-gap); }
+:root[data-z-view="teleport"] .tp-page > * { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+:root[data-z-view="teleport"] #panel .tp-page > .mx-head { flex-basis: 27rem; margin: 0; }
+:root[data-z-view="teleport"] .tp-page > .st3-trap { flex-basis: 36rem; margin-top: .5rem; }
+:root[data-z-view="teleport"] .tp-page .tp3d {
+  height: clamp(25rem, 55vh, 43rem); margin-top: .9rem; border: 1px solid var(--z-line); border-radius: 0; box-shadow: none;
+}
+:root[data-z-view="teleport"] #panel .tp3d > .lm3 { min-height: 0; border-radius: 0; }
+:root[data-design="zema"] .lm3 {
+  --m-bg: var(--sg-surface-sunken); --m-panel: var(--sg-surface-1); --m-raised: var(--sg-bg);
+  --m-over: var(--sg-surface-2); --m-strong: var(--sg-surface-3); --m-line: var(--sg-line-2);
+  --m-text: var(--sg-text-1); --m-soft: var(--sg-text-2); --m-dim: var(--sg-text-3);
+  --m-accent: var(--sg-text-accent); --m-accent2: var(--sg-sign-red-text); --m-ok: var(--sg-sign-green-text); --m-sky: var(--sg-lagoon);
+  --m-font: var(--sg-font-text); --m-display: var(--sg-font-display); --m-radius: 0; --m-shadow: var(--sg-elev-2);
+  font-size: var(--sg-text-small); overflow-wrap: anywhere;
+}
+/* Bound the result list to the map body, including when the toolbar wraps. */
+:root[data-design="zema"] .lm3 .lm3-body {
+  container-type: size; --z-map-rail: min(20%, clamp(5.25rem, 6.6cqi, 7rem)); --z-map-dock: var(--z-map-rail);
+  grid-template-columns: min(38%, clamp(17rem, var(--z-list), 26rem)) minmax(0, 1fr) var(--z-map-rail);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+:root[data-design="zema"] .lm3 :is(.lm3-top,.lm3-seg,.lm3-btn,.lm3-chip,.lm3-icon,.lm3-rail,.lm3-q,.lm3-results,.lm3-result,.lm3-ghead,.lm3-cat,.lm3-only,.lm3-help,.lm3-found,.lm3-xyz,.lm3-badge,.lm3-status,.lm3-picker,.lm3-floors,select) { border-radius: 0; }
+:root[data-design="zema"] .lm3 :is(.lm3-btn,.lm3-seg button,.lm3-chip,.lm3-plabel,.lm3-rgroup,.lm3-rcap,.lm3-ftitle,.lm3-interiors summary,.lm3-rail button) {
+  font: 670 1rem/1.15 var(--m-display); font-stretch: 66%; text-transform: uppercase; letter-spacing: .015em;
+}
+:root[data-design="zema"] .lm3 :is(.lm3-btn,.lm3-chip,.lm3-seg button,.lm3-rail button:not(.lm3-compass),.lm3-picker button) {
+  min-width: 0; max-width: 100%; min-height: 2.15rem; border-radius: 0; white-space: normal; overflow-wrap: anywhere;
+}
+:root[data-design="zema"] .lm3 .lm3-top { position: static; flex: none; flex-wrap: wrap; gap: .45rem .9rem; background: var(--m-raised); padding: .45rem .8rem; }
+:root[data-design="zema"] .lm3 .lm3-seg { padding: 0; border: 0; background: none; flex-wrap: wrap; max-width: 100%; }
+:root[data-design="zema"] .lm3 .lm3-seg button { padding: .35rem .85rem; background: var(--m-over); color: var(--m-text); }
+:root[data-design="zema"] .lm3 :is(.lm3-seg button,.lm3-chip,.lm3-icon,.lm3-btn):where(:enabled):hover { background: var(--m-strong); }
+:root[data-design="zema"] .lm3 :is(button[aria-pressed="true"],.lm3-result[aria-selected="true"],.lm3-icon[aria-expanded="true"],.lm3-floorbtn[aria-expanded="true"],.lm3-primary):enabled {
+  background: var(--z-selected); color: var(--z-ink); border-color: transparent; box-shadow: none;
+}
+:root[data-design="zema"] .lm3 .lm3-primary:enabled:hover { box-shadow: inset 0 0 0 2px var(--z-ink); filter: none; }
+:root[data-design="zema"] .lm3 .lm3-top .lm3-seg button[aria-pressed] { position: relative; isolation: isolate; appearance: none; background: none; }
+:root[data-design="zema"] .lm3 .lm3-top .lm3-seg button::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(-9deg); background: var(--m-over); }
+:root[data-design="zema"] .lm3 .lm3-top .lm3-seg button:hover::before { background: var(--m-strong); }
+:root[data-design="zema"] .lm3 .lm3-top .lm3-seg button[aria-pressed="true"]::before { background: var(--z-selected); }
+:root[data-design="zema"] .lm3 :is(.lm3-q,.lm3-xyz,select) { background: var(--m-bg); color: var(--m-text); border: 1px solid var(--sg-input-border); }
+:root[data-design="zema"] .lm3 .lm3-q { padding-inline: 2.4rem .6rem; box-shadow: none; }
+:root[data-design="zema"] .lm3 .lm3-sicon { left: auto; inset-inline-start: calc(10px + .75rem); }
+:root[data-design="zema"] .lm3.is-searching .lm3-search { z-index: 8; }
+:root[data-design="zema"] .lm3 .lm3-results { max-height: calc(100cqh - var(--sg-control-h) - 26px); padding: .25rem; }
+:root[data-design="zema"] .lm3 :is(.lm3-result,.lm3-gname,.lm3-help th,.lm3-floors button,.lm3-picker button) { text-align: start; }
+:root[data-design="zema"] .lm3 :is(.lm3-rlabel,.lm3-rtext small,.lm3-cname,.lm3-help th) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+:root[data-design="zema"] .lm3 .lm3-result[aria-selected="true"] small { color: inherit; }
+:root[data-design="zema"] .lm3 .lm3-result .lm3-badge { max-width: 42%; }
+:root[data-design="zema"] .lm3 :is(.lm3-pbody,.lm3-results,.lm3-rail,.lm3-card,.lm3-help,.lm3-picker) { scrollbar-width: thin; scroll-padding-block: .4rem; }
+:root[data-design="zema"] .lm3 .lm3-phead { margin-top: .25rem; }
+:root[data-design="zema"] .lm3 .lm3-shown { margin-left: 0; margin-inline-start: auto; }
+:root[data-design="zema"] .lm3 :is(.lm3-shown,.lm3-count,.lm3-credit,.lm3-cpath,.lm3-pnote,.lm3-cprog,.lm3-link) { font-size: var(--sg-text-label); }
+:root[data-design="zema"] .lm3 .lm3-tree { gap: 0; }
+:root[data-design="zema"] .lm3 :is(.lm3-ghead,.lm3-result,.lm3-help tr) { border-bottom: 1px solid var(--z-line); }
+:root[data-design="zema"] .lm3 .lm3-gname { min-width: 0; font-weight: 570; min-height: 2.25rem; }
+:root[data-design="zema"] .lm3 .lm3-cats { padding-inline: .75rem 0; }
+:root[data-design="zema"] .lm3 .lm3-cat { padding-block: .18rem; border-inline-start: 2px solid transparent; }
+:root[data-design="zema"] .lm3 .lm3-cat:has(input:checked) { border-inline-start-color: var(--m-accent); background: var(--m-over); }
+:root[data-design="zema"] .lm3 .lm3-only { opacity: 1; padding: .36rem; }
+:root[data-design="zema"] .lm3 .lm3-interiors summary { padding-block: .25rem; }
+:root[data-design="zema"] .lm3 .lm3-building-list button { font: 550 var(--sg-text-small)/1.3 var(--m-font); text-transform: none; letter-spacing: normal; flex-wrap: wrap; }
+:root[data-design="zema"] .lm3 .lm3-building-list button span:last-child { white-space: normal; }
+
+/* Paired controls leave room for every level. The floor list expands inside its scrolling rail. */
+:root[data-design="zema"] .lm3 .lm3-rail { gap: 6px; padding: 6px; background: var(--m-raised); }
+:root[data-design="zema"] .lm3 .lm3-rail > * { flex: none; }
+:root[data-design="zema"] .lm3 .lm3-rail .lm3-compass { display: block; width: 40px; height: 40px; }
+:root[data-design="zema"] .lm3.is-2d :is(.lm3-tilts,.lm3-compass) { opacity: .8; }
+:root[data-design="zema"] .lm3 .lm3-compass.is-turned { box-shadow: 0 0 0 2px var(--m-accent); }
+:root[data-design="zema"] .lm3 .lm3-rail :is(.lm3-seg,.lm3-tilts,.lm3-zoom) { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(1.8rem, 50% - 1px)), 1fr)); gap: 2px; }
+:root[data-design="zema"] .lm3 .lm3-tilts :is(.lm3-rcap,[data-tilt="top"]) { grid-column: 1 / -1; }
+:root[data-design="zema"] .lm3 .lm3-rail button:not(.lm3-compass) { min-height: 2rem; padding: .24rem .08rem; font-size: .94rem; }
+:root[data-design="zema"] .lm3 .lm3-rcap { font-size: var(--sg-text-label); }
+:root[data-design="zema"] .lm3 .lm3-body:has(.lm3-floors:not([hidden])) { --z-map-dock: min(13rem, 52cqi); }
+:root[data-design="zema"] .lm3 .lm3-rail:has(.lm3-floors:not([hidden])) { width: var(--z-map-dock); }
+:root[data-design="zema"] .lm3 .lm3-floorbtn[aria-expanded="true"] { --m-sky: var(--z-ink); }
+:root[data-design="zema"] .lm3 .lm3-floors { background: var(--m-bg); }
+:root[data-design="zema"] .lm3 .lm3-rail .lm3-floors button { padding-inline: .5rem; }
+:root[data-design="zema"] .lm3 :is(.lm3-wait,.lm3-status) { background: var(--m-panel); }
+:root[data-design="zema"] .lm3 .lm3-status { flex-wrap: wrap; gap: .25rem .7rem; max-width: calc(100% - 20px); }
+/* Keep the pointer anchor unless the eight-row estimate would put the picker above the stage. */
+:root[data-design="zema"] .lm3 .lm3-picker { bottom: 8px; min-width: 0; width: min(232px, 100%); max-height: max-content; overflow: auto; }
+@container (max-height: 344px) {
+  :root[data-design="zema"] .lm3 .lm3-picker { top: 8px !important; }
+}
+
+/* Location, help, floor choice and progress actions. */
+:root[data-design="zema"] .lm3 :is(.lm3-card,.lm3-help) {
+  inset-inline: auto calc(var(--z-map-dock) + 10px); width: min(25rem, 100% - var(--z-map-dock) - 20px); padding: .9rem;
+}
+:root[data-design="zema"] .lm3 :is(.lm3-hhead,.lm3-chead) { padding-bottom: .6rem; border-bottom: 1px solid var(--z-line); gap: .5rem; }
+:root[data-design="zema"] .lm3 :is(.lm3-hhead,.lm3-ctitle) h3,
+:root[data-z-view="teleport"] #panel :is(.tp-read,.tp-spots) h3 {
+  font: 730 1.5rem/1.1 var(--sg-font-display); font-stretch: 65%; text-transform: uppercase; letter-spacing: .01em;
+}
+:root[data-design="zema"] .lm3 :is(.lm3-hhead,.lm3-chead,.lm3-xyz) .lm3-icon { flex: none; margin-left: 0; margin-inline-start: auto; width: 2.2rem; height: 2.2rem; }
+:root[data-design="zema"] .lm3 :is(.lm3-tp,.lm3-cacts,.lm3-cnav) { flex-wrap: wrap; gap: .45rem; }
+:root[data-design="zema"] .lm3 :is(.lm3-tp,.lm3-cnav) > :is(.lm3-btn,.lm3-tplv) { flex: 1 1 9rem; min-width: 0; }
+:root[data-design="zema"] .lm3 .lm3-tplv select { width: 100%; min-height: 2.6rem; font-size: var(--sg-text-small); }
+:root[data-design="zema"] .lm3 :is(.lm3-help table,.lm3-csub,.lm3-cnote,.lm3-xyz,.lm3-found,.lm3-tpmsg) { font-size: var(--sg-text-small); }
+:root[data-design="zema"] .lm3 .lm3-help th { width: 32%; padding-inline: 0 .6rem; }
+:root[data-design="zema"] .lm3 .lm3-help td { padding-block: .5rem; }
+
+/* Below the map, retain the native readout, warnings, undo, disclosures and custom coordinates. */
+:root[data-z-view="teleport"] .tp-page .tp3d-under { gap: var(--z-gap); margin-top: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(25rem, 100%), 1fr)); }
+:root[data-z-view="teleport"] .tp-side { gap: .9rem; }
+:root[data-z-view="teleport"] #panel :is(.tp-read,.tp-spots,.tp-level) { padding: 0; border: 0; background: none; box-shadow: none; }
+:root[data-z-view="teleport"] .tp-read .world-acts { align-items: center; margin-block: .6rem; }
+:root[data-z-view="teleport"] .tp-read .st3-place:not(.st3-place-empty) { font-size: 1.45rem; }
+:root[data-z-view="teleport"] .tp-dl { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .4rem .8rem; }
+:root[data-z-view="teleport"] .tp-level legend { padding: 0 0 .45rem; font: 665 1.1rem/1.15 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; }
+:root[data-z-view="teleport"] .tp-level label { flex: 1 1 8rem; min-width: 0; }
+:root[data-z-view="teleport"] .tp-level span { display: grid; place-items: center; width: 100%; min-height: 2.6rem; text-align: center; white-space: normal; background: var(--sg-surface-2); border-radius: 0; }
+:root[data-z-view="teleport"] .tp-spots input[type="search"] { margin-block: .6rem; border-radius: 0; }
+:root[data-z-view="teleport"] .tp-page .tp-list { gap: 0 .8rem; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+:root[data-z-view="teleport"] .tp-page .tp-spot { border: 0; border-bottom: 1px solid var(--z-line); border-radius: 0; padding: .55rem .7rem; min-height: 2.75rem; }
+:root[data-z-view="teleport"] :is(.tp-level label:hover span,.tp-spot:hover) { background: var(--sg-surface-3); }
+:root[data-z-view="teleport"] .tp-page :is(.tp-spot[aria-pressed="true"],.tp-level input:checked + span) { color: var(--z-ink); background: var(--z-selected); }
+:root[data-z-view="teleport"] .tp-spot[aria-pressed="true"] small { color: inherit; }
+:root[data-z-view="teleport"] .tp-custom :is(.inputs,.cell,.with-unit,input,.btn) { min-width: 0; max-width: 100%; white-space: normal; }
+:root[data-design="zema"] .lm3 :focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 1px; }
+:root[data-design="zema"] .lm3 button:focus-visible,
+:root[data-z-view="teleport"] .tp-page :is(.tp-spot:focus-visible,.tp-level input:focus-visible + span) { outline: 2px solid currentColor; outline-offset: -3px; }
+
+@container (max-width: 640px) {
+  :root[data-design="zema"] .lm3 .lm3-top { padding: 6px 9px; gap: 4px; }
+  :root[data-design="zema"] .lm3 .lm3-top .lm3-seg button { padding-inline: .55rem; }
+  :root[data-design="zema"] .lm3 .lm3-search .lm3-sicon { inset-inline-start: .75rem; }
+  :root[data-design="zema"] .lm3 .lm3-menu { background: var(--m-raised); }
+  :root[data-design="zema"] .lm3 .lm3-rail { top: calc(var(--sg-control-h) + 18px); width: min(5.25rem, 30cqi); max-height: calc(100% - var(--sg-control-h) - 120px); }
+  :root[data-design="zema"] .lm3 .lm3-panel { height: calc(100% - var(--sg-control-h) - 20px); }
+  :root[data-design="zema"] .lm3 .lm3-panel:has(.lm3-pbody :focus-visible) { transform: none; }
+  :root[data-design="zema"] .lm3 .lm3-rail:has(:focus-visible) { z-index: 7; }
+  :root[data-design="zema"] .lm3 .lm3-picker { top: calc(var(--sg-control-h) + 18px) !important; left: 8px !important; bottom: 100px; max-width: calc(100% - 16px); }
+  :root[data-design="zema"] .lm3 .lm3-help { inset: 8px 8px auto; width: auto; max-height: calc(100% - 16px); }
+  :root[data-design="zema"] .lm3 .lm3-card { inset-inline: 0; width: auto; padding-bottom: max(.9rem, env(safe-area-inset-bottom)); }
+  :root[data-design="zema"] .lm3 .lm3-status { max-width: calc(100% - min(5.25rem, 30cqi) - 30px); }
+  :root[data-design="zema"] .lm3 .lm3-status .lm3-xy:not(:empty) { display: inline; }
+}
+@media (pointer: coarse) {
+  :root[data-design="zema"] .lm3 :is(.lm3-top,.lm3-panel,.lm3-rail,.lm3-help,.lm3-card,.lm3-search,.lm3-picker) :is(button:not(.lm3-compass),.lm3-cat label,summary) { min-height: 44px; }
+  :root[data-design="zema"] .lm3 .lm3-rail :is(.lm3-seg,.lm3-tilts,.lm3-zoom) { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(44px, 50% - 1px)), 1fr)); }
+}
+@media (max-width: 45rem) {
+  :root[data-z-view="teleport"] .tp-page .tp3d { height: clamp(30rem, 68vh, 40rem); }
+  :root[data-z-view="teleport"] .tp-custom .field { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) {
+  :root[data-design="zema"] .lm3 button:is([aria-pressed="true"],[aria-selected="true"],.lm3-icon[aria-expanded="true"]):enabled,
+  :root[data-z-view="teleport"] .tp-page :is(.tp-spot[aria-pressed="true"],.tp-level input:checked + span) { border: 2px solid Highlight; }
+}
+
+/* Garage secondary tabs. Keep the parked-car view and its All controls variant independent. */
+:root[data-z-view="garage"] .ga3-page:has(> #ga-stage:not([aria-labelledby="ga-tab-mine"])) { padding-block-start: 0; }
+:root[data-z-view="garage"] #ga-sum:has(~ #ga-stage:not([aria-labelledby="ga-tab-mine"])) .ga-hud {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .45rem;
+}
+:root[data-z-view="garage"]:not([data-z-medium]) #ga-sum:has(~ #ga-stage:not([aria-labelledby="ga-tab-mine"])) .ga-hud {
+  grid-template-columns: minmax(0, 1fr); gap: 0;
+}
+:root[data-z-view="garage"] #ga-sum:has(~ #ga-stage:not([aria-labelledby="ga-tab-mine"])) .ga-stat:not(.is-active, .is-over) {
+  background: none; border-color: transparent; border-bottom-color: var(--z-line); border-radius: 0;
+}
+:root[data-z-view="garage"] #ga-sum:has(~ #ga-stage:not([aria-labelledby="ga-tab-mine"])) .ga-stat-top .fig {
+  white-space: normal; font-size: 1.2rem; font-stretch: 76%; text-align: end;
+}
+:root[data-z-view="garage"] #ga-stage:not([aria-labelledby="ga-tab-mine"]) { grid-template-columns: minmax(0, 1fr); gap: 1.15rem; }
+:root[data-z-view="garage"] #ga-stage:not([aria-labelledby="ga-tab-mine"]) > .group:not(.st) {
+  grid-template-columns: minmax(0, 1fr); gap: .85rem; overflow-wrap: anywhere;
+}
+:root[data-z-view="garage"] #ga-stage:not([aria-labelledby="ga-tab-mine"]) > .group:not(.st) > .section-head {
+  gap: .36rem .9rem; margin: 0;
+}
+:root[data-z-view="garage"][data-z-small] #ga-stage:not([aria-labelledby="ga-tab-mine"]) > .group:not(.st) > .section-head { display: flex; flex-wrap: wrap; }
+:root[data-z-view="garage"][data-z-small] #ga-stage:not([aria-labelledby="ga-tab-mine"]) > .group > .section-head > p { flex: 1 1 100%; max-width: none; }
+:root[data-z-view="garage"] #ga-stage:not([aria-labelledby="ga-tab-mine"]) .ga3-steps { gap: .45rem 1rem; overflow-wrap: anywhere; }
+:root[data-z-view="garage"] #ga-stage:not([aria-labelledby="ga-tab-mine"]) .ga3-step-n { border-radius: 0; background: var(--sg-input-bg); }
+
+/* Angle the tab background while retaining the rectangular hit area and focus ring. */
+:root[data-z-view="garage"] #ga-stage :is(.gtr-sizes, .ga-view, .ga-prop-filters, .mm-tabs) {
+  flex-wrap: wrap; align-items: stretch; gap: .2rem; padding: 0 .22rem; margin: 0; max-width: 100%; border: 0; background: none;
+}
+:root[data-z-view="garage"] #ga-stage .gtr-sizes-lbl { align-self: center; }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-sz, .ga-vbtn, .ga-prop-filters .ga-pill, .mm-tab) {
+  position: relative; isolation: isolate; min-height: 2.35rem; max-width: 100%; margin: 0; padding: .38rem .85rem;
+  font: 660 1rem/1.1 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; letter-spacing: .015em;
+  white-space: normal; overflow-wrap: anywhere; border: 0; border-radius: 0; background: none; color: var(--sg-text-1); box-shadow: none;
+}
+:root[data-z-view="garage"] #ga-stage .mm-tab:enabled { opacity: 1; }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-sz, .ga-vbtn, .ga-prop-filters .ga-pill, .mm-tab)::before,
+:root[data-design="zema"]:has(> head > link[href^="mm-studio.css"]:not([disabled])) .st .st-rail-b::before {
+  content: ""; z-index: -1; position: absolute; inset: 0; pointer-events: none; background: var(--zg-tab, var(--sg-surface-2));
+  clip-path: polygon(.36rem 0, 100% 0, calc(100% - .36rem) 100%, 0 100%);
+}
+:root[data-z-view="garage"] #ga-stage :is(.gtr-sz, .ga-vbtn, .ga-prop-filters .ga-pill, .mm-tab):where(:enabled:hover) { --zg-tab: var(--sg-surface-3); }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-sz.is-on, .ga-vbtn[aria-pressed=true], .ga-prop-filters .ga-pill.is-on, .mm-tab.is-on) {
+  --zg-tab: var(--z-selected); color: var(--z-ink);
+}
+:root[data-z-view="garage"] #ga-stage :is(.ga-prop-filters .ga-pill .n, .mm-tab b) { color: inherit; font: 620 .82rem/1.15 var(--sg-font-text); }
+
+/* Vehicle and class rails use the document scroll plus their existing local scroll positions. */
+:root[data-z-view="garage"] #ga-stage :is(.gtr-wrap, .ga-layout) {
+  display: grid; align-items: start;
+  grid-template-columns: minmax(0, clamp(12.5rem, 26%, 20rem)) minmax(0, 1fr); gap: var(--z-gap); min-width: 0;
+}
+:root[data-z-view="garage"] #ga-stage .gtr-main { min-width: 0; }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-rail, .ga-layout > nav) {
+  position: sticky; top: .65rem; min-width: 0; overflow: auto; scrollbar-width: thin; scroll-padding-block: .6rem;
+  max-height: max(9rem, calc(100dvh - var(--z-footer) - var(--z-pending) - 1.5rem));
+  border: 0; background: transparent; box-shadow: none; border-radius: 0; padding: 0; gap: 0;
+}
+:root[data-z-view="garage"] #ga-stage .ga-layout .wd-cats { display: grid; position: static; max-height: inherit; overflow: auto; scrollbar-width: thin; gap: 0; margin: 0; padding: 0; }
+:root[data-z-view="garage"] #ga-stage .gtr-rail-head { grid-column: 1 / -1; padding: .35rem .65rem .6rem; }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-veh, .ga-layout .wd-cat) {
+  width: 100%; min-height: 2.88rem; padding: .5rem .65rem; gap: .6rem; text-align: start; font: 450 1rem/1.3 var(--sg-font-text);
+  border: 0; border-bottom: 1px solid var(--z-line); border-radius: 0; background: none; box-shadow: none; color: var(--sg-text-1);
+}
+:root[data-z-view="garage"] #ga-stage :is(.gtr-veh, .ga-layout .wd-cat):where(:enabled:hover) { background: var(--sg-surface-2); }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-veh.is-on, .ga-layout .wd-cat[aria-pressed=true]) { background: var(--z-selected); color: var(--z-ink); }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-veh.is-on .gtr-vmeta, .gtr-veh.is-on .gtr-cash, .ga-layout .wd-cat[aria-pressed=true] .n, .ga-layout .wd-cat[aria-pressed=true] b) { color: inherit; }
+:root[data-z-view="garage"] #ga-stage .gtr-vdot { box-shadow: 0 0 0 1px currentColor; }
+:root[data-z-view="garage"] #ga-stage .gtr-veh.is-dirty { border-inline-start: .2rem solid var(--sg-text-projected); }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-vpic, .gtr-hero-pic) { background: var(--sg-surface-sunken); }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-vname, .gtr-vmeta, .gtr-hero-t, .gtr-hero-t h3, .gtr-comm) { text-align: start; }
+:root[data-z-view="garage"] #ga-stage .gtr-main { grid-template-columns: minmax(0, 1fr); padding: .85rem; gap: .8rem; box-shadow: none; }
+:root[data-z-view="garage"] #ga-stage .gtr-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: .65rem; }
+:root[data-z-view="garage"] #ga-stage .gtr-slot { grid-template-columns: minmax(0, 1fr); background: var(--sg-input-bg); overflow: visible; }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-slot-title, .gtr-slot-name, .gtr-comm-name, .gtr-vname, .ga-layout .wd-cat, .ga-layout .wd-cat .n) {
+  white-space: normal; overflow: visible; overflow-wrap: anywhere;
+}
+:root[data-z-view="garage"] #ga-stage .gtr-vname { font-size: .96rem; font-weight: 560; }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-hero-l, .gtr-val-wrap, .gtr-slot-h, .gtr-slot-title, .gtr-raw-row, .gtr-item-row, .gtr-addc) {
+  flex-wrap: wrap; max-width: 100%; min-width: 0;
+}
+:root[data-z-view="garage"] #ga-stage .gtr-comm-r { flex: 0 1 auto; margin: 0; margin-inline-start: auto; max-width: 100%; }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-qty, .gtr-val, .gtr-qbtn) { background: var(--sg-input-bg); min-height: 2.25rem; }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-item-row select, .gtr-addc select, .gtr-raw-row input[type=text]) { flex: 1 1 10rem; min-height: 2.25rem; }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-main .btn, .gtr-pre, .ga-card-foot > *, .ga-ed-act > .btn, .vsh .btn) {
+  height: auto; min-height: 2.25rem; max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding-block: .36rem;
+}
+
+/* Catalogue, emergency liveries, editions, properties and sharing. */
+:root[data-z-view="garage"] #ga-stage :is(.gtr-rail-head h3, .gp-group > .ga-sub, .ga-card-body > .nm, .ga-ed-txt > .nm, .vsh h5, .mm-shop .ge-shop-head .ga-sub) {
+  font: 690 1.18rem/1.15 var(--sg-font-display); font-stretch: 67%; letter-spacing: .012em; text-transform: uppercase;
+}
+:root[data-z-view="garage"] #ga-stage .gtr-hero-t h3 { font-size: 1.8rem; text-transform: uppercase; }
+:root[data-z-view="garage"] #ga-stage :is(.ga-layout .ga-grid, .gp-grid, .so-grid, .ga-ed-list, .ga-prop-grid) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--zg-card, 13rem)), 1fr)); gap: .75rem;
+}
+:root[data-z-view="garage"] #ga-stage .ga-ed-list { --zg-card: 19rem; }
+:root[data-z-view="garage"] #ga-stage .ga-prop-grid { --zg-card: 17rem; }
+:root[data-z-view="garage"] #ga-stage :is(.ga-layout .ga-card, .gp-card, .so-grid .ga-card, .ga-ed, .ga-prop-card, .vsh-card) {
+  min-width: 0; border-radius: 0; box-shadow: none; overflow-wrap: anywhere;
+}
+:root[data-z-view="garage"] #ga-stage :is(.ga-card.on, .ga-ed.is-new, .ga-prop-card.on) { border-inline-start: .2rem solid var(--sg-text-projected); }
+:root[data-z-view="garage"] #ga-stage .gp-grid .gp-card.is-sel { outline: 2px solid var(--sg-text-accent); outline-offset: 1px; }
+:root[data-z-view="garage"] #ga-stage .ga-specials .ga-ed-risk { flex-wrap: wrap; }
+:root[data-z-view="garage"] #ga-stage :is(.ga-grid, .ga-mrow, .ga-ed-list, .ga-prop-grid) .wd-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; border-radius: .1rem; }
+:root[data-z-view="garage"] #ga-stage :is(.ga-layout .wd-tools, .so-tools, .ga-pick-ctl, .ga-ed-act, .vsh-opts) > * { min-width: 0; max-width: 100%; }
+:root[data-z-view="garage"] #ga-stage :is(.ga-pick-ctl, .ga-ed-act, .so-tools, .vsh-opts) select { min-width: 0; max-width: 100%; }
+:root[data-z-view="garage"] #ga-stage .ga-mrow { display: flex; flex-wrap: wrap; gap: .45rem .7rem; }
+:root[data-z-view="garage"] #ga-stage .ga-mrow .pic { display: grid; }
+:root[data-z-view="garage"] #ga-stage .ga-mrow .txt { flex: 1 1 8rem; }
+:root[data-z-view="garage"] #ga-stage .ga-mrow .tags { flex: 1 1 10rem; min-width: 0; justify-content: flex-start; }
+:root[data-z-view="garage"] #ga-stage .vsh-card { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
+:root[data-z-view="garage"] #ga-stage .vsh-list { gap: 0; grid-template-columns: minmax(0, 1fr); }
+:root[data-z-view="garage"] #ga-stage .vsh-list > li { min-height: 3rem; padding: .42rem .6rem; border: 0; border-bottom: 1px solid var(--z-line); border-radius: 0; }
+:root[data-z-view="garage"] #ga-stage .vsh-list > li:focus-within { background: var(--sg-surface-1); }
+:root[data-z-view="garage"] #ga-stage .vsh-list .vsh-menu { max-width: 100%; }
+:root[data-z-view="garage"] #ga-stage .vsh-list .osh-pop { position: static; width: auto; max-width: 100%; flex-wrap: wrap; white-space: normal; box-shadow: none; }
+
+/* Workbench. Let a tall header scroll through to the active pane. */
+:root[data-z-view="garage"] #ga-stage :is(.ge-pick, .ge-grid, .mm-pane, .mm-shop, .mm-carsw, .gp-editor, .gp-opts .m3d-opt) { min-width: 0; max-width: 100%; }
+:root[data-z-view="garage"] #ga-stage .ge-card-sub { display: block; overflow: visible; }
+:root[data-z-view="garage"] #ga-stage .ge-card.is-on { background: var(--z-selected); color: var(--z-ink); box-shadow: none; }
+:root[data-z-view="garage"] #ga-stage .ge-card.is-on :is(.ge-card-nm, .ge-card-sub, .ga3-wait) { color: inherit; }
+:root[data-z-view="garage"] #ga-stage .mm-shop { overflow: auto; scroll-padding-block: .55rem; }
+@media (min-width: 961px) {
+  :root[data-z-view="garage"]:not([data-z-small], [data-z-tiny]) #ga-stage .ge-shop.mm-shop {
+    max-height: max(14rem, calc(100dvh - var(--pm-top2, 6rem) - var(--z-footer) - var(--z-pending) - .8rem));
+  }
+}
+:root[data-z-view="garage"] #ga-stage .mm-pane { grid-template-columns: minmax(0, 1fr); }
+:root[data-z-view="garage"] #ga-stage .gp-opts .m3d-opt { flex-wrap: wrap; }
+:root[data-z-view="garage"] #ga-stage .gp-opts select { min-width: 0; max-width: 100%; }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-veh, .ga-layout .wd-cat, .ge-card, .mm-tab, .gtr-sz, .ga-vbtn, .ga-prop-filters .ga-pill):focus-visible {
+  outline: 2px solid currentColor; outline-offset: -4px;
+}
+:root[data-z-view="garage"][data-z-small] #ga-stage :is(.ga-layout, .gtr-wrap, .ge-grid, .vsh-card .ga-vcard-top) { grid-template-columns: minmax(0, 1fr); }
+:root[data-z-view="garage"][data-z-small] #ga-stage :is(.ga-layout > nav, .gtr-rail) { position: static; max-height: max(8rem, 32dvh); }
+:root[data-z-view="garage"][data-z-small] #ga-stage :is(.ga-layout .wd-cats, .gtr-rail) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+:root[data-z-view="garage"][data-z-small] #ga-stage .ga-picks li { grid-template-columns: auto minmax(0, 1fr); }
+:root[data-z-view="garage"][data-z-small] #ga-stage .ga-pick-ctl { grid-column: 1 / -1; justify-content: flex-start; }
+:root[data-z-view="garage"]:is([data-z-small], [data-z-tiny]) #ga-stage :is(.ge > .ge-pick, .ge-grid > .ge-main, .ge-grid .ge-view, .mm-shop, .mm-cats) {
+  position: relative; top: auto; max-height: none;
+}
+:root[data-z-view="garage"]:is([data-z-small], [data-z-tiny]) #ga-stage .mm-pane { overflow: visible; }
+
+/* Both Studio looks keep their own surfaces, camera and pane sizing. */
+:root[data-design="zema"] .st[data-st] { gap: var(--st-gap, 0px); background-color: var(--st-bg, var(--sg-bg)); }
+:root[data-design="zema"] .st .st-top :is(.st-impb, .st-save, .st-done) {
+  height: auto; min-height: 2.25rem; padding-block: .42rem; gap: .4rem; font-size: .91rem; line-height: 1.2; white-space: normal; overflow-wrap: anywhere;
+}
+:root[data-design="zema"][data-z-small] .st .st-top :is(.st-impb, .st-save, .st-done) { min-height: 2.75rem; }
+:root[data-design="zema"] .st .st-top :is(.st-count, .st-kicker) { display: block; }
+:root[data-design="zema"] .st :is(.st-strip, .st-rail, .st-gbar, .st-search, .st-rail-b) { min-width: 0; }
+:root[data-design="zema"] .st .st-strip { overflow: auto; }
+:root[data-design="zema"] .st .st-cars { min-height: 3.25rem; }
+:root[data-design="zema"] .st .st-cams { max-width: calc(100% - 1.5rem); overflow-x: auto; }
+:root[data-design="zema"] .st .st-cams button { flex: none; }
+:root[data-design="zema"] .st .st-rail-b { flex-wrap: wrap; }
+:root[data-design="zema"] .st :is(.st-car, .st-rail-b, .st-row, .st-cams button):focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+
+/* Studio keeps its own camera, backdrop and lighting. The painted
+   background shows through only when the room is switched off. */
+:root[data-design="zema"]:has(> head > link[href^="mm-studio.css"]:not([disabled])) .st[data-st] {
+  & .st-rail-t { font: 720 1rem/1.1 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; letter-spacing: .014em; }
+  & .st-rail-b { isolation: isolate; background: none; box-shadow: none; border-color: transparent; padding-inline: .5rem; }
+  & .st-rail-b:hover { --zg-tab: var(--sg-surface-3); }
+  & .st-rail-b.is-on { --zg-tab: var(--z-selected); color: var(--z-ink); }
+  & .st-car.is-on .st-car-dot { box-shadow: 0 0 0 1px currentColor; }
+  & :is(.st-car.is-on .st-car-n, .st-car.is-on .st-car-s, .st-rail-b.is-on .st-dot, .st-rail-b.is-on .st-rail-ic .icon) { color: inherit; }
+  & :is(.st-top, .st-strip, .st-panel, .st-view, .st-rail) {
+    border-radius: 0; border-color: transparent; box-shadow: none;
+  }
+  & .st-top :is(.st-brand, .st-impb, .st-save, .st-done),
+  & :is(.st-ph h3, .st-strip-h b, .st-gh, .st-chip, .st-solo) {
+    font-family: var(--sg-font-display); font-stretch: 66%; font-weight: 720; text-transform: uppercase; letter-spacing: .025em;
+  }
+  & .st-top :is(.st-impb, .st-save, .st-done), & :is(.st-solo, .st-chip) { font-size: 1.05rem; }
+  & .st-top .st-brand { font-size: clamp(1.18rem, 2.45vw, 1.62rem); }
+  & .st-top .st-title b { font-size: 1.12rem; }
+  & .st-ph h3 { font-size: 1.32rem; }
+  & :is(.st-rail, .st-view) { background: transparent; }
+  & .st-rail { padding: 0; }
+  & .st-top .st-title { row-gap: .35rem; }
+  & .st-top .st-title .st-pill { white-space: normal; }
+  & .st-top .st-impb, & .st-top .st-save { gap: .45rem; }
+  & .st-rail-b::before { border: 1px solid var(--sg-line-1); }
+  & :is(.st-opt, .st-row, .st-chip, .st-search, .st-allb, .st-title .st-pill, .st-cams button, .st-impb, .st-save, .st-done, .st-car, .st-car-pic) { border-radius: 0; }
+  & .st-car { border-block-end: 1px solid var(--z-line); }
+  & .st-car.is-on, & .st-opt.is-on:not(:disabled) {
+    background: var(--z-menu-hilite); color: var(--z-ink); border-color: transparent;
+  }
+  & .st-opt.is-on:not(:disabled) :is(.st-check, .st-opt-n, .st-opt-sub, small) { color: inherit; }
+  & .st-done { box-shadow: none; }
+  & .st-search:focus-within { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+  & .st-search input:focus-visible { outline: 0; }
+}
+:root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):has(> head > link[href^="mm-studio.css"]:not([disabled])) .st[data-st] {
+  --sg-sunset: #ff91bf; --sg-sunset-hi: #ffd1e1; --sg-text-on-accent: #1c1824;
+  background: var(--z-settings-palms) bottom right / min(43rem, 43vw) auto no-repeat,
+    radial-gradient(ellipse 52% 43% at 45% 58%, #e673a172, transparent),
+    linear-gradient(25deg, #332440 8%, #55345c 44%, #995186 100%);
+  & :is(.st-strip, .st-panel) { background: rgb(27 24 38 / 74%); }
+  & .st-top { background: var(--z-menu-top); }
+  & .st-rail-b { --zg-tab: rgb(255 255 255 / 10%); }
+  & .st-rail-b.is-on { --zg-tab: var(--z-selected); }
+  & .st-rail-b:hover:not(.is-on) { --zg-tab: rgb(255 255 255 / 20%); }
+  & .st-search { background: rgb(10 8 20 / 46%); }
+  & .st-row:not(.is-on, :hover, :focus-visible) { background: transparent; border-color: transparent; border-block-end-color: var(--z-line); }
+  & .st-opt:not(.is-on, :hover, :focus-visible) { background: rgb(255 255 255 / 6%); border-color: transparent; }
+  & .st-cams button:not([aria-pressed=true], :hover, :focus-visible) { background: rgb(23 19 32 / 82%); }
+}
+@media (max-width: 1250px), (max-height: 635px) {
+  :root[data-design="zema"]:has(> head > link[href^="mm-studio.css"]:not([disabled])) .st[data-st] .st-top .st-impb {
+    padding-inline: .5rem; min-width: 2.75rem; min-height: 2.75rem; gap: 0; font-size: 0; justify-content: center;
+  }
+}
+@media (max-width: 1000px), (max-height: 635px) {
+  :root[data-design="zema"] .st[data-st] {
+    & .st-cams { flex-flow: row nowrap; overflow: auto hidden; max-width: calc(100% - 1rem); inset-inline: .5rem; bottom: .4rem; }
+    & .st-cams button { flex: 0 0 auto; }
+    & .st-stage { bottom: 3.65rem; }
+    & .st-rail { display: flex; flex-flow: row nowrap; max-height: 35%; overflow: auto hidden; padding-inline: .2rem; }
+    & .st-rail .st-rail-b { flex: none; padding-inline: .83rem; min-height: 2.75rem; }
+  }
+}
+@media (max-width: 700px) {
+  :root[data-design="zema"] .st[data-st] {
+    grid-template-rows: max-content max-content clamp(15rem, 36dvh, 23rem) minmax(19rem, 1fr);
+    & .st-top { gap: .13rem .28rem; padding: .22rem .4rem; }
+    & .st-top::before { content: ''; order: -1; flex: 0 0 100%; }
+    & .st-top :is(.st-icon, .st-impb, .st-save, .st-done) { min-width: 2.75rem; min-height: 2.75rem; }
+    & .st-top .st-save { padding-inline: .5rem; }
+    & .st-top > .st-icon { order: -4; }
+    & .st-top .st-brand { order: -3; flex: 1 1 9rem; }
+    & .st-top .st-done { order: -2; margin-inline-start: auto; }
+    & .st-top .st-count { flex: 1 1 2.65rem; }
+    & .st-top .st-title { font-size: .9rem; }
+    & .st-top .st-sp { flex: 0 0 0; margin: 0; }
+    & .st-rail, & .st-gbar { margin: .35rem .4rem; }
+  }
+}
+@media (max-width: 370px) {
+  :root[data-design="zema"] .st[data-st] .st-top .st-count { order: 1; flex-basis: auto; }
+}
+@media (forced-colors: active) {
+  :root[data-z-view="garage"] #ga-stage :is(.gtr-veh.is-on, .gtr-sz.is-on, .ga-layout .wd-cat[aria-pressed=true], .ga-prop-filters .ga-pill.is-on, .ga-vbtn[aria-pressed=true], .mm-tab.is-on, .ge-card.is-on),
+  :root[data-design="zema"] .st :is(.st-car, .st-rail-b).is-on { text-decoration: underline; text-underline-offset: .16em; }
+}
+
+/* Save Garage fork · Zema Design · secondary Closet pages. GPL v3 with the additional terms in NOTICE.
+   Match the real panel label. All controls can clear data-z-outfit while the modular host is still mounted. */
+:root[data-z-view=wardrobe]:not([data-z-outfit],[data-z-mode]):where(:has(
+  #panel > #wd-stage:is([aria-labelledby=wd-tab-weapons], [aria-labelledby=wd-tab-outfits],
+    [aria-labelledby=wd-tab-fursuit], [aria-labelledby=wd-tab-barber], [aria-labelledby=wd-tab-tools]),
+  #panel > #wd-stage[aria-labelledby=wd-tab-editor] > .wd-stage-card > .oe-head
+)) {
+  /* Keep the native tab strip's scroll, badge and focus behaviour. Light, privacy and colour modes own their art. */
+  &:not([data-z-small]) .z-tabs { margin-block-start: .55rem; }
+  &:not([data-z-small]) .z-head { min-height: 0; padding-block-end: .75rem; }
+  &:not([data-cv],[data-palette],[data-theme=light],[data-privacy~=characters]) .z-stage[data-wide] .z-backdrop {
+    opacity: .16; --z-pos: center 36%;
+    -webkit-mask-image: linear-gradient(105deg, #0002, #0006 38%, #000);
+    mask-image: linear-gradient(105deg, #0002, #0006 38%, #000);
+  }
+  &:not([data-cv],[data-theme=light],[data-palette],[data-privacy~=characters]):has(
+    #wd-stage:is([aria-labelledby=wd-tab-editor],[aria-labelledby=wd-tab-outfits],[aria-labelledby=wd-tab-fursuit]))
+    .z-stage[data-wide] { --z-image: url("art/zema-wardrobe.jpg"); }
+
+  /* The rail shares document scrolling. Help and the experimental list may grow to any height. */
+  & #panel { width: 100%; max-width: none; padding: 0; overflow-wrap: anywhere; }
+  & #panel > *, & #wd-stage > * { min-width: 0; }
+  & #panel .wd-stage-card > .of-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .85rem; }
+  & #panel .wd-stage-card > .of-head > .wd3-lead { flex: 1 1 100%; margin: 0; max-width: 68ch; }
+  &:not([data-z-medium]) #panel {
+    display: grid; align-items: start; column-gap: var(--z-gap);
+    grid-template-columns: minmax(0, var(--z-list)) minmax(0, 1fr);
+    grid-template-rows: repeat(8, max-content) 1fr;
+    & > * { grid-column: 1; }
+    & > #wd-stage { grid-area: 1 / 2 / -1 / -1; }
+    & > #wd3-sum-warn:not(:empty) { grid-area: 1 / 1 / 2 / -1; }
+    &:has(> #wd3-sum-warn:not(:empty)) > #wd-stage { grid-row-start: 2; }
+    & > .wd-exp-top { display: grid; grid-template-columns: minmax(0, 1fr); }
+    & > .wd3-who-row .wd3-who { grid-template-columns: minmax(0, 1fr); }
+    & > .wd3-foot .ga-hud { gap: .38rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+  }
+  & #panel > .wd3-head { margin: 0; gap: .3rem; }
+  & #panel > .wd3-head > .wd3-lead { font-size: .94rem; line-height: 1.4; max-width: 68ch; }
+  & #panel > .wd-exp-top {
+    margin: .4rem 0 1rem; padding: .8rem 0; gap: .6rem 1rem; background: none;
+    border: 0; border-block: 1px solid var(--z-line); border-radius: 0; box-shadow: none;
+  }
+  & #panel > .wd-exp-top.is-on { border-inline-start: .2rem solid var(--sg-sign-yellow-text); padding-inline-start: .75rem; }
+  & #panel > .wd-exp-top .toggle { min-width: 0; margin: 0; }
+  & #panel > .wd-exp-top .track { border-radius: .1rem; }
+  & #panel .wd-exp-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .45rem 1.75rem; }
+  & #panel > .row { margin: 0 0 .85rem; gap: .5rem; }
+  & #panel > .wd3-foot { margin-block-start: 1.25rem; padding-block-start: .9rem; }
+  & #panel .wd3-foot .ga-stat { padding: .58rem .68rem; gap: .3rem; }
+  & #panel .wd3-foot .fig { white-space: normal; }
+  & #panel :is(.wd3-head > h2, .of-head > h3, .wd3-view-body > * > h4,
+    .bb-sec > .section-head > h3, .cl-promo-head > h3, .wd-tool-sec h3, .wd-fixes-wrap h3) {
+    font: 700 1.32rem/1.2 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; letter-spacing: normal;
+  }
+  & #panel :is(.wd3-step-h, .w3e-h, .fs-grp h4) {
+    font: 680 1.08rem/1.22 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; margin: 0 0 .45rem;
+  }
+  & #panel h3 > .risk { font: 500 .88rem/1.4 var(--sg-font-text); text-transform: none; }
+  & #wd-stage { width: 100%; gap: .95rem; align-content: start; }
+  & #wd-stage :is(.wd-stage-card, .wd3-intro) {
+    padding: 0; margin: 0; max-width: none; background: none; border: 0; box-shadow: none;
+  }
+  & #wd-stage .wd3-intro { gap: .5rem .75rem; }
+  & #wd-stage .wd3-intro-ic { border-radius: 0; }
+  & #wd-stage .wd3-intro-t { flex-basis: min(20rem, 75%); font-size: .96rem; }
+  & #panel :is(.row, .of-card-acts, .fs-slot, .fs-presets) > .btn {
+    min-height: var(--sg-control-h); font-size: 1rem; white-space: normal; max-width: 100%; overflow-wrap: anywhere;
+  }
+  & #panel :is(.row, .toggle, .search, .ga-pill, .wd3-view, .fs-field, .fs-zone, .w3e-srcb, select, textarea) {
+    min-inline-size: 0; max-inline-size: 100%;
+  }
+  & #panel :is(.row, .search, .toggle) > :is(input:not([type=checkbox],[type=radio]), select, strong, span:not(.track)) {
+    min-inline-size: 0; max-inline-size: 100%;
+  }
+  & #panel .wd3-who { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .18rem; }
+  & #panel .wd-who-card {
+    width: 100%; min-width: 0; border: 0; border-radius: 0; padding: 0; box-shadow: none; transform: none;
+    background: var(--sg-surface-2); color: var(--sg-text-1);
+  }
+  & #panel .wd-who-inner { display: flex; flex-wrap: wrap; padding: .6rem .8rem; min-height: 3.9rem; gap: .6rem; }
+  & #panel :is(.wd-who-nm, .wd-who-sub) { color: inherit; font: 550 .92rem/1.35 var(--sg-font-text); }
+  & #panel .wd-who-sub { font-weight: 430; font-variant-numeric: tabular-nums; }
+  & #panel :is(.wd-who-card, .w3e-whob):hover { background: var(--sg-surface-3); }
+  & #panel :is(.wd-who-card, .w3e-whob)[aria-pressed=true] { background: var(--z-selected); color: var(--z-ink); }
+
+  /* Only the paint is angled, including on text-only Fursuit buttons. Hit boxes and focus rings stay rectangular. */
+  & #wd-stage :is(.wd-mode-bar, .wd3-views, .fs-tabs, .w3e-src) {
+    gap: .16rem; padding: 0; background: none; border: 0; flex-wrap: wrap;
+  }
+  & #wd-stage :is([data-act=wd-gearcat], [data-act=wd-ofview], [data-fs-part], [data-act=w3e-src]) {
+    position: relative; isolation: isolate; min-height: var(--sg-control-h); padding: .45rem 1rem; gap: .5rem;
+    color: var(--sg-text-1); background: transparent; box-shadow: none; border-radius: 0; border: 0;
+    font: 680 1.06rem/1.2 var(--sg-font-display); font-stretch: 65%; text-transform: uppercase; white-space: normal;
+    &::before {
+      content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--sg-surface-2);
+      clip-path: polygon(.43rem 0, 100% 0, calc(100% - .43rem) 100%, 0 100%);
+    }
+    &[aria-pressed=false]:hover:enabled::before { background: var(--sg-surface-3); }
+    &[aria-pressed=true] { color: var(--z-ink); }
+    &[aria-pressed=true]::before { background: var(--z-selected); }
+    & :is(.icon, .n, .n b, .wd3-view-n) { color: inherit; }
+    & :is(.n, .wd3-view-n) { font: 550 .88rem/1.2 var(--sg-font-text); font-variant-numeric: tabular-nums; }
+  }
+  & #panel :is(.wd-who-card, .wd3-view, .ga-pill, .w3e-whob, .w3e-srcb, .fs-zone):focus-visible {
+    outline: 2px solid var(--sg-focus); outline-offset: 2px; z-index: 1;
+  }
+  @media (forced-colors: active) {
+    & #panel :is(.wd-who-card, .wd3-view, .ga-pill, .w3e-whob, .w3e-srcb, .fs-zone)[aria-pressed=true] {
+      border: 2px solid Highlight; text-decoration: underline;
+    }
+  }
+
+  & #wd-stage[aria-labelledby=wd-tab-weapons] {
+    & .wd-tools { display: flex; flex-wrap: wrap; gap: .65rem 1rem; margin: .2rem 0 1rem; padding: 0; }
+    & .wd-tools > .search { flex: 1 1 17rem; max-width: none; }
+    & .wd-tools > .toggle { flex-basis: 100%; }
+    & .ga-view { flex-wrap: wrap; max-width: 100%; border-radius: .1rem; }
+    & .wtag { white-space: normal; overflow-wrap: anywhere; }
+    & .wd-gun-strip { padding: .3rem; gap: .45rem; scroll-padding-block: .3rem; }
+    & .wd-gun-banner { padding: .6rem .75rem; flex-wrap: wrap; gap: .65rem; background: var(--z-panel); }
+    & .wd-gun-hero { max-width: 100%; }
+    & .wd-wgrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.75rem), 1fr)); gap: .85rem; }
+    & :is(.wd-wcard, .wd-gun-card, .wd-part-pills .ga-pill) { border-radius: .1rem; }
+    & :is(.wd-wcard.on, .wd-gun-card.is-on) { border-color: var(--sg-text-accent); }
+    & .wd-wcard-pic:focus-visible { outline-offset: -3px; }
+  }
+
+  & #wd-stage[aria-labelledby=wd-tab-outfits] {
+    & .wd3-views { margin-block: .9rem; }
+    & .of-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem 1rem; }
+    & .of-tools > .search { flex: 1 1 15rem; max-width: none; }
+    & .ga-loc-pills { flex-wrap: wrap; min-width: 0; }
+    & .of-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr)); gap: .75rem; }
+    & :is(.of-card, .of-card-media, .of-slot, .of-srow, .ga-pill) { border-radius: .1rem; }
+    & .of-card.is-preview { grid-column: 1 / -1; }
+    & .of-card .nm { font-weight: 680; }
+    & .of-card.on { border-color: var(--sg-text-accent); }
+    & .wd3-mos-img { background: radial-gradient(ellipse at 50% 35%, var(--sg-surface-3), var(--sg-surface-sunken)); }
+    & .wd3-mos-img.is-ic { display: grid; place-items: center; color: var(--sg-text-2); }
+    & .wd3-mos-img.is-ic > .icon { width: min(60%, 2.45rem); height: min(60%, 2.45rem); }
+  }
+
+  & #wd-stage[aria-labelledby=wd-tab-fursuit] {
+    & .fs-grid { gap: var(--z-gap); }
+    & .fs-stage { border-radius: .1rem; }
+    & .fs-panel { grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+    & .fs-field { width: 100%; grid-template-columns: minmax(0, 1fr); }
+    & .fs-zone { min-height: var(--sg-control-h); border-radius: .1rem; text-align: start; }
+    & .fs-slot { flex-wrap: wrap; }
+    & .fs-slot input { flex: 1 1 9rem; border-radius: 0; }
+    & .fs-grp h4 { margin-block-start: .7rem; opacity: 1; }
+    & .fs-sws { grid-template-columns: repeat(auto-fill, minmax(min(100%, 2rem), 1fr)); gap: .38rem; }
+    & .fs-sw { border-radius: .1rem; }
+    & .fs-sw:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 1px; box-shadow: inset 0 0 0 2px var(--sg-bg); }
+    @media (min-width: 861px) and (min-height: 640px) {
+      & .fs-stage { top: .75rem; block-size: min(42rem, 100dvh - var(--z-footer) - var(--z-pending) - 1.5rem); }
+    }
+  }
+  &:is([data-z-small],[data-z-tiny]) #wd-stage[aria-labelledby=wd-tab-fursuit] .fs-grid {
+    grid-template-columns: minmax(0, 1fr);
+    & .fs-stage { position: relative; top: 0; min-height: 0; block-size: min(55dvh, 30rem); }
+  }
+
+  & #wd-stage[aria-labelledby=wd-tab-barber] {
+    & .cl-promo { gap: .55rem; padding: .85rem; background: var(--z-panel); box-shadow: none; }
+    & .cl-promo-who { border-radius: .1rem; max-width: 100%; }
+    & :is(.wd-barber, .bb-sec, .wd-eyes, .nl-stage, .cl-stage) { min-width: 0; }
+    & .bb-sec { margin: 0; padding: .9rem 0 0; border: 0; border-top: 1px solid var(--z-line); background: none; box-shadow: none; }
+    & .bb-sec > .section-head { margin: 0; }
+    & .bb-cols { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.75rem), 1fr)); gap: .5rem; }
+    & :is(.bb-col, .sh-card, .ga-pill) { border-radius: .1rem; }
+    & :is(.sh-card, .bb-col).on { border-color: var(--sg-text-accent); }
+  }
+
+  & #wd-stage[aria-labelledby=wd-tab-tools] {
+    & :is(.wd-tools-grid, .wd-fixes-wrap) { gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+    & :is(.wd-tool-sec, .wd-fixes-wrap > .wd-foot) {
+      min-width: 0; margin: 0; padding: .9rem; border: 1px solid var(--z-line); box-shadow: none; background: var(--z-panel);
+    }
+    & .wd-fixes-wrap { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: start; }
+    & :is(.mc-find, .wd-slots-list, .wd-storyhair, .sh-colour) { min-width: 0; max-width: 100%; }
+    & :is(.mc-find, [data-ic-form]) input { background-color: var(--sg-input-bg); color: var(--sg-text-1); }
+  }
+  & #wd-stage:is([aria-labelledby=wd-tab-tools],[aria-labelledby=wd-tab-barber]) .sh-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr)); gap: .75rem; grid-auto-rows: auto;
+  }
+
+  /* Classic only. Preserve the native 760px sheet breakpoint and the picker's own scroll position. */
+  &:not([data-z-small]) #wd-stage[aria-labelledby=wd-tab-editor] .w3e-head {
+    grid-template-columns: minmax(0, 17.5rem) minmax(0, 1fr);
+  }
+  & #wd-stage[aria-labelledby=wd-tab-editor] {
+    & .nw3-switch { gap: .4rem 1rem; padding-block-end: .75rem; border-block-end: 1px solid var(--z-line); }
+    & .w3e { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+    & .w3e-head { gap: .85rem; }
+    & .w3e-whos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .18rem; }
+    & .w3e-whob { min-width: 0; padding: .45rem; gap: .5rem; min-height: 3.4rem; border-radius: 0; }
+    & .w3e-whob img { width: 2.25rem; height: 2.25rem; }
+    & .w3e-slots { padding: .3rem; scroll-padding-inline: .3rem; }
+    & :is(.w3e-slot-gn, .w3e-lnm) { white-space: normal; overflow-wrap: anywhere; }
+    & .w3e-slot.is-on { border-color: var(--sg-text-1); box-shadow: inset 0 0 0 1px var(--sg-text-1); }
+    & :is(.wd3-imp, .wd3-step3) { margin: 0; }
+    & .w3e-srcb { flex: 1 1 8rem; }
+    & :is(.w3e-view, .w3e-wearing, .w3e-picker-body, .w3e-slot, .w3e-catb, .w3e-chip) { border-radius: .1rem; }
+    @media (min-width: 761px) {
+      & .w3e-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: var(--z-gap); }
+      & .w3e-picker-body { max-height: max(12rem, 100dvh - var(--z-pending) - var(--z-footer) - 2rem); }
+    }
+    @media (max-width: 760px) {
+      & .w3e-view { grid-template-columns: minmax(0, 1fr); }
+      & :is(.w3e-cams, .w3e-viewset, .w3e-look, .opv-3d-msg:not(:empty)) { position: static; padding: .45rem; max-width: 100%; }
+      & .w3e-viewset > summary { max-width: 100%; }
+      & .w3e-cams button.is-turn:not([hidden]) { display: inline-flex; }
+      & .w3e-picker:not(.is-open) { bottom: calc(var(--z-footer) + var(--z-pending)); }
+      & .w3e-picker.is-open { max-height: 100dvh; grid-template-rows: auto minmax(0, 1fr); }
+      & .w3e-picker.is-open .w3e-picker-body { height: min(78dvh, 100dvh - 4.5rem); max-height: 100%; }
+    }
+  }
+  @media (pointer: coarse) {
+    & #panel .ga-pill { min-height: var(--sg-control-h); }
+    & #wd-stage[aria-labelledby=wd-tab-fursuit] .fs-sws {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--sg-control-h)), 1fr));
+    }
+  }
+  @media (max-width: 760px) {
+    &:has(#wd-stage[aria-labelledby=wd-tab-editor] .w3e-picker:not(.is-open)) {
+      scroll-padding-block-end: calc(var(--z-footer) + var(--z-pending) + 4.5rem);
+      & #panel { padding-block-end: 4.5rem; }
+    }
+  }
+}
+
+/* Zema Design · Crew and secondary Guns controls. Load after zema-panels.css. */
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel :is(.bs-view, .ns-page) {
+  max-width: none; margin-inline: 0; padding-block: 0 1rem; overflow-wrap: anywhere;
+}
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel :is(.ns-step, .ns-exp, .ns-head, .bs-head) { margin: 0 0 .85rem; }
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel .wd3-lead { margin: 0; font-size: .94rem; line-height: 1.45; }
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel .ns-step .wd3-step-h,
+:root[data-z-view="body"] #panel .cl-sl-g,
+:root[data-z-view="npcswap"] #panel .ns-group-h,
+:root[data-z-view="ammo"] #panel .group.guns .mg3-wtype {
+  font: 645 1.08rem/1.2 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; color: var(--sg-text-2);
+}
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel .ns-who { gap: .22rem; }
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel .ns-who-card {
+  min-inline-size: 0; gap: .65rem; padding: .68rem .86rem; background: var(--z-panel); border: 0; border-radius: 0; box-shadow: none;
+}
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel .ns-who-card[aria-pressed="false"]:hover { background: var(--sg-surface-3); }
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel .ns-who-card[aria-pressed="true"] { background: var(--z-selected); color: var(--z-ink); }
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel .ns-who-card[aria-pressed="true"] :is(b, .ns-who-on, .ns-who-pick, .ns-who-wait) { color: inherit; }
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel .ns-who-card:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+:root[data-z-view="body"] #panel .cl-sl-head h4,
+:root[data-z-view="npcswap"] #panel .ns-pick-head h3,
+:root[data-z-view="ammo"] #panel :is(.gunfield, #missing-ammo) .who,
+:root[data-z-view="consumables"] #panel .consfield h3 {
+  font: 735 1.6rem/1.12 var(--sg-font-display); font-stretch: 65%; text-transform: uppercase; letter-spacing: .005em;
+}
+:root:is([data-z-view="body"], [data-z-view="npcswap"]) #panel :is(.bs-view, .ns-page) .btn,
+:root[data-z-view="ammo"] #panel :is(#missing-ammo, .group.guns) .btn,
+:root[data-z-view="consumables"] #panel .mg3-cons .btn {
+  min-inline-size: 0; max-inline-size: 100%; min-block-size: 2.45rem; white-space: normal; overflow-wrap: anywhere;
+}
+
+/* Body keeps its own character rail when the preview opens. */
+:root[data-z-view="body"]:not([data-z-mode], [data-z-medium]) #panel .bs-view {
+  display: grid; grid-template-columns: minmax(0, var(--z-list)) minmax(0, 1fr); align-items: start; column-gap: var(--z-gap);
+}
+:root[data-z-view="body"]:not([data-z-mode], [data-z-medium]) #panel .bs-view > .ns-step {
+  grid-area: 2 / 1; position: sticky; top: .8rem; max-height: max(10rem, calc(100dvh - var(--z-footer) - var(--z-pending) - 1.6rem));
+  overflow: auto; scrollbar-width: thin; scroll-padding: .25rem;
+}
+:root[data-z-view="body"]:not([data-z-mode], [data-z-medium]) #panel .bs-view > :is(.ns-exp, .bs-sec) { grid-column: 2; }
+:root[data-z-view="body"]:not([data-z-mode], [data-z-medium]) #panel .ns-who { grid-template-columns: minmax(0, 1fr); }
+:root[data-z-view="body"] #panel .bs-view .ns-exp {
+  padding: .25rem 0 .8rem; gap: .4rem 1rem; border: 0; border-bottom: 1px solid var(--z-line); background: transparent;
+}
+:root[data-z-view="body"] #panel .ns-exp .note { margin: 0; flex: 1 1 14rem; }
+:root[data-z-view="body"] #panel .ns-exp .track { border-radius: .1rem; }
+:root[data-z-view="body"] #panel .bs-view .ns-exp.is-on { border-inline-start: .2rem solid var(--sg-sign-yellow-text); padding-inline-start: .7rem; }
+:root[data-z-view="body"] #panel :is(.group.bs-sec, .bs-view .cl-sliders) {
+  min-width: 0; margin: 0; padding: 0; background: none; border: 0; box-shadow: none;
+}
+:root[data-z-view="body"] #panel .bs-sec { container: z-body / inline-size; gap: .85rem; }
+:root[data-z-view="body"] #panel .bs-code .cl-sl-share { align-items: center; }
+:root[data-z-view="body"] #panel .bs-code .cl-sl-code { flex: 1 1 13rem; min-height: 2.65rem; max-width: none; padding: .45rem .7rem; border-radius: 0; }
+:root[data-z-view="body"] #panel .bs-grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+:root[data-z-view="body"] #panel .bs-grid.is-docked > :is(.bs-3d, .cl-sliders) {
+  min-width: 0; grid-area: auto; position: static; max-height: none; overflow: visible;
+}
+@container z-body (min-width: 46rem) {
+  :root[data-z-view="body"] #panel .bs-grid.is-docked { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: var(--z-gap); }
+  :root[data-z-view="body"] #panel .bs-grid.is-docked > .cl-sliders { grid-area: 1 / 1; }
+  :root[data-z-view="body"] #panel .bs-grid.is-docked > .bs-3d { grid-area: 1 / 2; }
+  :root[data-z-view="body"]:not([data-z-tiny]) #panel .bs-grid.is-docked > .bs-3d {
+    position: sticky; top: .75rem; overflow: auto; scrollbar-width: thin; scroll-padding: .45rem;
+    max-height: max(12rem, calc(100dvh - var(--z-footer) - var(--z-pending) - 1.5rem));
+  }
+}
+:root[data-z-view="body"] #panel .bs-3d { min-width: 0; padding: .25rem; }
+:root[data-z-view="body"] #panel .b3d-view { height: clamp(17rem, 42dvh, 37rem); }
+:root[data-z-view="body"] #panel .b3d-picks { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+:root[data-z-view="body"] #panel :is(.b3d-tools, .b3d-overlay, .b3d-filters) .btn { flex: 1 1 auto; padding-inline: .62rem; }
+:root[data-z-view="body"] #panel .bs-grid .btn[aria-pressed="true"] { color: var(--z-ink); background: var(--z-selected); }
+:root[data-z-view="body"] #panel .cl-sl-g { margin: .87rem 0 .2rem; }
+:root[data-z-view="body"] #panel .cl-sl-list .cl-sl { padding-block: .22rem; border: 0; border-bottom: 1px solid var(--z-line); }
+:root[data-z-view="body"] #panel .cl-sl:is(.is-on, :focus-within) { background: var(--z-panel); }
+:root[data-z-view="body"] #panel .cl-sl.is-on .cl-sl-v { color: var(--sg-text-accent); }
+:root[data-z-view="body"] #panel .cl-sl input[type="range"] { accent-color: var(--sg-text-accent); min-height: 1.75rem; }
+:root[data-z-view="body"] #panel .cl-sl .cl-sl-x { min-width: 2.5rem; padding-inline: .4rem; }
+:root[data-z-view="body"] #panel .cl-sl:focus-within .cl-sl-d { order: 3; flex-basis: 100%; font-size: .85rem; }
+
+/* Play as. Keep the face preview outside the tile and the actions below all notes. */
+:root[data-z-view="npcswap"] #panel .ns-page :is(.wd3-fold-body, .ns-fold-body) { max-width: 76ch; font-size: .95rem; line-height: 1.48; }
+:root[data-z-view="npcswap"] #panel .ns-page :is(.ns-fold, .wd3-fold) > summary { flex-wrap: wrap; padding-block: .68rem; }
+:root[data-z-view="npcswap"] #panel .ns-page :is(.ns-tools, .ns-fold-body, .cl-parts, .search, .ns-grid, .ns-card-act) { min-width: 0; }
+:root[data-z-view="npcswap"] #panel .ns-page :is(.ah-f, .mc-find, .wd-tools) :is(input, select) { min-height: 2.68rem; max-width: 100%; }
+:root[data-z-view="npcswap"] #panel .ns-page .ns-filters { flex-wrap: wrap; overflow: visible; gap: .45rem .2rem; padding: .2rem .38rem; }
+:root[data-z-view="npcswap"] #panel .ns-filters .ga-pill {
+  transform: skewX(-9deg); gap: .5rem; border-radius: 0; border-color: var(--z-line); padding: .38rem .8rem;
+  max-width: 100%; min-height: 2.38rem; background: var(--z-panel); font: 650 1.02rem/1.12 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase;
+}
+:root[data-z-view="npcswap"] #panel .ns-filters .ga-pill > span { transform: skewX(9deg); color: inherit; min-width: 0; }
+:root[data-z-view="npcswap"] #panel .ns-filters .ga-pill[aria-pressed="false"]:hover { background: var(--sg-surface-3); }
+:root[data-z-view="npcswap"] #panel .ns-filters .ga-pill[aria-pressed="true"] { background: var(--z-selected); color: var(--z-ink); }
+:root[data-z-view="npcswap"] #panel .ns-page .ns-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .75rem; }
+:root[data-z-view="npcswap"] #panel .ns-grid .ns-card {
+  grid-template-areas: "av txt" "act act"; grid-template-rows: 1fr auto; gap: .5rem .75rem;
+  padding: .82rem; min-width: 0; border-radius: .1rem; background: var(--z-panel); border-color: var(--z-line);
+}
+:root[data-z-view="npcswap"] #panel .ns-card.is-picked { border-color: var(--sg-text-1); box-shadow: inset 0 .16rem var(--sg-text-1); }
+:root[data-z-view="npcswap"] #panel .ns-card .ns-card-n { display: block; -webkit-line-clamp: unset; line-clamp: none; min-height: 0; overflow: visible; font-size: 1.09rem; }
+/* Override the original screen-reader-only treatment of the source and coverage facts. */
+:root[data-z-view="npcswap"] #panel .ns-card-txt :is(.ns-card-from, .ns-card-pc, .ns-card-skin, .ns-card-note, .ns-card-cov) {
+  position: static !important; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: normal; line-height: 1.35;
+}
+:root[data-z-view="npcswap"] #panel .ns-card-act .btn { flex: 1 1 auto; padding-inline: .56rem; }
+:root[data-z-view="npcswap"] #panel .ns-card-act .pa-tile-s { padding: .32rem .55rem; background: var(--z-selected); color: var(--z-ink); }
+:root[data-z-view="npcswap"] #panel .ns-filters .ga-pill:focus-visible,
+:root[data-z-view="body"] #panel .bs-grid .btn[aria-pressed="true"]:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+
+/* Pocket items. Allow all four quantity actions to wrap without losing the previous amount. */
+:root[data-z-view="consumables"] #panel .mg3-cons .mg3-hero { padding: .85rem 0; border: 0; border-bottom: 1px solid var(--z-line); background: none; box-shadow: none; }
+:root[data-z-view="consumables"] #panel .mg3-cons .consfield .cons {
+  container: z-pocket / inline-size; grid-template-columns: minmax(0, 1fr); gap: 0;
+}
+:root[data-z-view="consumables"] #panel .mg3-cons .consfield .cons > li {
+  border: 0; border-bottom: 1px solid var(--z-line); padding: .72rem .18rem; gap: .23rem .65rem; background: transparent;
+}
+:root[data-z-view="consumables"] #panel .mg3-cons .cons > li.on { border-inline-start: .18rem solid var(--sg-text-accent); padding-inline-start: .6rem; }
+:root[data-z-view="consumables"] #panel .consfield .cons .nm { font: 720 1.39rem/1.1 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; }
+:root[data-z-view="consumables"] #panel .consfield .cons .mg3-bar { height: .23rem; border-radius: 0; }
+:root[data-z-view="consumables"] #panel .consfield .cons .cons-ctl { min-width: 0; justify-self: stretch; gap: .5rem; margin-top: .2rem; }
+:root[data-z-view="consumables"] #panel .cons-ctl .btn.small { padding-inline: .65rem; min-width: 3.8rem; }
+:root[data-z-view="consumables"] #panel .cons-ctl input.cons-q { width: 5rem; max-width: 100%; font-size: 1.08rem; }
+@container z-pocket (min-width: 27rem) {
+  :root[data-z-view="consumables"] #panel .mg3-cons .cons > li {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, 51%); grid-template-rows: auto auto auto;
+    grid-template-areas: "nm nm ctl" "n was ctl" "bar bar ctl";
+  }
+  :root[data-z-view="consumables"] #panel .consfield .cons .cons-ctl { justify-content: flex-end; margin: 0; }
+}
+:root:is([data-z-view="consumables"], [data-z-view="ammo"]) #panel .cons :is(.wd-tag, .n, .was) { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+
+/* Missing ammo and the Add guns folds share the same recipient and inventory hierarchy. */
+:root[data-z-view="ammo"] #panel :is([data-keep="mammo"], .group.guns) .plat-more-body { padding-inline: 0; min-width: 0; }
+:root[data-z-view="ammo"] #panel #missing-ammo .section-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem; }
+:root[data-z-view="ammo"] #panel #missing-ammo .section-head p { grid-column: 1; margin: 0; max-width: 82ch; }
+:root[data-z-view="ammo"] #panel #missing-ammo .consfield { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+:root[data-z-view="ammo"] #panel #missing-ammo .name { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+:root[data-z-view="ammo"] #panel #missing-ammo .cons { container: z-missing / inline-size; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: .65rem; }
+:root[data-z-view="ammo"] #panel #missing-ammo .cons li {
+  grid-template-columns: minmax(0, 1fr) fit-content(45%); grid-template-rows: auto auto auto; column-gap: .5rem;
+  background: var(--z-panel); padding: .7rem; border-radius: .1rem;
+}
+:root[data-z-view="ammo"] #panel #missing-ammo .cons .btn { grid-area: 1 / 2 / 4; align-self: center; margin: 0; }
+@container z-missing (max-width: 15rem) {
+  :root[data-z-view="ammo"] #panel #missing-ammo .cons li { grid-template-columns: minmax(0, 1fr); }
+  :root[data-z-view="ammo"] #panel #missing-ammo .cons .btn { grid-area: auto; justify-self: stretch; margin-top: .35rem; }
+}
+:root[data-z-view="ammo"] #panel #missing-ammo .cons .was { min-height: 0; }
+:root[data-z-view="ammo"] #panel #missing-ammo .cons li.on :is(.n, .was) { color: var(--sg-text-accent); }
+:root[data-z-view="ammo"] #panel .group.guns { overflow-wrap: anywhere; }
+:root[data-z-view="ammo"] #panel .group.guns .guns-find .search { min-width: 0; max-width: none; }
+:root[data-z-view="ammo"] #panel .group.guns :is(.plat-more, .mg3-about) > summary { min-height: 2.9rem; padding-block: .68rem; border-bottom: 1px solid var(--z-line); }
+:root[data-z-view="ammo"] #panel .group.guns .pm-text > span:first-child { font: 690 1.26rem/1.18 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; }
+:root[data-z-view="ammo"] #panel .group.guns .weapons.guns { gap: .68rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.25rem), 1fr)); }
+:root[data-z-view="ammo"] #panel .group.guns .weapons.guns li { background: var(--z-panel); border-radius: .1rem; }
+:root[data-z-view="ammo"] #panel .group.guns .weapons.guns li:is(:hover, :focus-within, .on) { border-color: var(--sg-text-1); }
+:root[data-z-view="ammo"] #panel .group.guns .weapons.guns li.on { box-shadow: inset 0 .18rem var(--sg-text-1); }
+:root[data-z-view="ammo"] #panel .group.guns .weapons.guns li.on .nm { background: var(--z-selected); color: var(--z-ink); padding: .2rem .35rem; }
+:root[data-z-view="ammo"] #panel .group.guns .weapons .pic-zoom { opacity: 1; width: 2rem; height: 2rem; background: var(--sg-surface-1); }
+:root[data-z-view="ammo"] #panel .group.guns :is(.sw-who, .gv-swap) { min-width: 0; min-height: 2.5rem; font-size: .875rem; }
+:root[data-z-view="ammo"] #panel [data-keep="armory"] .row:has([data-arm]) { padding-block: .6rem; border-bottom: 1px solid var(--z-line); gap: .4rem 1rem; }
+:root[data-z-view="ammo"] #panel [data-keep="armory"] .row > :is(.toggle, .help) { flex: 1 1 19rem; min-width: 0; margin: 0; }
+:root[data-z-view="ammo"] #panel [data-keep="armory"] .track { border-radius: .1rem; }
+
+/* Records, completion and repair. Keep warnings in the reading order. An
+   unknown section uses this same frame even before it acquires a rail. */
+:root:is([data-z-view="stats"], [data-z-view="all"], [data-z-view="completion"], [data-z-view="trophies"], [data-z-view="data"]) #panel {
+  max-width: none;
+  width: 100%;
+}
+:root[data-z-view] #panel :is(.cp3-card, .cp3-trgroup, .cp3-fold, .st3-fix-card, .st3-other, .pp3-item, .pp3-boost) {
+  border-radius: 0;
+  background-color: var(--z-panel);
+  border-color: var(--z-line);
+  box-shadow: none;
+}
+:root[data-z-view] #panel :is(.cp3-hero, .cp3-card, .cp3-trgroup, .cp3-fold, .st3-fix-group, .st3-fixes, .cp3-trset, .pp3-adv) :is(h2,h3,h4,.st3-fix-q,.lbl) {
+  font: 720 1.25rem/1.17 'Archivo SG', sans-serif;
+  text-transform: uppercase; font-stretch: 67%; letter-spacing: .018em;
+}
+:root[data-z-view] #panel :is(.cp3-card-head h3, .cp3-trset h2, .st3-fix-group h3) { font-size: 1.5rem; }
+:root[data-z-view] #panel :is(.cp3-hero, .cp3-card-head) .lbl { color: var(--sg-text-2); font-size: 1.03rem; }
+:root[data-z-view] #panel .cp3-hero .big {
+  font: italic 900 clamp(2.4rem,4vw,3.8rem)/1 'Archivo SG', sans-serif;
+  font-stretch: 67%; font-variant-numeric: tabular-nums;
+}
+:root[data-z-view] #panel .cp3-hero :is(.nums, .cp3-main) { margin: 0; gap: .85rem; flex-wrap: wrap; }
+:root[data-z-view] #panel :is(.cp3-hero .meter, .cp3-bar) { height: .42rem; margin-block: .32rem; border-radius: 0; }
+:root[data-z-view] #panel .cp3-hero .meter > span,
+:root[data-z-view] #panel .cp3-bar > span { border-radius: 0; }
+:root[data-z-view] #panel .cp3-hero {
+  padding: .8rem 1rem; margin-block: .7rem 1rem; min-width: 0;
+  display: grid; align-items: center; gap: .5rem 1rem;
+}
+:root[data-z-view] #panel .cp3-hero :is(.cp3-wait,.cp3-sub,.comp-notes) { margin: 0; max-width: none; line-height: 1.36; }
+:root[data-z-view] #panel :is(.cp3-card,.cp3-trgroup) { padding: .88rem 1rem; }
+:root[data-z-mode="completion"] #panel .cp3-cards { display: block; }
+:root[data-z-view] #panel :is(.cp3-card-head, .cp3-filters, .cp3-trhead, .cp3-main, .st3-fix-group .section-head) { flex-wrap: wrap; }
+:root[data-z-view] #panel :is(.cp3-card-head, .cp3-desc, .cp3-trgroup .section-head, .cp3-riskbox) { margin-block: 0 .45rem; }
+:root[data-z-view] #panel :is(.cp3-riskbox, .cp3-problem) { box-shadow: none; border-radius: 0; padding-block: .74rem; }
+:root[data-z-view] #panel :is(.cp3-card.is-picked,.cp3-trgroup.is-picked) { border-inline-start: .2rem solid var(--sg-text-accent); }
+:root[data-z-view] #panel .cp3-seg { background: none; padding: 0; gap: .35rem; flex-wrap: wrap; border: 0; }
+:root[data-z-view] #panel .cp3-seg button { border-radius: 0; border: 1px solid var(--z-line); }
+:root[data-z-view] #panel .cp3-seg button[aria-pressed=true] { color: var(--z-ink); background: var(--z-selected); }
+:root[data-z-view] #panel :is(.st3-fix-card,.pp3-item):is(:hover,:focus-within) { border-color: var(--sg-text-2); }
+:root[data-z-view] #panel :is(.st3-fix-card, .pp3-item) { padding: .9rem; }
+:root[data-z-view] #panel :is(.pp3-jump,.pp3-raws,.pp3-tools,.pp3-adv, .pp3-filters, .pp3-adv details, .pp3-all, .pp3-data) {
+  border-radius: 0; box-shadow: none; min-width: 0;
+}
+:root[data-z-view] #panel :is(.pp3-raws,.pp3-adv,.pp3-tools) :is(input:not([type=checkbox],[type=radio]),select) { border-radius: 0; }
+:root[data-z-view] #panel :is(.pp3-data,.pp3-stats,.pp3-all,.st3-fixes) { max-width: none; }
+:root[data-z-view] #panel .pp3-raws tr:focus-within { background: var(--z-panel); }
+:root[data-z-view] #panel .pp3-raws :is(td,th) { border-color: var(--z-line); }
+:root[data-z-view] #panel .pp3-data:not([data-pp3-scope="data"]) :is(.pp3-risk,.pp3-problem, .pp3-crumbs) {
+  max-width: none; border-radius: 0; padding-block: .75rem;
+}
+@media (min-width: 76rem) {
+  :root[data-z-view]:not([data-z-medium]) #panel .cp3-hero {
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.25fr); align-content: start;
+  }
+  :root[data-z-view]:not([data-z-medium]) #panel .cp3-hero > * { grid-column: 1 / -1; min-width: 0; }
+  :root[data-z-view]:not([data-z-medium]) #panel .cp3-hero .nums { grid-area: 1 / 1 / 3; }
+  :root[data-z-view]:not([data-z-medium]) #panel .cp3-hero .meter { grid-area: 3 / 1; }
+  :root[data-z-view]:not([data-z-medium]) #panel .cp3-hero .cp3-wait { grid-area: 1 / 2; }
+  :root[data-z-view]:not([data-z-medium]) #panel .cp3-hero .cp3-main { grid-area: 2 / 2; }
+  :root[data-z-view]:not([data-z-medium]) #panel .cp3-hero .cp3-sub { grid-area: 3 / 2; }
+}
+@media (max-width: 38rem) {
+  :root[data-z-view] #panel :is(.cp3-hero,.cp3-card,.cp3-trgroup,.pp3-item,.st3-fix-card) { padding: .68rem; }
+  :root[data-z-view] #panel .cp3-hero .big { font-size: 2.2rem; }
+}
+
+/* Map category strip and place inspector. */
+:root[data-design="zema"][data-z-view="teleport"] .tp3d > .lm3 {
+  --zm-pane: var(--m-raised);
+  --zm-cap: var(--m-panel);
+  --zm-gap: clamp(.5rem, 1cqi, 1.25rem);
+  --zm-stripe: clamp(3px, .24cqi, 5px);
+
+  /* The current toolbar wraps in flow. Retain the compact dimension control in the rail. */
+  & .lm3-top {
+    background: var(--zm-cap);
+    gap: .35rem 1rem;
+    padding-block: .35rem;
+    border-block-end: 1px solid var(--z-line);
+  }
+  & .lm3-top .lm3-seg { background: none; backdrop-filter: none; }
+  & .lm3-top .lm3-seg button[aria-pressed] {
+    color: var(--m-text);
+    background: transparent;
+    border-block-end: var(--zm-stripe) solid transparent;
+    font-size: 1.125rem;
+    min-block-size: 2.5rem;
+  }
+  & .lm3-top .lm3-seg button[aria-pressed]::before { content: none; }
+  & .lm3-top .lm3-seg button[aria-pressed="true"] {
+    color: var(--m-accent);
+    border-block-end-color: currentColor;
+  }
+  & .lm3-top .lm3-seg button:enabled:hover { background: var(--m-over); }
+  & .lm3-top .lm3-icon { min-inline-size: 2.5rem; min-block-size: 2.5rem; }
+
+  /* Keep the native card content, scrolling, live messages, controls and attribution. */
+  & .lm3-card {
+    border: 1px solid var(--m-line);
+    border-block-start: var(--zm-stripe) solid var(--m-accent);
+    background: var(--zm-pane);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  & .lm3-card .lm3-chead {
+    margin: -.9rem -.9rem .65rem;
+    padding: .8rem .9rem;
+    background: var(--zm-cap);
+    align-items: center;
+  }
+  & .lm3-card .lm3-ctitle h3 { font-size: clamp(1.35rem, 1.85cqi, 2.1rem); }
+  & .lm3-card .lm3-xyz { background: transparent; border-inline: 0; padding-inline: 0; }
+  & .lm3-card :is(.lm3-xyz > span,.lm3-cnav span,.lm3-tp span) { min-width: 0; }
+  & .lm3-card .lm3-cprog { padding-block-start: .5rem; border-block-start: 1px solid var(--z-line); }
+  & :is(.lm3-result, .lm3-cat, .lm3-ghead) { border-inline-start: var(--zm-stripe) solid transparent; }
+  & .lm3-group.is-open > .lm3-ghead,
+  & .lm3-cat:has(input:checked) { border-inline-start-color: var(--m-accent); }
+  & .lm3-group.is-open > .lm3-ghead { background: var(--m-over); }
+  & .lm3-ghead:has(.lm3-gname:focus-visible),
+  & .lm3-result[aria-selected="true"]:enabled {
+    background: var(--z-selected);
+    color: var(--z-ink);
+    border-inline-start-color: currentColor;
+  }
+  & .lm3-ghead:has(.lm3-gname:focus-visible) :is(.lm3-count,svg) { color: inherit; }
+  & .lm3-q:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: -3px; }
+  & :is(.lm3-gname,.lm3-cat label) { text-align: start; min-block-size: 2.5rem; }
+  & .lm3-gname > span { min-inline-size: 0; }
+  & .lm3-rail :is(button,.lm3-rcap) { overflow-wrap: anywhere; }
+  & .lm3-rail .lm3-floors { min-inline-size: 0; max-inline-size: 100%; }
+}
+
+/* Only ordinary dark presentation gets translucent chrome. No effect on the drawing. */
+@supports (color: color-mix(in srgb, black 50%, transparent)) {
+  @media (forced-colors: none) {
+    :root[data-design="zema"][data-z-view="teleport"]:not([data-cv],[data-palette],[data-theme="light"],[data-privacy]) .tp3d > .lm3 {
+      --zm-pane: color-mix(in srgb, var(--m-raised) 93%, transparent);
+    }
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-design="zema"][data-z-view="teleport"] #panel .tp3d > .lm3 { --zm-pane: var(--m-raised); }
+}
+
+/* Grow the map within the page. Warnings above and the marker below stay in document flow. */
+@media (min-width: 62rem) and (min-height: 46rem) {
+  :root[data-design="zema"][data-z-view="teleport"] #panel .tp-page .tp3d {
+    height: clamp(28rem, calc(100vh - 21rem), 58rem);
+    height: clamp(28rem, calc(100svh - 21rem), 58rem);
+  }
+}
+
+/* .lm3 is the inline-size container. Small or zoomed hosts retain the existing layout.
+   A missing enhancement leaves the original columns in place. */
+@container (min-width: 62rem) and (min-width: 960px) {
+  :root[data-design="zema"][data-z-view="teleport"] .tp3d > .lm3 {
+    & .lm3-top::before { content: ""; flex: 1; }
+    & .lm3-top .lm3-seg { gap: .4rem; }
+    & .lm3-body:has(> .lm3-znav) {
+      /* An explicit rail width resolves percentages against its own grid track. */
+      --z-map-rail: clamp(5.25rem, 6.6cqi, 7rem);
+      --zm-strip: max(56px, clamp(3.5rem, 3.9cqi, 5rem));
+      --zm-first: calc(var(--zm-strip) + var(--zm-gap));
+      --zm-pane-width: clamp(22rem, 28.35cqi, 36rem);
+      --zm-occupied: var(--zm-first);
+      grid-template-columns: var(--zm-first) calc(var(--zm-pane-width) - var(--zm-first))
+        minmax(0, 1fr) calc(var(--z-map-rail) + var(--zm-gap));
+      grid-template-rows: auto minmax(0, 1fr);
+      /* A single, stationary stage. All interactive chrome is a sibling, outside stage listeners. */
+      & > .lm3-stage { grid-area: 1 / 1 / -1 / -1; }
+      & > .lm3-stage > .lm3-picker { z-index: 7; }
+      & > .lm3-znav {
+        grid-area: 1 / 1 / -1 / 2;
+        align-self: start;
+        display: flex;
+        flex-direction: column;
+        z-index: 3;
+        min-block-size: 0;
+        max-block-size: calc(100% - 2 * var(--zm-gap));
+        margin-block: var(--zm-gap);
+        margin-inline-start: var(--zm-gap);
+        padding-block: .2rem;
+        background: var(--zm-pane);
+        overflow-y: auto;
+        scrollbar-width: thin;
+        overscroll-behavior: contain;
+        scroll-padding-block: .3rem;
+      }
+      & .lm3-znav button {
+        display: grid;
+        place-items: center;
+        flex: none;
+        min-inline-size: 0;
+        inline-size: 100%;
+        min-block-size: max(44px, 2.9cqi);
+        padding: .25rem;
+        color: var(--m-text);
+        background: transparent;
+        border: 0;
+        border-inline-start: var(--zm-stripe) solid transparent;
+      }
+      & .lm3-znav button > svg { width: clamp(1.35rem, 1.55cqi, 2rem); height: auto; }
+      /* Only the navigation copy is monochrome. Leave the category badges and sprite atlas intact. */
+      & .lm3-znav .lm3-zglyph circle { display: none; }
+      & .lm3-znav .lm3-zglyph path { transform: none; stroke: currentColor; }
+      & .lm3-znav button[data-state="mixed"] { border-inline-start: var(--zm-stripe) dashed var(--m-accent); }
+      & .lm3-znav button[data-state="on"] { border-inline-start-color: var(--m-accent); }
+      & .lm3-znav button:enabled:hover { background: var(--m-strong); }
+      & .lm3-znav button:is([aria-expanded="true"],:focus-visible) {
+        background: var(--z-selected);
+        color: var(--z-ink);
+        border-inline-start-color: currentColor;
+      }
+      & > .lm3-search { grid-area: 1 / 2 / 2 / 3; }
+      & > .lm3-panel { grid-area: 2 / 2 / 3 / 3; }
+      & > :is(.lm3-search,.lm3-panel) { min-inline-size: 0; background: transparent; border: 0; }
+      & > .lm3-panel .lm3-pbody { padding-block-start: .2rem; }
+      & .lm3-phead .lm3-plabel { font-size: 1.4rem; color: var(--m-text); }
+      & .lm3-results { max-height: calc(100cqh - max(44px, var(--sg-control-h)) - 26px); }
+      &:has(.lm3-ztoggle[aria-expanded="false"]) > :is(.lm3-search,.lm3-panel) { display: none; }
+      &:has(.lm3-ztoggle[aria-expanded="true"]) {
+        --zm-occupied: var(--zm-pane-width);
+        &::before {
+          content: "";
+          grid-area: 1 / 1 / -1 / 3;
+          z-index: 1;
+          background: var(--zm-pane);
+          /* Consume presses in the panel gutters so they cannot place a marker. */
+          pointer-events: auto;
+        }
+        & > .lm3-znav { background: transparent; }
+      }
+      & > .lm3-rail {
+        grid-area: 1 / 4 / -1 / 5;
+        justify-self: end;
+        align-self: end;
+        min-block-size: 0;
+        width: var(--z-map-dock);
+        max-height: calc(100% - 2 * var(--zm-gap));
+        margin-block: var(--zm-gap);
+        margin-inline-end: var(--zm-gap);
+        background: var(--zm-pane);
+        border: 0;
+        overflow-y: auto;
+        scroll-padding-block: .45rem;
+      }
+      & .lm3-status {
+        inset-inline: calc(var(--zm-occupied) + var(--zm-gap)) auto;
+        max-width: calc(100% - var(--zm-occupied) - var(--z-map-dock) - 4 * var(--zm-gap));
+      }
+      & > .lm3-card {
+        inset-block: 50% auto;
+        inset-inline: 53.65% auto;
+        translate: 0 -50%;
+        width: min(clamp(21rem, 27.9cqi, 35rem), 46.35cqi - var(--z-map-dock) - 2 * var(--zm-gap));
+        max-height: calc(100% - 2 * var(--zm-gap));
+      }
+      &:has(.lm3-ztoggle[aria-expanded="false"]) > .lm3-card[data-z-start] {
+        inset-inline: auto 53.65%;
+      }
+      & > .lm3-help { inset-inline-end: calc(var(--z-map-dock) + 2 * var(--zm-gap)); }
+      & > .lm3-stage:focus-visible::after {
+        content: "";
+        position: absolute;
+        inset: 3px;
+        border: 3px solid var(--sg-focus);
+        pointer-events: none;
+      }
+    }
+  }
+}
+
+/* Small containers keep the existing three sheet stops, the fallback viewer and safe area. */
+@container (max-width: 640px) {
+  :root[data-design="zema"][data-z-view="teleport"] .tp3d > .lm3 {
+    & .lm3-top { gap: .25rem; padding: 6px 9px; }
+    & .lm3-top .lm3-seg button[aria-pressed] { font-size: 1rem; padding-inline: .5rem; }
+    & .lm3-rail .lm3-compass { display: block; }
+    & .lm3-rail :is(.lm3-zoom,.lm3-tilts) { display: grid; }
+    & .lm3-panel:has(.lm3-pbody :focus-visible) { z-index: 8; }
+  }
+}
+@media (pointer: coarse) {
+  :root[data-design="zema"][data-z-view="teleport"] .tp3d > .lm3 :is(.lm3-znav,.lm3-top,.lm3-panel,.lm3-rail,.lm3-card,.lm3-help,.lm3-picker) :is(button,.lm3-cat label,summary) {
+    min-block-size: 44px;
+  }
+}
+@media (forced-colors: active) {
+  :root[data-design="zema"][data-z-view="teleport"] .tp3d > .lm3 {
+    & .lm3-top .lm3-seg button[aria-pressed="true"] { border-block-end-color: Highlight; text-decoration: underline; }
+    & .lm3-znav button:is([data-state="mixed"],[data-state="on"],[aria-expanded="true"]) { border-inline-start-color: Highlight; }
+    & .lm3-znav button:focus-visible { outline: 2px solid Highlight; outline-offset: -3px; }
+  }
+}

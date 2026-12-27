@@ -97,7 +97,10 @@ const geDonorOf = () => '', geFinishUi = () => '', geForceCtl = () => '', gePsSe
 let picked = null;
 const geSelect = el => { if (el.dataset.geSel === 'plg') S.ga.ge.plg = el.value; else picked = [el.dataset.geSlot, el.value]; };
 eval(take('  function gaTrunkNew(file) {', '  function gaTrunkEnsure(file, v) {'));
-eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') + `
+let focused;
+document.getElementById = id => ({hasAttribute: () => false, focus() { focused = id; }});
+eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') +
+  take('  function focusSubtab(id) {', '  function gaRender(anchor) {') + `
   const s = {file: 'f'};
   SD.state = 'ok'; SD.d = {format: 'save-garage-studio-cars/1', slots: {}, names: {}, fit: {}, cars: {aabbccdd: {o: {}, n: []}}};
   stOpen('mine', 'v:00000001');
@@ -137,6 +140,7 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   stAct({dataset: {act: 'st-car', car: 'v:00000001'}}); ST.cat = 'trunk';
   stAct({dataset: {act: 'st-exit', to: 'trunks', guid: 'g-banshee'}});
   assert.equal(ST.on, false); assert.equal(S.ga.sub, 'trunks'); assert.equal(S.ga.trunkGuid, 'g-banshee');
+  assert.equal(focused, 'ga-tab-trunks');
   // the Car section's row (a car whose trunk the save holds) opens it on the car too
   stOpen('trunks', 'v:00000001'); ST.cat = 'car'; h = stEditor(s, {});
   assert.match(h, /data-act="st-exit" data-to="trunks" data-guid="g-banshee"/);

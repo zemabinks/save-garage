@@ -1,0 +1,337 @@
+/* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE.
+   The same three independently mounted Wardrobe regions share one stage.
+   No duplicate editor, camera, canvas, drag targets or draft. */
+:root[data-z-outfit] {
+  --z-room: #17111c;
+  --z-booth: rgb(21 17 26 / .84);
+  --z-glass: rgb(51 46 56 / .69);
+}
+:root[data-z-outfit] #panel {
+  width: 100%; max-width: none; display: flex; flex-direction: column; min-inline-size: 0;
+}
+:root[data-z-outfit] #panel #wd3-sum-warn { order: -2; }
+:root[data-z-outfit] #panel #wd3-sum-warn:empty { margin: 0; padding: 0; }
+:root[data-z-outfit] #panel #wd-stage {
+  order: -1; margin: 0; padding: 0; min-width: 0; width: 100%; max-width: none;
+}
+:root[data-z-outfit] #panel .wd-stage-card {
+  display: flex; flex-direction: column; gap: 1rem; padding: 0; margin: 0; max-width: none; width: 100%;
+  background: transparent; box-shadow: none; border: 0;
+}
+:root[data-z-outfit] .wdx-host { order: -1; min-inline-size: 0; }
+:root[data-z-outfit] .nw3-switch {
+  padding: .8rem 1rem; background: var(--sg-surface-1); border-inline-start: .2rem solid var(--sg-text-accent);
+}
+:root[data-z-outfit] #panel > :is(.wd3-head,.wd-exp-top,.row,.wd3-foot) { margin-block: 1rem; }
+:root[data-z-outfit] #panel > .wd3-head > h2 { font-size: 1.5rem; }
+:root[data-z-outfit]:not([data-cv]) .z-stage {
+  display: block; background: var(--z-room);
+}
+:root[data-z-outfit]:not([data-cv]) .z-stage .z-backdrop {
+  background: linear-gradient(90deg, #0d0a11e8 0%, #0d0a11a6 23%, transparent 44% 63%, #0d0a11e8 91%),
+              linear-gradient(180deg, #09080c7a, transparent 27% 68%, #110b18ac),
+              url("art/zema-wardrobe.jpg") center 52% / cover no-repeat, #17111c;
+  -webkit-mask: none; mask: none; opacity: 1;
+}
+:root[data-z-outfit] .wdx-shell {
+  --wdx-cut: none; --wdx-raise: none; --wdx-ctl: 2.45rem;
+  --sg-radius-pill: .1rem; --sg-radius-md: .1rem; --sg-radius-lg: .1rem; --sg-radius-sm: .1rem;
+}
+:root[data-z-outfit]:not([data-cv],[data-theme=light],[data-palette]) .wdx-shell {
+  --sg-accent-solid: #ff91bc; --sg-surface-sunken: #110f17eb; --sg-surface-1: #211d28f0;
+  --sg-surface-2: #332d3ad9; --sg-surface-3: #41394a; --sg-text-1: #fff; --sg-text-2: #ddd6e2;
+  --sg-text-3: #c9c1d0; --sg-line-1: #ffffff21; --sg-line-2: #ffffff47;
+}
+:root[data-z-outfit] .wdx-root :is(.wdx-side-t,.wdx-who-b,.wdx-wear-h,.wdx-lk-name,.wdx-lk-head,.wdx-lk-acts .btn,.wdx-acts .btn) {
+  font: 675 1.1rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; letter-spacing: .012em;
+  text-transform: uppercase; border-radius: 0;
+}
+:root[data-z-outfit] .wdx-root :is(.wdx-side-t,.wdx-who-b,.wdx-sb,.wdx-chars-b,.wdx-lk-acts .btn,.wdx-acts .btn) {
+  background: var(--sg-surface-2); color: var(--sg-text-1); border: 0; border-radius: 0; box-shadow: none;
+}
+:root[data-z-outfit] .wdx-root :is(.wdx-side-t,.wdx-who-b,.wdx-sb,.wdx-chars-b,.wdx-lk-acts .btn,.wdx-acts .btn):hover:not(:disabled) {
+  background: var(--sg-surface-3); box-shadow: inset 0 0 0 1px var(--sg-line-2);
+}
+:root[data-z-outfit]:not([data-cv]) .wdx-root :is(.wdx-side-t[aria-selected=true],.wdx-who-b[aria-pressed=true]) {
+  background: #fff; color: #201c28;
+}
+:root[data-z-outfit]:not([data-cv],[data-theme=light],[data-palette]) .wdx-root
+  [data-wdx-write]:enabled:not(.wdx-is-demo,[aria-disabled=true]) {
+  background: var(--sg-accent-solid); color: #201c28;
+}
+:root[data-z-outfit] .wdx-root .wdx-acts .btn[data-wdx-write].primary:enabled:hover { filter: brightness(1.11); }
+:root[data-z-outfit] .wdx-root .wdx-shell :is(.wdx-side-tabs,.wdx-who,.wdx-bar,.wdx-wearing) {
+  padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
+}
+:root[data-z-outfit] .wdx-root .wdx-who-b { min-width: 0; padding: .13rem .7rem .13rem .3rem; }
+:root[data-z-outfit] .wdx-root .wdx-tube { inline-size: 2.1rem; block-size: 2.1rem; border: 0; box-shadow: none; border-radius: 50%; }
+:root[data-z-outfit] .wdx-root .wdx-shell :is(.wdx-bar,.wdx-side-tabs,.wdx-side-t,.wdx-who-b) { min-block-size: 2.38rem; }
+:root[data-z-outfit] .wdx-root .wdx-shell .wdx-stage { border-radius: 0; box-shadow: none; }
+:root[data-z-outfit]:not([data-cv]) .wdx-shell:not([data-wdx-photo=true]) .wdx-stage:has(.wdx-lt-bd[data-wdx-z-room]) { background: none; }
+:root[data-z-outfit]:not([data-cv]) .wdx-shell:not([data-wdx-photo=true]) .wdx-lt-bd[data-wdx-z-room] { opacity: 0; }
+/* The full phone sheet covers the page backdrop. Keep the same room in
+   the visible stage without affecting Photo or explicit lighting choices. */
+:root[data-z-outfit]:not([data-cv]) .wdx-shell[data-wdx-full=true]:not([data-wdx-photo=true])
+  .wdx-stage:has(.wdx-lt-bd[data-wdx-z-room]) {
+  background: linear-gradient(90deg, #0d0a11b8, #0d0a1121 40% 62%, #0d0a11b8),
+              url("art/zema-wardrobe.jpg") center 48% / cover no-repeat, var(--z-room);
+}
+:root[data-z-outfit] .wdx-shell[data-wdx-full=true] .wdx-tab {
+  font: 645 .96rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
+  min-width: 0; overflow-wrap: anywhere; border-radius: 0;
+}
+:root[data-z-outfit] .wdx-shell[data-wdx-full=true] .wdx-tab[aria-pressed=true] {
+  color: var(--sg-bg); background: var(--sg-text-1);
+}
+:root[data-z-outfit] .wdx-shell[data-wdx-full=true] .wdx-tab[aria-pressed=true] .icon {
+  color: inherit; filter: none;
+}
+:root[data-z-outfit] .wdx-root :is(.wdx-lk-acts,.wdx-lk-card,.wdx-lk-tool,.wdx-lk-pic,.wdx-chip) { border-radius: 0; box-shadow: none; }
+:root[data-z-outfit] .wdx-root .wdx-lk-acts { display: flex; flex-wrap: wrap; gap: .38rem; padding: .25rem 0; }
+:root[data-z-outfit] .wdx-root .wdx-lk-acts .btn { padding: .48rem .7rem; font-size: 1rem; }
+:root[data-z-outfit] .wdx-root .wdx-lk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: .65rem; }
+:root[data-z-outfit] .wdx-root .wdx-lk-card {
+  background: var(--sg-surface-1); border: 1px solid var(--sg-line-1); padding: 0; min-width: 0;
+}
+:root[data-z-outfit] .wdx-root .wdx-lk-pic {
+  display: grid; place-items: center; aspect-ratio: 3 / 4; width: 100%; height: auto;
+  background: radial-gradient(ellipse at 61% 38%, #624865, #261e35 69%, #16131d 96%);
+}
+:root[data-z-outfit] .wdx-root [data-wdx-lk-who=jason] .wdx-lk-pic {
+  background: radial-gradient(ellipse at 61% 38%, #43799c, #282844 69%, #16131d 96%);
+}
+:root[data-z-outfit] .wdx-root [data-wdx-lk-who=lucia] .wdx-lk-pic {
+  background: radial-gradient(ellipse at 74% 21%, #9a516e, #462b55 53%, #17131e 94%);
+}
+:root[data-z-outfit] .wdx-root .wdx-lk-pic img { object-fit: contain; width: 100%; height: 100%; min-height: 0; }
+:root[data-z-outfit] .wdx-root .wdx-lk-txt { padding: .45rem .55rem; gap: .31rem; }
+:root[data-z-outfit] .wdx-root .wdx-lk-name { font-size: 1.31rem; white-space: normal; overflow-wrap: anywhere; }
+:root[data-z-outfit] .wdx-root .wdx-lk-card:focus-within { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+:root[data-z-outfit] .wdx-root .wdx-lk-card[data-wdx-z-worn] { box-shadow: inset 0 0 0 .22rem var(--sg-text-1); }
+:root[data-z-outfit] .wdx-root .wdx-lk-tool { color: var(--sg-text-1); background: var(--sg-surface-sunken); }
+:root[data-z-outfit] .wdx-root .wdx-lk-tool[aria-pressed=true] { color: var(--sg-text-accent); }
+.wdx-root :is(.wdx-z-lk-action,.wdx-z-lk-person), .wdx-root .btn.wdx-z-lk-generate { display: none; }
+:root[data-z-outfit] .wdx-root :is(.wdx-z-lk-person,.btn.wdx-z-lk-generate) { display: inline-flex; }
+:root[data-z-outfit] .wdx-root .wdx-lk-card { position: relative; grid-template-columns: minmax(0,1fr); align-content: start; }
+:root[data-z-outfit] .wdx-root .wdx-lk-wear { flex-direction: column; align-items: stretch; padding: 0; gap: 0; }
+:root[data-z-outfit] .wdx-root .wdx-lk-tools {
+  position: absolute; inset-block-start: .2rem; inset-inline: .2rem;
+  flex-direction: column; align-items: flex-start; gap: .15rem; pointer-events: none;
+}
+:root[data-z-outfit] .wdx-root .wdx-lk-tool[data-wdx-lk-act=fav] { position: absolute; inset-inline-end: 0; inset-block-start: 0; }
+:root[data-z-outfit] .wdx-root .wdx-lk-tool {
+  background: #100e1a95; color: white; width: 2rem; height: 2rem; pointer-events: auto;
+}
+:root[data-z-outfit] .wdx-root .wdx-lk-tool:hover { background: var(--sg-surface-3); }
+:root[data-z-outfit] .wdx-root .wdx-lk-tool[aria-pressed=true] { background: var(--sg-surface-1); }
+:root[data-z-outfit] .wdx-root .wdx-lk-card[data-wdx-z-worn] { outline: .22rem solid var(--sg-text-1); outline-offset: -.22rem; }
+:root[data-z-outfit] .wdx-root .wdx-lk-card:focus-within { outline-color: var(--sg-text-accent); }
+:root[data-z-outfit] .wdx-root .wdx-lk-meta { gap: .25em; }
+:root[data-z-outfit] .wdx-root .wdx-z-lk-action {
+  display: grid; place-items: center; margin: .18rem .75rem .7rem; min-block-size: 2.45rem;
+  transform: skewX(-8deg); font: 680 1.02rem/1.1 'Archivo SG', sans-serif;
+  font-stretch: 65%; text-transform: uppercase; text-align: center; background: var(--sg-surface-3);
+}
+:root[data-z-outfit] .wdx-root .wdx-z-lk-action > span { transform: skewX(8deg); display: inline-flex; align-items: center; gap: .4rem; }
+:root[data-z-outfit] .wdx-root .wdx-lk-wear:hover .wdx-z-lk-action { background: var(--sg-text-1); color: var(--sg-bg); }
+:root[data-z-outfit] .wdx-root .wdx-lk-card:not([data-wdx-z-worn]) .wdx-z-lk-action > span:last-child,
+:root[data-z-outfit] .wdx-root .wdx-lk-card[data-wdx-z-worn] .wdx-z-lk-action > span:first-child { display: none; }
+@container wdx-looks (min-width: 18rem) {
+  :root[data-z-outfit] .wdx-root .wdx-lk-sec { display: contents; }
+  :root[data-z-outfit] .wdx-root .wdx-lk-list {
+    order: 1; width: 100%; padding: 0; gap: .52rem;
+    display: flex; flex-flow: row wrap; align-items: center;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-lk-list[hidden] { display: none; }
+  :root[data-z-outfit] .wdx-root .wdx-lk-list > * { flex: 1 1 100%; min-width: 0; }
+  :root[data-z-outfit] .wdx-root .wdx-lk-list .wdx-lk-find { flex: 1 1 10rem; }
+  :root[data-z-outfit] .wdx-root .wdx-lk-list .wdx-lk-pics { flex: 0 1 auto; }
+  :root[data-z-outfit] .wdx-root .wdx-lk-h { flex: auto; margin: 0; }
+  :root[data-z-outfit] .wdx-root .wdx-lk-head {
+    font-size: .96rem; width: 100%; justify-content: center; padding: .2rem .32rem; min-height: 2.1rem;
+    gap: .22rem; background: var(--sg-surface-1); white-space: normal;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-lk-head > .icon { display: none; }
+  :root[data-z-outfit] .wdx-root .wdx-lk-head[aria-expanded=true] { color: var(--sg-bg); background: var(--sg-text-1); }
+  :root[data-z-outfit] .wdx-root .wdx-lk-head[aria-expanded=true] .wdx-lk-count { color: inherit; background: transparent; padding: 0; }
+}
+:root[data-z-outfit] .wdx-root .wdx-looks-body {
+  flex-flow: row wrap; align-items: flex-start; gap: .45rem .15rem;
+}
+:root[data-z-outfit] .wdx-root .wdx-looks-body > * { width: 100%; }
+/* The existing drawer, camera, full screen and photo modes have their own
+   layout. The three-column arrangement only applies with room for a stage. */
+:root[data-z-outfit=studio]:not([data-z-medium]) .z-head { min-height: 9.1rem; padding-block-end: .6rem; }
+:root[data-z-outfit=studio]:not([data-z-medium]) .z-tabs { margin-block-start: .34rem; }
+:root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:is([data-wdx-layout=desktop],[data-wdx-layout=compact]):not([data-wdx-quick=true],[data-wdx-photo=true],[data-wdx-full=true]) {
+  --z-rail-w: clamp(17.5rem,24.5cqi,23.75rem); --wdx-gap: clamp(.65rem,1.3cqi,1.32rem);
+  --wdx-browse-w: 34.2cqi;
+  --z-side: min(var(--wdx-browse-w), max(18.75rem, 100cqi - var(--z-rail-w) - 22.5rem - 2 * var(--wdx-gap)));
+  grid-template-areas: "side bar wear" "side stage wear" "side stage foot";
+  grid-template-columns: var(--z-side) minmax(0,1fr) var(--z-rail-w);
+  grid-template-rows: auto minmax(0,1fr) auto; row-gap: .55rem;
+  block-size: max(35rem, calc(100dvh - 9.1rem - var(--z-footer) - var(--z-pending, 0px) - 1rem));
+}
+@media (min-width: 1024px) {
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-looks { scroll-padding-block-start: 3.3rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-lk-acts {
+    position: sticky; inset-block-start: 0; z-index: 3; background: var(--sg-surface-1);
+  }
+  :root[data-z-outfit] .wdx-root .wdx-wear .wdx-wear-head:has(.wdx-z-shape) {
+    display: grid; grid-template-columns: minmax(4.5rem,1fr) minmax(0,1fr) minmax(0,2.1fr);
+    gap: .3rem 0; padding-inline: .12rem;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-wear-head:has(.wdx-z-shape) :is(.wdx-wear-h,.wdx-wear-n) {
+    display: flex; align-items: center; justify-content: center; align-self: stretch; position: relative;
+    color: var(--sg-bg); isolation: isolate; overflow-wrap: anywhere; text-align: center;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-wear-head:has(.wdx-z-shape) :is(.wdx-wear-h,.wdx-wear-n)::before {
+    content: ''; position: absolute; inset: 0 -1px; background: var(--sg-text-1); z-index: -1;
+    transform: skewX(-8deg);
+  }
+  :root[data-z-outfit] .wdx-root .wdx-z-shape {
+    color: var(--sg-text-1); display: grid; grid-template-columns: minmax(0,1fr); align-content: center;
+    background: var(--sg-surface-2); padding: .18rem .3rem; margin-inline-start: .45rem;
+  }
+  :root[data-z-outfit] .wdx-root :is(.wdx-z-shape > span,.wdx-z-styles h4) {
+    display: flex; gap: .28rem; align-items: center; justify-content: center;
+    font: 645 .98rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; letter-spacing: .012em;
+    text-transform: uppercase; margin: 0; overflow-wrap: anywhere;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-z-shape .icon { width: .96rem; height: .96rem; }
+  :root[data-z-outfit] .wdx-root .wdx-z-shape select {
+    font-size: .79rem; padding: 0; padding-inline: .25rem 1.55rem; min-inline-size: 0; width: 100%; text-align: center; min-height: 1.5rem;
+    border: 0; background-color: var(--sg-surface-sunken); color: var(--sg-text-1);
+  }
+  :root[data-z-outfit] .wdx-root #wdx-z-purpose {
+    grid-column: 3; grid-row: 2; text-align: center; color: var(--sg-text-2); font-size: .78rem;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-wear-head:has(.wdx-z-shape) .wdx-diff {
+    grid-column: 1 / 3; grid-row: 2; min-width: 0; overflow-wrap: anywhere; font-size: .82rem;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-wear-head:has(.wdx-z-shape) > [data-wdx-b=more] {
+    grid-column: 1 / 3; padding-inline: 0; min-width: 0; flex-wrap: wrap;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-wear-head:has(.wdx-z-shape) .wdx-wear-end {
+    grid-column: 3; justify-self: end; min-width: 0; margin: 0;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-wear-head .btn[data-wdx-b=clear] {
+    min-height: 1.7rem; font-size: .95rem; padding: .1rem .22rem;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-z-styles {
+    display: grid; grid-template-columns: 1fr 1fr 1.4fr; align-items: stretch;
+    gap: .23rem; min-width: 0; padding-inline: .2rem;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-z-styles h4 { justify-content: start; grid-column: 1 / -1; }
+  :root[data-z-outfit] .wdx-root .wdx-z-styles .btn {
+    background: var(--sg-surface-2); color: var(--sg-text-1); font: inherit; font-size: .86rem;
+    border: 0; min-width: 0; padding: .35rem .2rem; min-height: 2.12rem; white-space: normal;
+    text-transform: none; overflow-wrap: anywhere; gap: .3rem; transform: skewX(-8deg);
+  }
+  :root[data-z-outfit] .wdx-root .wdx-z-styles .btn:hover {
+    color: var(--sg-bg); background: var(--sg-text-1);
+  }
+  :root[data-z-outfit] .wdx-root .wdx-z-styles .btn > * { transform: skewX(8deg); }
+  :root[data-z-outfit] .wdx-root .wdx-z-styles .icon { width: 1rem; height: 1rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-quick=true],[data-wdx-photo=true],[data-wdx-full=true]) .wdx-split {
+    justify-self: end; margin-inline: 0 calc(-1 * var(--wdx-gap));
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-side { gap: .52rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-full=true]) .wdx-side-tabs { align-self: stretch; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-full=true]) :is(.wdx-side-tabs,.wdx-who,.wdx-hist,.wdx-bar-end,.wdx-acts) { gap: .32rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root :is(.wdx-side-t,.wdx-who-b,.wdx-hist .wdx-sb,.wdx-more-b,.wdx-acts>.btn) {
+    transform: skewX(-9deg); margin-inline: .12rem;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root :is(.wdx-side-t,.wdx-who-b,.wdx-hist .wdx-sb,.wdx-more-b,.wdx-acts>.btn)>* { transform: skewX(9deg); }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-bar { gap: .5rem; padding-inline: .35rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chars-b { padding-inline: .6rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chars-b .wdx-chars-bt,
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chars-b .wdx-exp-tag > span {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chars-b .wdx-exp-tag { padding: .12rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-bar-end { margin-inline-start: auto; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-quick=true]) .wdx-wearbox {
+    position: relative; align-self: stretch; min-block-size: 0; max-block-size: none; align-items: flex-start;
+    display: block; background: none; padding: 0 .2rem; border: 0; margin: 0; scrollbar-width: thin; z-index: auto;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-quick=true]) .wdx-wear-head { gap: .4rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-quick=true]) .wdx-wear-end { flex: 1 1 100%; justify-content: space-between; gap: .6rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-quick=true]) .wdx-chips {
+    display: flex; gap: .26rem; flex-direction: column; padding: .12rem; overflow: visible;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-quick=true]) .wdx-chip {
+    min-width: 0; max-inline-size: none; inline-size: 100%; min-block-size: 4.25rem; padding: 0;
+    background-color: var(--z-glass); border-color: transparent; box-shadow: none;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chip.wdx-is-sel { outline: 2px solid var(--sg-text-accent); outline-offset: -2px; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chip-main { padding: 0; min-width: 0; gap: .6rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chip-pic { inline-size: 4.2rem; block-size: 4.2rem; border-radius: 0; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chip-txt { min-inline-size: 0; gap: .25rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chip-name { font-size: .94rem; font-weight: 600; }
+  :root[data-z-outfit] .wdx-root .wdx-chip:has(.wdx-z-colours) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-chip:has(.wdx-z-colours) .wdx-chip-main {
+    padding-inline-start: 4.8rem; min-block-size: 2.45rem;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-chip:has(.wdx-z-colours) .wdx-chip-pic {
+    position: absolute; inset-inline-start: 0; inset-block-start: 0;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-z-colours {
+    grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .125rem;
+    padding-inline: 4.7rem .35rem; padding-block-end: .1rem;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-z-colour:not([hidden]), :root[data-z-outfit] .wdx-root .wdx-z-more {
+    display: grid; place-items: center; border: 0; background: none; padding: 0; color: var(--sg-text-1);
+    min-width: max(24px, 1.5rem); min-height: max(24px, 1.5rem); font: inherit; font-size: .84rem;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-z-colour::before {
+    content: ''; width: 80%; height: 76%; background: var(--swatch); transform: skewX(-8deg);
+    border: 1px solid #fff4; forced-color-adjust: none;
+  }
+  :root[data-z-outfit] .wdx-root .wdx-z-colour[aria-pressed=true]::before { outline: 2px solid white; box-shadow: inset 0 0 0 1px #14121f; }
+  :root[data-z-outfit] .wdx-root button.wdx-z-colour:hover::before { border-color: white; }
+  :root[data-z-outfit] .wdx-root .wdx-z-tone { flex: 1 1 2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .78rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-quick=true]) .wdx-foot {
+    position: relative; inset: auto; padding: 0 .25rem; margin: 0; gap: .48rem;
+    max-height: 45vh; overflow-y: auto; box-shadow: none; background: transparent; border: none;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-acts { width: 100%; flex-wrap: wrap; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-acts .btn { min-height: 3rem; flex: 1 0 auto; margin: 0 .22rem; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-sum { flex-basis: 100%; }
+}
+/* The camera and light buttons occupy the side of the stage. Open palettes
+   are still anchored to their own toolbar and scroll independently. */
+@media (min-height: 640px) {
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true]) .wdx-lt {
+    inset-inline: auto .35rem; justify-items: end; inset-block-start: .7rem;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true]) .wdx-cams {
+    --z-camera-rail: 1; inset-block: 6rem auto; justify-content: flex-end; padding: 0 .35rem;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true])
+    :is(.wdx-cams-tools,.wdx-lt-bar) {
+    flex-direction: column; padding: 0; background: none; box-shadow: none; gap: .28rem; backdrop-filter: none;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true])
+    :is(.wdx-cams-tools,.wdx-lt-bar) button {
+    justify-content: center; width: 2.4rem; height: 2.4rem; transform: skewX(-7deg); padding: 0; color: #fff; background: var(--z-booth);
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true])
+    :is(.wdx-cams-tools,.wdx-lt-bar) button:is([aria-pressed=true],[aria-expanded=true],:hover:not(:disabled)) {
+    background: var(--sg-text-1); color: var(--sg-bg);
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true])
+    :is(.wdx-cams-sep,.wdx-cam-m > .icon:last-child) { display: none; }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true]) :is(.wdx-lt-bar .wdx-lt-t,[data-wdx-cam-now]) {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true]) .wdx-cam-pop {
+    inset-block: 0 auto; inset-inline: auto 3.2rem; translate: 0; width: min(19rem,100% - 3.5rem); max-height: 48dvh; overflow-y: auto;
+  }
+  :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-hd { inset-inline: .6rem auto; }
+}
+@media (forced-colors: active) {
+  :root[data-z-outfit] .wdx-root :is(button,.wdx-lk-card,.wdx-chip) { border: 1px solid ButtonText; }
+}

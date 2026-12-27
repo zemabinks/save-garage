@@ -290,6 +290,9 @@
    primary action are always in reach */
 .wdx-wearbox {
   grid-area: wear; display: flex; align-items: center; gap: var(--sg-space-3); min-inline-size: 0; padding: .45rem .6rem .5rem .8rem;
+  /* When the expanded options exceed the dock height, keep their toggle
+     inside the scrollable range. Centre short rows as before. */
+  align-items: safe center;
   border-radius: 0; border-start-start-radius: var(--sg-radius-lg); border-end-start-radius: var(--sg-radius-lg); background: var(--sg-surface-sunken); border: 0; box-shadow: var(--wdx-cut);
   position: sticky; inset-block-end: 0; z-index: 3;
   max-block-size: min(60dvh, 32rem); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: .5rem;
@@ -314,6 +317,9 @@
 /* ---- the dock's end: the check's words per status, then Share and Write to save (sticky with the strip) */
 .wdx-foot {
   grid-area: foot; position: sticky; inset-block-end: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--sg-space-2) var(--sg-space-3);
+  /* Do not stretch a sticky footer to match expanded options in Wearing.
+     Its transparent hit area would then cover Undo and the camera controls. */
+  align-self: end;
   margin-inline-start: calc(-1 * var(--wdx-gap)); padding: .5rem .6rem .5rem 1rem;
   border-radius: 0; border-start-end-radius: var(--sg-radius-lg); border-end-end-radius: var(--sg-radius-lg); background: var(--sg-surface-sunken); box-shadow: var(--wdx-cut);
   border-inline-start: 1px solid var(--sg-line-1);

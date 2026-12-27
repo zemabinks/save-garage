@@ -19,10 +19,13 @@ def smoke(command, version, models=False, gui=None, evidence=None):
     work=ROOT/'build_out/fork'; work.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='Studio Å test ',dir=work) as td:
         data=Path(td)/'runtime'
+        data.mkdir()
+        (data/'config.json').write_text('{"autoUpdate": false}', encoding='utf-8')
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
         env=dict(os.environ, GARAGEDEV_DATA_DIR=str(data), SAVEGARAGE_DATA=str(data), SAVEGARAGE_DESKTOP='1', SAVEGARAGE_NO_BROWSER='1')
-        for key in ['SAVEGARAGE_HOST','SAVEGARAGE_ALLOW','SAVEGARAGE_TOKEN','SAVEGARAGE_SHELL','SAVEGARAGE_UPDATE_TRIAL','SAVEGARAGE_UPDATE_CHOSEN','SAVEGARAGE_DEV_WORKER_KEY']:
+        for key in ['SAVEGARAGE_HOST','SAVEGARAGE_ALLOW','SAVEGARAGE_TOKEN','SAVEGARAGE_SHELL','SAVEGARAGE_UPDATE_TRIAL','SAVEGARAGE_UPDATE_CHOSEN',
+                    'SAVEGARAGE_DEV_PREVIEW','SAVEGARAGE_DEV_WORKER_KEY','GITHUB_TOKEN','GH_TOKEN']:
             env.pop(key,None)
         if sys.platform == 'win32' and len(command) == 1:
             # Exercise the actual frozen engine without shipping a test module
@@ -65,6 +68,7 @@ def smoke(command, version, models=False, gui=None, evidence=None):
             assert not state.get('hasSession') and not state.get('localEdit') and not state.get('slots')
             u = state['update']
             assert u['current'] == version and not u.get('installed')
+            assert u['auto'] is False, 'The engine did not read the isolated smoke-test profile'
             # Source runs and all unprovisioned builds are notification-only.
             signed = (ROOT / 'fork/desktop/fork_channel.py').read_text(encoding='utf-8').find('\nPIN = bytes.fromhex(') >= 0
             if signed and len(command) == 1 and Path(command[0]).name != 'GarageDevBuild.exe':

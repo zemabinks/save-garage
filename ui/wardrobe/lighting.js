@@ -139,6 +139,15 @@ export function create(ctx = {}) {
   let el = null, ui = null, bd = null, frame = null, panel = null, rig = null, photoMod = null, photoOpen = false, busy = false;
   let ro = null, roomWatch = 0, lastUrl = '', lastBlob = null, disposed = false;
   const offs = [], override = {noRoom: false};
+  // Reflect the warmer shop interior without tinting the garment textures,
+  // changing a selected lighting preset or affecting a photo export.
+  const booth = {...RIGS.neutral, env: .65, exposure: .68, tone: 'linear', lights: [
+    {c: '#fff6ef', i: 1.7, az: -43, el: 39}, {c: '#f5f7ff', i: .67, az: 60, el: 27},
+    {c: '#c4ceee', i: 1.4, az: -140, el: 12}, {c: '#ffd5b2', i: 1.37, az: 120, el: 11},
+    {c: '#fff5e8', i: .94, az: 0, el: 74}
+  ]};
+  let boothOn = false;
+  const lighting = s => boothOn && s.mood === 'neutral' ? booth : RIGS[s.mood];
 
   // a text with its numbers in, then in the page's language (the page's words are keyed with {0} for the numbers, so the
   // numbers go in first): for <option> text, which the page does not translate as it appears
@@ -207,7 +216,7 @@ export function create(ctx = {}) {
   }
   function build() {
     if (!rig) return;
-    const {THREE, group} = rig, s = cur(), R = RIGS[s.mood];
+    const {THREE, group} = rig, s = cur(), R = lighting(s);
     clearLights();
     const shadows = !!rig.renderer?.shadowMap?.enabled, q = rig.viewer?.quality, sm = (photoOpen ? 2 : 1) * (SHADOW[q] || 1024);
     [...R.lights, ...s.lights.map(rigLight)].forEach((d, n) => {
@@ -259,7 +268,7 @@ export function create(ctx = {}) {
   // run before every frame the scene draws (ours and the viewer's): the mood stays in force
   function enforce(renderer) {
     if (!rig) return;
-    const s = cur(), R = RIGS[s.mood], v = rig.viewer, scene = rig.scene;
+    const s = cur(), R = lighting(s), v = rig.viewer, scene = rig.scene;
     if (rig.dirty) { rig.dirty = false; try { fit(); } catch { /* an odd scene: lights keep their places */ } }
     if (v?.lights && v.lights !== rig.group) v.lights.visible = false;
     const room = s.backdrop === 'room' && !override.noRoom && roomOn(v);
@@ -268,7 +277,10 @@ export function create(ctx = {}) {
     if (env !== undefined && scene.environment !== env) scene.environment = env;
     if (renderer) {
       renderer.toneMappingExposure = R.exposure;
-      const tm = R.tone === 'neutral' && rig.THREE.NeutralToneMapping !== undefined ? rig.THREE.NeutralToneMapping : rig.prev.tone;
+      // Linear response keeps dark fabric detail visible in the fitting
+      // room. An explicit preset or a photo keeps its own tone mapping.
+      const tm = (R.tone === 'linear' ? rig.THREE.LinearToneMapping :
+        R.tone === 'neutral' ? rig.THREE.NeutralToneMapping : null) ?? rig.prev.tone;
       if (tm !== undefined && renderer.toneMapping !== tm) renderer.toneMapping = tm;
     }
     if (v?.ground?.material) v.ground.material.opacity = R.ground;
@@ -287,10 +299,11 @@ export function create(ctx = {}) {
 
   // ---- what is drawn: the rig, the element behind the canvas, the controls
   function sync() {
-    const s = cur(), R = RIGS[s.mood];
+    boothOn = !photoOpen && !!el?.closest?.(':root[data-z-outfit]:not([data-cv])') && !pref('lighting', null);
+    const s = cur(), R = lighting(s);
     if (rig) {
       // a new mood, a light more or less, or Photo mode's sharper shadow: build again; a slider moved: change in place
-      const want = `${s.mood}|${s.lights.length}|${photoOpen}`;
+      const want = `${s.mood}|${s.lights.length}|${photoOpen}|${boothOn}`;
       if (rig.built !== want) { rig.built = want; build(); }
       else {
         const extra = rig.lights.slice(R.lights.length);
@@ -308,6 +321,10 @@ export function create(ctx = {}) {
       const p = backdropPaint(s);
       bd.style.background = cssBackground(p);
       bd.dataset.wdxLtKind = p.kind;
+      // The room behind the Zema workspace fills the page. Honour an
+      // explicit background, and leave the photo renderer untouched.
+      if (p.kind === 'radial' && !pref('lighting', null)) bd.dataset.wdxZRoom = '';
+      else delete bd.dataset.wdxZRoom;
     }
     syncUi();
     redraw();
@@ -464,6 +481,11 @@ export function create(ctx = {}) {
     if (disposed || el || !region || typeof document === 'undefined') { if (!el) handStage(); return; }
     el = region;
     ctx.css?.('lighting.css');
+    if (typeof MutationObserver === 'function' && el.ownerDocument?.documentElement) {
+      const design = new MutationObserver(() => { if (!disposed) sync(); });
+      design.observe(el.ownerDocument.documentElement, {attributes: true, attributeFilter: ['data-z-outfit', 'data-cv']});
+      offs.push(() => design.disconnect());
+    }
     bd = document.createElement('div');
     bd.className = 'wdx-lt-bd';
     bd.setAttribute('aria-hidden', 'true');

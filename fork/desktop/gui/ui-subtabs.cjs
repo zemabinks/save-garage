@@ -1,0 +1,205 @@
+// Save Garage fork. GPL v3 with the additional terms in NOTICE.
+// Exercise the ordinary tab strips before any "All controls" expansion.
+'use strict';
+const assert = require('node:assert/strict');
+
+// Pin real destinations independently of either rendered strip. Visit the
+// starting tabs from a sibling too, so a no-op on the initial tab cannot pass.
+const parked = '.ga3-car:visible [data-act="ga-customize"]';
+const routes = {
+  garage: {
+    prefix: 'ga', strip: '.ga-subtabs', initial: 'mine',
+    steps: [
+      ['End',        'share',   'textarea#vsh-code'],
+      ['ArrowLeft',  'props',   '[data-act="ga-pfilter"][aria-pressed=true]'],
+      ['ArrowLeft',  'special', 'input[data-ga-standout-query]'],
+      ['ArrowLeft',  'police',  '[data-act="ga-pol-group"][aria-pressed=true]'],
+      ['ArrowLeft',  'add',     'input#ga-q'],
+      ['ArrowLeft',  'trunks',  '.gtr-veh.is-on[data-act="ga-tr-sel"]'],
+      ['Home',       'mine',    parked],
+      ['ArrowRight', 'merge',   '.st .st-icon[data-act="st-exit"]']
+    ]
+  },
+  wardrobe: {
+    prefix: 'wd', strip: '.wd3-tabs', initial: 'clothing',
+    steps: [
+      ['ArrowRight', 'weapons', '.wd-mode-bar [data-act="wd-gearcat"][data-cat=weapons]'],
+      ['ArrowRight', 'outfits', 'input#of-q'],
+      ['ArrowRight', 'editor',  '.w3e [data-act="oe-pick"][data-slot=current]'],
+      ['ArrowRight', 'fursuit', '[data-fursuit-host] [data-fs-stage] [data-wdx-cam-menu]'],
+      ['ArrowRight', 'barber',  '.wd-barber input[data-bb-q]'],
+      ['ArrowRight', 'tools',   '.wd-tool-sec input[data-ic-code]'],
+      ['Home',       'clothing', '.wd-layout #wd-main input[data-wd-q]']
+    ]
+  }
+};
+
+// Trial checks scrolling, stability, enabled state and pointer interception.
+// Playwright treats opacity zero as visible. Also reject inaccessible parents.
+async function actionable(control, roving = false) {
+  await control.click({trial: true});
+  assert(await control.evaluate((el, roving) =>
+    (roving || el.tabIndex >= 0) && el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) &&
+    !el.closest('[hidden], [inert], [aria-hidden=true], [aria-disabled=true]'), roving),
+    'Control is hidden or outside keyboard navigation: ' + control);
+}
+
+async function focused(control) {
+  // The host may replace the tab strip between locator resolution and
+  // evaluate(). Query the current tab and :focus together in the same turn.
+  const page = control.page();
+  if (await control.and(page.locator(':focus')).count() === 1) return;
+  const active = await page.evaluate(() => document.activeElement?.id || document.activeElement?.localName);
+  assert.fail('Expected focus on ' + control + ', found ' + active);
+}
+
+// A late model catalogue redraws Garage even when the user has already
+// reached the end of the Standouts list. Keep the same vehicle in view.
+async function delayedCatalogue(stage, release) {
+  const page = stage.page();
+  const images = stage.locator('.so-grid .ga-card [data-act="art-preview"]');
+  assert(await images.count() > 1, 'Need repeated image actions for the focus check');
+  const last = images.last();
+  const prior = await last.elementHandle();
+  const vehicle = () => last.evaluate(el =>
+    el.closest('.ga-card').querySelector('[data-act=ga-standout-add]').dataset.id);
+  const id = await vehicle();
+  assert(id);
+  await last.focus();
+  await focused(last);
+  const top = () => last.evaluate(el => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.getBoundingClientRect().top)))));
+  const before = await top();
+  release();
+  await page.waitForFunction(el => !el.isConnected, prior);
+  await focused(last);
+  assert.equal(await vehicle(), id);
+  assert(Math.abs(await top() - before) <= 2, 'The same Standout must stay under the pointer');
+  await page.waitForFunction(() => {
+    const el = document.activeElement, r = el.getBoundingClientRect();
+    return el.matches('.so-grid [data-act=art-preview]') &&
+      el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  });
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.closest('.ga-card')
+    ?.querySelector('[data-act=ga-standout-add]')?.dataset.id), id);
+  await page.keyboard.press('Shift+Tab');
+  await focused(last);
+}
+
+async function walk(page, section, zema, release) {
+  const {prefix, strip, initial, steps} = routes[section];
+  const panel = page.locator('#panel[aria-labelledby="tab-' + section + '"]');
+  const originals = panel.locator(strip + '[role=tablist] > [role=tab]');
+  const mirrors = page.locator('.z-head[data-z-subtabs] .z-tabs > .z-tab');
+  const ids = steps.map(([, sub]) => sub).sort();
+  assert.deepEqual(await originals.evaluateAll(ns => ns.map(n => n.dataset.sub).sort()), ids, 'Original tabs');
+  if (zema) assert.deepEqual(await mirrors.evaluateAll(ns => ns.map(n => n.dataset.zSub).sort()), ids, 'Header tabs');
+
+  const tabId = sub => prefix + '-tab-' + sub;
+  const tab = sub => zema
+    ? mirrors.and(page.locator('#z-' + tabId(sub) + '[data-z-sub="' + sub + '"]'))
+    : originals.and(page.locator('#' + tabId(sub) + '[data-act="' + prefix + '-sub"][data-sub="' + sub + '"]'));
+
+  async function selected(sub) {
+    const id = tabId(sub);
+    const active = originals.and(page.locator('[aria-selected=true]'));
+    const state = await active.evaluate(el => [
+      el.id, el.dataset.act, el.dataset.sub, el.tabIndex, el.getAttribute('aria-controls')
+    ]);
+    assert.deepEqual(state, [id, prefix + '-sub', sub, 0, prefix + '-stage']);
+    if (zema) {
+      assert.equal(await page.getAttribute('html', 'data-z-view'), section);
+      assert.equal(await page.getAttribute('#z-all-controls', 'aria-pressed'), 'false', 'Left normal mode');
+      assert.equal(await mirrors.and(page.locator('[aria-pressed=true]')).getAttribute('id'), 'z-' + id);
+      assert.equal(await tab(sub).getAttribute('aria-controls'), prefix + '-stage');
+      if (sub === initial) assert.equal(await page.getAttribute('html', 'data-z-mode'), section);
+    }
+    const stage = panel.locator('#' + prefix + '-stage[role=tabpanel]');
+    assert.equal(await stage.getAttribute('aria-labelledby'), id);
+    return {stage, current: state[2]};
+  }
+
+  await selected(initial);
+  await actionable(tab(initial));
+  await tab(initial).focus();
+  await focused(tab(initial));
+  const visited = [];
+  for (const [key, sub, marker] of steps) {
+    try {
+      // Only the active Default tab is a tab stop. Let the real keyboard
+      // handler reach its siblings, never focus an inactive tab directly.
+      await page.keyboard.press(key);
+      const button = tab(sub);
+      await focused(button);
+      await actionable(button, !zema);
+      await focused(button);
+      assert.equal(await button.getAttribute(zema ? 'aria-pressed' : 'aria-selected'), 'false',
+        'Focus alone must not activate the destination');
+      await page.keyboard.press('Enter');
+      const {stage, current} = await selected(sub);
+      // A stage label alone can change while the body stays stale. The
+      // example has multiple parked cars, with one shown at a time in Zema.
+      const target = stage.locator(marker);
+      const control = sub === 'mine' ? target.first() : target;
+      await actionable(control);
+      if (sub === 'merge') {
+        await page.locator('body.st-open .st [data-act="st-car"][aria-pressed=true]').waitFor();
+        // The Studio covers the tab that launched it. Its own entry handler
+        // must move focus inside, even after the first vehicle refresh.
+        await focused(control);
+        await page.keyboard.press('Enter');
+        await page.locator('body.st-open').waitFor({state:'detached'});
+        assert.equal(await panel.locator('.st').count(), 0, 'Studio still mounted');
+        const back = await selected(initial);
+        await focused(tab(initial));
+        await actionable(back.stage.locator(parked).first());
+      } else {
+        await focused(button);
+        if (sub === 'special') {
+          await delayedCatalogue(stage, release);
+          await button.focus();
+          await focused(button);
+        }
+      }
+      visited.push(current);
+    } catch (error) {
+      throw new Error(section + '/' + sub + ' via ' + key + ' then Enter: ' + error.message, {cause: error});
+    }
+  }
+  return visited;
+}
+
+module.exports = async function subtabs(start, browser, base) {
+  const results = {};
+  for (const design of ['Default', 'Zema']) {
+    const zema = design === 'Zema';
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    const {page, enter, finish} = await start(browser, base, zema, false, async pg => {
+      await pg.route(url => url.origin === base.origin && url.pathname === '/api/models3d', async route => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        await held;
+        await route.fulfill({json:{assets:null}});
+      });
+    });
+    try {
+      assert.equal(await page.getAttribute('html', 'data-design'), zema ? 'zema' : null);
+      // The example supplies in-memory storage. Skip the optional model
+      // import offer, never a confirmation related to editing or saving.
+      await page.evaluate(() => sessionStorage.setItem('mm-hq-ask', '0'));
+      const visited = results[design] = {};
+      for (const section of Object.keys(routes)) {
+        await enter(section);
+        visited[section] = await walk(page, section, zema, release);
+      }
+      await finish();
+    } catch (error) {
+      release();
+      await page.context().close();
+      throw new Error(design + ' subtabs: ' + error.message, {cause: error});
+    }
+  }
+  assert.deepEqual(results.Zema, results.Default);
+  return results;
+};

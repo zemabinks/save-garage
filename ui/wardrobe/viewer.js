@@ -110,7 +110,10 @@ export function create(ctx = {}) {
     fixed: Number(ctx.prefs?.get?.('idleFps', 0)) || 0, get on() { return this.pick ?? !view?.software; }};
   // prefers-reduced-motion, read once (the idle animation asks every frame)
   const rmq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-  const calm = () => !!rmq?.matches;
+  // Use a separate query for frame reads. Sampling .matches during a
+  // preference change can consume the pending change on the observed list.
+  const liveMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const calm = () => !!liveMotion?.matches;
 
   // ---- the parts
   async function parts() {
@@ -222,7 +225,24 @@ export function create(ctx = {}) {
       io.observe(dom.canvas);
       offs.push(() => io.disconnect());
     }
-    if (rmq?.addEventListener) on(rmq, 'change', () => { syncBar(); view?.wake?.(); });
+    if (rmq?.addEventListener) on(rmq, 'change', e => {
+      // Suspend a running turntable without overwriting the user's preference.
+      setTurntable(!e.matches && !!store?.get?.().camera?.turntable, false);
+    });
+    // Re-level the idle pose in place on a design switch. The camera, pose
+    // clock and the user's active drag belong to this mounted viewer.
+    if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && document.documentElement) {
+      const root = document.documentElement;
+      let level = root.hasAttribute('data-z-outfit');
+      const design = new MutationObserver(() => {
+        const next = root.hasAttribute('data-z-outfit');
+        if (next === level) return;
+        level = next;
+        if (!disposed && view?.base) { pose(true); view.render(); }
+      });
+      design.observe(root, {attributes: true, attributeFilter: ['data-z-outfit']});
+      offs.push(() => design.disconnect());
+    }
     // pointer: a click without a drag picks, a double click frames the piece
     let down = null;
     on(dom.canvas, 'pointerdown', e => { down = {x: e.clientX, y: e.clientY, at: performance.now()}; });
@@ -248,6 +268,18 @@ export function create(ctx = {}) {
       offs.push(bus.on('photo:close', () => holdPose(false)));
     }
     if (store?.subscribe) offs.push(store.subscribe(s => { const tt = !!s.camera?.turntable && !reduced(); if (tt !== cam.turntable) setTurntable(tt, false); }, ['camera']));
+    // Frame the first Looks visit like a fitting mirror. A drag, zoom or
+    // explicit camera choice always wins. Design switches never set a pose.
+    if (store?.subscribe) {
+      let panel = store.get().ui?.panel;
+      offs.push(store.subscribe(s => {
+        const next = s.ui?.panel;
+        if (next === panel) return;
+        panel = next;
+        if (next === 'looks' && !cam.moved && !cam.active && !cam.chosen && s.camera?.auto !== false &&
+            cam.preset === 'three-quarter' && dom.view?.closest?.(':root[data-z-outfit]:not([data-z-medium])')) camera('upper');
+      }, ['ui']));
+    }
     if (ctx.prefs?.get?.('viewerPerf', false)) dom.perf.hidden = false;
     // the stage resized (the phone's sheet, a rotation, the rail): the preset framed again unless the camera was moved
     if (typeof ResizeObserver === 'function') {
@@ -414,6 +446,9 @@ export function create(ctx = {}) {
       if (k >= 1) cam.tween = null; else more = true;
       view.dirty = true;
     }
+    // A media-query change can arrive after this frame. Stop before
+    // applying another rotation, without changing the saved camera.
+    if (cam.turntable && calm()) setTurntable(false, false);
     if (cam.turntable) { orbit(0.0045, 0); more = true; view.dirty = true; }
     const damped = view.controls.update();
     if (damped) { view.dirty = true; more = true; }
@@ -468,7 +503,7 @@ export function create(ctx = {}) {
       for (const b of sl.root.userData.sgGrafted || []) grafted.push(b);
       if (sl.bound) continue;
       // what isn't skinned follows the bone it sits on: strand hair the bone most of its strands hang from, the rest the head
-      let name = 'SKEL_Head';
+      let name = sl.root.userData.sgFollowBone || 'SKEL_Head';
       sl.root.traverse(o => { const U = o.geometry?.userData; if (U?.sgSegBone && U.sgBoneNames?.length) name = mainBone(U) || name; });
       const bone = v.base.bones.get(name) || v.base.bones.get('SKEL_Head');
       if (bone) loose.push({root: sl.root, bone});
@@ -610,7 +645,8 @@ export function create(ctx = {}) {
       o.userData.sgOwn = true;
       for (const m of [].concat(o.material)) if (m.color) m.userData.sgBase = m.color.clone();
     });
-    L.patchTree(THREE, c, U, {base: isBase, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod || (hairLod = H.hairLod(THREE))});
+    hairLod ||= H.hairLod(THREE, () => !!dom.view?.ownerDocument?.documentElement?.hasAttribute('data-z-outfit'));
+    L.patchTree(THREE, c, U, {base: isBase, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod});
     c.userData.sgU = U;
     cache.pin(entry.key);
     perf.bytesDirty = true;
@@ -698,7 +734,22 @@ export function create(ctx = {}) {
     view?.clear();
     perf.bytesDirty = true;
   }
-  async function applyShape(name) {
+  // Preview an existing named pose on the mounted rig. Never write a
+  // body edit or replace the active outfit, viewer, camera or undo history.
+  let shapeJob = 0;
+  async function previewShape(name, character) {
+    const v = view, cj = charJob;
+    if (who !== character || charBusy || !v?.base || !base || lk || C?.npc || (name && !C?.poses?.[name])) return false;
+    const n = ++shapeJob;
+    const spec = name ? await readShape(name) : null;
+    if (n !== shapeJob || v !== view || !v?.base || cj !== charJob || lk || disposed || (name && !spec)) return false;
+    shape = name;
+    v.setPose(spec, false);
+    pose(true);
+    v.render();
+    return true;
+  }
+  async function readShape(name) {
     const url = name && C?.poses?.[name];
     let pose = null;
     if (url) {
@@ -707,7 +758,11 @@ export function create(ctx = {}) {
         if (r.ok) pose = await r.json();
       } catch { /* the story's shape stays */ }
     }
-    view?.setPose(pose, false);
+    return pose && typeof pose.bones === 'object' && pose.bones ? pose : null;
+  }
+  async function applyShape(name) {
+    const cj = charJob, n = ++shapeJob, spec = await readShape(name);
+    if (cj === charJob && n === shapeJob && !disposed) view?.setPose(spec, false);
   }
   // the default hair: one file (web, hd) or scalp and face files (HD+); nodes a worn hair piece covers stay hidden
   function putBaseHair(list, {fade = true} = {}) {
@@ -877,6 +932,10 @@ export function create(ctx = {}) {
   // after pieces came or went: the game's layer masks, the default hair under a hairstyle, one frame
   let culling = false;
   function afterChange() {
+    // A replacement may release the old slot's private geometry while
+    // the coverage test is yielding. Invalidate its snapshot immediately.
+    coverRun++;
+    coverBusy = false;
     hairCover();
     pose();
     perf.bytesDirty = true;
@@ -901,7 +960,7 @@ export function create(ctx = {}) {
   const seeThrough = m => [].concat(m.material || []).some(x => x && (x.transparent || x.alphaTest > 0 || x.opacity < 1));
   function meshesUnder(root, skip) {
     const out = [];
-    const walk = o => { if (o !== root && skip.has(o)) return; if (o.isMesh && o.geometry?.index && !o.userData.sgHair && !o.geometry.isInstancedBufferGeometry) out.push(o); for (const c of o.children) walk(c); };
+    const walk = o => { if (o !== root && skip.has(o)) return; if (o.isMesh && o.geometry?.index && o.geometry.getAttribute('position') && !o.userData.sgHair && !o.geometry.isInstancedBufferGeometry) out.push(o); for (const c of o.children) walk(c); };
     walk(root);
     return out;
   }
@@ -1019,13 +1078,18 @@ export function create(ctx = {}) {
   // flat idle would push the foot through), or the bind pose when "Arms out" is picked. Then the lowest point of the
   // feet (the body's or the shoes') goes onto the floor, and what isn't skinned (strand hair, brows and lashes, a few
   // accessories) follows the head
-  const guidOf = url => (/_([0-9a-f]{8,16})\.[a-z0-9.]*glb(?:$|\?)/.exec(url || '') || [])[1] || '';
-  function feetWorn() {
+  const guidOf = url => (/(?:^|[_/])([0-9a-f]{8,16})\.[a-z0-9.]*glb(?:$|\?)/i.exec(url || '') || [])[1]?.toLowerCase() || '';
+  function feetWorn(shoes) {
     const out = [];
     for (const [k, s] of view?.slots || []) {
       if (s.hidden) continue;
       const it = k === 'preview' ? (pv?.id ? itemOf(pv.id) : null) : slots.get(k.replace(/#hd$/, ''))?.item;
-      if (it?.part === 'feet') out.push(guidOf(it.m3d?.web?.url || it.m3d?.hd?.url || ''));
+      if (it?.part === 'feet') {
+        const m = it.m3d, g = chars()?.items?.[who]?.[it.id];
+        const drawable = String(g?.drawable || m?.drawable || '').toLowerCase();
+        out.push(/^[0-9a-f]{8,16}$/.test(drawable) ? drawable : guidOf(m?.web?.url || m?.hd?.url || m?.hdp?.url));
+        if (s.bound) shoes.push(s.root);
+      }
     }
     return out.sort();
   }
@@ -1037,7 +1101,8 @@ export function create(ctx = {}) {
   function pose(force = false) {
     const v = view;
     if (!v?.base || !M) return;
-    const feet = feetWorn(), key = stanceFor(feet), sig = feet.join(',');
+    const shoes = [], feet = feetWorn(shoes), key = stanceFor(feet);
+    const sig = [base?.key, ...feet, ...shoes.map(r => r.id)].join(',');
     if (force || key !== stance.key || sig !== stance.feet) {
       const {THREE} = M, r = v.base.root, head = v.base.bones.get('SKEL_Head');
       stance.key = key; stance.feet = sig;
@@ -1045,12 +1110,34 @@ export function create(ctx = {}) {
       r.position.y = stance.y0 ?? r.position.y;
       r.updateMatrixWorld(true);
       const bind = head ? head.matrixWorld.clone() : null, R0 = r.matrixWorld.clone().invert();
+      if (stance.fitted) M.L.restoreFeet(r);
+      stance.fitted = !armsOut && !!shoes.length && M.L.fitFeet(THREE, r, shoes, o => !v.isSlotMesh(o));
       stance.rel = new Map();
       for (const [n, b] of v.base.bones) stance.rel.set(n, R0.clone().multiply(b.matrixWorld));
       v.setStance(key ? M.St.STANCES[who][key] : null, false);
+      if (bind && key && !lk && !C?.npc && dom.view?.closest?.(':root[data-z-outfit]')) {
+        // Ease the static idle frame's sideways tilt without changing the
+        // authored yaw or overwriting the rig's original rest transforms.
+        r.updateMatrixWorld(true);
+        const up = new THREE.Vector3(0, 1, 0).transformDirection(head.matrixWorld.clone().multiply(bind.clone().invert()));
+        const roll = THREE.MathUtils.clamp(Math.atan2(up.x, up.y) * .78, -.21, .21);
+        for (const [bone, weight] of [[v.base.bones.get('SKEL_Neck1'), .4], [head, .6]]) {
+          if (!bone?.parent) continue;
+          const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+          bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, roll * weight));
+          bone.updateMatrixWorld(true);
+        }
+      }
       standOnFloor();
       r.updateMatrixWorld(true);
       stance.follow = bind ? head.matrixWorld.clone().multiply(bind.invert()) : new THREE.Matrix4();
+      stance.wrists = [];
+      for (const name of ['RB_L_Wrist01', 'RB_R_Wrist01', 'SKEL_L_Hand', 'SKEL_R_Hand']) {
+        const b = v.base.bones.get(name), rest = stance.rel.get(name);
+        if (!b || !rest) continue;
+        const world = R0.clone().invert().multiply(rest);
+        stance.wrists.push({name, at: new THREE.Vector3().setFromMatrixPosition(world), move: b.matrixWorld.clone().multiply(world.invert())});
+      }
       stance.ver = (stance.ver || 0) + 1;
       placeContact();
       if (lk || framed) v.render();
@@ -1066,13 +1153,31 @@ export function create(ctx = {}) {
   function attachLoose() {
     const v = view;
     if (!v?.base || !stance.rel || !M) return;
-    for (const s of v.slots.values()) {
+    for (const [k, s] of v.slots) {
       if (s.bound) continue;
       const r = s.root, home = r.userData.sgHome || (r.userData.sgHome = r.matrix.clone());
       let strands = false;
       r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) strands = true; });
       r.matrix.copy(home);
-      if (!strands && stance.follow) r.matrix.premultiply(stance.follow);
+      if (!strands && stance.follow) {
+        const it = k === 'preview' ? pv?.id && itemOf(pv.id) : slots.get(k.replace(/#hd$/, ''))?.item;
+        let wrist;
+        if (stance.wrists?.length && ['bracelet', 'watch', 'accessory'].includes(it?.part)) {
+          const {THREE} = M;
+          if (!r.userData.sgFollowBone) {
+            home.decompose(r.position, r.quaternion, r.scale);
+            r.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(r);
+            if (!box.isEmpty()) {
+              const center = box.getCenter(new THREE.Vector3());
+              const near = stance.wrists.reduce((a, b) => a.at.distanceToSquared(center) <= b.at.distanceToSquared(center) ? a : b);
+              if (near.at.distanceTo(center) < .20) r.userData.sgFollowBone = near.name;
+            }
+          }
+          wrist = stance.wrists.find(b => b.name === r.userData.sgFollowBone);
+        }
+        r.matrix.premultiply(wrist?.move || stance.follow);
+      }
       r.matrix.decompose(r.position, r.quaternion, r.scale);
       r.updateMatrixWorld(true);
       if (strands) r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) { try { poseStrands(o); } catch (e) { emit('error', {module: NAME, code: 'hair-pose', detail: String(e?.message || e)}); } } });
@@ -1219,10 +1324,9 @@ export function create(ctx = {}) {
   // the HD jobs of what is worn now: kept across dress() calls, so a piece still worn never restarts its download;
   // a piece taken off stops its own. Two run at a time, in hdOrder
   const hdJobs = new Map();                      // key ('base', 'hair', a garment id) -> {kind, tier, src, ctl, state}
-  let hdRunning = 0;
   function cancelHd() {
     for (const j of hdJobs.values()) j.ctl.abort();
-    hdJobs.clear(); hdRunning = 0;
+    hdJobs.clear();
     hd.done = hd.total = 0;
   }
   // the default hair's tier: the HD+ scalp's when it is added over the web hair, else the hair file's
@@ -1256,7 +1360,7 @@ export function create(ctx = {}) {
     }
     for (const [k, j] of [...hdJobs]) {
       const still = j.of === 'base' || j.of === 'hair' || slots.has(j.of);
-      const keep = plan.has(k) || (j.state === 'done' && still && target.get(j.of) === j.tier);
+      const keep = j.state === 'done' ? still && !plan.has(k) && target.get(j.of) === j.tier : plan.has(k);
       if (!keep) { j.ctl.abort(); hdJobs.delete(k); }
     }
     for (const [k, j] of plan) if (!hdJobs.has(k)) hdJobs.set(k, {...j, key: k, ctl: new AbortController(), state: 'queued'});
@@ -1264,7 +1368,11 @@ export function create(ctx = {}) {
   }
   function pumpHd() {
     const count = () => { hd.total = hdJobs.size; hd.done = [...hdJobs.values()].filter(j => j.state === 'done').length; emitProgress(); };
-    const order = M.S.hdOrder([...hdJobs.values()].filter(j => j.state === 'queued'));
+    // A picture batch or a fast outfit change can cancel just one garment.
+    // Its stale completion must neither reserve a worker nor finish its successor.
+    const jobs = [...hdJobs.values()];
+    let hdRunning = jobs.filter(j => j.state === 'running').length;
+    const order = M.S.hdOrder(jobs.filter(j => j.state === 'queued'));
     while (hdRunning < M.S.PARALLEL.hd && order.length) {
       const j = order.shift();
       if (overBudget()) { hdJobs.delete(j.key); continue; }
@@ -1273,9 +1381,7 @@ export function create(ctx = {}) {
         .catch(e => { if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'hd', detail: String(e?.message || e)}); })
         .finally(() => {
           if (hdJobs.get(j.key) !== j) return;
-          hdRunning = Math.max(0, hdRunning - 1);
           j.state = 'done';
-          count();
           pumpHd();
         });
     }
@@ -1306,6 +1412,7 @@ export function create(ctx = {}) {
       afterChange();
       await crossFade([U], [old.uniforms]);
       v.dropMeshes(r.old);
+      if (v === view) afterChange();
       unpin(old.key);
       return;
     }
@@ -1318,13 +1425,15 @@ export function create(ctx = {}) {
       const U = L.pieceUniforms(THREE);
       U.sgFade.value = 0;
       const tmp = `${j.id}#hd`, m3d = s.item.m3d;
-      ctx.paint?.(j.id, v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true}), THREE);
+      // Only Fursuit supplies a paint hook. Put the new mesh on the
+      // skeleton even when the ordinary outfit editor has no hook.
+      const piece = v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
+      ctx.paint?.(j.id, piece, THREE);
       if (lit === s.id) setRim(U, ACCENT);
       afterChange();
       await crossFade([U], [s.uniforms]);
       if (slots.get(j.id) !== s || v !== view) { v.removeSlot(tmp); unpin(e.key); return; }
-      v.removeSlot(j.id, false);
-      v.renameSlot(tmp, j.id);
+      if (!v.renameSlot(tmp, j.id)) { unpin(e.key); return; }
       unpin(s.key);
       Object.assign(s, {key: e.key, tier: j.tier, uniforms: U});
       if (s.hidden) v.setHidden(j.id, true, false);
@@ -1508,17 +1617,33 @@ export function create(ctx = {}) {
   function insets() {
     const H = dom.canvas?.clientHeight || 0;
     if (!H) return {bottom: 0, top: 0};
-    const bar = dom.view?.querySelector('.wdx-cams')?.offsetHeight || 0;
+    const controls = dom.view?.querySelector('.wdx-cams');
+    if (controls && getComputedStyle(controls).getPropertyValue('--z-camera-rail').trim() === '1') {
+      return {bottom: .045, top: .035};
+    }
+    const bar = controls?.offsetHeight || 0;
     return {bottom: Math.min(0.3, bar / H), top: Math.min(0.08, (H < 440 ? 24 : 40) / H)};
   }
   function viewOf(name) {
     const {THREE, C: Cm} = M;
     const at = n => { const b = view.base?.bones.get(n); return b ? b.getWorldPosition(new THREE.Vector3()) : null; };
-    return Cm.presetView(THREE, name, {at, box: bodyBox(), fov: view.camera.fov, aspect: view.camera.aspect, side: cam.side, inset: insets()});
+    const inset = insets();
+    const frame = Cm.presetView(THREE, name, {at, box: bodyBox(), fov: view.camera.fov, aspect: view.camera.aspect, side: cam.side, inset});
+    if (name === 'upper' && dom.view?.closest?.(':root[data-z-outfit]:not([data-z-medium])')) {
+      // Bring the lens closer to eye height for a neutral fitting view.
+      const offset = frame.position.sub(frame.target);
+      offset.applyAxisAngle(new THREE.Vector3(1, 0, 0), -.13);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), .025);
+      offset.multiplyScalar(1.075);
+      frame.target.y -= .061;
+      frame.position.add(frame.target);
+    }
+    return frame;
   }
   function camera(name, {instant = false} = {}) {
     if (name === 'reset') name = 'three-quarter';
     if (!CAMERAS.includes(name)) return;
+    if (!instant) cam.chosen = true;
     cam.moved = false;
     if (name === 'hands' && cam.preset === 'hands' && !instant) cam.side = cam.side === 'R' ? 'L' : 'R';
     else if (name !== 'hands') cam.side = 'R';
@@ -1725,9 +1850,21 @@ export function create(ctx = {}) {
   // smoothing are the view's own), read into a canvas, scaled down when supersampled, and the view drawn again
   async function renderTo(w, h, opts = {}) {
     holdPose(true);
-    try { return await renderNow(w, h, opts); } finally { holdPose(false); }
+    try {
+      if (opts.outfit && view) {
+        // A batch picture can start as soon as the web tier is ready. Let
+        // in-flight replacements settle without waiting on a slow download.
+        const v = view, person = who, start = performance.now();
+        while (fades.size || [...hdJobs.values()].some(j => j.state !== 'done')) {
+          if (performance.now() - start > 540) break;
+          await new Promise(resolve => setTimeout(resolve, 20));
+          if (disposed || v !== view || person !== who) return null;
+        }
+      }
+      return await renderNow(w, h, opts);
+    } finally { holdPose(false); }
   }
-  async function renderNow(w, h, {transparent = false, scale = 1} = {}) {
+  async function renderNow(w, h, {transparent = false, scale = 1, outfit = false} = {}) {
     const v = view;
     if (!v?.renderer || !base || typeof document === 'undefined') return null;
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
@@ -1739,16 +1876,28 @@ export function create(ctx = {}) {
     const W = Math.round(w * s), H = Math.round(h * s);
     const cam0 = v.camera, aspect0 = cam0.aspect, fov0 = cam0.fov, pr0 = r.getPixelRatio(), size0 = r.getSize(new M.THREE.Vector2());
     const bg0 = v.scene.background, clear0 = r.getClearAlpha(), res0 = hairShared.sgRes.value.clone();
+    // A Looks card should show the entire outfit even after a face close-up.
+    // The detached camera leaves OrbitControls and the user's framing alone.
+    const capture = outfit ? cam0.clone() : cam0;
+    const floor = outfit && v.ground?.material, shadow = floor?.opacity;
     try {
       // the same subject: the vertical field of view kept, widened when the picture is narrower than the view
       const a = W / H;
-      if (a < aspect0) cam0.fov = M.THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(M.THREE.MathUtils.degToRad(fov0) / 2) * aspect0 / a));
-      cam0.aspect = a; cam0.updateProjectionMatrix();
+      if (outfit) {
+        const {target, position} = M.C.presetView(M.THREE, 'three-quarter', {box: bodyBox(), aspect: a, fov: fov0});
+        position.x = 2 * target.x - position.x;
+        // Leave headroom and space below the nearest shoe. The live
+        // stage's floor would draw a sharp dark patch on a portrait card.
+        position.lerp(target, -.09);
+        if (floor && Number.isFinite(shadow)) floor.opacity = shadow * .36;
+        capture.position.copy(position); capture.lookAt(target);
+      } else if (a < aspect0) capture.fov = M.THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(M.THREE.MathUtils.degToRad(fov0) / 2) * aspect0 / a));
+      capture.aspect = a; capture.updateProjectionMatrix();
       r.setPixelRatio(1); r.setSize(W, H, false);
       if (gl.drawingBufferWidth < W || gl.drawingBufferHeight < H) throw new Error('picture too large');
       if (transparent) { v.scene.background = null; r.setClearAlpha(0); }
       hairShared.sgRes.value.set(W, H);
-      r.render(v.scene, cam0);
+      r.render(v.scene, capture);
       const out = document.createElement('canvas');
       out.width = w; out.height = h;
       const g = out.getContext('2d');
@@ -1760,12 +1909,14 @@ export function create(ctx = {}) {
         g.fillRect(0, 0, w, h);
       }
       g.drawImage(r.domElement, 0, 0, W, H, 0, 0, w, h);
-      return await new Promise(res => out.toBlob(b => res(b), 'image/png'));
+      // Restore the live drawing buffer in finally before encoding yields.
+      return new Promise(res => out.toBlob(b => res(b), 'image/png'));
     } catch (e) {
       emit('error', {module: NAME, code: 'picture', detail: String(e?.message || e)});
       return null;
     } finally {
       cam0.fov = fov0; cam0.aspect = aspect0; cam0.updateProjectionMatrix();
+      if (floor) floor.opacity = shadow;
       v.scene.background = bg0; r.setClearAlpha(clear0);
       r.setPixelRatio(pr0); r.setSize(size0.x, size0.y, false);
       hairShared.sgRes.value.copy(res0);
@@ -1807,5 +1958,6 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-view]')?.remove?.();
     el = null; dom = {}; stage = null;
   }
-  return {mount, setCharacter, dress, preview, endPreview, camera, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, repaint, redraw, dispose};
+  return {mount, setCharacter, dress, preview, endPreview, camera, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, repaint, redraw, dispose,
+    previewShape, shape: w => who === w ? shape : ''};
 }

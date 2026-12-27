@@ -15,6 +15,7 @@ const source = read('ui/body-preview.js').replace("import * as THREE from 'three
   .replace(/^import .* from '\.\/.*';/gm, '');
 const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 globalThis.THREE = await import(moduleUrl(three));
+globalThis.look = await import(moduleUrl(read('ui/wardrobe/viewer-look.js')));
 globalThis.bodyPose = (await import(moduleUrl(read('ui/body3d.js')))).bodyPose;
 const {heelDrop, frameBody, bindControls, previewPose, controlName, poseDelta, blendPose} = await import(moduleUrl(source));
 // A flat shoe or a missing sole should leave the foot alone.

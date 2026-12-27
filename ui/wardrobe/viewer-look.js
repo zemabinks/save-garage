@@ -207,3 +207,84 @@ export async function uploadTextures(renderer, root, slicer) {
   }
   return n;
 }
+
+const originalFoot = new WeakMap();
+export function restoreFeet(root) {
+  root.traverse(o => {
+    const g = o.geometry, raw = originalFoot.get(g);
+    if (!raw) return;
+    const pos = g.attributes.position;
+    for (let i = 0; i < raw.count; i++) pos.copyAt(i, raw, i);
+    pos.needsUpdate = true;
+    g.boundingBox = g.boundingSphere = null;
+    delete g.userData.sgLow;
+  });
+}
+
+// A heel's shoe mesh already has an arch, but the exported bare foot is flat.
+// Measure the sole below the ball of the foot in shared bind space. This also
+// handles colour/print variants whose filenames are absent from HEELS.
+export function heelDrop(sole, foot) {
+  const gap = foot - sole;
+  return gap > .032 && gap < .15 ? Math.min(.105, gap - .008) : 0;
+}
+
+export function fitFeet(THREE, root, shoes, include = () => true) {
+  if (!shoes.length) return false;
+  const p = new THREE.Vector3();
+  let fitted = false;
+  root.traverse(o => {
+    if (!o.isSkinnedMesh || !include(o) || ![].concat(o.material).some(isSkin)) return;
+    const joint = name => {
+      const i = o.skeleton.bones.findIndex(b => b.name === name);
+      return i < 0 ? null : new THREE.Vector3().setFromMatrixPosition(o.skeleton.boneInverses[i].clone().invert());
+    };
+    const ankle = joint('SKEL_L_Foot'), toe = joint('SKEL_L_Toe0');
+    if (!ankle || !toe || toe.z <= ankle.z) return;
+    const pos = originalFoot.get(o.geometry) || o.geometry.attributes.position;
+    let floor = Infinity, sole = Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(o.bindMatrix);
+      if (Math.abs(p.z - toe.z) < .04) floor = Math.min(floor, p.y);
+    }
+    for (const shoe of shoes) shoe.traverse(mesh => {
+      if (!mesh.isSkinnedMesh) return;
+      const a = mesh.geometry.attributes.position;
+      for (let i = 0; i < a.count; i++) {
+        p.fromBufferAttribute(a, i).applyMatrix4(mesh.bindMatrix);
+        if (Math.abs(p.z - toe.z) < .05) sole = Math.min(sole, p.y);
+      }
+    });
+    const drop = heelDrop(sole, floor);
+    if (!drop) return;
+    const inverse = o.bindMatrix.clone().invert(), next = pos.clone();
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(o.bindMatrix);
+      if (p.y >= ankle.y + .03) continue;
+      const t = THREE.MathUtils.smoothstep(p.z, ankle.z - .01, toe.z + .018) *
+        (1 - THREE.MathUtils.smoothstep(p.y, toe.y, ankle.y + .03));
+      p.y -= drop * t;
+      p.z -= drop * .76 * t;
+      p.applyMatrix4(inverse);
+      next.setXYZ(i, p.x, p.y, p.z);
+    }
+    // Keep the authored split normals and seams on the rest of the leg.
+    const g = o.geometry;
+    if (g.userData.sgShell) {
+      // Only this instance owns the deformed buffer. Retain the pristine
+      // bind positions across shoe changes and HD replacements.
+      if (!originalFoot.has(g)) {
+        originalFoot.set(g, pos);
+        g.setAttribute('position', next);
+        g.userData.sgOwnPosition = true;
+      } else {
+        g.attributes.position.array.set(next.array);
+        g.attributes.position.needsUpdate = true;
+      }
+      g.boundingBox = g.boundingSphere = null;
+      delete g.userData.sgLow;
+    } else g.setAttribute('position', next);
+    fitted = true;
+  });
+  return fitted;
+}

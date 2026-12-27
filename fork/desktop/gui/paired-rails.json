@@ -1,0 +1,115 @@
+{
+  "world": {
+    "lucia0": ".pp3-char[data-who=lucia] .pp3-cards > :nth-child(1 of .pp3-field) .pp3-field-head",
+    "lucia1": ".pp3-char[data-who=lucia] .pp3-cards > :nth-child(2 of .pp3-field) .pp3-field-head",
+    "lucia2": ".pp3-char[data-who=lucia] .pp3-cards > :nth-child(3 of .pp3-field) .pp3-field-head",
+    "lucia3": ".pp3-char[data-who=lucia] .pp3-cards > :nth-child(4 of .pp3-field) .pp3-field-head",
+    "lucia4": ".pp3-char[data-who=lucia] .pp3-cards > :nth-child(5 of .pp3-field) .pp3-field-head",
+    "lucia5": ".pp3-char[data-who=lucia] .pp3-cards > :nth-child(6 of .pp3-field) .pp3-field-head",
+    "jason0": ".pp3-char[data-who=jason] .pp3-cards > :nth-child(1 of .pp3-field) .pp3-field-head",
+    "jason1": ".pp3-char[data-who=jason] .pp3-cards > :nth-child(2 of .pp3-field) .pp3-field-head",
+    "jason2": ".pp3-char[data-who=jason] .pp3-cards > :nth-child(3 of .pp3-field) .pp3-field-head",
+    "jason3": ".pp3-char[data-who=jason] .pp3-cards > :nth-child(4 of .pp3-field) .pp3-field-head",
+    "jason4": ".pp3-char[data-who=jason] .pp3-cards > :nth-child(5 of .pp3-field) .pp3-field-head",
+    "jason5": ".pp3-char[data-who=jason] .pp3-cards > :nth-child(6 of .pp3-field) .pp3-field-head",
+    "world0-0": ".pp3-world > :nth-child(1 of .pp3-group) > .pp3-cards > :nth-child(1 of .pp3-field) .pp3-field-head",
+    "world0-1": ".pp3-world > :nth-child(1 of .pp3-group) > .pp3-cards > :nth-child(2 of .pp3-field) .pp3-field-head",
+    "world1-0": ".pp3-world > :nth-child(2 of .pp3-group) > .pp3-cards > :nth-child(1 of .pp3-field) .pp3-field-head",
+    "world2-0": ".pp3-world > :nth-child(3 of .pp3-group) > .pp3-cards > :nth-child(1 of .pp3-field) .pp3-field-head",
+    "world2-1": ".pp3-world > :nth-child(3 of .pp3-group) > .pp3-cards > :nth-child(2 of .pp3-field) .pp3-field-head",
+    "world2-2": ".pp3-world > :nth-child(3 of .pp3-group) > .pp3-cards > :nth-child(3 of .pp3-field) .pp3-field-head",
+    "world3-0": ".pp3-world > :nth-child(4 of .pp3-group) > .pp3-cards > :nth-child(1 of .pp3-field) .pp3-field-head",
+    "world3-1": ".pp3-world > :nth-child(4 of .pp3-group) > .pp3-cards > :nth-child(2 of .pp3-field) .pp3-field-head",
+    "world3-2": ".pp3-world > :nth-child(4 of .pp3-group) > .pp3-cards > :nth-child(3 of .pp3-field) .pp3-field-head",
+    "about": ".mx-head"
+  },
+  "npcswap": {
+    "wd3-cl-how": "details[data-keep=wd3-cl-how][open]",
+    "ns-pick-h": ".ns-pick",
+    "nsPierceFold": "details[data-keep=nsPierceFold][open]",
+    "nsHashFold": "details[data-keep=nsHashFold][open]",
+    "nsAddcFold": "details[data-keep=nsAddcFold][open]",
+    "nsAdvFold": "details[data-keep=nsAdvFold][open]"
+  },
+  "wardrobe": {
+    "cat-tops": ".wd-layout:has(.wd-cat[data-cat=tops][aria-pressed=true]) #wd-main",
+    "cat-bottoms": ".wd-layout:has(.wd-cat[data-cat=bottoms][aria-pressed=true]) #wd-main",
+    "cat-shoes": ".wd-layout:has(.wd-cat[data-cat=shoes][aria-pressed=true]) #wd-main",
+    "cat-hats": ".wd-layout:has(.wd-cat[data-cat=hats][aria-pressed=true]) #wd-main",
+    "cat-glasses": ".wd-layout:has(.wd-cat[data-cat=glasses][aria-pressed=true]) #wd-main",
+    "cat-jewellery": ".wd-layout:has(.wd-cat[data-cat=jewellery][aria-pressed=true]) #wd-main",
+    "cat-underwear": ".wd-layout:has(.wd-cat[data-cat=underwear][aria-pressed=true]) #wd-main",
+    "cat-bags": ".wd-layout:has(.wd-cat[data-cat=bags][aria-pressed=true]) #wd-main",
+    "cat-other": ".wd-layout:has(.wd-cat[data-cat=other][aria-pressed=true]) #wd-main",
+    "cat-npc": ".wd-layout:has(.wd-cat[data-cat=npc][aria-pressed=true]) #wd-main",
+    "cat-cosmetics": ".wd-layout:has(.wd-cat[data-cat=cosmetics][aria-pressed=true]) #wd-main",
+    "cat-piercings": ".wd-layout:has(.wd-cat[data-cat=piercings][aria-pressed=true]) #wd-main",
+    "cat-hair": ".wd-layout:has(.wd-cat[data-cat=hair][aria-pressed=true]) #wd-main",
+    "cat-tattoos": ".wd-layout:has(.wd-cat[data-cat=tattoos][aria-pressed=true]) #wd-main",
+    "cat-phone": ".wd-layout:has(.wd-cat[data-cat=phone][aria-pressed=true]) #wd-main",
+    "bulk": "[data-act=ic-open]",
+    "promo": ".cl-promo [data-act=ns-open]",
+    "wd3-legend": "details[data-keep=wd3-legend][open]",
+    "space": ".wd3-foot",
+    "about": ".wd3-head"
+  },
+  "garage": {
+    "ga-s-72254fb4-0": "#ga-s-72254fb4-0 [data-act=ga-customize]",
+    "ga-s-3ce76600-0": "#ga-s-3ce76600-0 [data-act=ga-customize]",
+    "free-ga-s-72254fb4-1": "[data-act=ga-here]",
+    "search": "#ga-mine-q",
+    "upgrades": "[data-act=ga-up-all]",
+    "tool-0": "[data-gb-text=l]",
+    "tool-1": "[data-act=ga-fleet]",
+    "tool-2": "[data-act=ga-radio]",
+    "tool-3": "[data-bp-sel=from]",
+    "tool-4": ".ga-tracker",
+    "about": ".ga-own > .section-head"
+  },
+  "ammo": {
+    "missing": "[data-act=mammo-all]",
+    "add": ".group.guns summary",
+    "about": ".mg3-guns > .section-head, .mx-head"
+  },
+  "consumables": {
+    "fill": "[data-act=cons-all]",
+    "lucia": "#cons-who-lucia",
+    "jason": "#cons-who-jason",
+    "about": ".mx-head,.section-head"
+  },
+  "money": {
+    "money-0:14": "input[data-key=\"0:14\"]",
+    "money-0:15": "input[data-key=\"0:15\"]",
+    "money-2": ".mg3-nocash",
+    "why": ".mx-learn[open]",
+    "about": ".mx-balances"
+  },
+  "completion": {
+    "cp3-h-story": "[aria-labelledby=cp3-h-story] summary",
+    "cp3-h-crime": "[data-act=cp3-cat][data-cat=crime]",
+    "cp3-h-collect": "[data-act=cp3-cat][data-cat=collect]",
+    "cp3-h-acts": "[data-act=cp3-cat][data-cat=acts]",
+    "cp3-h-disc": "[data-act=cp3-cat][data-cat=disc]",
+    "cp3-exp-h": ".cp3-exp",
+    "cp3-rest-h": ".cp3-rest"
+  },
+  "missions": {
+    "next": ".ms-hero",
+    "chapter1": ".ms-page:has(.ms-stop[data-ch=\"1\"][aria-selected=true]) .ms-ch [data-ms-act=f]",
+    "chapter2": ".ms-page:has(.ms-stop[data-ch=\"2\"][aria-selected=true]) .ms-ch [data-ms-act=f]",
+    "chapter3": ".ms-page:has(.ms-stop[data-ch=\"3\"][aria-selected=true]) .ms-ch [data-ms-act=f]",
+    "chapter4": ".ms-page:has(.ms-stop[data-ch=\"4\"][aria-selected=true]) .ms-ch [data-ms-act=f]",
+    "chapter5": ".ms-page:has(.ms-stop[data-ch=\"5\"][aria-selected=true]) .ms-ch [data-ms-act=f]",
+    "how": ".ms-how[open]",
+    "about": ".mx-head"
+  },
+  "trophies": {
+    "cp3-tr-set": "[data-act=trophy-set]",
+    "trNot": "details[data-keep=trNot][open]"
+  },
+  "fix": {
+    "fix-h-game": "[aria-labelledby=fix-h-game] [data-act=fix-go]",
+    "fix-h-net": "[aria-labelledby=fix-h-net] [data-act=fix-go]",
+    "section2": ".st3-other [data-act=find-open]"
+  }
+}

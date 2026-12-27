@@ -23,6 +23,8 @@ Never merge fork-only maintenance into a contribution branch. Never force-push o
 
 ## Automatic work
 
+The [UI compatibility procedure](UI-COMPATIBILITY.md) applies to every sync. It covers both designs and the fork's own controls. An unresolved control change, an inaccessible action or missing browser evidence blocks the candidate. Keep the original action usable in context while adapting the design.
+
 The **Upstream compatibility** GitHub Action runs every six hours and can also be started manually. Its permissions are limited to repository contents; it cannot post issues, approve PRs or publish releases. Action dependencies are pinned to verified commit hashes.
 
 It fetches upstream main, fast-forwards the clean mirror only when history allows, compares CONTRIBUTING.md and its PR-pause marker, and lists contribution branches that need upstream updates. It then merges upstream into a detached candidate based on develop, runs the fork synchronization safety tests, the full upstream test suite, and JavaScript syntax checks. Only a passing candidate can advance develop and the last-known-working reference together in an atomic, ordinary push.
