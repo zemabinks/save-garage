@@ -1117,7 +1117,12 @@ export class Viewer {
     this.bdWanted = !simple;
     if (byUser) bdSetPref(simple ? '1' : '0');
     if (simple) this.bdShow(false);
-    else if (this.bd.root) this.bdShow(true);
+    else if (this.bd.root) {
+      // The room can finish loading, or the subject can change, while
+      // Plain is selected. Place it under the current model before display.
+      if (!this.bd.on) this.bdPlace();
+      this.bdShow(true);
+    }
     else if (this.bd.state !== 'loading') { this.bd.state = 'idle'; this.bdSync(); }
     this.bdButton();
     this.render();
@@ -1147,7 +1152,7 @@ export class Viewer {
   }
   async bdLoad(job) {
     const src = this.bdSrc;
-    let done = () => {};
+    let done = () => {}, drawn = false;
     try {
       if (!src) throw new ModelError('none');
       if (job !== this.bd.job || !this.renderer) return;
@@ -1163,13 +1168,15 @@ export class Viewer {
       this.render();
       this.bdButton();
       this.bdCheckSpeed();
+      drawn = true;
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(() => done()));
       else done();
     } catch {
-      done();
       if (job === this.bd.job) { this.bd.state = 'failed'; this.bdButton(); }   // the plain background stays
     } finally {
-      if (job !== this.bd.job || !this.renderer) done();
+      // A room hidden during the fetch never schedules the two-frame
+      // callback. Release its recovery guard just as the Studio hall does.
+      if (!drawn) done();
     }
   }
   // the file's chunks: floor and ceiling always drawn (the ceiling not from above it), the slices cut away towards the

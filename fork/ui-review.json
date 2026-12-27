@@ -420,7 +420,7 @@
     "ui/vendor/three/examples/jsm/lines/LineSegmentsGeometry.js": "ca9741528ac12923cfd5b7ddbd50cc8c5b59a9ef",
     "ui/vendor/three/examples/jsm/loaders/GLTFLoader.js": "af826a55d33d38d723ba509b52303594f44a025e",
     "ui/vendor/three/examples/jsm/utils/BufferGeometryUtils.js": "cc3e4ef8ea6f15c52e7cf132b7292632f6dcad10",
-    "ui/viewer3d.js": "25a5551fe50b7bb6c64aea724c1128c485cf2b15",
+    "ui/viewer3d.js": "55bdf2ca4b44eb9ef7b1d6aad64ea01083bcccb5",
     "ui/wardrobe/avatar-stream.js": "21fbee50e17543cbd96a17fb3a37cf963fc16728",
     "ui/wardrobe/browse-other.css": "fec87230f1f3ce1f6f69a7d3cfe1387d6f0021e1",
     "ui/wardrobe/browse-other.js": "c107c25ed2d59d962b10f5c0a6451b2fca22b3e9",
