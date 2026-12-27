@@ -197,6 +197,36 @@ async function start(browser, base, zema, update = false, beforeLoad) {
   return {page, enter, finish};
 }
 
+// On a phone the wrapped steps can cover the entire screen. Open Help from
+// a scrolled editor and verify keyboard focus before a click can scroll it.
+async function checkHelpReturn(browser, base) {
+  for (const size of ['100', '175', '200']) {
+    const {page, finish} = await start(browser, base, false, false, async pg => {
+      await pg.setViewportSize({width:390, height:900});
+      await pg.addInitScript(s => localStorage.setItem('save-garage-text-size', s), size);
+    });
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await page.getAttribute('html', 'data-text-size') || '100', size);
+    await page.mouse.move(368, 868);
+    await page.mouse.wheel(0, 380);
+    await page.waitForFunction(() => window.scrollY > 100);
+    await page.click('#help-pill');
+    await page.waitForSelector('.help-toc');
+    const back = page.locator('.side-back button');
+    const reachable = () => back.evaluate(button => {
+      const {x, y, width, height} = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    assert(await reachable(), 'Help return is covered at ' + size + '%');
+    await page.keyboard.press('Tab');
+    assert(await back.evaluate(button => button === document.activeElement));
+    assert(await reachable(), 'Help return lost its visible focus at ' + size + '%');
+    await back.click();
+    await page.waitForSelector('.hub');
+    await finish();
+  }
+}
+
 // A permanent, separately reviewed list of control families. Regenerating
 // source blob hashes cannot silently remove a feature from both profiles.
 function contract(originals) {
@@ -526,6 +556,7 @@ async function example(browser, base, zema) {
 }
 
 module.exports = async function verifyCompatibility(browser, base) {
+  await checkHelpReturn(browser, base);
   const originals = {}, plate = {}, rails = {}, map = {};
   await audit(browser, base, false, originals, plate, rails, map);
   contract(originals);

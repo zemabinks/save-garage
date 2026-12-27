@@ -219,6 +219,12 @@ main.is-entering { animation: sg-rise var(--sg-dur-medium) var(--sg-ease-out); }
   #help-pill .icon { width: 1.1rem; height: 1.1rem; }
 }
 
+/* At large text sizes the wrapped steps can fill a phone or a short
+   window. Let the header scroll away so it cannot cover focused links. */
+@media (max-width: 52rem), (max-height: 40rem) {
+  :root[data-text-size]:not([data-design="zema"]) .mast { top: auto; }
+}
+
 
 /* a side view (Help, Credits, Join Discord, Service) names its way back to the step the flow is on, at the top of the
    page, so opening one never loses the user's place (1.67.0). */

@@ -14,6 +14,8 @@ The Studio turntable button follows the camera when a narrow window closes a whe
 
 The character picker keeps focus on the next action after you pick or remove a look. On small windows the shortcut row follows the measured draft bar as text wraps.
 
+Help, Credits, Discord and Service open at the beginning of the page. In the Default design, the enlarged header scrolls with the content in narrow or short windows so the Back link stays accessible.
+
 Parked vehicle estimates appear in place as the catalogue loads. The Garage keeps the current action and keyboard focus when new vehicle art arrives and its navigation has not changed.
 
 Run the [paired checks](UI-COMPATIBILITY.md) against both the source and staged editor before distribution. Keep the private comparison archive, test profiles and model libraries outside the package.
