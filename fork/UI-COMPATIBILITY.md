@@ -22,6 +22,8 @@ The existing compatibility artifact contains `ui-compatibility.json`, `paired-ui
 
 A synthetic update intercepts the example's JavaScript in the browser only. It adds **Inspect space** beside the Garage tabs. That action creates **Mark space** on a later frame, disabled until confirmed. The test removes the first control, then hides the second behind its parent, and requires both negative checks to fail. The intact controls must each work by keyboard and pointer, require confirmation and increment the same test counter exactly once at 1440 × 900 and 520 × 420. The test never writes to a save.
 
+Teleport loads its map after the section first appears. Wait for the loaded tree before recording controls. Compare each filter, its target and enabled state across the two layouts. In a separate keyboard check, open each reviewed group from its native button and from the corresponding wide Zema shortcut. Check the focus destination, search toggle and unchanged filter selection. A missing group in either report blocks packaging.
+
 ## Integration checklist
 
 Before preparing or signing any new package, download both compatibility reports for the exact release commit. Keep them together in the package directory’s `paired-editor` subdirectory or pass the directory with `--compatibility` to the [owner signing tool](desktop/UPDATES.md). It checks both reports against the local Git history again before asking for a signature. A report for a different build, an incomplete journey or a stale review stops preparation. Verification of existing signed updates is unchanged.

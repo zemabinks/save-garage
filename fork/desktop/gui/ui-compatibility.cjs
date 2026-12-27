@@ -52,8 +52,12 @@ function inventory() {
     'cat','feature','spot','value','key','tier','kind','wd-item','wd-kind','keep','setting','tool','mode','profile','target'];
   // Only the text that actually wraps beyond the clamp threshold needs
   // More help. Check its target and effect below instead of comparing counts.
-  return [...controls].filter(el => !el.hasAttribute('data-more-help')).map(el => {
-    const data = names.filter(k => el.hasAttribute('data-' + k)).map(k => k + '=' + el.getAttribute('data-' + k));
+  // The wide map adds shortcuts to existing groups. mapGroups exercises
+  // each shortcut separately. Keep every original filter in this inventory.
+  return [...controls].filter(el => !el.hasAttribute('data-more-help') &&
+    !el.matches('[data-tpm-host] .lm3-znav > button:is(.lm3-ztoggle,[data-z-group])')).map(el => {
+    const ids = el.closest('.lm3') ? names.concat('group-on','cat-on','only','look','dim','dim2','level','tilt','found') : names;
+    const data = ids.filter(k => el.hasAttribute('data-' + k)).map(k => k + '=' + el.getAttribute('data-' + k));
     // Some selection keys contain literal pipes. Keep their boundaries intact.
     const key = [el.localName, el.getAttribute('type'), el.getAttribute('role'), el.name, ...data];
     const mirror = el.hasAttribute('data-z-mirrored') && document.getElementById('z-' + el.id);
@@ -202,7 +206,7 @@ function contract(originals) {
     for (const [key] of items) {
       // Values, item IDs and spot IDs are compared exactly between designs.
       // Avoid pinning individual save records or translated strings here.
-      const family = key.filter(part => part && !/^(?:spot|value|wd-item|key)=/.test(part)).join(' ');
+      const family = key.filter(part => part && !/^(?:spot|value|wd-item|key|cat-on|only)=/.test(part)).join(' ');
       counts[family] = (counts[family] || 0) + 1;
     }
     list[tab] = Object.fromEntries(Object.entries(counts).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0));
@@ -246,7 +250,48 @@ async function plateEdit(page) {
   return {invalid:true, edited:true, reset:true};
 }
 
-async function audit(browser, base, zema, originals, plate, rails) {
+// The tab shell and its static controls precede the imported map module.
+// Wait for the loaded tree, then check every native group and wide shortcut.
+async function mapGroups(page, zema) {
+  const map = page.locator('#panel [data-tpm-host] .lm3');
+  await map.locator('.lm3-wait[hidden]').waitFor({state:'attached'});
+  const groups = await map.locator('.lm3-group[data-group]').evaluateAll(nodes => nodes.map(n => n.dataset.group));
+  assert(groups.length && new Set(groups).size === groups.length);
+  const nav = map.locator('.lm3-znav'), toggle = nav.locator('.lm3-ztoggle');
+  assert.equal(await nav.isVisible(), zema);
+  assert.equal(await nav.locator('button').count(), groups.length + 1);
+  assert.deepEqual(await nav.locator('[data-z-group]').evaluateAll(nodes => nodes.map(n => n.dataset.zGroup)), groups);
+  const selection = () => map.locator('[data-cat-on]:checked').evaluateAll(nodes => nodes.map(n => n.dataset.catOn));
+  const before = await selection();
+  if (zema) {
+    await reachable(toggle);
+    await page.keyboard.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert(!await map.locator('.lm3-q').isVisible());
+    await page.keyboard.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert(await map.locator('.lm3-q').evaluate(n => n === document.activeElement));
+  }
+  for (const id of groups) {
+    const group = map.locator('.lm3-group[data-group=' + JSON.stringify(id) + ']');
+    const native = group.locator('button[data-act=group]');
+    const trigger = zema ? nav.locator('button[data-z-group=' + JSON.stringify(id) + ']') : native;
+    assert.equal(await native.getAttribute('aria-expanded'), 'false');
+    if (zema) assert.equal(await trigger.getAttribute('aria-label'), (await native.textContent()).trim());
+    await reachable(trigger);
+    await page.keyboard.press('Enter');
+    assert.equal(await native.getAttribute('aria-expanded'), 'true');
+    if (zema) assert(await native.evaluate(n => n === document.activeElement), 'Wrong map group ' + id);
+    assert(await group.locator('[data-cat-on]').first().isVisible(), 'Missing filter in ' + id);
+    await reachable(native);
+    await page.keyboard.press('Enter');
+    assert.equal(await native.getAttribute('aria-expanded'), 'false');
+  }
+  assert.deepEqual(await selection(), before, 'Map navigation changed a filter');
+  return groups.sort();
+}
+
+async function audit(browser, base, zema, originals, plate, rails, map) {
   const {page, enter, finish} = await start(browser, base, zema), result = {};
   const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   for (const tab of Object.keys(screens)) {
@@ -257,6 +302,7 @@ async function audit(browser, base, zema, originals, plate, rails) {
     }
     if (tab === 'garage') plate[zema ? 'Zema' : 'Default'] = await plateEdit(page);
     if (zema && await page.isVisible('.z-full[aria-pressed=false]')) await page.click('.z-full');
+    if (tab === 'teleport') map[zema ? 'Zema' : 'Default'] = await mapGroups(page, zema);
     await frame();
     // A changed definition (including one without an emitter we understand)
     // has to acquire a journey, not just a new hash in the review record.
@@ -448,16 +494,17 @@ async function example(browser, base, zema) {
 }
 
 module.exports = async function verifyCompatibility(browser, base) {
-  const originals = {}, plate = {}, rails = {};
-  await audit(browser, base, false, originals, plate);
+  const originals = {}, plate = {}, rails = {}, map = {};
+  await audit(browser, base, false, originals, plate, rails, map);
   contract(originals);
-  const sections = await audit(browser, base, true, originals, plate, rails);
+  const sections = await audit(browser, base, true, originals, plate, rails, map);
+  assert.deepEqual(map.Zema, map.Default);
   const original = await example(browser, base, false);
   const alternate = await example(browser, base, true);
   assert.deepEqual(original.effects, alternate.effects);
   assert.deepEqual(alternate.rejected, ['missing','unreachable']);
   const subtabs = await require('./ui-subtabs.cjs')(start, browser, base);
   const showroom = await require('./zema-showroom.cjs')(start, browser, base);
-  return {status:'passed', sections, plate, rails, subtabs, showroom, journeys:['rail','compact','search-empty','dialog-cancel','dynamic-tab','escape','plate-reset'],
+  return {status:'passed', sections, plate, rails, map, subtabs, showroom, journeys:['rail','compact','search-empty','dialog-cancel','dynamic-tab','escape','plate-reset'],
     update:{Default:original.effects, Zema:alternate.effects, rejected:alternate.rejected}};
 };

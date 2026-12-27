@@ -163,6 +163,12 @@ def paired(data, candidate):
     )
     if data.get('subtabs') != {name: expected_subtabs for name in ('Default', 'Zema')}:
         return False
+    # Each shortcut must land on its reviewed filter group. Equal lists
+    # alone would accept a group silently missing from both journeys.
+    prefix = 'input checkbox group-on='
+    groups = sorted(key[len(prefix):] for key in reviewed['teleport'] if key.startswith(prefix))
+    if not groups or data.get('map') != {name: groups for name in ('Default', 'Zema')}:
+        return False
     if data.get('showroom') != dict(sameRecord=True, installedAgain=True, privateBuffersFreed=True, reducedMotion=True):
         return False
     update = data.get('update', {})
