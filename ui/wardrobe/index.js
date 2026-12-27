@@ -986,6 +986,9 @@ export async function mount(root, host = {}) {
   if (sh && typeof window !== 'undefined') sh.dataset.wdxLayout = layoutFor(window.innerWidth || 1280);
   const loaded = await Promise.all(MODULES.map(n => import(`./${n}.js${v}`)));
   if (current !== me) return {ctx, update() {}, unmount() {}};          // unmounted while loading
+  // The window can change size while the modules load, before onResize
+  // is attached. Mount each region in the layout that fits it now.
+  if (typeof window !== 'undefined') setLayout(ctx, window.innerWidth || 1280);
   // every module's exports (constants such as viewer.AUTO_FRAME, data.CATEGORIES, builder.STATUS), read-only
   ctx.exports = Object.freeze(Object.fromEntries(MODULES.map((n, i) => [n, loaded[i]])));
   MODULES.forEach((n, i) => {

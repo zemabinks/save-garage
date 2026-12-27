@@ -183,6 +183,50 @@ async function walk(page, section, zema, release) {
   return visited;
 }
 
+// Resizing in the full-screen editor rechecks the original Wardrobe tabs.
+// They must stay unavailable behind the scene and return on the first Back.
+async function phoneEditor(page, zema) {
+  const tab = page.locator(zema ? '#z-wd-tab-editor' : '#wd-tab-editor');
+  await tab.click();
+  const preview = page.locator('input[data-wdx-preview]');
+  await preview.focus();
+  // Simulate a slow first module load. Resize after the shell appears but
+  // before the editor attaches its normal window resize handler.
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const origin = new URL(page.url()).origin;
+  const part = url => url.origin === origin && url.pathname === '/wardrobe/share.js';
+  await page.route(part, async route => {
+    assert.equal(route.request().method(), 'GET');
+    await held;
+    return route.continue();
+  }, {times:1});
+  try {
+    await Promise.all([page.waitForRequest(request => part(new URL(request.url()))), page.keyboard.press('Space')]);
+    await page.locator('[data-wdx-host] .wdx-shell[data-wdx-layout=desktop]').waitFor();
+    await page.setViewportSize({width:390, height:780});
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => done())));
+  } finally { release(); }
+  const full = page.locator('.wdx-shell[data-wdx-full=true]');
+  const back = full.locator('[data-wdx-full-off]');
+  const reopen = page.locator('.wdx-shell[data-wdx-full=false] [data-wdx-full-on]');
+  await actionable(back);
+  await page.setViewportSize({width:408, height:780});
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await actionable(back);
+  assert(!await tab.isVisible(), 'A Wardrobe tab is visible behind the phone editor');
+  assert(!await preview.isVisible(), 'The preview switch is visible behind the phone editor');
+  await back.click();
+  await focused(reopen);
+  await actionable(reopen);
+  assert(await tab.isVisible(), 'The active Wardrobe tab did not return');
+  await page.keyboard.press('Enter');
+  await focused(back);
+  await page.keyboard.press('Enter');
+  await focused(reopen);
+  await actionable(tab);
+}
+
 module.exports = async function subtabs(start, browser, base) {
   const results = {};
   for (const design of ['Default', 'Zema']) {
@@ -206,6 +250,7 @@ module.exports = async function subtabs(start, browser, base) {
         await enter(section);
         visited[section] = await walk(page, section, zema, release);
       }
+      await phoneEditor(page, zema);
       await finish();
     } catch (error) {
       release();

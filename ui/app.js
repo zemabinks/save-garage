@@ -5434,10 +5434,11 @@
     const sel = SECTIONS.some(([id]) => id === S.tab) ? S.tab : 'overview';
     const home = sel === 'overview';
     const newest = newestOf(st.slots || []);
+    const multi = (st.slots || []).length > 1;     // a file opened on its own is the only save: no row to choose from
     // the save being edited, said at the top of every Edit screen (1.53.0): which slot, its mission and when the game wrote
     // it, so "which save am I editing" never needs the save row. On the home screen it also has the account, money and
     // 100%; in a section it is a slim bar that stays at the top while the section scrolls.
-    const head = `<section class="title-card save-head" aria-labelledby="save-h">
+    const head = `<section class="title-card save-head" aria-labelledby="save-h"${multi ? ' data-multi' : ''}>
         <div class="sh-meta">${slotTag(s)}${slotIdTag(s)}${saved(s.savedAt, newest)}${s.modified ? '<span class="m">Edited</span>' : ''}</div>
         ${pendingDec(s) ? `<h1 id="save-h">${esc(label(s))}</h1>` : `<h1 id="save-h" data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(s))}</span><span data-private-mask="titles" data-no-i18n>•••</span></h1>`}
         ${noteBlock(s, 'head')}
@@ -5454,7 +5455,6 @@
         <span>The game writes over the Autosave as soon as it saves again, so edits to it are easy to lose.</span>
         <span>${(st.slots || []).some(x => !isAuto(x)) ? 'For edits that stick, pick one of your manual saves under Choose a save below, then make your edits on that one.' : 'For edits that stick, save to a manual slot in the game (pause menu, then Game, then Save), download again and edit that save.'}</span></div>` : '';
     const otherWays = !st.localEdit && onThisComputer() ? `<details class="other-save" data-keep="otherSave" ${S.keep.otherSave ? 'open' : ''}><summary>${ic('chevron-down')}Open another save</summary>${openLocal()}</details>${downloadOut()}` : '';
-    const multi = (st.slots || []).length > 1;     // a file opened on its own is the only save: no row to choose from
     const row = `<div class="saves" role="group" aria-label="Choose a save">${manualFirst(sortedSlots(st)).map(x => `
         <button class="save" data-act="slot" data-file="${esc(x.file)}" aria-pressed="${x.file === s.file}">
           <span class="k">${pickTag(x)}${slotIdTag(x)}</span>${decInfo(x) && !missionName(x) ? '<span class="t dec-name">name shows once decrypted</span>' : `<span class="t" data-no-i18n><span data-private="titles" data-no-i18n>${esc(missionName(x))}</span><span data-private-mask="titles" data-no-i18n>•••</span></span>`}${noteTag(x, true)}${x.xboxContainer && x.percent != null ? `<span>${nf2.format(x.percent)}%</span>` : ''}${saved(x.savedAt, newest)}${x.modified ? '<span class="m">Edited</span>' : ''}${decState(x)}</button>`).join('')}</div>`;
@@ -7439,6 +7439,7 @@
     if (!sg || !mm) return;
     mm.toggleAttribute('disabled', v !== 'mymods');
     sg.toggleAttribute('disabled', v === 'mymods');
+    document.documentElement.toggleAttribute('data-st-workshop', v === 'mymods');
   }
   function stLookSel(cls = 'm3d-opt') {
     const v = stLookNow();

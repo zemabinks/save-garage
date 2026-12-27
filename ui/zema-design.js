@@ -7,6 +7,14 @@
   const all = (selector, parent = document) => Array.from(parent?.querySelectorAll(selector) || []);
   const main = $('#main'), mast = $('#mast');
   const enabled = () => root.dataset.design === 'zema';
+  // Keep the loaded sheets in memory. An inactive design should not add
+  // selector invalidation work when the original editor redraws its lists.
+  const layoutSheets = ['menu', 'panels', 'sections', 'studio'].map(
+    name => document.querySelector(`link[href^="zema-${name}.css"]`)?.sheet).filter(Boolean);
+  function layoutStyles() {
+    for (const sheet of layoutSheets) sheet.disabled = !enabled();
+  }
+  layoutStyles();
   const text = (node, value) => {
     const next = String(value ?? '');
     if (node && node.textContent !== next) node.textContent = next;
@@ -448,7 +456,8 @@
       cache.set(node, hidden);
       return hidden;
     }
-    const probe = strip?.isConnected && strip.querySelector('[data-z-mirrored]');
+    const probe = strip?.isConnected && (strip.querySelector('[data-z-mirrored]') ||
+      main.querySelector('.wdx-shell[data-wdx-full="true"]'));
     if (probe) strip.setAttribute('data-z-reading', '');
     try {
       return items.map(item => ({hidden: concealed(item),
@@ -541,8 +550,11 @@
         for (let node = sub.parentElement; node && node !== main; node = node.parentElement)
           watch.observe(node, {...state, childList: true});
       }
-      sync();
-      observe();
+      // Let the new section take its final layout before reading tab styles.
+      // Its title also labels the panel rail built just before that read.
+      const current = $('button.ga-tab[aria-selected=true]', sub);
+      if (current) title = $('.ga-tab-lbl', current)?.textContent || current.textContent.trim();
+      head.mountTabs = () => { sync(); observe(); };
       let recheck = 0;
       const resize = () => {
         if (!recheck) recheck = requestAnimationFrame(() => { recheck = 0; sync(); });
@@ -644,7 +656,7 @@
     removeHeader();
     removeDeck();
     header = deck = null;
-    for (const attr of ['data-z-view', 'data-z-mode', 'data-z-save', 'data-z-menu', 'data-z-outfit',
+    for (const attr of ['data-z-view', 'data-z-mode', 'data-z-save', 'data-z-menu', 'data-z-outfit', 'data-z-closet-page',
       'data-z-medium', 'data-z-small', 'data-z-tiny', 'data-z-narrow', 'data-z-stack']) root.removeAttribute(attr);
     if (stage) {
       stage.remove();
@@ -701,6 +713,10 @@
     deck = header = null;
     root.dataset.zView = c.tab;
     root.removeAttribute('data-z-mode');
+    root.toggleAttribute('data-z-closet-page', c.tab === 'wardrobe' && !!$(
+      '#panel > #wd-stage:is([aria-labelledby=wd-tab-weapons], [aria-labelledby=wd-tab-outfits], ' +
+      '[aria-labelledby=wd-tab-fursuit], [aria-labelledby=wd-tab-barber], [aria-labelledby=wd-tab-tools]), ' +
+      '#panel > #wd-stage[aria-labelledby=wd-tab-editor] > .wd-stage-card > .oe-head', panel));
     const outfit = c.tab === 'wardrobe' && !!$('[data-wdx-host]', panel);
     if (outfit) root.dataset.zOutfit = fullTab === c.tab ? 'full' : 'studio';
     else root.removeAttribute('data-z-outfit');
@@ -740,6 +756,7 @@
       }
     }
     if (body.classList.contains('st-open')) root.removeAttribute('data-z-save');
+    header?.mountTabs?.();
   }
   function refresh() {
     if (!active || !enabled()) return;
@@ -789,6 +806,7 @@
     oldAnchor = target;
     switching = true;
     return () => {
+      layoutStyles();
       if (enabled()) draw();
       else detach(target);
       switching = false;
