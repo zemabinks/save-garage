@@ -21268,8 +21268,10 @@
   const geNoneWord = (sl, p) => sl.slot === 'light_tint_rear' && p === GE_REAR_NONE;
   function geOptions(file, sl, keep) {
     const seen = {}, coll = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
+    const panel = /^respray_ext_/.test(sl.slot) ? parseInt(joaat(sl.slot), 16) : null;
     const out = (sl.options || []).filter(p => !geNoneWord(sl, p) || p === keep).map((p, i) => {
-      const n = sl.shopExtra?.[p]?.[0] || geName(file, p);
+      const raw = sl.shopExtra?.[p]?.[0] || geName(file, p);
+      const n = panel == null ? raw : stPanelName(panel, parseInt(p, 16), raw);
       if (n) seen[n] = (seen[n] || 0) + 1;
       return {p, i, name: n ? (seen[n] > 1 ? `${n} (${seen[n]})` : n) : null, type: geWheelType(geGroup(file, p))};
     });
@@ -22296,7 +22298,8 @@
       if (sl.names?.[p]) return sl.names[p];
       if (sl.paint?.[p]) return '#' + sl.paint[p].toUpperCase();
       if (sl.factory && sl.options.includes(p)) return n || '#' + p;
-      if ((stCarData(car.model)?.o?.[sl.slot] || []).includes(p)) return n || '#' + p;   // an option of the car's full list
+      if ((stCarData(car.model)?.o?.[sl.slot] || []).includes(p))
+        return (/^respray_ext_/.test(sl.slot) && stPanelName(parseInt(joaat(sl.slot), 16), parseInt(p, 16), n)) || n || '#' + p;   // an option of the car's full list
       const other = sw[sl.slot]?.part === p || (car.kind === 'car' && car.v.mods?.slots?.[sl.slot]?.part === p && !!car.v.mods.slots[sl.slot].other);
       return other ? (GE_PS.names[p] ? `${GE_PS.names[p]} (${T('from another car')})` : T('A part from another car')) : T('A part not in the list');
     };
@@ -22557,6 +22560,11 @@
     const locked = lockedSl(sl);
     const listed = sl.extra ? sl.options : cd?.o?.[sl.slot] || [];
     const rest = (sl.supplement ? [...new Set([...listed, ...sl.supplement])] : listed).filter(p => !ownSet.has(p) && (sl.slot !== 'light_tint_rear' || p !== 'ef849027' || p === cur)).map((p, i) => ({p, i: own.length + i, label: sl.names?.[p] ? (sl.names[p].endsWith(' · ' + p) ? sl.names[p] : sl.names[p] + ' · ' + p) : sl.paint?.[p] ? '#' + sl.paint[p].toUpperCase() + ' · ' + p : stName(s.file, p) || (sl.factory || car.v?.inspectionWords ? `#${p}` : T(`Option ${own.length + i + 1}`))}));
+    if (/^respray_ext_/.test(sl.slot)) {
+      const id = parseInt(joaat(sl.slot), 16);
+      for (const o of rest) if (!sl.names?.[o.p] && !sl.paint?.[o.p])
+        o.label = stPanelName(id, parseInt(o.p, 16), stName(s.file, o.p)) || o.label;
+    }
     if (hq) for (const o of rest) {
       const name = hq.name(o.p);
       if (name && !sl.names?.[o.p] && !sl.paint?.[o.p] && !stName(s.file, o.p)) o.label = name;
@@ -22586,7 +22594,8 @@
     const opt = (o, ok, act = 'st-pick') => {
       const native = act === 'native';
       const attrs = native ? `data-cat="${hq.native.id}" data-w="${parseInt(o.p, 16)}" ` : '';
-      const swatch = o.configured && sl.slot === 'livery' ? car.v.liverySamples?.[o.p] : sl.paint?.[o.p];
+      const swatch = o.configured && sl.slot === 'livery' ? car.v.liverySamples?.[o.p] :
+        sl.paint?.[o.p] || hq?.colour?.(o.p);
       const on = (!configured || !!o.configured === !!configuredOn) && (o.p || null) === (cur ?? null), n = o.odd ? [] : (fit[o.p] || []).filter(m => m !== car.model);
       return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="${native ? 'st-chpick' : act}" data-slot="${esc(sl.slot)}" data-p="${esc(o.p)}" ${attrs}${ok ? '' : 'disabled'}>
           ${/^[0-9a-f]{6}$/.test(swatch || '') ? `<span aria-hidden="true" class="st-swd" style="--sw:#${mmHex(swatch)}"></span>` : ''}${sl.slot === 'plate_front_rear' && gePlate(s.file, o.p) ? `<img class="st-opt-pl" src="${esc(gePlate(s.file, o.p).img)}" alt="" width="64" height="32" loading="lazy" decoding="async">` : ''}${stOptName(o.label, [sl.shopExtra?.[o.p] ? T('Experimental') : '', sl.slot === 'plate_front_rear' && gePlate(s.file, o.p) && !gePlate(s.file, o.p).seen ? T('Never seen in a save') : '', tagLack(o.p) ? T(ST_NO3D) : mostLack && o.p && !lacks(o.p) ? T('Shown in 3D') : ''])}${o.p && stock.includes(o.p) ? `<span class="st-tag">${esc(T('Factory'))}</span>` : ''}${n.length ? `<span class="st-tag st-fit" title="${esc(`${T('Also on')}: ${n.slice(0, 8).map(m => stCarName(X, m)).join(', ')}${n.length > 8 ? ' …' : ''}`)}">${ic('car')}${nf.format(n.length)}</span>` : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`;
@@ -24708,7 +24717,10 @@
         if (fin) { k = 'w' + w; look.colours[k] = fin.hex; if (fin.f) look.finishes[k] = fin.f; }
         else if (/secondary body paint/i.test(t)) k = LAY.S;
         else if (/tertiary body paint/i.test(t)) k = LAY.T;
-        else if (/primary body paint|·\s*painted\s*$|^painted$/i.test(t)) k = LAY.P;
+        // Some libraries call both spoiler-strut colours "Painted". Use the
+        // verified slot and word only when the model supplies no region colour.
+        else if (/(?:^|·\s*)painted\s*$/i.test(t)) k = ST_PANEL_COLOURS[stPanelLayer(c, w)] || LAY.P;
+        else if (/primary body paint/i.test(t)) k = LAY.P;
         const rs = k ? catRegions(c) : [];
         for (const r of rs) look.regions[r] = k;
         // the roof's material has no zone of its own in the data: the roof panel's own vertices that no region takes
@@ -25244,14 +25256,57 @@
   const stCarbonNameHq = t => String(t || '').replace(/\b(Large )?(Twill Weave |Plain |Forged )?(Gloss|Dry|Matte) Carbon\b/gi, (m, big, weave, fin) => {
     const w = String(weave || '').trim().toLowerCase();
     return `${w === 'forged' ? 'Forged Carbon' : w === 'plain' ? 'Plain Carbon' : 'Carbon'} ${!w ? 3 : big ? 2 : 1} ${/gloss/i.test(fin) ? 'Gloss' : 'Matte'}`; });
+  // The v10 panel lists reuse "Painted" for different links. The search
+  // index has no material data, so use the same verified category/word pairs
+  // there and in the picker. These are labels only, never additional options.
+  // Columns follow the primary, secondary and tertiary body paint layers.
+  const ST_PANEL_WORDS = {
+    0xad04b881: [0x8f6c99f0, 0xc1227d5b, 0xa2d740c5], // hood
+    0x8de64860: [0xa86b1720, 0x16b673b5, 0xc0f7c839], // trunk
+    0x0c11ae5a: [0xb0ce883c, 0x2276eb8b, 0x0dacc1f7], // front bumper
+    0x18ec47fb: [0x3a5e7f0c, 0x60b74bbd, 0x1605b65b], // rear bumper
+    0x0d18aab9: [0xfa62e35f, 0xeca347e0, 0xce130ac0], // mirrors
+    0x1b5879f1: [0x2128be35, 0x74c76571, 0xd8382c51], // spoiler blade
+    0x433cc704: [0x027d2ab0, 0x4595b0dc],             // spoiler struts
+    0x24ca341c: [0x4be023de, 0x94cc35b5, 0x66a8d96f], // grille
+    0xd24d2e65: [0x4cda6d92, 0x1f241226, 0x687e24d9], // grille detail
+    0x2d2757fb: [0x319bfe19, 0xf3538189, 0xcd19b516], // primary trim
+    0x36b46b15: [0x7948f9d7, 0x5e6cc41f],             // secondary trim
+    0x35c7e31d: [0xc59a03ab, 0x3783677c, 0x202c38ce], // door handles
+    0x52db7bf0: [0x2954c7e7, 0x3986e84b, 0x0bfd0d38], // side skirts
+    0x77246eea: [0xda5552f5, 0xec1df686],             // skirt detail
+    0xdf2c750a: [0x8bd0dced, 0x9b1d7bb2],             // fuel cap
+  };
+  const stPanelLayer = (id, w) => ST_PANEL_WORDS[id]?.indexOf(w) ?? -1;
+  const ST_PANEL_COLOURS = ['7ed76b9f', '4c440679', 'a16130b6'];
+  const stPanelColour = (colours, id, w) => colours?.[ST_PANEL_COLOURS[stPanelLayer(id, w)]];
+  function stPanelEdit(x, colours) {
+    if (!x || x.hid || ST.cat !== 'paint' || !MMHQ.game?.paint || !MMHQ.game?.tint) return '';
+    const i = stPanelLayer(x.id, x.cur);
+    if (i < 0 || !x.opts.includes(x.cur) || !MMHQ.game.paint.w?.['PST'[i]]?.[1]?.length) return '';
+    const hex = stPanelColour(colours, x.id, x.cur);
+    const same = hex && ST_PANEL_COLOURS.some((k, j) => j !== i && x.opts.includes(ST_PANEL_WORDS[x.id][j]) && colours[k] === hex);
+    const label = ['Edit primary colour', 'Edit secondary colour', 'Edit tertiary colour'][i];
+    return `<div class="st-was"><span>${same ? esc(T('Two layers have the same base colour.')) + ' ' : ''}${esc(T('Colour changes apply to all parts on this layer.'))}</span>
+      <button type="button" class="st-chip" data-act="st-light" data-k="p${'PST'[i]}c">${esc(T(label))}</button></div>`;
+  }
+  const stPanelName = (id, w, name) => {
+    const i = stPanelLayer(id, w);
+    if (i < 0 || (name && !/^(?:Painted|DIY Chavos|Apply (?:Primary|Secondary|Tertiary) body paint)$/i.test(name))) return name;
+    return T(['Primary body paint', 'Secondary body paint', 'Tertiary body paint'][i]);
+  };
   // Some local libraries repeat interior labels for two separate wear
   // categories. Keep other categories and any custom descriptions intact.
-  const stChTxt = (t, category) => {
+  const stChTxt = (t, category, word) => {
     const name = stCarbonNameHq(String(t || '').replace(/Â·/g, '·').replace(/Â/g, ''));
     if (/^Interior wear state [1-5]$/.test(name)) {
       if (category === 0x2c29ea96) return name.replace('Interior', 'Tire');
       if (category === 0x369585aa) return name.replace('Interior', 'Wheel');
     }
+    if (word != null) return stPanelName(category, word, name);
+    if (category === 0xad04b881 && name === 'Bonnet Respray') return T('Hood finish');
+    if (category === 0x8de64860 && name === 'Boot Respray') return T('Trunk finish');
+    if (category === 0xb19577af && name === 'Bonnet Respray') return T('Hood material');
     return name;
   };
   // EXPCODES' FORK: does any option of this category change the 3D? (a piece, a hidden part, an effect, a zone to colour, a
@@ -25297,9 +25352,8 @@
       if (w == null) return T('Factory');
       const savedName = configured.get(c.id >>> 0)?.labels[(w >>> 0).toString(16).padStart(8, '0')];
       if (savedName) return savedName;
-      let t = stChTxt(labels[String(w)] || '', c.id >>> 0);
-      const pre = stChTxt(c.label) + ' · ';
-      if (t.startsWith(pre)) t = t.slice(pre.length);
+      const raw = String(labels[String(w)] || '').replace(/Â/g, ''), pre = String(c.label || '').replace(/Â/g, '') + ' · ';
+      const t = stChTxt(raw.startsWith(pre) ? raw.slice(pre.length) : raw, c.id >>> 0, w);
       return t || `#${(w >>> 0).toString(16).padStart(8, '0')}`;
     };
     const cats = [];
@@ -25323,7 +25377,7 @@
       // a hidden list counts as changed only by a pick made here: what the save holds in it is the car as the game made it
       if (hid) { cats.push({id, c, hid: true, label: stChTxt(c.label) || `${T('Unnamed list')} ${id.toString(16).padStart(8, '0')}`, group: ST_HID, sec: 'more', cur, was, fac: was,
         slot: null, draws: stChDraws(d, id), changed: cur !== was, mod: cur !== was, opts: c.options.map(o => o >>> 0), name: w => (w == null ? T('None') : nameOf(c, w)), raw: w => String(labels[String(w)] || ''), sw: w => sw[String(w)] || null}); continue; }
-      cats.push({id, c, label: stChTxt(c.label), group: c.group, sec: stChSec(c.group), cur, was, fac: fac[String(id)] != null ? Number(fac[String(id)]) >>> 0 : null,
+      cats.push({id, c, label: stChTxt(c.label, id), group: c.group, sec: stChSec(c.group), cur, was, fac: fac[String(id)] != null ? Number(fac[String(id)]) >>> 0 : null,
         slot: slotOfCat.get(id) || null, draws: stChDraws(d, id), changed: cur !== was, mod: cur !== (fac[String(id)] != null ? Number(fac[String(id)]) >>> 0 : null), opts: c.options.map(o => o >>> 0), name: w => nameOf(c, w), raw: w => String(labels[String(w)] || ''), sw: w => sw[String(w)] || null});
     }
     return {a, d, cats, words, prints, configured};
@@ -25436,10 +25490,16 @@
       if (library !== MMHQ.data) return;
       if (!j || !Array.isArray(j.words) || !Array.isArray(j.lists) || !Array.isArray(j.has)) throw new Error('search.json');
       STS.cars = j.cars; STS.lists = j.lists; STS.has = j.has;
-      STS.cats = j.cats.map(c => ({id: c[0] >>> 0, label: stChTxt(c[1]), group: c[2] || ''}));
+      STS.cats = j.cats.map(([raw, label, group]) => {
+        const id = raw >>> 0, title = stChTxt(label, id);
+        const aliases = id === 0xad04b881 ? 'hood bonnet' : id === 0x8de64860 ? 'trunk boot' : '';
+        const search = pmNorm([title, title !== label ? label : '', aliases, ST_PANEL_WORDS[id] ? 'colour color paint' : ''].join(' '));
+        return {id, label: title, group: group || '', search};
+      });
       STS.words = j.words.map(w => {
-        const name = stChTxt(w[2], STS.cats[w[1]].id) || `#${(w[0] >>> 0).toString(16).padStart(8, '0')}`, nameN = pmNorm(name);
-        return {w: w[0] >>> 0, c: w[1], name, nameN, look: !!w[3] || (STS.cats[w[1]].id === MM_TYRE_DECAL && MMHQ.files.has(MM_PR_TYRE)), text: `${nameN} ${pmNorm(STS.cats[w[1]].label)}`};
+        const name = stChTxt(w[2], STS.cats[w[1]].id, w[0] >>> 0) || `#${(w[0] >>> 0).toString(16).padStart(8, '0')}`, nameN = pmNorm(name);
+        const original = name !== w[2] && w[2] ? pmNorm(w[2]) + ' ' : '';
+        return {w: w[0] >>> 0, c: w[1], name, nameN, look: !!w[3] || (STS.cats[w[1]].id === MM_TYRE_DECAL && MMHQ.files.has(MM_PR_TYRE)), text: `${nameN} ${original}${STS.cats[w[1]].search}`};
       });
       // the lists a word is in, and the cars that have a list
       STS.inLists = STS.words.map(() => []);
@@ -25942,7 +26002,7 @@
     if (slot !== 'lights_rims') return '';
     return word === '0f4ecfa1' ? 'Caliper Rimlight' : word === 'b5f23245' ? 'Drumbrake Rimlight' : '';
   }
-  function stHqSlotPreview({sl, native}, CH, car) {
+  function stHqSlotPreview({sl, native}, CH, car, colours) {
     const other = new Set((native?.opts || []).map(w => w.toString(16).padStart(8, '0')));
     const name = p => stRimName(sl.slot, p) || (other.has(p) ? native.name(parseInt(p, 16)) : '');
     const local = stLocalSlots(car, CH).find(x => x.slot === sl.slot);
@@ -25956,7 +26016,8 @@
       return !!geom && !mmHqOptionLack(geom, id, native.group, car, w);
     };
     const note = /^lights_rims(_rear)?$/.test(sl.slot) ? `<p class="st-note">${esc(T('Rim lighting is not shown in 3D. In-game appearance is unverified.'))}</p>` : '';
-    return {native, other, name, drawn, note, CH};
+    const colour = p => native && stPanelColour(colours, native.id, parseInt(p, 16));
+    return {native, other, name, drawn, note: note + stPanelEdit(native, colours), colour, CH};
   }
 
 
@@ -26004,9 +26065,10 @@
     const row = sl => {
       const label = stSlotText(sl), current = base.cur(sl);
       const text = stRimName(sl.slot, current) || base.name(sl, current);
+      const colour = /^respray_ext_/.test(sl.slot) && stPanelColour(hq?.look?.colours, parseInt(joaat(sl.slot), 16), parseInt(current, 16));
       return `<button type="button" class="st-row${base.changed(sl) ? ' is-changed' : ''}" data-act="st-open" data-slot="${esc(sl.slot)}">
         <span class="st-row-n">${esc(label)}${base.changed(sl) ? '<span class="st-mark" aria-label="Changed"></span>' : ''}</span>
-        <span class="st-row-v" data-no-i18n>${esc(text)}</span>${ic('chevron-right')}</button>`;
+        <span class="st-row-v" data-no-i18n>${dot(colour)}${esc(text)}</span>${ic('chevron-right')}</button>`;
     };
     let panel;
     const open = ST.slot && info.slots.find(x => x.slot === ST.slot);
@@ -26024,7 +26086,7 @@
       mmHqOptionLack(CH.d.parts.partGeometry?.[x.id]?.[x.cur], x.id, x.group, car, x.cur) !== 2);
     const chRow = x => `<button type="button" class="st-row${x.changed ? ' is-changed' : x.mod ? ' is-mod' : ''}" data-act="st-chopen" data-cat="${x.id}" title="${esc(x.alias && x.alias !== x.label ? x.label + ' · ' + x.alias : x.label)}${x.changed ? ` · ${esc(T('Changed, not saved yet'))}` : x.mod ? ` · ${esc(T('Modded: not the factory part'))}` : ''}">
         <span class="st-row-n" data-no-i18n>${esc(chShort(x))}${x.changed ? '<span class="st-mark" aria-label="Changed"></span>' : ''}${shown(x) ? '' : `<small class="st-no3d">${esc(T('not shown in 3D'))}</small>`}</span>
-        <span class="st-row-v" data-no-i18n>${dot(x.cur != null && x.sw(x.cur))}${esc(x.name(x.cur))}</span>${ic('chevron-right')}</button>`;
+        <span class="st-row-v" data-no-i18n>${dot(x.cur != null && (x.sw(x.cur) || stPanelColour(hq.look?.colours, x.id, x.cur)))}${esc(x.name(x.cur))}</span>${ic('chevron-right')}</button>`;
     // EXPCODES' FORK: SEARCH EVERY VEHICLE
     if (ST.g) panel = stSearch(s, car, hq, CH, X);
     else if (ST.all) panel = stAllCarsHq(X);                        // EXPCODES' FORK: every vehicle of the game
@@ -26034,13 +26096,13 @@
     else if (ST.cat === 'car' && ST.hand && CH && MMHQ.handling?.[ST.hand]) panel = stHandList(s, car, CH, X);   // EXPCODES' FORK: HANDLING
     else if (ST.cat === 'wheels' && ST.dec && CH && !stDecOwn(CH)) panel = stDecList(s, car, CH, X);   // EXPCODES' FORK: TYRE DECALS ON EVERY CAR
     else if ((ST.cat === 'lights' || ST.cat === 'paint') && ST.light && CH && MMHQ.game?.tint) panel = stLightList(s, car, CH);   // EXPCODES' FORK: NEON, LAMP AND WINDOW TINTS
-    else if (combined) panel = stSlotPanel(s, car, X, base, combined.sl, src, stHqSlotPreview(combined, CH, car));
+    else if (combined) panel = stSlotPanel(s, car, X, base, combined.sl, src, stHqSlotPreview(combined, CH, car, hq.look?.colours));
     else if (chOpen) {
       const x = chOpen, q = ST.q.trim().toLowerCase();
       const sorted0 = stNumSortHq(x.opts, x.name), down = sorted0 !== x.opts, sorted = down ? sorted0 : stNameSort(sorted0, x.name, x.sw), all = sorted.map(w => ({w, label: x.name(w), sw: x.sw(w)}));
       const none = x.fac == null && !x.opts.includes(x.cur) ? [] : [];
       const list = [...(x.fac == null ? [{w: null, label: T('None'), sw: null}] : []), ...all, ...none].filter(o => !q || o.label.toLowerCase().includes(q)
-        || (o.w != null && (o.w >>> 0).toString(16).padStart(8, '0').includes(q)));
+        || (o.w != null && ((o.w >>> 0).toString(16).padStart(8, '0').includes(q) || x.raw(o.w).toLowerCase().includes(q))));
       // EXPCODES' FORK: a list of colours is a grid of swatches
       const swN = all.filter(o => o.sw).length, swCan = swN >= 6 && swN >= all.length * 0.6, grid = swCan && !ST.swList;
       const gridHtml = grid && list.some(o => o.sw) ? `<div class="st-pvn" data-st-pvn data-no-i18n data-now="${esc(x.name(x.cur))}">${esc(x.name(x.cur))}</div><div class="st-swg">${list.filter(o => o.sw).map(o => { const on = (o.w ?? null) === (x.cur ?? null);
@@ -26049,6 +26111,7 @@
         <label class="st-search">${ic('search')}<input type="search" data-st-q value="${esc(ST.q)}" placeholder="${esc(T('Search parts…'))}" autocomplete="off"></label>
         ${car.kind === 'car' ? `<div class="st-was"><span>${esc(T('In your save'))}: <b data-no-i18n>${esc(x.name(x.was))}</b></span>${x.changed ? `<button type="button" class="st-chip" data-act="st-chpick" data-cat="${x.id}" data-w="${x.was ?? ''}">${ic('restore')}${esc(T('Reset'))}</button>` : ''}</div>` : ''}
         ${writes ? '' : `<p class="st-note">${esc(T('Shown only: this car isn’t parked in a garage of this save, so its parts can’t be written.'))}</p>`}
+        ${stPanelEdit(x, hq.look?.colours)}
         ${loaded && !GE.busy && roofMaterial(x) && !shown(x) ? `<p class="st-note">${esc(T('not shown in 3D'))}</p>` : ''}
         ${x.id === 0xf225a922 && x.cur === 0x7ab50e20 ? `<div class="st-was" data-st-cargo hidden><span>${esc(T('Cutaway preview only'))}</span><button type="button" class="st-chip" data-act="st-cargo" aria-pressed="false">${esc(T('Inspect cargo'))}</button></div>` : ''}
         ${!q && x.group?.startsWith('performance.suspension.ride') ? stFitRange(s, car, CH, x, x.label) : ''}
@@ -26058,7 +26121,7 @@
           const ge = o.w == null ? null : CH.d.parts.partGeometry?.[String(x.id)]?.[String(o.w)];
           const lack = o.w == null ? 0 : x.id === 1606258253 ? (MMHQ.files.has(`rim_${o.w}.glb`) ? 0 : 2) : x.id === MM_RIMR ? (mmHqRimFile(o.w) != null ? 0 : 2) : mmHqOptionLack(ge, x.id, x.group, car, o.w);   // 1: some of its pieces are here, 2: none
           return `<button type="button" class="st-opt${on ? ' is-on' : ''}${ST.find != null && ST.find === o.w ? ' is-found' : ''}" role="option" aria-selected="${on}" data-act="st-chpick" data-cat="${x.id}" data-w="${o.w ?? ''}">
-            ${dot(o.sw)}${x.id === ST_PLATE_DESIGN ? stPlateThumb(s.file, o.w) : ''}<span class="st-opt-n" data-no-i18n>${esc(o.label)}</span>${o.w != null && o.w === x.fac ? `<span class="st-tag">${esc(T('Factory'))}</span>` : ''}${mmHqLackTag(lack)}${o.w != null ? stFavStar(car.model, x.id, o.w, o.label, x.label) : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`;
+            ${dot(o.sw || stPanelColour(hq.look?.colours, x.id, o.w))}${x.id === ST_PLATE_DESIGN ? stPlateThumb(s.file, o.w) : ''}<span class="st-opt-n" data-no-i18n>${esc(o.label)}</span>${o.w != null && o.w === x.fac ? `<span class="st-tag">${esc(T('Factory'))}</span>` : ''}${mmHqLackTag(lack)}${o.w != null ? stFavStar(car.model, x.id, o.w, o.label, x.label) : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`;
         }).join('')) || `<p class="st-note">${esc(T('No part matches.'))}</p>`}</div>`;
     } else if (open) {
       const sl = open, cur = info.cur(sl), q = ST.q.trim().toLowerCase();
@@ -26079,7 +26142,17 @@
         }).join('') || `<p class="st-note">${esc(T('No part matches.'))}</p>`}</div>`;
     } else {
       const k = ST.cat, label = ST_CATS_HQ.find(c => c[0] === k)?.[1] || '';
-      const supplemental = shopIn(k);
+      // Promote the existing rows in Paint. Retain the combined picker and its
+      // save restrictions when the shop and the installed library overlap.
+      const first = k === 'paint' && CH ? [0xad04b881, 0x8de64860, 0x0c11ae5a, 0x18ec47fb, 0x0d18aab9] : [];
+      const parts = new Map();
+      const supplemental = shopIn(k).filter(sl => {
+        if (!first.length) return true;
+        const id = parseInt(/^[0-9a-f]{8}$/.test(sl.slot) ? sl.slot : joaat(sl.slot), 16);
+        if (!first.includes(id) || covered.get(id)?.sl !== sl || parts.has(id)) return true;
+        parts.set(id, row(sl));
+        return false;
+      });
       const shopGroup = (ST_GROUPS[k] || []).map(([group, title]) => {
         const lists = supplemental.filter(sl => stSlotGroup(sl) === group);
         return lists.length ? `<h4 class="st-gh">${esc(T(title))} <span class="st-only">${esc(T('Experimental'))}</span></h4>${lists.map(row).join('')}` : '';
@@ -26094,9 +26167,11 @@
           const lamp = stLightSlotKind(x.slot?.slot) || (ST_LIGHT_SLOT[x.lk] && x.lk);
           if (lamp && stLampSwatches(lamp, x.slot)) continue;   // already under Lamp tint
           const route = covered.get(x.id);
+          const item = route ? {...x, label: stSlotText(route.sl), alias: x.label} : x;
+          if (!x.hid && first.includes(x.id)) { parts.set(x.id, chRow(item)); continue; }
           const g = route && x.sec !== k ? k + '.' + stSlotGroup(route.sl) : gk(x.group);
           if (!by.has(g)) by.set(g, []);
-          by.get(g).push(route ? {...x, label: stSlotText(route.sl), alias: x.label} : x);
+          by.get(g).push(item);
         }
         // EXPCODES' FORK: TYRE DECALS ON EVERY CAR: a car without its own Decal list gets the row too (stDecRow)
         if (k === 'wheels' && !stDecOwn(CH) && !supplemental.some(sl => sl.slot === 'tyres_sidewall_sticker')) { if (!by.has('wheels.tyres')) by.set('wheels.tyres', []); by.get('wheels.tyres').push({dec: true, label: T('Decal'), group: 'wheels.tyres'}); }
@@ -26110,6 +26185,8 @@
         const sls = (byCat[k] || []).filter(([x]) => x === g).map(([, sl]) => sl);
         return sls.length ? `<h4 class="st-gh">${esc(T(h))}</h4>${sls.map(row).join('')}` : '';
       }).join('');
+      const partRows = parts.size ? `<h4 class="st-gh">${esc(T('Part colours'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
+        <p class="st-note">${esc(T('Choose a paint layer or material for each part.'))}</p>` + first.map(id => parts.get(id)).join('') : '';
       const allSw = k === 'paint' && mmHqIndex() && MMHQ.colours?.length > 0;   // EXPCODES' FORK: the game's whole paint list on every vehicle
       const sw = allSw ? MMHQ.colours.map(c => '#' + c.srgb) : k === 'paint' && src.gv && G3D_MOD_SYNC ? G3D_MOD_SYNC.swatches(src.gv, src.cfg) : [];
       const paint = E.paint[car.id] || (src.gv ? src.gv.configs[src.cfg]?.paint : null);
@@ -26136,7 +26213,7 @@
         plate: () => car.kind === 'car' && car.v.plateEdit && car.v.key ? `<h4 class="st-gh">${esc(T('Plate text'))}</h4><div class="st-plate">${gaPlateCtl(s.file, car.v, 'st-car')}</div>` : '',
         more: () => `${stAeroUi(s.file, car)}${CH ? stShellUi(s, car) : ''}${stStatsUi(s, car)}${stDetails(s, car)}${stKitLinksUi(CH, MMHQ.game, CH?.words ? mmHqTints(CH.words) : null, hq?.look?.colours, mmFitName)}${stPreviewUi(car, CH)}${stColourPackUi(car)}${stEvidenceUi(car, MMHQ)}<h4 class="st-gh">${PM_BADGE} ${esc(T('More tools'))}</h4><button type="button" class="st-row" data-act="st-exit" data-to="merge"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>`,
       }[k]?.() || '') + (k === 'paint' ? geFinishUi(s.file, car, true) : '') + (k === 'car' && CH ? stHandUiHq(s, car, CH, X) : '') + (k === 'car' ? stArmorUi(s, car) : '');
-      panel = `<div class="st-list">${k === 'paint' || k === 'lights' || k === 'plate' || k === 'wheels' ? extra + groups : groups + extra}${!groups && !extra ? `<p class="st-note">${esc(T(info.slots.length ? 'Nothing to change here on this car.' : 'Looking up this car’s parts…'))}</p>` : ''}</div>`;
+      panel = `<div class="st-list">${partRows}${k === 'paint' || k === 'lights' || k === 'plate' || k === 'wheels' ? extra + groups : groups + extra}${!partRows && !groups && !extra ? `<p class="st-note">${esc(T(info.slots.length ? 'Nothing to change here on this car.' : 'Looking up this car’s parts…'))}</p>` : ''}</div>`;
     }
     const strip = cars.map((c,i) => { const n = counts[i];
       return `<button type="button" class="st-car${c.id === car.id ? ' is-on' : ''}" data-act="st-car" data-car="${esc(c.id)}" aria-pressed="${c.id === car.id}" title="${esc(`${c.label} · ${c.where}`)}">
@@ -28459,7 +28536,13 @@
       return;
     }
     if (a === 'st-base-only') { keepY(); ST.baseOnly = !ST.baseOnly; geRefresh(); return; }
-    if (a === 'st-light') { ST.baseOnly = false; keepY(); if (b.dataset.k) ST.back = ST.y; ST.light = b.dataset.k || ''; ST.q = ''; ST.y = b.dataset.k ? 0 : ST.back || 0; geRefresh(); return; }
+    if (a === 'st-light') {
+      ST.baseOnly = false; keepY();
+      // A layer picker can be opened from a part. Keep that part's Back position.
+      if (b.dataset.k) ST.lightBack = ST.y;
+      ST.light = b.dataset.k || ''; ST.q = ''; ST.y = b.dataset.k ? 0 : ST.lightBack || 0;
+      geRefresh(); return;
+    }
     if (a === 'st-armor') {             // BULLETPROOF (stArmorUi), one Undo step
       GE.pick = null;
       const car = geCar();
