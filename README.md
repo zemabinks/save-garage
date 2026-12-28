@@ -1,10 +1,10 @@
 # Garage Development Build
 
-**[Download v1.68.0-dev.1][release]** · [Install MM-HQ](#mm-hq-models) · [Update the app](#updates) · [Get help](#support-and-feedback)
+**[Download v1.69.1-dev.2][release]** · [Install MM-HQ](#mm-hq-models) · [Update the app](#updates) · [Get help](#support-and-feedback)
 
 This free, open-source editor lets you edit GTA VI story saves on your computer. Try parts and paint in Car Editor Studio or put outfits together for Lucia and Jason. Choose **Preview the editor** to explore the editor without a save or sign-in.
 
-This is **[zema](https://github.com/zemabinks)’s unofficial, modified fork** of Save Garage 1.68.0. NotHGM maintains the original project and does not make, check or support these builds.
+This is **[zema](https://github.com/zemabinks)’s unofficial, modified fork** of Save Garage 1.69.1. NotHGM maintains the original project and does not make, check or support these builds.
 
 Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 
@@ -14,10 +14,10 @@ Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 | --- | --- | --- |
 | **Windows x64** | [Installer][win-setup] · [Portable ZIP][win-zip] | Extract the [ZIP][win-zip] and open `Start in browser.cmd`. |
 | **Intel Mac** | [DMG][intel-dmg] · [ZIP][intel-zip] | Open the app and choose **View → Open in Browser**. |
-| **Apple Silicon Mac** | [ARM64 DMG][arm-dmg] · [ZIP][arm-zip] **(1.66.0-dev.1)** | Open the app and choose **View → Open in Browser**. |
+| **Apple Silicon Mac** | [ARM64 DMG][arm-dmg] · [ZIP][arm-zip] | Open the app and choose **View → Open in Browser**. |
 | **Linux x64** | Browser only | Extract the [tar.gz][linux] and run `GarageDevBuild`. |
 
-**Apple Silicon** has no native 1.68 package yet. The ARM64 links above are for the [previous release][arm-release]. On a Mac, check **Apple menu → About This Mac**. An Apple M-series chip uses Apple Silicon.
+On a Mac, check **Apple menu → About This Mac**. An Apple M-series chip uses Apple Silicon.
 
 - **Windows** — Run the installer or extract the portable ZIP into a fresh folder and open `GarageDevBuild.exe`. To open your current session in a browser, choose **View → Open in Browser**.
 - **Mac** — Open the DMG and drag **Garage Development Build** into Applications. Launch it from there.
@@ -46,7 +46,14 @@ Allow about **10 GiB free** for a fresh installation. The ZIP is 3.35 GiB and th
 
 [Model setup, storage and troubleshooting][models]
 
-## What’s in 1.68
+## What’s new in 1.69.1-dev.2
+
+- **Zema Design** is available in **Colours**. Switch back to **Default** there at any time.
+- **Garage** keeps your selection and keyboard focus while the vehicle list loads. Studio adds a workshop view and a simple background.
+- **Studio → Paint** shows individual paint layers, swatches and searchable part names. On supported models you can see which panels share a colour before changing it.
+- **Outfit Editor** keeps your latest choices when you switch characters or quality while models are loading.
+
+This update includes Save Garage 1.69.1 with driven-wheel selection, easier outfit browsing and the fix for saving outfits with a body code.
 
 ### Car Editor Studio
 
@@ -79,8 +86,7 @@ These examples come from the original Save Garage project. Available controls de
 
 Open the version button in the main window to see the running build. **Check automatically** looks for a newer build at startup and every six hours. **Check for updates** runs a check now. If the switch gives a read-only error in Editor Preview, choose **Leave preview** and change it in the main window.
 
-- **Windows x64, Intel Mac and Linux x64** have signed in-app updates for this release. Choose **Download and install**, finish your edits and transfers, then choose **Restart**. The app verifies the package for your platform.
-- **Already on the manual 1.68.0-dev.1 build?** You have the same app. No reinstall is needed.
+- **Windows x64, Intel Mac, Apple Silicon Mac and Linux x64** have signed in-app updates for this release. Choose **Download and install**, finish your edits and transfers, then choose **Restart**. The app verifies the package for your platform.
 - **On 1.60.1-dev.2 or earlier?** Install a current build from [Downloads](#downloads) manually. Those older versions cannot verify this fork’s update key.
 
 [Signed update list][index] · [Signature][signature] · [How updates work][updates]
@@ -110,7 +116,7 @@ These notes preserve the original project’s player reports. They do not certif
 
 </details>
 
-For detailed game mechanics, see the original 1.68 guides to [editing][edits], [vehicles][vehicles], [transfers][network] and [troubleshooting][help]. Use the fork downloads and update instructions above for Garage Development Build.
+For detailed game mechanics, see the original 1.69.1 guides to [editing][edits], [vehicles][vehicles], [transfers][network] and [troubleshooting][help]. Use the fork downloads and update instructions above for Garage Development Build.
 
 ## Support and feedback
 
@@ -124,33 +130,32 @@ Include your running version, operating system, desktop or browser mode and step
 
 ## Source and credits
 
-Use the [1.68.0-dev.1 source tree][tree] to inspect the published build. The default development branch can differ from a release. [Fork workflow](fork/README.md) · [Contributing](CONTRIBUTING.md)
+Use the [1.69.1-dev.2 source tree][tree] to inspect the published build. The default development branch can differ from a release. [Fork workflow](fork/README.md) · [Contributing](CONTRIBUTING.md)
 
 Thanks to NotHGM and the Save Garage contributors, and to expcodes for the original Car Editor Studio. [Support the original project](https://savegarage.dev/support) · [Full credits](CREDITS.md)
 
 The code is available under [GPL-3.0](LICENSE) with the additional terms in [NOTICE](NOTICE). Game models and artwork belong to their respective owners. This fan project is independent of Rockstar Games and Take-Two Interactive.
 
-[release]: https://github.com/zemabinks/save-garage/releases/tag/v1.68.0-dev.1
-[arm-release]: https://github.com/zemabinks/save-garage/releases/tag/v1.66.0-dev.1
-[win-setup]: https://github.com/zemabinks/save-garage/releases/download/v1.68.0-dev.1/GarageDevBuild-1.68.0-dev.1-windows-x64-setup.exe
-[win-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.68.0-dev.1/GarageDevBuild-1.68.0-dev.1-windows-x64.zip
-[intel-dmg]: https://github.com/zemabinks/save-garage/releases/download/v1.68.0-dev.1/GarageDevBuild-1.68.0-dev.1-macos-x64.dmg
-[intel-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.68.0-dev.1/GarageDevBuild-1.68.0-dev.1-macos-x64.zip
-[arm-dmg]: https://github.com/zemabinks/save-garage/releases/download/v1.66.0-dev.1/GarageDevBuild-1.66.0-dev.1-macos-arm64.dmg
-[arm-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.66.0-dev.1/GarageDevBuild-1.66.0-dev.1-macos-arm64.zip
-[linux]: https://github.com/zemabinks/save-garage/releases/download/v1.68.0-dev.1/GarageDevBuild-1.68.0-dev.1-linux-x64.tar.gz
-[source]: https://github.com/zemabinks/save-garage/releases/download/v1.68.0-dev.1/GarageDevBuild-1.68.0-dev.1-source.tar.gz
-[build-info]: https://github.com/zemabinks/save-garage/releases/download/v1.68.0-dev.1/BUILD-INFO.json
-[hashes]: https://github.com/zemabinks/save-garage/releases/download/v1.68.0-dev.1/SHA256SUMS.txt
-[index]: https://github.com/zemabinks/save-garage/releases/download/v1.68.0-dev.1/GarageDevBuild-updates.json
-[signature]: https://github.com/zemabinks/save-garage/releases/download/v1.68.0-dev.1/GarageDevBuild-updates.json.sig
-[tree]: https://github.com/zemabinks/save-garage/tree/v1.68.0-dev.1
-[models]: https://github.com/zemabinks/save-garage/blob/v1.68.0-dev.1/docs/CAR-EDITOR-STUDIO.md
-[updates]: https://github.com/zemabinks/save-garage/blob/v1.68.0-dev.1/fork/desktop/UPDATES.md
-[network]: https://github.com/zemabinks/save-garage/blob/v1.68.0-dev.1/docs/transfer-network.md
-[transfer]: https://github.com/NotHGM/save-garage/blob/v1.68.0/README.md#how-to-use-it
-[privacy]: https://github.com/NotHGM/save-garage/blob/v1.68.0/README.md#what-leaves-your-computer
-[platforms]: https://github.com/NotHGM/save-garage/blob/v1.68.0/README.md#other-platforms-experimental
-[edits]: https://github.com/NotHGM/save-garage/blob/v1.68.0/README.md#what-you-can-change
-[vehicles]: https://github.com/NotHGM/save-garage/blob/v1.68.0/README.md#vehicles
-[help]: https://github.com/NotHGM/save-garage/blob/v1.68.0/README.md#troubleshooting
+[release]: https://github.com/zemabinks/save-garage/releases/tag/v1.69.1-dev.2
+[win-setup]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-windows-x64-setup.exe
+[win-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-windows-x64.zip
+[intel-dmg]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-macos-x64.dmg
+[intel-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-macos-x64.zip
+[arm-dmg]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-macos-arm64.dmg
+[arm-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-macos-arm64.zip
+[linux]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-linux-x64.tar.gz
+[source]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-source.tar.gz
+[build-info]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/BUILD-INFO.json
+[hashes]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/SHA256SUMS.txt
+[index]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-updates.json
+[signature]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-updates.json.sig
+[tree]: https://github.com/zemabinks/save-garage/tree/v1.69.1-dev.2
+[models]: https://github.com/zemabinks/save-garage/blob/v1.69.1-dev.2/docs/CAR-EDITOR-STUDIO.md
+[updates]: https://github.com/zemabinks/save-garage/blob/v1.69.1-dev.2/fork/desktop/UPDATES.md
+[network]: https://github.com/zemabinks/save-garage/blob/v1.69.1-dev.2/docs/transfer-network.md
+[transfer]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#how-to-use-it
+[privacy]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#what-leaves-your-computer
+[platforms]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#other-platforms-experimental
+[edits]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#what-you-can-change
+[vehicles]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#vehicles
+[help]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#troubleshooting

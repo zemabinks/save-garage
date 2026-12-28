@@ -1,8 +1,8 @@
 # Development checkpoint
 
-## Private candidate · Zema Design
+## 1.69.1-dev.2 · Zema Design
 
-This build keeps the 1.69.1-dev.1 update channel and version. Identify it by the full source commit in the build metadata. It includes the earlier 1.69.1 changes and adds a reversible Zema Design choice in Colours. Default remains available. The [visual guide](ZEMA-DESIGN.md) covers the editor, full menus and supporting screens.
+This build follows 1.69.1-dev.1 on the same development update channel. Identify it by the full source commit in the build metadata. It includes the earlier 1.69.1 changes and adds a reversible Zema Design choice in Colours. Default remains available. The [visual guide](ZEMA-DESIGN.md) covers the editor, full menus and supporting screens.
 
 Garage previews use the installed Studio models and the parked vehicle’s parts and paint. The Outfit Editor uses the wardrobe’s existing models, fitted accessories and saved looks. This build also fixes plate feedback, search and keyboard focus, retry visibility, narrow layouts and reduced motion. The existing save, transfer and update safeguards remain in effect.
 
@@ -20,7 +20,7 @@ Help, Credits, Discord and Service open at the beginning of the page. In the Def
 
 Parked vehicle estimates appear in place as the catalogue loads. The Garage keeps the current action and keyboard focus when new vehicle art arrives and its navigation has not changed.
 
-This local candidate also retains the separate Studio part paint update. It includes the Paint group, individual layer names and swatches, part search and shared colour shortcuts. Vehicle-specific paint labels and search aliases distinguish front lids and rear covers. Studio also lists the visible parts that use the selected paint layer when the model provides that information.
+The Studio part paint update includes the Paint group, individual layer names and swatches, part search and shared colour shortcuts. Vehicle-specific paint labels and search aliases distinguish front lids and rear covers. Studio also lists the visible parts that use the selected paint layer when the model provides that information.
 
 Studio now matches paint layers to the car’s panels before translating their names. The preview distinguishes a whole panel from a detail on the same mesh in all 15 translations. The shared-save search also recognises the memory.dat filename in every language.
 
