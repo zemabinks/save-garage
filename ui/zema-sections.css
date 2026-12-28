@@ -797,7 +797,15 @@
   & .st-top :is(.st-impb, .st-save, .st-done), & :is(.st-solo, .st-chip) { font-size: 1.05rem; }
   & .st-top .st-brand { font-size: clamp(1.18rem, 2.45vw, 1.62rem); }
   & .st-top .st-title b { font-size: 1.12rem; }
-  & .st-ph h3 { font-size: 1.32rem; }
+  & .st-ph h3 { font-size: 1.32rem; white-space: normal; overflow-wrap: anywhere; }
+  /* A narrow column still needs the name and the Factory marker. Let
+     the label take the full line before wrapping the marker and tick. */
+  @media (min-width: 701px) {
+    &:has(.st-rail-b.is-on[data-cat=interior]) .st-choice > .st-opt:has(> .st-tag) {
+      flex-wrap: wrap; row-gap: .2rem;
+      & > .st-opt-n { flex: 1 1 max-content; }
+    }
+  }
   & :is(.st-rail, .st-view) { background: transparent; }
   & .st-rail { padding: 0; }
   & .st-top .st-title { row-gap: .35rem; }
@@ -809,7 +817,9 @@
   & .st-car.is-on, & .st-opt.is-on:not(:disabled) {
     background: var(--z-menu-hilite); color: var(--z-ink); border-color: transparent;
   }
-  & .st-opt.is-on:not(:disabled) :is(.st-check, .st-opt-n, .st-opt-sub, small) { color: inherit; }
+  & .st-opt.is-on:not(:disabled) :is(.st-check, .st-opt-n, .st-opt-sub, .st-tag, small) { color: inherit; }
+  & .st-choice :is(.st-fav, .st-tag) { border-radius: 0; }
+  & .st-opt.is-on:not(:disabled) .st-tag { border-color: currentColor; }
   & .st-done { box-shadow: none; }
   & .st-search:focus-within { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
   & .st-search input:focus-visible { outline: 0; }
@@ -853,7 +863,7 @@
     grid-template-rows: max-content max-content minmax(10.5rem, .87fr) minmax(18.5rem, 1.13fr);
     /* A short window also scrolls the outer Studio. Keep Done and Undo
        above the camera and leave room for keyboard targets below them. */
-    scroll-padding-block-start: min(42vh, 10.5rem);
+    scroll-padding-block: min(42vh, 10.5rem) .75rem;
     @media (max-height: 510px) {
       /* Fit the category tabs through the last row below the pinned bar. */
       grid-template-rows: max-content max-content 10.5rem clamp(14.5rem, 100dvh - 10.25rem, 22rem);
@@ -869,7 +879,24 @@
     & .st-top > .st-icon { order: -4; }
     & .st-top .st-brand { order: -3; flex: 1 1 9rem; }
     & .st-top .st-done { order: -2; margin-inline-start: auto; }
-    & .st-top .st-count { flex: 1 1 2.65rem; }
+    & .st-top .st-count { flex: 1 1 5.25rem; overflow-wrap: normal; min-width: min-content; }
+    @media (min-width: 445px) {
+      & .st-top .st-count { order: -3; flex: 0 1 auto; }
+    }
+    & .st-view > .st-toast {
+      top: auto; bottom: 3.75rem; width: max-content; max-width: calc(100% - 1rem);
+      padding: .3rem .55rem; background: var(--z-menu-top); border-radius: 0;
+      & span { white-space: normal; overflow-wrap: anywhere; }
+      & button { min-height: 2.75rem; flex: none; }
+    }
+    /* The global search, part filter and preview warning can all precede
+       the current finish. Keep a complete choice below them when the
+       camera and the list share a column. */
+    @media (min-height: 511px) {
+      &:has(.st-ph [data-act=st-chclose]) {
+        grid-template-rows: max-content max-content minmax(10.5rem, .87fr) minmax(25.5rem, 1.13fr);
+      }
+    }
     & .st-top .st-title { font-size: .9rem; }
     & .st-top .st-sp { flex: 0 0 0; margin: 0; }
     & .st-rail, & .st-gbar { margin: .35rem .4rem; }

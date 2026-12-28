@@ -65,9 +65,12 @@ module.exports = async function check(start, browser, base) {
       if (path === '/mm-hq/index.json') return route.fulfill({json:{studioIndex:2,
         cars:{'16186345':'first', '440851d8':'second'}, files:['first.glb', 'second.glb']}});
       if (path.endsWith('.glb')) return route.fulfill({body:triangle(),contentType:'model/gltf-binary'});
-      if (path.endsWith('_parts.opts.json')) return route.fulfill({json:{labels:{},partGeometry:{}}});
-      if (path.endsWith('.opts.json')) return route.fulfill({json:{factory:{},
-        categories:[{id:1234, group:'body.exhaust', label:'Sample exhaust', options:[1201,1202]}]}});
+      if (path.endsWith('_parts.opts.json')) return route.fulfill({json:{
+        labels:{1302:'Interior panel insert with multiple material layers and a secondary textile colour'},
+        partGeometry:{}}});
+      if (path.endsWith('.opts.json')) return route.fulfill({json:{factory:{1235:1302},
+        categories:[{id:1234, group:'body.exhaust', label:'Sample exhaust', options:[1201,1202]},
+          {id:1235, group:'interior.trim', label:'Interior door panel insert respray', options:[1301,1302,1303]}]}});
       if (path.endsWith('search.json')) return route.fulfill({json:{words:[],lists:[],has:[],cars:[],cats:[]}});
       return route.fulfill({status:404,json:{error:'not_found'}});
     });
@@ -169,6 +172,45 @@ module.exports = async function check(start, browser, base) {
       cams.scrollWidth <= cams.clientWidth + 1 && document.activeElement.id === 'st-gq';
   }), 'Resizing clipped the active Studio category or the camera controls');
   await camera(original.width,original.height);
+  // A long section title and its selected finish must fit together even
+  // with the Studio controls stacked above the car.
+  await page.click('.st [data-act=st-cat][data-cat=interior]');
+  await camera(390,744);
+  const finishRow = page.locator('.st [data-act=st-chopen][data-cat="1235"]');
+  const onScreen = (el, focused) => {
+    const box = el.getBoundingClientRect();
+    return (!focused || document.activeElement === el) && [box.top + 2, box.bottom - 2].every(y =>
+      el.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+  };
+  await finishRow.press('Enter');
+  const back = page.locator('.st [data-act=st-chclose]');
+  await page.locator('.st [data-act=st-chpick][data-w="1302"]').press('Enter');
+  const receipt = page.locator('.st .st-toast');
+  assert(await receipt.locator('span').evaluate(t => t.scrollWidth <= t.clientWidth + 1),
+    'Keep the changed part name readable above the mobile camera controls');
+  assert(await receipt.locator('[data-act=st-undo]').evaluate(onScreen, false), 'Keep Undo clear of the mobile toolbar');
+  await back.press('Enter');
+  await finishRow.press('Enter');
+  const selected = page.locator('.st [data-act=st-chpick][aria-pressed=true]');
+  await selected.waitFor();
+  assert(await page.locator('.st-ph h3').evaluate(h => h.scrollWidth <= h.clientWidth + 1),
+    'Wrap the entire Interior title on narrow screens');
+  assert(await selected.evaluate(onScreen, true), 'Keep the focused finish inside the visible part of the list');
+  assert(await selected.evaluate(b => {
+    const factory = b.querySelector('.st-tag');
+    return factory && getComputedStyle(factory).color === getComputedStyle(b).color;
+  }), 'Keep the Factory label legible on a selected finish');
+  const bookmark = page.locator('.st [data-act=st-fav][data-w="1302"]');
+  await page.keyboard.press('Tab');
+  for (const pressed of ['true', 'false']) {
+    await page.keyboard.press('Enter');
+    assert.equal(await bookmark.getAttribute('aria-pressed'), pressed);
+    assert(await bookmark.evaluate(onScreen, true), 'Redrawing the compact list must keep its focused star in view');
+  }
+  await back.press('Enter');
+  assert(await finishRow.evaluate(onScreen, true), 'Restore focus to the visible Interior row');
+  await camera(original.width,original.height);
+  await page.locator('.st .st-ur [data-act=st-undo]').click();
   // Keep the second option in Favourites without changing the car, even
   // when the panel redraws between a keyboard press and the next action.
   await page.click('.st [data-act="st-cat"][data-cat=body]');

@@ -30647,6 +30647,10 @@
     const priorFinish = modelAction === 'st-shell-finish' && old.querySelector('[data-act="st-shell-finish"].is-on');
     const entering = shop && document.activeElement.matches('.st-row[data-act]');
     const leaving = shop && document.activeElement.matches('.st-back');
+    // Rebuilding the camera can collapse both outer scroll areas before
+    // the parts list regains its size. Keep them with the same choice.
+    const optionScroll = shop && document.activeElement.closest('.st-choice')
+      ? {studio: old.scrollTop, panel: shop.scrollTop} : null;
     // EXPCODES' FORK: a search box being typed in keeps its caret across the redraw (the studio's search over every vehicle)
     const presetCode = inStudio && document.activeElement.matches('.st-pre-code');
     const caret = (presetCode || (had && document.activeElement.matches('input[type="search"]')))
@@ -30780,6 +30784,11 @@
       }
     }
     if (importClosed && !main.querySelector('.st-imp-box')) main.querySelector('.st [data-act="st-hq-open"]')?.focus();
+    const restoredPanel = optionScroll && document.activeElement.closest('.st-panel');
+    if (restoredPanel && focusKey(document.activeElement) === had) {
+      restoredPanel.scrollTop = optionScroll.panel;
+      old.scrollTop = optionScroll.studio;
+    }
     if (shop) window.SGZema?.revealStudioTab?.();
     // Mount restores the previous list offset. A donor change can insert
     // the fitted part above the current row, moving the target below it.

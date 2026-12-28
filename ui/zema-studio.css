@@ -203,15 +203,21 @@
       & > .st-row-v { grid-column: 2; text-align: end; max-width: calc(var(--shop-rail) * .38); }
       & > .icon { grid-column: 3; grid-row: 1; }
     }
+    /* A material can include several finish layers. Let the value wrap
+       below its name instead of packing it into the narrow price column. */
+    &:has(.st-rail-b.is-on[data-cat=interior]) .st-list .st-row[data-act=st-chopen]:has(> .st-row-v) {
+      position: relative; display: flex; flex-wrap: wrap; gap: .22rem .65rem;
+      justify-content: space-between; padding-inline-end: 1.8rem; padding-block: .46rem;
+      & > .st-row-n { flex: 0 1 auto; }
+      & > .st-row-v { flex: 0 1 auto; max-width: 100%; text-align: start; line-height: 1.32; }
+      & > .icon { position: absolute; inset-inline-end: .55rem; top: calc(50% - 6px); }
+    }
     & .st-list .st-row[data-act=st-chopen] > .st-row-n {
       display: block;
       &::first-letter { text-transform: uppercase; }
     }
     & .st-row .st-no3d { display: block; margin-inline: 0; }
     & .st-panel .st-note { color: #eeeaf2; }
-    & .st-panel .st-ph h3 {
-      white-space: normal; overflow-wrap: anywhere;
-    }
     /* Leave room for both the selected colour and its swatches. Long help
        can scroll independently of the choices and the car strip. */
     & .st-panel > .st-note {
