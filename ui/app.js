@@ -2934,7 +2934,8 @@
       document.activeElement.closest('[data-gun-scope]');
     // A Tools & hair search can land before the gallery above it is ready.
     const repairHeading = previous?.matches('.sh-fix-h, .wd-rmclothes > h3, .mc.is-standalone > .section-head > h3');
-    const cardFocus = had && !newView && (gunFocus || repairHeading || document.activeElement.closest('[data-ga-standout-card]'))
+    const hairChoice = previous?.matches('input[data-sh-style], input[data-sh-colour]');
+    const cardFocus = had && !newView && (gunFocus || repairHeading || hairChoice || document.activeElement.closest('[data-ga-standout-card]'))
       ? document.activeElement.getBoundingClientRect() : null;
     // a text box with focus gets its caret (or selection) back on the new drawing (sendv4-161: the PS5's IP address field)
     const caret = had && document.activeElement.matches?.('input:not([type]), input[type="text"], input[type="search"], textarea')
@@ -3085,6 +3086,8 @@
       }
       if (el.dataset.act === 'ge-paint') keys.push('rgb');
       if (el.matches('.st .st-pre-code')) return '.st .st-pre-code';
+      if (el.matches('.st [data-st-pre-name]')) return '.st [data-st-pre-name]';
+      if (el.matches('.st [data-st-pre-in]')) return '.st [data-st-pre-in]';
       if (el.dataset.act === 'ge-tint') keys.push('tint');
       // Crew shares the experimental switch with the Outfit Editor.
       if (el.hasAttribute('data-wd-exp')) return 'input[data-wd-exp]';
@@ -3100,7 +3103,7 @@
       if (el.matches('.sh-fix-h')) return '#wd-stage .sh-fix-h';
       if (el.matches('.wd-rmclothes > h3')) return '#wd-stage .wd-rmclothes > h3';
       if (el.matches('.mc.is-standalone > .section-head > h3')) return '#wd-stage .mc.is-standalone > .section-head > h3';
-      keys.push('slot', 'oe', 'w3e', 'ndModel', 'w3dLights');
+      keys.push('slot', 'oe', 'w3e', 'ndModel', 'w3dLights', 'shStyle', 'shColour');
     }
     const attrs = keys.filter(k => el.dataset[k] != null).map(k => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(el.dataset[k])}"]`);
     // Discover can show one part both in Favourites and in this roll.
@@ -28264,12 +28267,15 @@
     }).finally(() => { presetLoad = null; if (ST.on && ST.cat === 'presets') geRefresh(); });
     return presetLoad;
   }
-  async function changeStudioPresets(change, success) {
+  async function changeStudioPresets(change, success, report) {
     try {
       if (presetLoad) await presetLoad;
       hqStudioPresets = (await presetRequest(change)).presets;
       presetError = ''; success();
-    } catch { presetError = 'Could not save your preset changes. Check the app data folder and try again.'; }
+    } catch {
+      const problem = 'Could not save your preset changes. Check the app data folder and try again.';
+      if (!report?.(T(problem), 'error')) presetError = problem;
+    }
     geRefresh();
   }
   function stPreTakeHq(s, car, hq, name) {
@@ -28454,9 +28460,9 @@
     }).join('') : '';
     return `${presetError ? `<p class="st-note" role="alert">${esc(T(presetError))}</p>` : ''}<h4 class="st-gh">${PM_BADGE} ${esc(T('My presets'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
       <p class="st-note">${esc(T('Save this car’s whole tune under a name, put it on another car in one click, or pass it on as a code. A part the other car has no list for goes on through Merge.'))}</p>
-      <div class="st-pre-f"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
+      <div class="st-pre-f" data-st-preset-car="${esc(car.id)}"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" aria-label="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
       ${my}
-      ${creationButton('studio-hq')}<div class="st-pre-f"><input type="text" data-st-pre-in placeholder="${esc(T('Paste a share code'))}" autocomplete="off" spellcheck="false"><button type="button" class="st-chip" data-act="st-pre-import">${ic('download')}${esc(T('Import'))}</button></div>
+      ${creationButton('studio-hq')}<div class="st-pre-f" data-st-preset-car="${esc(car.id)}"><input type="text" data-st-pre-in placeholder="${esc(T('Paste a share code'))}" aria-label="${esc(T('Paste a share code'))}" autocomplete="off" spellcheck="false"><button type="button" class="st-chip" data-act="st-pre-import">${ic('download')}${esc(T('Import'))}</button></div>
       ${looks ? `<h4 class="st-gh">${PM_BADGE} ${esc(T('One-click looks'))}</h4><p class="st-note">${esc(T('The looks from the Workbench: a click puts one on, another click takes it off. They add up.'))}</p>${looks}` : ''}`;
   }
   // ---- EXPCODES' FORK: LIVERIES OF OTHER VEHICLES THAT SHOW ON THIS CAR (Paint). A livery names no car: it is a picture laid
@@ -28869,11 +28875,30 @@
       if (!car) return;
       keepY();
       const say = (t, plain) => { ST.toast = {text: t, at: Date.now(), plain: !!plain}; setTimeout(() => { if (ST.toast && Date.now() - ST.toast.at >= 5000) { ST.toast = null; main.querySelector('.st-toast')?.remove(); } }, 5100); };
+      const addPreset = (n, message, report) => changeStudioPresets({add: [n]}, () => {
+        if (!report?.(message, 'success')) say(message, true);
+      }, report);
       const all = stPreAllHq(), p = all.find(x => x.id === b.dataset.id) || ST_BUILTIN.find(x => x.id === b.dataset.id);
-      if (a === 'st-pre-save') { const n = stPreTakeHq(s, car, mmHqSpec(s.file, car), main.querySelector('[data-st-pre-name]')?.value); if (n) { changeStudioPresets({add: [n]}, () => say(`${T('Preset saved')}: ${n.name}`, true)); } }
+      if (a === 'st-pre-save') {
+        const n = stPreTakeHq(s, car, mmHqSpec(s.file, car), main.querySelector('[data-st-pre-name]')?.value);
+        if (n) addPreset(n, `${T('Preset saved')}: ${n.name}`, globalThis.SGZema?.presetFeedback?.(b));
+      }
       else if (a === 'st-pre-del' && p) { changeStudioPresets({remove: p.id}, () => { if (ST.preCode?.id === p.id) ST.preCode = null; say(`${T('Preset deleted')}: ${p.name}`, true); }); }
       else if (a === 'st-pre-code' && p) { stPreCodeHq(p).then(code => { ST.preCode = {id: p.id, code}; navigator.clipboard?.writeText(code).then(() => { say(T('Share code copied'), true); geRefresh(); }, () => {}); geRefresh(); }); return; }
-      else if (a === 'st-pre-import') { stPreReadHq(main.querySelector('[data-st-pre-in]')?.value).then(r => { const n = r.p; if (n) { changeStudioPresets({add: [n]}, () => say(`${T('Preset imported')}: ${n.name}`, true)); } else say(T(ST_PRE_ERR[r.err] || ST_PRE_ERR.bad), true); geRefresh(); }); return; }
+      else if (a === 'st-pre-import') {
+        const report = globalThis.SGZema?.presetFeedback?.(b);
+        stPreReadHq(main.querySelector('[data-st-pre-in]')?.value).then(r => {
+          const n = r.p;
+          if (n) addPreset(n, `${T('Preset imported')}: ${n.name}`, report);
+          else if (report) {
+            // A late rejection belongs to the field that submitted it.
+            report(T(ST_PRE_ERR[r.err] || ST_PRE_ERR.bad), 'invalid');
+            return;
+          } else say(T(ST_PRE_ERR[r.err] || ST_PRE_ERR.bad), true);
+          geRefresh();
+        });
+        return;
+      }
       else if (a === 'st-pre-apply' || a === 'st-preset' || a === 'st-fresh') {
         const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
         if (a === 'st-preset') { pmPreset(s, car, b.dataset.id, true); mmKeep(s.file, car); pmDropEmpty(s.file, car); if (pmWrites(s.file, car)) gaTidy(s.file); say(`${T('Look')}: ${PM_PRESETS.find(x => x.id === b.dataset.id)?.name || ''}`); }
@@ -30652,7 +30677,7 @@
     const optionScroll = shop && document.activeElement.closest('.st-choice')
       ? {studio: old.scrollTop, panel: shop.scrollTop} : null;
     // EXPCODES' FORK: a search box being typed in keeps its caret across the redraw (the studio's search over every vehicle)
-    const presetCode = inStudio && document.activeElement.matches('.st-pre-code');
+    const presetCode = inStudio && document.activeElement.matches('.st-pre-code, [data-st-pre-name], [data-st-pre-in]');
     const caret = (presetCode || (had && document.activeElement.matches('input[type="search"]')))
       ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     const strip = old.querySelector(':scope > .st-strip');
@@ -30661,6 +30686,7 @@
     t.innerHTML = ST.on ? stEditor(s, plan, refresh) : (S.ga.sub === 'merge' ? mmEditor : geEditor)(s, plan);   // EXPCODES' FORK: Merge Cars
     const neu = t.firstElementChild, host = neu.querySelector('[data-ge3d-host]');
     if (GE.el && host) host.append(GE.el);
+    if (ST.on && ST.cat === 'presets') globalThis.SGZema?.keepPresetFields?.(old, neu);
     const nextModels = models && neu.querySelector('.st-model-list');
     if (models && nextModels) {
       nextModels.querySelector('#st-model-query').value = models.querySelector('#st-model-query').value;
@@ -30792,7 +30818,7 @@
     if (shop) window.SGZema?.revealStudioTab?.();
     // Mount restores the previous list offset. A donor change can insert
     // the fitted part above the current row, moving the target below it.
-    if (inStudio && (leaving || document.activeElement.closest('.st .ge-ps, .st .st-pre-code, .st .st-pre-b, .st .st-chips, .st .st-height-quick'))) {
+    if (inStudio && (leaving || document.activeElement.closest('.st .ge-ps, .st .st-pre-code, .st .st-pre-b, .st .st-pre-f, .st .st-chips, .st .st-height-quick'))) {
       document.activeElement.scrollIntoView({block: 'nearest', inline: 'nearest'});
     }
   }
@@ -40152,8 +40178,16 @@
       }
       // drawn again so how full each character is (and which buttons have anything left to do) is up to date
       const at = a === 'fillall' ? `[data-act="fillall"][data-scope="${b.dataset.scope}"]` : '[data-act="mg3-ammo-all"]';
+      // In Zema's per-character view the combined status lives on a
+      // different page. Stay with the heading above the refilled rows.
+      const here = a === 'fillall' && document.documentElement.dataset.zMode === 'ammo';
       S.mainKey = ''; renderMain();
-      ($(at + ':not(:disabled)') || $('#mg3-ammo-status'))?.focus({preventScroll: true});
+      const heading = here && document.getElementById('mg3-' + b.dataset.scope);
+      if (heading && $(at)?.disabled) {
+        heading.tabIndex = -1;
+        heading.focus({preventScroll: true});
+        heading.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      } else ($(at + ':not(:disabled)') || $('#mg3-ammo-status'))?.focus({preventScroll: true});
       return;
     }
     if (a === 'reload') { const f = S.slot; delete S.detail[f]; delete S.stats[f]; delete S.comp[f]; delete S.trophies[f]; delete S.missions[f]; delete S.world[f]; delete S.sd[f]; delete S.preview[f]; delete S.items[f]; delete S.garage[f]; menuGarages.get(S.garage)?.delete(f); eqForget(f); oeForget(f);

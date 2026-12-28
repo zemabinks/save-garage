@@ -99,6 +99,57 @@
     if (item.left < box.left) rail.scrollLeft += Math.floor(item.left - box.left) - 3;
     else if (item.right > box.right) rail.scrollLeft += Math.ceil(item.right - box.right) + 3;
   }
+  // A parts refresh may arrive while a preset is being typed or checked.
+  // Reuse just the fields for this vehicle. Leaving Presets drops the draft.
+  function keepPresetFields(old, next) {
+    if (!enabled()) return;
+    for (const row of all('[data-st-preset-car]', next)) {
+      const field = $('input', row);
+      const current = $(field.hasAttribute('data-st-pre-in') ? '[data-st-pre-in]' : '[data-st-pre-name]', old);
+      if (current?.parentElement.dataset.stPresetCar !== row.dataset.stPresetCar) continue;
+      const result = $('.z-preset-result', current.parentElement);
+      if (result) row.append(result);
+      field.replaceWith(current);
+    }
+  }
+  function clearPresetFeedback({target}) {
+    $('.z-preset-result', target.parentElement)?.remove();
+    target.removeAttribute('aria-invalid');
+    target.removeAttribute('aria-describedby');
+  }
+  function presetFeedback(button) {
+    if (!enabled()) return;
+    const row = button.closest('[data-st-preset-car]');
+    if (!row) return;
+    const field = $('input', row), value = field.value;
+    clearPresetFeedback({target: field});
+    const result = make('p', 'z-preset-result', tr('Loading…'));
+    result.id = 'z-' + button.dataset.act;
+    result.setAttribute('role', 'status');
+    field.setAttribute('aria-describedby', result.id);
+    row.append(result);
+    field.addEventListener('input', clearPresetFeedback, {once: true});
+    const reveal = () => {
+      const form = field.parentElement;
+      if (result.isConnected && form.contains(document.activeElement)) {
+        form.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      }
+    };
+    // A redraw restores the old list offset. Reveal the message after
+    // that, but never scroll back once the user has left this field.
+    requestAnimationFrame(reveal);
+    return (message, kind) => {
+      if (!result.isConnected || !enabled() || field.value !== value) return false;
+      if (kind === 'success') field.value = '';
+      else {
+        if (kind === 'invalid') field.setAttribute('aria-invalid', 'true');
+        result.setAttribute('role', 'alert');
+      }
+      text(result, message);
+      requestAnimationFrame(reveal);
+      return true;
+    };
+  }
   // Keep the native modal open while Studio replaces a folder listing or
   // polls an import. The existing controls and all their actions stay in main.
   function studioImport(container, markup) {
@@ -1452,6 +1503,20 @@
       const tile = e.target.closest?.('.z-tile');
       if (tile && tile.dataset.zKey !== chosen) switchPanel(tile.dataset.zKey);
     }, {passive: true});
+    // Try again disables itself until the catalogue returns. Keep that
+    // wait keyboard-visible in place. A Tab away cancels focus restoration.
+    main.addEventListener('click', e => {
+      if (!enabled()) return;
+      const retry = e.target.closest?.('[data-act="m3d-retry"]:enabled');
+      if (!retry) return;
+      const wait = make('span', 'z-model-wait', tr('Loading…'));
+      wait.id = 'z-model-wait';
+      wait.tabIndex = -1;
+      wait.setAttribute('role', 'status');
+      retry.after(wait);
+      wait.focus({preventScroll: true});
+      wait.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    }, true);
     document.addEventListener('focusout', e => {
       // The phone's character switch disappears when both columns fit.
       const tab = e.target;
@@ -1536,7 +1601,13 @@
       'mc-drop': 'mc-undrop', 'mc-undrop': 'mc-drop'
     }[act];
     let selector;
-    if (pair) {
+    if (previous.id === 'z-model-wait') {
+      selector = $('[data-act="m3d-retry"]:enabled', main);
+      if (!selector && previous.closest('.wd-storyhair')) {
+        selector = $('.wd-storyhair h3', main);
+        if (selector) selector.tabIndex = -1;
+      }
+    } else if (pair) {
       selector = attr('act', pair) + attr('feature', feature) + attr('value', value) +
         attr('group', group) + attr('line', line) + attr('id', id);
       if (act.startsWith('ga-up-car-')) selector += attr('key', previous.dataset.key);
@@ -1608,6 +1679,6 @@
       });
     } else target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
-  window.SGZema = {connect, draw, refresh, revealStudioTab, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
+  window.SGZema = {connect, draw, refresh, revealStudioTab, keepPresetFields, presetFeedback, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
     modelsChanged: () => board?.modelsChanged(), presentationFold: e => foldState.has(e)};
 })();

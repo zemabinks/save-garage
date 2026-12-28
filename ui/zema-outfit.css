@@ -277,6 +277,15 @@
   flex-flow: row wrap; align-items: flex-start; gap: .45rem .15rem;
 }
 :root[data-z-outfit] .wdx-root .wdx-looks-body > * { width: 100%; }
+/* The phone sheet has its own scroll area between the handle and tabs.
+   Page header and footer offsets can exceed its entire visible height. */
+:root[data-z-outfit] #main [data-wdx-layout=phone] .wdx-looks {
+  & :is(button, input, select, textarea, label) { scroll-margin-block: .3rem; }
+  & .wdx-lk-check input { scroll-margin-block: .9rem; }
+  /* Focus the whole tag, including when its text wraps. */
+  & label.wdx-lk-chip { position: relative; }
+  & .wdx-lk-chip input { inset: 0; inline-size: 100%; block-size: 100%; margin: 0; cursor: pointer; }
+}
 /* A wrapped toolbar can fill most of the half-height drawer. Let it
    scroll away so each outfit and its actions can be seen together. */
 @media (max-height: 760px) {

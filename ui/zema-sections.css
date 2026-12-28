@@ -765,6 +765,15 @@
 /* Saved presets have four actions. Give the name and vehicle a full
    line even when a translated action needs to wrap. */
 :root[data-design="zema"] .st[data-st] {
+  & [data-st-preset-car] {
+    flex-wrap: wrap; scroll-margin-block: .35rem;
+    & input { flex: 1 1 7rem; border-radius: 0; }
+    & .z-preset-result {
+      flex: 1 1 100%; margin: 0; padding: .38rem .55rem;
+      border-inline-start: .2rem solid var(--sg-text-accent); background: var(--z-menu-top);
+      color: var(--sg-text-1); font-size: var(--sg-text-small); line-height: 1.35; overflow-wrap: anywhere;
+    }
+  }
   & .st-mg-on:has(> .st-pre-b [data-library]) {
     flex-direction: column; align-items: stretch; min-width: 0; container-type: inline-size;
     & .st-row-n { flex: none; overflow-wrap: anywhere; }
@@ -883,11 +892,20 @@
     @media (min-width: 445px) {
       & .st-top .st-count { order: -3; flex: 0 1 auto; }
     }
-    & .st-view > .st-toast {
-      top: auto; bottom: 3.75rem; width: max-content; max-width: calc(100% - 1rem);
-      padding: .3rem .55rem; background: var(--z-menu-top); border-radius: 0;
-      & span { white-space: normal; overflow-wrap: anywhere; }
-      & button { min-height: 2.75rem; flex: none; }
+    /* Share the camera strip with Undo. A floating notice can cover the
+       entire vehicle when a parts list leaves a short preview. */
+    & .st-view:has(> .st-toast) {
+      display: grid; grid-template-columns: minmax(3rem, 1fr) fit-content(76%);
+      grid-template-rows: minmax(0, 1fr) auto; gap: .3rem; padding: 0 .4rem .4rem;
+      & .st-stage { grid-area: 1 / 1 / 2 / -1; position: relative; inset: auto; min-width: 0; min-height: 0; }
+      & .st-cams { grid-area: 2 / 1; position: relative; inset: auto; max-width: 100%; align-self: center; }
+      & .st-toast {
+        grid-area: 2 / 2; position: relative; inset: auto; transform: none; animation: none;
+        max-width: 100%; max-height: 5.25rem; overflow: auto; padding: .1rem .25rem .1rem .5rem;
+        background: var(--z-menu-top); border-radius: 0; box-shadow: none;
+        & span { white-space: normal; overflow-wrap: anywhere; }
+        & button { min-height: 2.75rem; flex: none; }
+      }
     }
     /* The global search, part filter and preview warning can all precede
        the current finish. Keep a complete choice below them when the

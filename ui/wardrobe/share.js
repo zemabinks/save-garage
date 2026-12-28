@@ -94,6 +94,7 @@ export function create(ctx = {}) {
   const engine = () => !!(typeof host.api === 'function' && !host.demo && host.file?.());
   const offs = [];
   let el = null, dlg = null, tab = 'share', opener = null, oe = null, live = '';
+  let notice = null;
   // the sheet's state: the card picture (a blob and its URL), the import's text and result
   const S = {blob: null, url: '', making: 0, stale: true, cardFailed: false, text: '', raw: '', res: null, busy: false, timer: 0};
 
@@ -491,6 +492,8 @@ export function create(ctx = {}) {
     // The remake button is disabled while rendering. Keep keyboard focus on
     // the status and return only if the user hasn't moved to another control.
     const zema = document.documentElement.dataset.design === 'zema';
+    if (!zema || tab !== 'share') notice = null;
+    else if (notice?.text) showNotice();
     const back = focus || (zema && at?.matches('.wdx-share-wait') ? 'remake' : key);
     const el2 = back === 'in' ? dlg.querySelector('[data-wdx-share-in]') : back === 'msg' ? dlg.querySelector('[data-wdx-share-msg]')
       : back ? dlg.querySelector(`[data-wdx-share-act="${back}"], [data-wdx-share-tab="${back}"]`) : null;
@@ -500,9 +503,37 @@ export function create(ctx = {}) {
         status.tabIndex = -1;
         status.focus({preventScroll: true});
       }
+    } else if (zema && back === 'msg' && el2) {
+      // The result is below the import form in short windows.
+      el2.focus({preventScroll: true});
+      el2.scrollIntoView({block: 'nearest', inline: 'nearest'});
     } else el2?.focus({preventScroll: true});
   }
-  function say(text) { live = text; const p = dlg?.querySelector('[data-wdx-share-live]'); if (p) p.textContent = text; }
+  function say(text, request) {
+    // A previous clipboard request can settle after switching tabs or closing.
+    if (request && (request !== notice || !dlg?.open)) return false;
+    live = text;
+    const p = dlg?.querySelector('[data-wdx-share-live]');
+    if (p) p.textContent = text;
+    if (request) {
+      request.text = text;
+      showNotice();
+    }
+    return true;
+  }
+  // Also show Zema's result beside its control, including after a card redraw.
+  // The existing status above remains the single screen reader announcement.
+  function showNotice() {
+    const button = dlg.querySelector('[data-wdx-share-act="' + notice.name + '"]');
+    const group = button?.closest('.wdx-share-way, figcaption');
+    if (!group) return;
+    const result = document.createElement('span');
+    result.className = 'wdx-share-feedback';
+    result.setAttribute('aria-hidden', 'true');
+    result.textContent = notice.text;
+    group.append(result);
+    if (document.activeElement === button) result.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  }
   // a fresh picture for the card (one at a time; the newest wins)
   async function remake() {
     const run = ++S.making;
@@ -531,6 +562,7 @@ export function create(ctx = {}) {
     if (dlg.open) { draw(); return; }
     opener = document.activeElement;
     live = '';
+    notice = null;
     draw();
     try { dlg.showModal(); } catch { dlg.setAttribute('open', ''); }
     dlg.querySelector(tab === 'import' ? '[data-wdx-share-in]' : '[data-wdx-share-tab="share"]')?.focus({preventScroll: true});
@@ -568,9 +600,12 @@ export function create(ctx = {}) {
   async function act(name, btn) {
     const w = whoNow();
     if (name === 'close') { close(); return; }
+    if (notice) dlg.querySelector('.wdx-share-feedback')?.remove();
+    notice = document.documentElement.dataset.design === 'zema' && name.startsWith('copy-') ? {name} : null;
+    const request = notice;
     if (name === 'copy-code' || name === 'copy-link') {
       const ok = await copyText(name === 'copy-code' ? code(w) : url(w));
-      say(ok ? (name === 'copy-code' ? W.codeCopied : W.linkCopied) : W.copyFail);
+      if (!say(ok ? (name === 'copy-code' ? W.codeCopied : W.linkCopied) : W.copyFail, request)) return;
       if (ok) flash(btn);
       if (!ok) dlg?.querySelector(name === 'copy-code' ? 'textarea[data-wdx-share-sel]' : 'input[data-wdx-share-sel]')?.select();
       return;
@@ -580,7 +615,7 @@ export function create(ctx = {}) {
     if (name === 'copy-pic' && S.blob) {
       let ok = false;
       try { if (typeof ClipboardItem === 'function' && navigator.clipboard?.write) { await navigator.clipboard.write([new ClipboardItem({'image/png': S.blob})]); ok = true; } } catch { ok = false; }
-      say(ok ? W.picCopied : W.picFail);
+      if (!say(ok ? W.picCopied : W.picFail, request)) return;
       if (ok) flash(btn);
       return;
     }

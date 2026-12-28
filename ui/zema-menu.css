@@ -845,6 +845,9 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & .cm-provider { border: 0; border-radius: 0; background: var(--z-rail-bg); }
   & .cm-progress progress { accent-color: var(--sg-text-accent); }
 }
+:root[data-design=zema] .z-model-wait {
+  display: inline-block; margin-inline-start: .65rem; color: var(--sg-text-1); scroll-margin-block: 1rem;
+}
 :root[data-design=zema] dialog.wdx-share {
   & .wdx-share-box { grid-template-columns: minmax(0, 1fr); gap: 1.15rem; }
   & :is(.wdx-share-head,.wdx-share-tabs,.wdx-share-grid,.wdx-share-way,.wdx-share-field) { min-width: 0; }
@@ -863,6 +866,12 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & :is(.wdx-share-in, .wdx-share-val, .wdx-share-warn, .wdx-share-img) { border-radius: 0; }
   & :is(.wdx-share-note, .wdx-share-why, .wdx-share-warn, .wdx-share-list) { font-size: .96rem; line-height: 1.48; }
   & .wdx-share-list { padding: .85rem; background: var(--z-panel); }
+  & [data-wdx-share-msg] { border-radius: 0; scroll-margin-block: .75rem; }
+  & .wdx-share-feedback {
+    flex: 1 0 100%; padding: .48rem .7rem; border-inline-start: .2rem solid var(--sg-text-accent);
+    background: var(--z-panel); color: var(--sg-text-1); font-size: .96rem; line-height: 1.4;
+    overflow-wrap: anywhere; scroll-margin-block: .6rem;
+  }
 }
 :root[data-design=zema] dialog.history-dialog {
   width: min(46rem, 95vw);

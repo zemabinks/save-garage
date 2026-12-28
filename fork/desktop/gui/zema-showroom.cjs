@@ -187,7 +187,14 @@ module.exports = async function check(start, browser, base) {
   await page.locator('.st [data-act=st-chpick][data-w="1302"]').press('Enter');
   const receipt = page.locator('.st .st-toast');
   assert(await receipt.locator('span').evaluate(t => t.scrollWidth <= t.clientWidth + 1),
-    'Keep the changed part name readable above the mobile camera controls');
+    'Keep the changed part name readable beside the mobile camera controls');
+  assert(await receipt.evaluate(t => {
+    const box = t.getBoundingClientRect();
+    const view = t.parentElement.querySelector('.st-stage').getBoundingClientRect();
+    const controls = t.parentElement.querySelector('.st-cams').getBoundingClientRect();
+    return box.top >= view.bottom - 1 && controls.width >= 44 &&
+      (box.left >= controls.right || box.right <= controls.left);
+  }), 'Keep the mobile preview and camera controls clear of the notification');
   assert(await receipt.locator('[data-act=st-undo]').evaluate(onScreen, false), 'Keep Undo clear of the mobile toolbar');
   await back.press('Enter');
   await finishRow.press('Enter');
@@ -290,6 +297,23 @@ module.exports = async function check(start, browser, base) {
   assert.equal(await remove.count(), 0);
   assert.equal(await page.locator('.st [data-act=st-cat][data-cat=merge]').evaluate(b => b === document.activeElement), true,
     'Removing the final favourite must return focus to the current section');
+  // In a short window the camera receipt scrolls away. Keep malformed
+  // codes and the reason for rejection at the field where they can be fixed.
+  await camera(520,420);
+  await page.locator('.st [data-act=st-cat][data-cat=presets]').press('Enter');
+  const code = page.locator('.st [data-st-pre-in]');
+  const importCode = page.locator('.st [data-act=st-pre-import]');
+  await code.fill('bad-preset');
+  await importCode.press('Enter');
+  await page.locator('.st .st-pre-f [role=alert], .st .st-toast').filter({hasText: /preset code/i}).first().waitFor();
+  assert.equal(await code.inputValue(), 'bad-preset', 'Keep the rejected preset for correction');
+  const problem = page.locator('.st .st-pre-f [role=alert]');
+  assert(await problem.evaluate(onScreen, false), 'Show the reason in the current panel');
+  assert(await importCode.evaluate(onScreen, true), 'Stay on the visible preset import action');
+  assert.equal(await code.getAttribute('aria-invalid'), 'true');
+  await code.fill('correcting');
+  assert.equal(await problem.count(), 0);
+  assert.equal(await code.getAttribute('aria-invalid'), null);
   await finish();
   return {sameRecord:true, installedAgain:true, privateBuffersFreed:true, reducedMotion:true};
 };

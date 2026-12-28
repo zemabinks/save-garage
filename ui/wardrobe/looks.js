@@ -809,7 +809,8 @@ export function create(ctx = {}) {
     if (edit && edited !== undefined && edit.dataset.wdxLkRename === rename.dataset.wdxLkRename)
       edit.querySelector('[data-wdx-lk-newname]').value = edited;
     const zema = act && body.closest?.(':root[data-z-outfit]');
-    if (keep || (zema && rename?.contains(act))) {
+    const saved = zema && act.closest?.('[data-wdx-lk-saved]')?.dataset.wdxLkSaved;
+    if (keep || saved || (zema && rename?.contains(act))) {
       let x = keep && body.querySelector(keep);
       // The active button changes identity twice during picture generation.
       // Return to the same shelf, without taking focus back from another field.
@@ -821,26 +822,37 @@ export function create(ctx = {}) {
       }
       // A completed or cancelled action can remove its own button. Follow
       // the same card or its Undo action only while it still owns focus.
-      const next = !x && zema && lookFocusAfterRedraw(act);
+      const next = !x && zema && lookFocusAfterRedraw(act, saved);
       if (next) {
         next.focus({preventScroll: true});
-        next.scrollIntoView({block: 'center', inline: 'nearest'});
+        // Scroll only the Looks rail. Centering the entire page hides the editor
+        // heading, and a tall portrait can push its caption below a short drawer.
+        const rail = next.closest('.wdx-looks');
+        if (rail) {
+          const actions = body.querySelector('.wdx-lk-acts');
+          const inset = actions && getComputedStyle(actions).position === 'sticky' ? actions.offsetHeight : 0;
+          const room = rail.clientHeight - inset;
+          const caption = saved && next.querySelector('.wdx-lk-name');
+          const rect = (caption && next.offsetHeight > room ? caption : next).getBoundingClientRect();
+          rail.scrollTop += rect.top - rail.getBoundingClientRect().top - inset + (rect.height - room) / 2;
+        }
       } else {
         x?.focus({preventScroll: true});
         if (typed) x?.setSelectionRange?.(...typed);
       }
     }
   }
-  function lookFocusAfterRedraw(act) {
+  function lookFocusAfterRedraw(act, saved) {
     const action = act.dataset.wdxLkAct;
     const find = name => body.querySelector('[data-wdx-lk-act="' + name + '"]');
     if (action === 'panel-close') return find(act.closest('form') ? 'save-open' : 'roll-open');
     if (action === 'delete') return find('undo-delete');
     if (action === 'rename') return body.querySelector('[data-wdx-lk-newname]');
-    if (action === 'undo-delete' || act.closest('[data-wdx-lk-rename]')) {
-      const id = act.dataset.wdxLkRestore || act.closest('[data-wdx-lk-id]')?.dataset.wdxLkId;
+    if (saved || action === 'undo-delete' || act.closest('[data-wdx-lk-rename]')) {
+      const id = saved || act.dataset.wdxLkRestore || act.closest('[data-wdx-lk-id]')?.dataset.wdxLkId;
+      const target = saved ? 'wear' : 'more-tools';
       const shelf = body.querySelector('[data-wdx-lk-sec="mine"]');
-      return shelf?.querySelector('[data-wdx-lk-id="' + CSS.escape(id) + '"] [data-wdx-lk-act="more-tools"]')
+      return shelf?.querySelector('[data-wdx-lk-id="' + CSS.escape(id) + '"] [data-wdx-lk-act="' + target + '"]')
         || shelf?.querySelector('[data-wdx-lk-act="open"]');
     }
     return null;
@@ -943,7 +955,12 @@ export function create(ctx = {}) {
       e.preventDefault();
       const nm = f.querySelector('[data-wdx-lk-name]')?.value || '', tags = [...f.querySelectorAll('[data-wdx-lk-newtag]:checked')].map(x => x.value);
       const id = saveLook(nm, {tags});
-      if (id) { view.panel = null; view.open = 'mine'; ctx.prefs?.set('looks.open', 'mine'); emit('announce', {text: 'Saved to My looks.'}); draw(); }
+      if (id) {
+        // Only follow the submitted form while it still owns focus at redraw.
+        if (body.closest?.(':root[data-z-outfit]')) f.dataset.wdxLkSaved = id;
+        view.panel = null; view.open = 'mine'; ctx.prefs?.set('looks.open', 'mine');
+        emit('announce', {text: 'Saved to My looks.'}); draw();
+      }
     } else if (f.dataset?.wdxLkRename) {
       e.preventDefault();
       const id = f.dataset.wdxLkRename;

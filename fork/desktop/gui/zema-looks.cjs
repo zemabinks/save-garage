@@ -23,7 +23,7 @@ module.exports = async function verifyLooks(page) {
       outfit: {who, pieces: [Store.piece(i ? '12345678' : 'abcdef01')]}
     }));
     const memory = new Map([[Looks.KEYS.looks, JSON.stringify({v: 1, looks})]]);
-    const loads = [];
+    const loads = [], prefs = new Map([['looks.open', 'mine']]);
     bus.on('look:wear', ({look}) => {
       loads.push([store.get().who, look.who]);
       store.commit(look.outfit, {label: 'Loaded a look', who: look.who});
@@ -32,7 +32,7 @@ module.exports = async function verifyLooks(page) {
     const rail = Looks.create({
       store, bus, signal: controller.signal,
       local: {getItem: k => memory.get(k), setItem: (k, v) => memory.set(k, v)},
-      prefs: {get: (k, fallback) => k === 'looks.open' ? 'mine' : fallback},
+      prefs: {get: (k, fallback) => prefs.get(k) ?? fallback, set: (k, v) => prefs.set(k, v)},
       async setWho(who) {
         store.set({who});
         bus.emit('char:change', {who});
@@ -90,7 +90,18 @@ module.exports = async function verifyLooks(page) {
       await rendered();
       const restored = root.querySelector('[data-wdx-lk-name]');
       const form = [restored.value, restored.selectionStart, restored.selectionEnd, document.activeElement === restored];
-      return {before, combined, early, worn, loads, undo: !!undo, retained, after: cards(), form, focus};
+      const after = cards();
+      app.dataset.zOutfit = 'studio';
+      await rendered();
+      const submit = root.querySelector('[data-wdx-lk-form] [type="submit"]');
+      submit.focus();
+      submit.click();
+      await rendered();
+      const saved = JSON.parse(memory.get(Looks.KEYS.looks)).looks[0];
+      const active = document.activeElement;
+      const savedFocus = [saved.name, active.closest('[data-wdx-lk-id]')?.dataset.wdxLkId === saved.id,
+        active.dataset.wdxLkAct];
+      return {before, combined, early, worn, loads, undo: !!undo, retained, after, form, focus, savedFocus};
     } finally {
       delete app.dataset.zOutfit;
       controller.abort();
@@ -103,6 +114,7 @@ module.exports = async function verifyLooks(page) {
     before: ['mine:lucia'], combined: ['mine:lucia', 'mine:jason'], early: 0,
     worn: 'mine:jason', loads: [['jason', 'jason']], undo: true,
     retained: '00000042', after: ['mine:lucia'], form: ['Draft name', 1, 4, true],
+    savedFocus: ['Draft name', true, 'wear'],
     focus: [
       ['mine:jason', 'more-tools'], ['mine:jason', 'rename field'], ['mine:jason', 'more-tools'],
       ['mine:jason', 'more-tools'], ['', 'undo-delete'], ['mine:jason', 'more-tools'],

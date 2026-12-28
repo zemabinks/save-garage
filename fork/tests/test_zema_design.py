@@ -188,6 +188,47 @@ keepOutfitNotice()();  // the edited slot is no longer visible
 assert.deepEqual(calls, []);
 """], check=True, timeout=30)
 
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_share_feedback_stays_with_latest_copy(self):
+        source = (UI / 'wardrobe/share.js').read_text(encoding='utf-8')
+        helper = source[source.index('  function say('):source.index('  // a fresh picture for the card')]
+        subprocess.run(['node', '-e', helper + r"""
+const assert = require('node:assert/strict');
+const status = {}, notes = [];
+const document = {createElement() {
+  return {setAttribute(k, v) { this[k] = v; }, scrollIntoView() { this.revealed = true; }};
+}};
+const group = {append(x) { notes.push(x); }};
+const button = {closest() { return group; }};
+const dlg = {open: true, querySelector(q) {
+  if (q === '[data-wdx-share-live]') return status;
+  if (q === '[data-wdx-share-act="copy-code"]') return button;
+}};
+let live = '', notice = null;
+say('Default', null);
+assert.equal(status.textContent, 'Default');
+assert.equal(notes.length, 0);
+document.activeElement = button;
+const earlier = {name: 'copy-pic'};
+notice = {name: 'copy-code'};
+say('Try again', notice);
+assert.equal(notes.length, 1);
+assert.equal(notes[0].textContent, 'Try again');
+assert.equal(notes[0]['aria-hidden'], 'true');
+assert.equal(notes[0].revealed, true);
+say('Old result', earlier);
+assert.equal(status.textContent, 'Try again');
+assert.equal(notes.length, 1);
+document.activeElement = {};
+showNotice();  // card completed, so the sheet was rebuilt
+assert.equal(notes[1].textContent, 'Try again');
+assert.equal(notes[1].revealed, undefined);
+dlg.open = false;
+say('Closed', notice);
+assert.equal(status.textContent, 'Try again');
+assert.equal(notes.length, 2);
+"""], check=True, timeout=30)
+
     def test_browser(self):
         destination = os.environ.get('FORK_SYNC_OUTPUT')
         evidence = Path(destination) / 'paired-ui.json' if destination else None
