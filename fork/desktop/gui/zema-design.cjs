@@ -79,6 +79,8 @@ async function run(base) {
       }
       return route.continue();
     });
+    progress('Switch downloads');
+    await require('./switch-downloads.cjs')(browser, local);
     progress('Plate previews');
     await require('./plate-previews.cjs')(context, local);
     const load = async () => {

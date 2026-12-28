@@ -437,6 +437,19 @@
     populateHome(c);
   }
 
+  // Only surface routes that exist for the current console. The Download
+  // shortcut navigates to the step, never to its transfer button.
+  const downloadStep = () => $('#route .step:is([data-view="download"],[data-xbox-go="download"])', mast);
+  function saveShortcuts() {
+    const route = downloadStep();
+    const picker = $('details[data-keep="otherSave"]', main);
+    const close = $('.edit-local [data-act="local-close"]', main);
+    const download = $('.z-download', foot);
+    download.hidden = !route || route.disabled;
+    $('.z-other-save', foot).hidden = !picker;
+    $('.z-close-file', foot).hidden = !close || close.disabled || !!window.SG_EDITOR_EXAMPLE;
+  }
+
   function buildFrame() {
     stage = make('div', 'z-stage');
     stage.setAttribute('aria-hidden', 'true');
@@ -451,7 +464,9 @@
     const menu = action('Menu', 'z-menu', 'M');
     menu.setAttribute('aria-controls', 'mast');
     menu.setAttribute('aria-expanded', 'false');
-    foot.append(info, action('This save', 'z-this', '↓'), back, find, menu);
+    foot.append(info, action('This save', 'z-this', '↓'), back,
+      action(tr('Download'), 'z-download'), action(tr('Open another save'), 'z-other-save'),
+      action(tr('Close the file'), 'z-close-file'), find, menu);
     body.append(stage, foot);
     adapt();
     const close = action('Close', 'z-close', 'Esc');
@@ -895,6 +910,7 @@
     context = c;
     if (!active) buildFrame();
     else if (drawer) showMenu(false, false);
+    saveShortcuts();
     active = true;
     board?.destroy();
     board = null;
@@ -1393,6 +1409,25 @@
       if (top + height > bottom) window.scrollBy({top: top + height - bottom, behavior: 'instant'});
     });
     if (!b || !active) return;
+    if (b.matches('.z-download')) {
+      downloadStep()?.click();
+      return;
+    }
+    if (b.matches('.z-other-save')) {
+      const picker = $('details[data-keep="otherSave"]', main);
+      if (picker) {
+        picker.open = true;
+        const list = $('[data-local-recent]', picker) || picker;
+        list.tabIndex = -1;
+        list.focus({preventScroll: true});
+        list.scrollIntoView({block: 'start', behavior: 'instant'});
+      }
+      return;
+    }
+    if (b.matches('.z-close-file')) {
+      $('.edit-local [data-act="local-close"]', main)?.click();
+      return;
+    }
     if (b.matches('.z-save, .z-this')) { showSave(); return; }
     if (b.matches('.z-full')) {
       fullTab = fullTab ? '' : context.tab;

@@ -39235,7 +39235,12 @@
         if (why && !confirm(T(`${why} Sending it replaces every GTA VI save on the PS5 with the versions from that download. Open it?`) + '\n' + dateOf(id.split('/')[0]))) return;
         if (dirtySlots(st).length && !confirm(T('Open another save? Edits you haven’t saved here are lost.'))) return;
         api('/api/open-history', {session: id}).then(next => { returnTarget = null; S.returnSession = null; S.manualView = 'edit'; S.mainKey = ''; onState(next);
-          if (returnFile) autoPackReturn(next); }).catch(pickError);      // sendloop-162: a file waiting goes into the same save
+          if (returnFile) autoPackReturn(next);
+          else if (document.documentElement.hasAttribute('data-z-view')) {
+            main.focus({preventScroll: true});
+            window.scrollTo({top: 0, behavior: 'instant'});
+          }
+        }).catch(pickError);      // sendloop-162: a file waiting goes into the same save
         return;
       }
       const box = b.closest('li')?.querySelector('[data-backup-slots]');      // before a PS5 is chosen: its saves, to open one on its own
@@ -39265,6 +39270,7 @@
       // 1.60.0 (nostory-160): edits saved and not sent: a player who deleted the PS5's save sends them, never downloads
       if (S.state?.hasSession && S.state.readyToUpload && !S.state.localEdit
         && !confirm(T('Your saved edits haven’t been sent to the PS5 yet. If you already deleted the GTA VI save on your PS5, don’t download: send your edits from Send back. Download anyway?'))) return;
+      if (dirtySlots(S.state).length && !confirm(T('Open another save? Edits you haven’t saved here are lost.'))) return;
       act('/api/download', {reuse: S.reuse === true}); return;
     }
     if (a === 'open-kept') {                     // the download to send instead (keptCard): opened on the Send back step

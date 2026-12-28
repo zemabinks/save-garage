@@ -49,6 +49,7 @@ Allow about **10 GiB free** for a fresh installation. The ZIP is 3.35 GiB and th
 ## What’s new in 1.69.1-dev.2
 
 - **Zema Design** is available in **Colours**. Switch back to **Default** there at any time.
+- **Switch saves** from the Zema home screen. Choose **Download** to return to the console transfer screen or **Open another save** to see earlier PS5 downloads. If you opened a standalone file, use **Close the file** first.
 - **Garage** keeps your selection and keyboard focus while the vehicle list loads. Studio adds a workshop view and a simple background.
 - **Studio → Paint** shows individual paint layers, swatches and searchable part names. On supported models you can see which panels share a colour before changing it.
 - **Outfit Editor** keeps your latest choices when you switch characters or quality while models are loading.

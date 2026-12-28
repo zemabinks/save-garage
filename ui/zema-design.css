@@ -217,6 +217,12 @@
   color: inherit; background: transparent; border: 0; padding: .35rem 0; cursor: pointer;
   display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.65rem;
 }
+.z-foot button[hidden] { display: none; }
+:root[data-z-view] .z-foot:has(.z-other-save:not([hidden]), .z-download:not([hidden]), .z-close-file:not([hidden])) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.z-foot :is(.z-other-save, .z-download, .z-close-file) { overflow-wrap: anywhere; }
 .z-foot button:hover, .z-parent:hover { color: var(--sg-text-accent); }
 .z-foot kbd, .z-close kbd {
   font: 640 .73rem/1.2 var(--sg-font-text); text-transform: none; text-align: center;

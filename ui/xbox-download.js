@@ -307,6 +307,8 @@
     if(action==='kept-more'){keptMore=true;bridge.refresh();return;}
     if(action==='put-back'){await putBack(data?.keptId);return;}
     if(!CLOUD_ACTIONS.includes(action))return;
+    if(action==='download'&&cloud().editorActive&&bridge?.hasDrafts?.()
+      &&!window.confirm(T('Open another save? Edits you haven’t saved here are lost.')))return;
     // the key file is downloaded by Download the key file, and by Download format keys and open editor when it is missing
     const fetchesKeys = action==='keys' || (action==='editor'&&!cloud().keys);
     requestPending=true;message='';failure=null;lastAction=action;bridge.refresh();
