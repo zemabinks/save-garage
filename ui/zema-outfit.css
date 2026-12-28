@@ -1,6 +1,28 @@
 /* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE.
    The same three independently mounted Wardrobe regions share one stage.
    No duplicate editor, camera, canvas, drag targets or draft. */
+/* Put backup results above the work area. Both editors place the import
+   field and its button at the bottom of the open favourites panel. */
+:root[data-design=zema]:has(.wdx-lk-backup[open], .w3e-favbk[open]) #toast:not(.pb-toast) {
+  top: calc(env(safe-area-inset-top, 0px) + .75rem); bottom: auto;
+  max-height: 36dvh; overflow-y: auto;
+}
+/* Leave room for the keyboard outline around the backup actions. */
+:root[data-z-outfit] .wdx-lk-backup[open] {
+  padding-inline: .5rem;
+  & > .wdx-lk-row { margin-block: .5rem; gap: .5rem; }
+}
+@media (max-width: 760px) {
+  /* Leave the character switch available while an error waits for dismissal. */
+  :root[data-z-outfit]:has(.wdx-lk-backup[open]) #toast:not(.pb-toast) {
+    top: calc(env(safe-area-inset-top, 0px) + 6.25rem);
+    @media (max-height: 32rem) {
+      top: calc(env(safe-area-inset-top, 0px) + 3.75rem);
+      inset-inline: max(1rem, 18vw);
+      padding: .25rem .5rem;
+    }
+  }
+}
 :root[data-z-outfit] {
   --z-room: #17111c;
   --z-booth: rgb(21 17 26 / .84);

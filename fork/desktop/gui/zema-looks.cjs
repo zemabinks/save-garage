@@ -101,7 +101,21 @@ module.exports = async function verifyLooks(page) {
       const active = document.activeElement;
       const savedFocus = [saved.name, active.closest('[data-wdx-lk-id]')?.dataset.wdxLkId === saved.id,
         active.dataset.wdxLkAct];
-      return {before, combined, early, worn, loads, undo: !!undo, retained, after, form, focus, savedFocus};
+      root.querySelector('[data-wdx-lk-sec="favs"] [data-wdx-lk-act="open"]').click();
+      await rendered();
+      root.querySelector('[data-wdx-lk-act="backup"]').click();
+      const paste = () => root.querySelector('[data-wdx-lk-favtext]');
+      const importResults = [];
+      for (const text of ['incomplete', JSON.stringify({format: 'save-garage-favourites', v: 1,
+        pieces: [{id: '12345678', who: 'jason'}], looks: []})]) {
+        paste().value = text;
+        const button = root.querySelector('[data-wdx-lk-act="fav-import"]');
+        button.focus();
+        button.click();
+        await rendered();
+        importResults.push([paste().value, document.activeElement.dataset.wdxLkAct]);
+      }
+      return {before, combined, early, worn, loads, undo: !!undo, retained, after, form, focus, savedFocus, importResults};
     } finally {
       delete app.dataset.zOutfit;
       controller.abort();
@@ -115,6 +129,7 @@ module.exports = async function verifyLooks(page) {
     worn: 'mine:jason', loads: [['jason', 'jason']], undo: true,
     retained: '00000042', after: ['mine:lucia'], form: ['Draft name', 1, 4, true],
     savedFocus: ['Draft name', true, 'wear'],
+    importResults: [['incomplete', 'fav-import'], ['', 'fav-import']],
     focus: [
       ['mine:jason', 'more-tools'], ['mine:jason', 'rename field'], ['mine:jason', 'more-tools'],
       ['mine:jason', 'more-tools'], ['', 'undo-delete'], ['mine:jason', 'more-tools'],

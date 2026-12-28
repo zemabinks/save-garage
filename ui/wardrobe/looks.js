@@ -787,7 +787,9 @@ export function create(ctx = {}) {
     // A picture, a catalogue update or a design switch may finish while
     // someone is typing. Capture the live form just before replacement.
     const act = typeof document !== 'undefined' ? document.activeElement : null;
-    const keep = act && body.contains(act) ? focusKey(act) : null;
+    const zema = act && body.closest?.(':root[data-z-outfit]');
+    const paste = zema && body.querySelector('[data-wdx-lk-favtext]');
+    const keep = paste && paste === act ? '[data-wdx-lk-favtext]' : act && body.contains(act) ? focusKey(act) : null;
     const typed = keep && act.matches('input[type="search"], input[type="text"]') ?
       [act.selectionStart, act.selectionEnd] : null;
     const save = body.querySelector('[data-wdx-lk-name]')?.value;
@@ -808,7 +810,9 @@ export function create(ctx = {}) {
     const edit = body.querySelector('[data-wdx-lk-rename]');
     if (edit && edited !== undefined && edit.dataset.wdxLkRename === rename.dataset.wdxLkRename)
       edit.querySelector('[data-wdx-lk-newname]').value = edited;
-    const zema = act && body.closest?.(':root[data-z-outfit]');
+    // A successful import clears the textarea. Keep it through a rejected
+    // paste, a duplicate or a late picture update in this same drawer.
+    if (paste) body.querySelector('[data-wdx-lk-favtext]')?.replaceWith(paste);
     const saved = zema && act.closest?.('[data-wdx-lk-saved]')?.dataset.wdxLkSaved;
     if (keep || saved || (zema && rename?.contains(act))) {
       let x = keep && body.querySelector(keep);
@@ -823,22 +827,22 @@ export function create(ctx = {}) {
       // A completed or cancelled action can remove its own button. Follow
       // the same card or its Undo action only while it still owns focus.
       const next = !x && zema && lookFocusAfterRedraw(act, saved);
-      if (next) {
-        next.focus({preventScroll: true});
+      const target = next || x;
+      target?.focus({preventScroll: true});
+      if (x && typed) x.setSelectionRange?.(...typed);
+      // Imported pieces appear above the button that submitted them.
+      if (next || (zema && x?.dataset.wdxLkAct === 'fav-import')) {
         // Scroll only the Looks rail. Centering the entire page hides the editor
         // heading, and a tall portrait can push its caption below a short drawer.
-        const rail = next.closest('.wdx-looks');
+        const rail = target.closest('.wdx-looks');
         if (rail) {
           const actions = body.querySelector('.wdx-lk-acts');
           const inset = actions && getComputedStyle(actions).position === 'sticky' ? actions.offsetHeight : 0;
           const room = rail.clientHeight - inset;
-          const caption = saved && next.querySelector('.wdx-lk-name');
-          const rect = (caption && next.offsetHeight > room ? caption : next).getBoundingClientRect();
+          const caption = saved && target.querySelector('.wdx-lk-name');
+          const rect = (caption && target.offsetHeight > room ? caption : target).getBoundingClientRect();
           rail.scrollTop += rect.top - rail.getBoundingClientRect().top - inset + (rect.height - room) / 2;
         }
-      } else {
-        x?.focus({preventScroll: true});
-        if (typed) x?.setSelectionRange?.(...typed);
       }
     }
   }
