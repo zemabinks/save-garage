@@ -1,6 +1,28 @@
 /* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE.
    The same three independently mounted Wardrobe regions share one stage.
    No duplicate editor, camera, canvas, drag targets or draft. */
+/* Put backup results above the work area. Both editors place the import
+   field and its button at the bottom of the open favourites panel. */
+:root[data-design=zema]:has(.wdx-lk-backup[open], .w3e-favbk[open]) #toast:not(.pb-toast) {
+  top: calc(env(safe-area-inset-top, 0px) + .75rem); bottom: auto;
+  max-height: 36dvh; overflow-y: auto;
+}
+/* Leave room for the keyboard outline around the backup actions. */
+:root[data-z-outfit] .wdx-lk-backup[open] {
+  padding-inline: .5rem;
+  & > .wdx-lk-row { margin-block: .5rem; gap: .5rem; }
+}
+@media (max-width: 760px) {
+  /* Leave the character switch available while an error waits for dismissal. */
+  :root[data-z-outfit]:has(.wdx-lk-backup[open]) #toast:not(.pb-toast) {
+    top: calc(env(safe-area-inset-top, 0px) + 6.25rem);
+    @media (max-height: 32rem) {
+      top: calc(env(safe-area-inset-top, 0px) + 3.75rem);
+      inset-inline: max(1rem, 18vw);
+      padding: .25rem .5rem;
+    }
+  }
+}
 :root[data-z-outfit] {
   --z-room: #17111c;
   --z-booth: rgb(21 17 26 / .84);
@@ -19,6 +41,106 @@
   background: transparent; box-shadow: none; border: 0;
 }
 :root[data-z-outfit] .wdx-host { order: -1; min-inline-size: 0; }
+/* Keep the sliding drawer inside the editor without creating a scroll
+   container for its sticky controls. */
+:root[data-z-outfit] .wdx-shell[data-wdx-layout=tablet] {
+  overflow-x: clip;
+  /* Browse needs 440px inside the drawer for categories beside the results.
+     A stacked category list can fill the whole drawer on short screens. */
+  &:not([data-wdx-quick=true]) .wdx-side {
+    inline-size: min(36rem, 76%); margin: .25rem; padding: .4rem;
+    gap: .45rem; border-radius: 0; scroll-margin-block-end: calc(var(--wdx-foot-h, 4rem) + .4rem);
+  }
+  &[data-wdx-drawer=true]:not([data-wdx-quick=true]) { --wdx-main-h: clamp(28rem, 100dvh - 10rem, 1080px); }
+  /* A 1ms transition on every descendant propagates inherited visibility
+     one level per frame and briefly leaves search unable to take focus. */
+  @media (prefers-reduced-motion: reduce) {
+    & .wdx-side * { transition-property: none; }
+  }
+    & .wdx-drawer-b {
+    grid-auto-flow: column; gap: .38rem; inline-size: auto; padding-inline: .65rem;
+    font: 675 1.1rem/1.1 var(--sg-font-display); font-stretch: 65%; text-transform: uppercase;
+    &::after { content: attr(aria-label); }
+    &[aria-expanded=true] { color: var(--z-ink); background: var(--z-selected); }
+  }
+}
+:root[data-z-outfit]:not([data-cv],[data-theme=light],[data-palette])
+  .wdx-shell[data-wdx-layout=tablet] :is(.wdx-foot, .wdx-side) { background: #17131e; }
+
+:root[data-z-outfit][data-z-medium] .wdx-shell:is([data-wdx-layout=compact],[data-wdx-layout=desktop]):not([data-wdx-full=true],[data-wdx-photo=true],[data-wdx-quick=true]) {
+  --wdx-main-h: clamp(30rem, 100dvh - 16rem, 1080px);
+  & .wdx-side { scroll-margin-block-end: calc(var(--wdx-foot-h, 4rem) + .4rem); }
+  & .wdx-br-srcb { flex-basis: auto; }
+  & .wdx-br-srcb .icon { display: none; }
+}
+:root[data-z-outfit][data-z-medium]:not([data-cv],[data-theme=light],[data-palette])
+  .wdx-shell:is([data-wdx-layout=compact],[data-wdx-layout=desktop]) .wdx-side { background: #17131edf; }
+:root[data-z-outfit] .wdx-shell[data-wdx-layout=tablet],
+:root[data-z-outfit][data-z-medium] .wdx-shell:is([data-wdx-layout=compact],[data-wdx-layout=desktop]) {
+& :is(.wdx-br, .wdx-br-main, .wdx-br-head) { gap: .4rem; }
+  & .wdx-br:has(> .wdx-br-wd:not([hidden])) {
+    display: grid; grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    & > .wdx-br-wd { display: contents; }
+    & .wdx-br-body { grid-column: 1 / -1; }
+    & .wdx-br-srcb {
+      font: 650 1rem/1.1 var(--sg-font-display); font-stretch: 65%; text-transform: uppercase;
+      gap: .28rem; padding-inline: .25rem;
+    }
+  }
+  & .wdx-br-tools { gap: .35rem; }
+  & .wdx-br-tools select { padding-inline-start: .45rem; }
+}
+/* The page header's 8.5rem scroll margin is larger than a whole row of
+   subcategories. The inner lists only need space for the focus outline. */
+:root[data-z-outfit] #main .wdx-br :is(.wdx-br-subs, .wdx-br-cats, .wdx-br-filters) button {
+  scroll-margin-block: .25rem;
+}
+:root[data-z-outfit] .wdx-root .wdx-br {
+  /* This editor already sizes the panel above its own action bar. */
+  block-size: 100%;
+  & :is(.wdx-br-cats, .wdx-br-subs) .wdx-br-chip.wdx-is-on, & .wdx-br-srcb.wdx-is-on {
+    background: var(--z-selected); color: var(--z-ink);
+    & :is(.icon, .wdx-br-n) { color: inherit; }
+  }
+  /* A dropdown below the toolbar is clipped by the virtual grid. Show
+     filters in its place and leave the toggle and Done within reach. */
+  & .wdx-br-main:has(.wdx-br-filters:not([hidden])) {
+    & > .wdx-br-head { flex: 1 1 auto; min-block-size: 0; }
+    & .wdx-br-tools > :not(.wdx-br-fbtn, .wdx-br-count) { display: none; }
+    & :is(.wdx-br-subs, .wdx-br-scroll, .wdx-br-looks, .wdx-br-hint) { display: none; }
+    & .wdx-br-filters {
+      position: static; flex: 1 1 auto; min-block-size: 0; scroll-padding-block-end: 4rem;
+      border-radius: 0; box-shadow: none; border-block-start: 2px solid var(--sg-text-accent);
+    }
+  }
+  @container wdx-br (max-width: 439px) {
+    & .wdx-br-body:has(.wdx-br-filters:not([hidden])) {
+      & .wdx-br-cats { display: none; }
+      & .wdx-br-main { block-size: 100%; }
+      & .wdx-br-filters { max-block-size: none; }
+    }
+  }
+  @container wdx-br (min-width: 440px) {
+    & .wdx-br-main { container: wdx-results / size; }
+    @container wdx-results (max-width: 20rem) {
+      & .wdx-br-head .wdx-br-subs { max-block-size: clamp(2.7rem, 100cqb - 20rem, 10rem); }
+    }
+    & .wdx-br-subs {
+      flex: none; max-block-size: clamp(2.7rem, 100cqb - 17rem, 10rem);
+      overflow-y: auto; padding: .25rem; scroll-padding: .25rem;
+      scrollbar-width: thin;
+    }
+    & .wdx-br-head:not(:has(.wdx-br-filters:not([hidden]))) {
+      flex: 0 0 auto; max-block-size: 60%; overflow-y: auto; scrollbar-width: thin;
+    }
+    & .wdx-br-scroll { flex: 1 1 0; min-block-size: 0; }
+    & .wdx-br-looks { max-block-size: 35%; overflow-y: auto; }
+  }
+}
+:root[data-z-outfit]:not([data-cv],[data-theme=light],[data-palette]) .wdx-shell .wdx-br-fend { background: #292334; }
+/* The callout already supplies its caution mark in the leading gutter. */
+:root[data-design=zema] .callout.cl-lookback > svg[aria-hidden=true] { display: none; }
 :root[data-z-outfit] .nw3-switch {
   padding: .8rem 1rem; background: var(--sg-surface-1); border-inline-start: .2rem solid var(--sg-text-accent);
 }
@@ -49,11 +171,12 @@
 :root[data-z-outfit] .wdx-root :is(.wdx-side-t,.wdx-who-b,.wdx-sb,.wdx-chars-b,.wdx-lk-acts .btn,.wdx-acts .btn) {
   background: var(--sg-surface-2); color: var(--sg-text-1); border: 0; border-radius: 0; box-shadow: none;
 }
-:root[data-z-outfit] .wdx-root :is(.wdx-side-t,.wdx-who-b,.wdx-sb,.wdx-chars-b,.wdx-lk-acts .btn,.wdx-acts .btn):hover:not(:disabled) {
+:root[data-z-outfit] .wdx-root :is(.wdx-side-t,.wdx-who-b,.wdx-sb,.wdx-chars-b,.wdx-lk-acts .btn,.wdx-acts .btn):where(:hover:not(:disabled)) {
   background: var(--sg-surface-3); box-shadow: inset 0 0 0 1px var(--sg-line-2);
 }
-:root[data-z-outfit]:not([data-cv]) .wdx-root :is(.wdx-side-t[aria-selected=true],.wdx-who-b[aria-pressed=true]) {
-  background: #fff; color: #201c28;
+:root[data-z-outfit] .wdx-root :is(.wdx-side-t[aria-selected=true],.wdx-who-b[aria-pressed=true]) {
+  background: var(--z-selected); color: var(--z-ink);
+  & .icon { color: inherit; }
 }
 :root[data-z-outfit]:not([data-cv],[data-theme=light],[data-palette]) .wdx-root
   [data-wdx-write]:enabled:not(.wdx-is-demo,[aria-disabled=true]) {
@@ -76,14 +199,31 @@
   background: linear-gradient(90deg, #0d0a11b8, #0d0a1121 40% 62%, #0d0a11b8),
               url("art/zema-wardrobe.jpg") center 48% / cover no-repeat, var(--z-room);
 }
-:root[data-z-outfit] .wdx-shell[data-wdx-full=true] .wdx-tab {
+/* The editor's own dock sits above the app footer in the embedded view.
+   The stacked Wearing row scrolls with the content on narrow windows. */
+:root[data-z-outfit] .wdx-root .wdx-shell:not([data-wdx-full=true],[data-wdx-photo=true]) {
+  & :is(.wdx-foot, .wdx-wearbox) { inset-block-end: calc(var(--z-footer) + var(--z-pending)); }
+  &:is([data-wdx-layout=phone], [data-wdx-layout=tablet]) .wdx-wearbox { position: static; }
+}
+:root[data-z-outfit] .wdx-shell[data-wdx-layout=phone]:not([data-wdx-full=true], [data-wdx-photo=true], [data-wdx-quick=true]) {
+  grid-template-rows: auto clamp(14rem, 36dvh, 26rem) auto auto;
+}
+@media (max-width: 440px) {
+  :root[data-z-outfit] .wdx-root .wdx-shell[data-wdx-layout=phone] {
+    & .wdx-bar { gap: .25rem; padding-inline: 0; }
+    & .wdx-who-b { padding-inline: .16rem .35rem; gap: .22rem; }
+    & .wdx-tube { inline-size: 1.8rem; block-size: 1.8rem; }
+    & .wdx-bar-end { gap: 0; }
+  }
+}
+:root[data-z-outfit] .wdx-shell .wdx-tab {
   font: 645 .96rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
   min-width: 0; overflow-wrap: anywhere; border-radius: 0;
 }
-:root[data-z-outfit] .wdx-shell[data-wdx-full=true] .wdx-tab[aria-pressed=true] {
+:root[data-z-outfit] .wdx-shell .wdx-tab[aria-pressed=true] {
   color: var(--sg-bg); background: var(--sg-text-1);
 }
-:root[data-z-outfit] .wdx-shell[data-wdx-full=true] .wdx-tab[aria-pressed=true] .icon {
+:root[data-z-outfit] .wdx-shell .wdx-tab[aria-pressed=true] .icon {
   color: inherit; filter: none;
 }
 :root[data-z-outfit] .wdx-root :is(.wdx-lk-acts,.wdx-lk-card,.wdx-lk-tool,.wdx-lk-pic,.wdx-chip) { border-radius: 0; box-shadow: none; }
@@ -159,6 +299,31 @@
   flex-flow: row wrap; align-items: flex-start; gap: .45rem .15rem;
 }
 :root[data-z-outfit] .wdx-root .wdx-looks-body > * { width: 100%; }
+/* The phone sheet has its own scroll area between the handle and tabs.
+   Page header and footer offsets can exceed its entire visible height. */
+:root[data-z-outfit] #main [data-wdx-layout=phone] .wdx-looks {
+  & :is(button, input, select, textarea, label) { scroll-margin-block: .3rem; }
+  & .wdx-lk-check input { scroll-margin-block: .9rem; }
+  /* Focus the whole tag, including when its text wraps. */
+  & label.wdx-lk-chip { position: relative; }
+  & .wdx-lk-chip input { inset: 0; inline-size: 100%; block-size: 100%; margin: 0; cursor: pointer; }
+}
+/* A wrapped toolbar can fill most of the half-height drawer. Let it
+   scroll away so each outfit and its actions can be seen together. */
+@media (max-height: 760px) {
+  :root[data-z-outfit] .wdx-root [data-wdx-layout="phone"] .wdx-lk-acts { position: static; }
+}
+/* At landscape phone heights a 30dvh minimum for the camera left all
+   three drawer stops at the same height. Keep the handle and tabs usable. */
+@media (max-height: 570px) {
+  :root[data-z-outfit] .wdx-shell[data-wdx-full=true][data-wdx-layout=phone]:not([data-wdx-photo=true],[data-wdx-quick=true]) {
+    --wdx-sheet-h: 25dvh;
+    grid-template-rows: auto minmax(min(5.5rem, 19dvh), 1fr) auto minmax(3rem, var(--wdx-sheet-drag, var(--wdx-sheet-h))) auto;
+    &[data-wdx-sheet=peek] { --wdx-sheet-h: 14dvh; }
+    &[data-wdx-sheet=full] { --wdx-sheet-h: 48dvh; }
+    & .wdx-grip:focus-visible { outline-offset: -2px; }
+  }
+}
 /* The existing drawer, camera, full screen and photo modes have their own
    layout. The three-column arrangement only applies with room for a stage. */
 :root[data-z-outfit=studio]:not([data-z-medium]) .z-head { min-height: 9.1rem; padding-block-end: .6rem; }
@@ -172,6 +337,80 @@
   grid-template-rows: auto minmax(0,1fr) auto; row-gap: .55rem;
   block-size: max(35rem, calc(100dvh - 9.1rem - var(--z-footer) - var(--z-pending, 0px) - 1rem));
 }
+/* The same controls travel with Wearing in the rail, dock and phone sheet. */
+:root[data-z-outfit] .wdx-root .wdx-z-shape {
+  color: var(--sg-text-1); display: grid; grid-template-columns: minmax(0,1fr); align-content: center;
+  background: var(--sg-surface-2); padding: .18rem .3rem; margin-inline-start: .45rem;
+}
+:root[data-z-outfit] .wdx-root :is(.wdx-z-shape > span,.wdx-z-styles h4) {
+  display: flex; gap: .28rem; align-items: center; justify-content: center;
+  font: 645 .98rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; letter-spacing: .012em;
+  text-transform: uppercase; margin: 0; overflow-wrap: anywhere;
+}
+:root[data-z-outfit] .wdx-root .wdx-z-shape .icon { width: .96rem; height: .96rem; }
+:root[data-z-outfit] .wdx-root .wdx-z-shape select {
+  font-size: .79rem; padding: 0; padding-inline: .25rem 1.55rem; min-inline-size: 0; width: 100%; text-align: center; min-height: 1.5rem;
+  border: 0; background-color: var(--sg-surface-sunken); color: var(--sg-text-1);
+}
+:root[data-z-outfit] .wdx-root .wdx-z-styles {
+  display: grid; grid-template-columns: 1fr 1fr 1.4fr; align-items: stretch;
+  gap: .23rem; min-width: 0; padding-inline: .2rem;
+}
+:root[data-z-outfit] .wdx-root .wdx-z-styles h4 { justify-content: start; grid-column: 1 / -1; }
+:root[data-z-outfit] .wdx-root .wdx-z-styles .btn {
+  background: var(--sg-surface-2); color: var(--sg-text-1); font: inherit; font-size: .86rem;
+  border: 0; min-width: 0; padding: .35rem .2rem; min-height: 2.12rem; white-space: normal;
+  text-transform: none; overflow-wrap: anywhere; gap: .3rem; transform: skewX(-8deg);
+}
+:root[data-z-outfit] .wdx-root .wdx-z-styles .btn:hover {
+  color: var(--sg-bg); background: var(--sg-text-1);
+}
+:root[data-z-outfit] .wdx-root .wdx-z-styles .btn > * { transform: skewX(8deg); }
+:root[data-z-outfit] .wdx-root .wdx-z-styles .icon { width: 1rem; height: 1rem; }
+:root[data-z-outfit] .wdx-root .wdx-chip:has(.wdx-z-colours) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center;
+}
+:root[data-z-outfit] .wdx-root .wdx-chip:has(.wdx-z-colours) .wdx-chip-main {
+  padding-inline-start: 4.8rem; min-block-size: 2.45rem;
+}
+:root[data-z-outfit] .wdx-root .wdx-chip:has(.wdx-z-colours) .wdx-chip-pic {
+  position: absolute; inset-inline-start: 0; inset-block-start: 0;
+}
+:root[data-z-outfit] .wdx-root .wdx-z-colours {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .125rem;
+  padding-inline: 4.7rem .35rem; padding-block-end: .1rem;
+}
+:root[data-z-outfit] .wdx-root .wdx-z-colour:not([hidden]), :root[data-z-outfit] .wdx-root .wdx-z-more {
+  display: grid; place-items: center; border: 0; background: none; padding: 0; color: var(--sg-text-1);
+  min-width: max(24px, 1.5rem); min-height: max(24px, 1.5rem); font: inherit; font-size: .84rem;
+}
+:root[data-z-outfit] .wdx-root .wdx-z-colour::before {
+  content: ''; width: 80%; height: 76%; background: var(--swatch); transform: skewX(-8deg);
+  border: 1px solid #fff4; forced-color-adjust: none;
+}
+:root[data-z-outfit] .wdx-root .wdx-z-colour[aria-pressed=true]::before { outline: 2px solid white; box-shadow: inset 0 0 0 1px #14121f; }
+:root[data-z-outfit] .wdx-root button.wdx-z-colour:hover::before { border-color: white; }
+:root[data-z-outfit] .wdx-root .wdx-z-tone { flex: 1 1 2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .78rem; }
+:root[data-z-outfit=studio][data-z-medium] .wdx-root {
+  & .wdx-wear-head { gap: .38rem .55rem; }
+  & .wdx-z-shape { margin: 0; min-width: 0; max-width: 100%; }
+  & .wdx-z-shape select { text-align: start; font-size: .92rem; min-height: 2rem; }
+  & #wdx-z-purpose { color: var(--sg-text-2); font-size: .85rem; }
+  & .wdx-z-styles {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .38rem; padding: .3rem .28rem;
+    border-block: 1px solid var(--sg-line-1);
+  }
+  & .wdx-z-styles .btn { flex: 1 1 5rem; min-height: 2.45rem; padding-inline: .35rem; font-size: .94rem; }
+  & .wdx-z-styles .btn:last-child { flex-grow: 1.4; }
+  & .wdx-chip:has(.wdx-z-colours) .wdx-chip-main { min-width: 0; padding-inline-start: .45rem; }
+  & .wdx-chip:has(.wdx-z-colours) .wdx-chip-pic { position: static; }
+  & .wdx-z-colours { padding: .12rem .45rem .32rem; gap: .2rem; }
+  & :is(button.wdx-z-colour:not([hidden]), .wdx-z-more) { min-width: 2rem; min-height: 2rem; }
+  & .wdx-shell:not([data-wdx-full=true]) .wdx-chip:has(.wdx-z-colours) {
+    inline-size: min(17rem, 100%); align-content: start;
+  }
+}
+:root[data-z-outfit=studio][data-z-small] .wdx-root .wdx-z-styles h4 { flex-basis: 100%; }
 @media (min-width: 1024px) {
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-looks { scroll-padding-block-start: 3.3rem; }
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-lk-acts {
@@ -189,20 +428,6 @@
     content: ''; position: absolute; inset: 0 -1px; background: var(--sg-text-1); z-index: -1;
     transform: skewX(-8deg);
   }
-  :root[data-z-outfit] .wdx-root .wdx-z-shape {
-    color: var(--sg-text-1); display: grid; grid-template-columns: minmax(0,1fr); align-content: center;
-    background: var(--sg-surface-2); padding: .18rem .3rem; margin-inline-start: .45rem;
-  }
-  :root[data-z-outfit] .wdx-root :is(.wdx-z-shape > span,.wdx-z-styles h4) {
-    display: flex; gap: .28rem; align-items: center; justify-content: center;
-    font: 645 .98rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; letter-spacing: .012em;
-    text-transform: uppercase; margin: 0; overflow-wrap: anywhere;
-  }
-  :root[data-z-outfit] .wdx-root .wdx-z-shape .icon { width: .96rem; height: .96rem; }
-  :root[data-z-outfit] .wdx-root .wdx-z-shape select {
-    font-size: .79rem; padding: 0; padding-inline: .25rem 1.55rem; min-inline-size: 0; width: 100%; text-align: center; min-height: 1.5rem;
-    border: 0; background-color: var(--sg-surface-sunken); color: var(--sg-text-1);
-  }
   :root[data-z-outfit] .wdx-root #wdx-z-purpose {
     grid-column: 3; grid-row: 2; text-align: center; color: var(--sg-text-2); font-size: .78rem;
   }
@@ -218,21 +443,6 @@
   :root[data-z-outfit] .wdx-root .wdx-wear-head .btn[data-wdx-b=clear] {
     min-height: 1.7rem; font-size: .95rem; padding: .1rem .22rem;
   }
-  :root[data-z-outfit] .wdx-root .wdx-z-styles {
-    display: grid; grid-template-columns: 1fr 1fr 1.4fr; align-items: stretch;
-    gap: .23rem; min-width: 0; padding-inline: .2rem;
-  }
-  :root[data-z-outfit] .wdx-root .wdx-z-styles h4 { justify-content: start; grid-column: 1 / -1; }
-  :root[data-z-outfit] .wdx-root .wdx-z-styles .btn {
-    background: var(--sg-surface-2); color: var(--sg-text-1); font: inherit; font-size: .86rem;
-    border: 0; min-width: 0; padding: .35rem .2rem; min-height: 2.12rem; white-space: normal;
-    text-transform: none; overflow-wrap: anywhere; gap: .3rem; transform: skewX(-8deg);
-  }
-  :root[data-z-outfit] .wdx-root .wdx-z-styles .btn:hover {
-    color: var(--sg-bg); background: var(--sg-text-1);
-  }
-  :root[data-z-outfit] .wdx-root .wdx-z-styles .btn > * { transform: skewX(8deg); }
-  :root[data-z-outfit] .wdx-root .wdx-z-styles .icon { width: 1rem; height: 1rem; }
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-quick=true],[data-wdx-photo=true],[data-wdx-full=true]) .wdx-split {
     justify-self: end; margin-inline: 0 calc(-1 * var(--wdx-gap));
   }
@@ -269,30 +479,6 @@
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chip-pic { inline-size: 4.2rem; block-size: 4.2rem; border-radius: 0; }
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chip-txt { min-inline-size: 0; gap: .25rem; }
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chip-name { font-size: .94rem; font-weight: 600; }
-  :root[data-z-outfit] .wdx-root .wdx-chip:has(.wdx-z-colours) {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center;
-  }
-  :root[data-z-outfit] .wdx-root .wdx-chip:has(.wdx-z-colours) .wdx-chip-main {
-    padding-inline-start: 4.8rem; min-block-size: 2.45rem;
-  }
-  :root[data-z-outfit] .wdx-root .wdx-chip:has(.wdx-z-colours) .wdx-chip-pic {
-    position: absolute; inset-inline-start: 0; inset-block-start: 0;
-  }
-  :root[data-z-outfit] .wdx-root .wdx-z-colours {
-    grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .125rem;
-    padding-inline: 4.7rem .35rem; padding-block-end: .1rem;
-  }
-  :root[data-z-outfit] .wdx-root .wdx-z-colour:not([hidden]), :root[data-z-outfit] .wdx-root .wdx-z-more {
-    display: grid; place-items: center; border: 0; background: none; padding: 0; color: var(--sg-text-1);
-    min-width: max(24px, 1.5rem); min-height: max(24px, 1.5rem); font: inherit; font-size: .84rem;
-  }
-  :root[data-z-outfit] .wdx-root .wdx-z-colour::before {
-    content: ''; width: 80%; height: 76%; background: var(--swatch); transform: skewX(-8deg);
-    border: 1px solid #fff4; forced-color-adjust: none;
-  }
-  :root[data-z-outfit] .wdx-root .wdx-z-colour[aria-pressed=true]::before { outline: 2px solid white; box-shadow: inset 0 0 0 1px #14121f; }
-  :root[data-z-outfit] .wdx-root button.wdx-z-colour:hover::before { border-color: white; }
-  :root[data-z-outfit] .wdx-root .wdx-z-tone { flex: 1 1 2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .78rem; }
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-quick=true]) .wdx-foot {
     position: relative; inset: auto; padding: 0 .25rem; margin: 0; gap: .48rem;
     max-height: 45vh; overflow-y: auto; box-shadow: none; background: transparent; border: none;
@@ -332,6 +518,61 @@
   }
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-hd { inset-inline: .6rem auto; }
 }
+/* The editor's own native dialogs share the Zema menu and decision sheets. */
+:root[data-z-outfit] .wdx-dlg[data-wdx-write-dlg] {
+  border: 0; border-radius: 0;
+  & h2 { font-stretch: 65%; text-transform: uppercase; }
+  & .wdx-dlg-box > p { font-size: var(--z-menu-size); max-width: 76ch; }
+  & .wdx-field { max-width: 40rem; }
+  & .wdx-dlg-acts .btn { border-radius: 0; min-height: 2.75rem; height: auto; white-space: normal; }
+}
+:root[data-z-outfit] .wdx-dlg {
+  & h3 { font: 670 1.24rem/1.2 var(--sg-font-display); font-stretch: 65%; text-transform: uppercase; }
+  & .wdx-keys-l { gap: 0; }
+  & .wdx-keys-l > div { align-items: center; padding-block: .6rem; border-block-end: 1px solid var(--z-line); }
+  & .wdx-keys-l dd { font-size: 1rem; }
+  & .wdx-keys-l kbd { min-width: 2rem; text-align: center; }
+  & :is(.wdx-ch-card, .wdx-ch-who) { border-radius: 0; background: var(--z-rail-bg); border: 1px solid transparent; }
+  & .wdx-ch-who:is([aria-pressed=true], :focus-visible) {
+    background: var(--z-menu-hilite); color: var(--z-ink); box-shadow: none;
+    & :is(span, small, strong) { color: inherit; }
+  }
+  & .wdx-ch-card.wdx-is-on { box-shadow: none; border-color: var(--sg-text-1); }
+}
+:root[data-z-outfit] .wdx-root {
+  & :is(.wdx-cam-pop, .wdx-lt-pop, .wdx-more-p, .wdx-lk-panel) {
+    border-radius: .06rem; border: 1px solid var(--z-line);
+    border-block-start: 2px solid var(--sg-text-accent);
+    background: color-mix(in srgb, var(--sg-surface-1) 94%, transparent); box-shadow: none;
+  }
+  & :is(.wdx-cam-pop, .wdx-lt-pop, .wdx-more-p, .wdx-lk-panel) :is(button,select,input:not([type=checkbox]),.wdx-lk-chip) {
+    border-radius: .06rem;
+  }
+  & :is(.wdx-lk-chip:has(input:checked), .wdx-lk-chip[aria-pressed=true], .wdx-lt-chip[aria-pressed=true],
+         .wdx-cam-pop button[aria-pressed=true]) {
+    background: var(--z-selected); color: var(--z-ink); border-color: transparent;
+  }
+  & .wdx-more-p > :is(button, label) { border-block-end: 1px solid var(--z-line); }
+}
 @media (forced-colors: active) {
   :root[data-z-outfit] .wdx-root :is(button,.wdx-lk-card,.wdx-chip) { border: 1px solid ButtonText; }
+}
+
+/* Keep missing garment feedback with the model even when the drawer scrolls off screen. */
+:root[data-z-outfit] .wdx-view .wdx-partial:not([hidden]) {
+  position: absolute; inset-inline: .7rem; inset-block-end: 4.75rem;
+  margin: 0 auto; max-inline-size: 30rem; padding: .5rem .75rem; pointer-events: none;
+  background: rgb(31 30 45 / .94); color: #fff; border-block-start: 2px solid var(--sg-text-accent);
+  font-size: .92rem; line-height: 1.35; text-align: start; overflow-wrap: anywhere;
+}
+:root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true]) .wdx-view .wdx-partial {
+  inset-block-end: .75rem; inset-inline-end: 3.75rem;
+}
+@container wdx-stage (max-height: 225px) {
+  :root[data-z-outfit][data-z-medium] .wdx-view .wdx-partial:not([hidden]) {
+    inset-block: .4rem auto; inset-inline: 5.5rem auto; padding: .32rem .45rem;
+    inline-size: max-content; max-inline-size: clamp(7rem, 45cqi - 5.5rem, 16rem);
+    font-size: .82rem; text-align: center;
+  }
+  :root[data-z-outfit] .wdx-view .wdx-partial > span + span { display: none; }
 }

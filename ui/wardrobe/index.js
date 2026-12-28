@@ -165,6 +165,10 @@ function makeCtx(root, host, v, signal) {
   const T = typeof host.T === 'function' ? host.T : s => s;
   const ctx = {
     version: CONTRACT_VERSION, root, host, signal,
+    clearModelNote() {
+      const el = q(ctx, '[data-wdx-fnote]');
+      if (el && el.textContent === ctx.t(MODEL_NOTE)) el.hidden = true;
+    },
     // a text in the page's language, for text that isn't in the page (a canvas, a file name, a confirm); {0}, {1} filled
     // (numbers go in first, so the page finds the text as it finds any text with numbers; other values after)
     t(s, ...args) {
@@ -311,8 +315,15 @@ function syncBar(ctx) {
   sh.dataset.wdxWhoNow = who;
   for (const b of qa(ctx, '[data-wdx-who]')) b.setAttribute('aria-pressed', String(b.dataset.wdxWho === who));
   const u = q(ctx, '[data-wdx-undo]'), r = q(ctx, '[data-wdx-redo]'), h = store.history(who);
+  const active = sh.ownerDocument?.activeElement;
   if (u) { u.disabled = !store.canUndo(who); u.title = u.disabled ? ctx.t('Undo') : `${ctx.t('Undo')}: ${ctx.t(h.undo[h.undo.length - 1] || '')}`; }
   if (r) { r.disabled = !store.canRedo(who); r.title = r.disabled ? ctx.t('Redo') : `${ctx.t('Redo')}: ${ctx.t(h.redo[h.redo.length - 1] || '')}`; }
+  // At the end of the history the pressed button becomes disabled.
+  // Keep the keyboard in this toolbar without arming the reverse action.
+  if ((active === u || active === r) && active?.disabled &&
+      sh.ownerDocument.documentElement.dataset.design === 'zema') {
+    q(ctx, '[data-wdx-who][aria-pressed=true]')?.focus({preventScroll: true});
+  }
 }
 
 // the 3D quality picker (its options are in the page's language: a select's text isn't translated by the page)
@@ -373,6 +384,7 @@ function drawLoad(ctx, p) {
 }
 
 // a quiet line in the footer for a while (a module had a problem, the 3D view was lost)
+const MODEL_NOTE = 'Some 3D models couldn’t load. You can still edit the outfit.';
 function note(ctx, text, ms = 8000) {
   const el = q(ctx, '[data-wdx-fnote]');
   if (!el) return;
@@ -380,6 +392,13 @@ function note(ctx, text, ms = 8000) {
   el.hidden = false;
   clearTimeout(note.t);
   note.t = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+function hideSnack(ctx, el) {
+  const doc = el.ownerDocument;
+  const restore = doc?.documentElement?.dataset?.design === 'zema' && el.contains(doc.activeElement);
+  el.hidden = true;
+  if (restore) q(ctx, '[data-wdx-who][aria-pressed=true]')?.focus({preventScroll: true});
 }
 
 // a toast with Undo (what came off, a look loaded): the shell's own, since the page's toast can't call the builder
@@ -391,7 +410,7 @@ function snack(ctx, text, kind) {
     <button type="button" class="wdx-sb wdx-snack-x" data-wdx-snack-close aria-label="Close">${icon('x')}</button>`;
   el.hidden = false;
   clearTimeout(snack.t);
-  snack.t = setTimeout(() => { el.hidden = true; }, 6500);
+  snack.t = setTimeout(() => hideSnack(ctx, el), 6500);
 }
 
 // ---- the layout: which one, and the state of the rail, the drawer, the sheet and full screen
@@ -427,16 +446,49 @@ function applyUi(ctx) {
   for (const [k, off] of Object.entries(hide)) { const p = q(ctx, `[data-wdx-panel-of="${k}"]`); if (p) p.inert = off || !!ui.photo; }
 }
 
+// At short tablet heights the sticky action bar can cover the first row of
+// the drawer. Wait for its layout before moving the page or focusing search.
+function revealDrawer(ctx, opener) {
+  const sh = shell(ctx), doc = sh?.ownerDocument;
+  if (doc?.documentElement?.dataset?.design !== 'zema' || sh.dataset.wdxDrawer !== 'true') return;
+  requestAnimationFrame(() => {
+    if (!sh.isConnected || sh.dataset.wdxDrawer !== 'true') return;
+    const side = q(ctx, '[data-wdx-side]');
+    if (opener && doc.activeElement === opener) {
+      areaTarget(ctx, sh.dataset.wdxPanel === 'looks' ? 'looks' : 'browse')?.focus({preventScroll: true});
+    }
+    if (side?.contains(doc.activeElement) || doc.activeElement === opener) {
+      side?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    }
+  });
+}
+
 function setLayout(ctx, width) {
   const sh = shell(ctx);
   if (!sh) return;
   const L = layoutFor(width);
   if (sh.dataset.wdxLayout === L) return;
+  const doc = sh.ownerDocument;
+  const active = doc?.documentElement?.dataset?.design === 'zema' ? doc.activeElement : null;
+  const wearing = active && sh.contains(active) && areaOf(ctx, active) === 'wearing';
+  const tab = active && sh.contains(active) && active.closest?.('[data-wdx-tab]');
   sh.dataset.wdxLayout = L;
   if (L !== 'tablet' && current) current.ui.drawer = false;
+  else if (current && active && sh.contains(active) && active.closest?.('[data-wdx-side]')) current.ui.drawer = true;
   if (!ctx.store) return;
   applyUi(ctx);
   ctx.bus.emit('layout:change', {layout: L});
+  // On a phone the Wearing strip becomes a tab behind the current sheet.
+  // Keep the sheet open and leave its neighbour one keystroke away.
+  if (wearing && L === 'phone' && sh.dataset.wdxFull === 'true' && sh.dataset.wdxPanel !== 'wearing') {
+    q(ctx, '[data-wdx-tab="wearing"]')?.focus({preventScroll: true});
+  } else if (tab && L !== 'phone') {
+    const k = tab.dataset.wdxTab;
+    const dest = k === 'wearing' ? areaTarget(ctx, k) : q(ctx, `[data-wdx-side-tab="${k}"]`);
+    const back = dest?.getClientRects().length ? dest : q(ctx, '[data-wdx-drawer-toggle]');
+    back?.focus({preventScroll: true});
+    back?.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
+  }
 }
 
 function setUi(ctx, patch) { ctx.store.set({ui: {...ctx.store.get().ui, ...patch}}); }
@@ -450,6 +502,7 @@ function setSheet(ctx, sheet, say = true) {
 function openPanel(ctx, panel) {
   const ui = ctx.store.get().ui;
   setUi(ctx, {panel, sheet: ui.sheet === 'peek' ? 'half' : ui.sheet});
+  if (panel === 'browse' || panel === 'looks') revealDrawer(ctx);
 }
 
 // ---- the bar's More menu (1.62.0, wardroberedo): 3D quality, Quick mode, the keyboard shortcuts, the classic editor (and
@@ -898,6 +951,13 @@ function splitHandlers(ctx, el) {
 async function setWho(ctx, who) {
   if (!['lucia', 'jason'].includes(who)) return;
   const request = ctx.dressing = {};
+  // The tabs update immediately. A picture requested from the new shelf
+  // needs both the selected model and the first outfit on that model.
+  request.ready = dressCharacter(ctx, who, request);
+  return request.ready;
+}
+
+async function dressCharacter(ctx, who, request) {
   const current = () => ctx.dressing === request && !ctx.signal?.aborted && ctx.store.get().who === who;
   const changed = ctx.store.get().who !== who;
   ctx.store.set({who, selected: null, hover: null});
@@ -914,7 +974,7 @@ async function setWho(ctx, who) {
     ctx.builder.refresh?.();
     await ctx.viewer.setCharacter(who);
     if (!current()) return;
-    await ctx.viewer.dress(ctx.store.outfit(who).pieces);
+    await ctx.viewer.dress(ctx.store.outfit(who).pieces, {reframe: changed});
   } catch (e) {
     if (current()) ctx.bus.emit('error', {module: 'index', code: 'load', detail: String(e?.message || e)});
     if (current()) ctx.browse.refresh();
@@ -1020,7 +1080,12 @@ export async function mount(root, host = {}) {
     B.on('photo:close', () => setUi(ctx, {photo: false})),
     B.on('error', d => {
       try { console.warn('New Wardrobe:', d?.module || '?', d?.code || '', d?.detail || ''); } catch { /* no console */ }
-      if (d?.code !== 'load' || d?.module !== 'index') note(ctx, 'Part of the editor had a problem. The rest still works.');
+      // Failed garments have a persistent status on the Zema stage. Keep the footer for other errors.
+      if (d?.module === 'viewer' && d.garment && root.ownerDocument?.documentElement?.hasAttribute('data-z-outfit') &&
+          q(ctx, '.wdx-shell:not([data-wdx-quick=true]) [data-wdx-partial]')) return;
+      if (d?.module === 'viewer' && d.code === 'offline' && root.ownerDocument?.documentElement?.dataset?.design === 'zema') {
+        if (!q(ctx, '[data-wdx-partial]:not([hidden])')) note(ctx, ctx.t(MODEL_NOTE));
+      } else if (d?.code !== 'load' || d?.module !== 'index') note(ctx, 'Part of the editor had a problem. The rest still works.');
     }),
   );
   const leaveFull = () => {
@@ -1044,8 +1109,8 @@ export async function mount(root, host = {}) {
     if (t.closest?.('[data-wdx-classic]')) { host.close?.(); return; }
     if (t.closest?.('[data-wdx-undo]')) { ctx.builder.undo(); return; }
     if (t.closest?.('[data-wdx-redo]')) { ctx.builder.redo(); return; }
-    if (t.closest?.('[data-wdx-snack-undo]')) { ctx.builder.undo(); q(ctx, '[data-wdx-snack]').hidden = true; return; }
-    if (t.closest?.('[data-wdx-snack-close]')) { q(ctx, '[data-wdx-snack]').hidden = true; return; }
+    if (t.closest?.('[data-wdx-snack-undo]')) { ctx.builder.undo(); hideSnack(ctx, q(ctx, '[data-wdx-snack]')); return; }
+    if (t.closest?.('[data-wdx-snack-close]')) { hideSnack(ctx, q(ctx, '[data-wdx-snack]')); return; }
     if (t.closest?.('[data-wdx-share]')) { B.emit('share:open', {}); return; }          // the Share module opens its sheet
     if (t.closest?.('[data-wdx-write]')) { openWrite(ctx); return; }
     if (t.closest?.('[data-wdx-write-go]')) { writeGo(ctx); return; }
@@ -1065,7 +1130,16 @@ export async function mount(root, host = {}) {
     if (cm) { charsMore(ctx, cm.dataset.wdxCharsMore); return; }
     const cg = t.closest?.('[data-wdx-chars-go]');
     if (cg) { q(ctx, '[data-wdx-chars-dlg]')?.close(); ctx.host.goTo?.(cg.dataset.wdxCharsGo, ctx.store.get().who); return; }
-    if (t.closest?.('[data-wdx-drawer-toggle]')) { me.ui.drawer = !me.ui.drawer; applyUi(ctx); if (me.ui.drawer) ctx.browse.focusSearch?.(); return; }
+    const drawerButton = t.closest?.('[data-wdx-drawer-toggle]');
+    if (drawerButton) {
+      me.ui.drawer = !me.ui.drawer;
+      applyUi(ctx);
+      if (me.ui.drawer) {
+        ctx.browse.focusSearch?.();
+        revealDrawer(ctx, drawerButton);
+      }
+      return;
+    }
     if (t.closest?.('[data-wdx-full-on]')) { me.ui.full = true; ctx.prefs.set('full', true); applyUi(ctx); q(ctx, '[data-wdx-full-off]')?.focus(); return; }
     if (t.closest?.('[data-wdx-full-off]')) { leaveFull(); return; }
     const tab = t.closest?.('[data-wdx-tab]');
@@ -1150,6 +1224,14 @@ export async function mount(root, host = {}) {
     const mo = new MutationObserver(() => roveSoon(me));
     mo.observe(root, {childList: true, subtree: true});
     const onFocusIn = e => {
+      // The compact two-column layout shares the page with a sticky
+      // action bar. Reveal the whole panel when keyboard focus enters it.
+      const side = e.target.closest?.('[data-wdx-side]');
+      if (side && !side.contains(e.relatedTarget) &&
+          sh.matches?.(':root[data-z-outfit][data-z-medium] .wdx-shell:is([data-wdx-layout=compact],[data-wdx-layout=desktop])') &&
+          !sh.matches('[data-wdx-full=true],[data-wdx-photo=true],[data-wdx-quick=true]')) {
+        side.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      }
       const g = e.target.closest?.('[data-wdx-rove]');
       if (g && e.target.matches?.(ROVE_ITEM)) { me.rove.set(g.dataset.wdxRove, roveKey(e.target)); roveFix(me, g); }
       const st = e.target.closest?.('[data-wdx-side-tab]');
@@ -1167,7 +1249,12 @@ export async function mount(root, host = {}) {
     me.offs.push(() => ro.disconnect());
   }
   if (typeof window !== 'undefined') {
-    const onResize = () => { setLayout(ctx, window.innerWidth); const w = Number(ctx.prefs.get('browseW', null)); if (w > 0) setSplit(ctx, w); };
+    const onResize = () => {
+      setLayout(ctx, window.innerWidth);
+      const w = Number(ctx.prefs.get('browseW', null));
+      if (w > 0) setSplit(ctx, w);
+      revealDrawer(ctx);
+    };
     window.addEventListener('resize', onResize, {signal: abort.signal});
   }
   if (ctx.prefs.get('quick', false) === true) setQuick(ctx, true, false);   // Quick mode as this browser left it: no 3D load at all

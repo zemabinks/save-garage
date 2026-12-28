@@ -44,7 +44,7 @@ function upstreamChange(source) {
 // Compare controls in context, with multiplicity. Distinguish a closed
 // disclosure from CSS removal. Treat only a real, visible counterpart in the
 // header as a substitute for one of the original Garage or Closet tabs.
-function inventory() {
+function inventory(checkedLinks = []) {
   const panel = document.querySelector('#panel');
   const controls = panel.querySelectorAll('button, input:not([type=hidden]), summary, select, textarea, a[href], ' +
     '[role=button], [role=switch], [role=tab], [role=option], [role=menuitem], [contenteditable=true]');
@@ -54,9 +54,9 @@ function inventory() {
   // More help. Check its target and effect below instead of comparing counts.
   // The wide map adds shortcuts to existing groups. mapGroups exercises
   // each shortcut separately. Keep every original filter in this inventory.
-  return [...controls].filter(el => !el.hasAttribute('data-more-help') &&
+  return [...controls].filter(el => !checkedLinks.includes(el) && !el.hasAttribute('data-more-help') &&
     !el.matches('[data-tpm-host] .lm3-znav > button:is(.lm3-ztoggle,[data-z-group])')).map(el => {
-    const ids = el.closest('.lm3') ? names.concat('group-on','cat-on','only','look','dim','dim2','level','tilt','found') : names;
+    const ids = el.closest('.lm3') ? names.concat('group-on','cat-on','only','look','dim','dim2','level','tilt','found','size','names') : names;
     const data = ids.filter(k => el.hasAttribute('data-' + k)).map(k => k + '=' + el.getAttribute('data-' + k));
     // Some selection keys contain literal pipes. Keep their boundaries intact.
     const key = [el.localName, el.getAttribute('type'), el.getAttribute('role'), el.name, ...data];
@@ -322,6 +322,27 @@ async function plateEdit(page) {
 
 // The tab shell and its static controls precede the imported map module.
 // Wait for the loaded tree, then check every native group and wide shortcut.
+async function unavailableMap(browser, base, zema) {
+  const {page, enter, finish} = await start(browser, base, zema, false, async pg => {
+    await pg.route(url => url.origin === base.origin && url.pathname === '/map3d/map3d.js', r => r.abort());
+  });
+  await enter('teleport');
+  await page.waitForSelector('.tp3d .tpm-wait.danger');
+  // The independent ground grid redraws the fallback even after the map
+  // module has failed. Wait for the settled form before using its fields.
+  await page.waitForSelector('#tp-read[aria-busy=false]');
+  const spots = page.locator('#tp-q');
+  await reachable(spots);
+  await page.keyboard.type('zznotaspot');
+  assert.equal(await page.locator('.tp-spot:visible').count(), 0);
+  await spots.fill('');
+  await page.waitForSelector('.tp-spot');
+  await reachable(page.locator('.tp-custom summary').first());
+  await page.keyboard.press('Enter');
+  await reachable(page.locator('#tp-x'));
+  await finish();
+}
+
 async function mapGroups(page, zema) {
   const map = page.locator('#panel [data-tpm-host] .lm3');
   await map.locator('.lm3-wait[hidden]').waitFor({state:'attached'});
@@ -333,7 +354,41 @@ async function mapGroups(page, zema) {
   assert.deepEqual(await nav.locator('[data-z-group]').evaluateAll(nodes => nodes.map(n => n.dataset.zGroup)), groups);
   const selection = () => map.locator('[data-cat-on]:checked').evaluateAll(nodes => nodes.map(n => n.dataset.catOn));
   const before = await selection();
+  const help = map.locator('.lm3-top [data-act=help]');
+  await reachable(help);
+  await page.keyboard.press('Enter');
+  const size = map.locator('.lm3-help [data-size=l]');
+  await reachable(size);
+  await page.keyboard.press('Enter');
+  assert.equal(await size.getAttribute('aria-pressed'), 'true');
+  assert(await size.evaluate(n => n === document.activeElement), 'Changing place size lost Map Help focus');
+  const names = map.locator('.lm3-help [data-names]');
+  const original = await names.isChecked();
+  await reachable(names);
+  for (const checked of [!original, original]) {
+    await page.keyboard.press('Space');
+    assert.equal(await names.isChecked(), checked, 'Space should toggle place names');
+  }
+  await page.keyboard.press('Escape');
+  assert(!await map.locator('.lm3-help').isVisible());
+  assert(await help.evaluate(n => n === document.activeElement), 'Closing Map Help should return to its trigger');
   if (zema) {
+    // The map starts with only the category strip. Opening the list must
+    // preserve the camera and the area available to the drawing.
+    const stage = map.locator('.lm3-stage');
+    const initial = await stage.boundingBox(), viewport = page.viewportSize();
+    assert(initial && initial.width >= viewport.width * .97 && initial.height >= viewport.height * .64,
+      'The wide map should fill the working area');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert(!await map.locator('.lm3-q').isVisible());
+    await reachable(toggle);
+    await page.keyboard.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert(await map.locator('.lm3-q').evaluate(n => n === document.activeElement));
+    assert.deepEqual(await stage.boundingBox(), initial, 'Filters moved the map');
+    const file = map.locator('.lm3-file');
+    await file.evaluate(el => el.scrollIntoView({block:'center', behavior:'instant'}));
+    assert.equal(await map.evaluate(el => el.scrollTop), 0, 'Reaching the import control displaced the map');
     await reachable(toggle);
     await page.keyboard.press('Enter');
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
@@ -353,12 +408,59 @@ async function mapGroups(page, zema) {
     assert.equal(await native.getAttribute('aria-expanded'), 'true');
     if (zema) assert(await native.evaluate(n => n === document.activeElement), 'Wrong map group ' + id);
     assert(await group.locator('[data-cat-on]').first().isVisible(), 'Missing filter in ' + id);
+    if (zema && id === groups[0]) {
+      const box = group.locator('[data-cat-on]').first();
+      const checked = await box.isChecked();
+      await reachable(box);
+      for (const target of [!checked, checked]) {
+        await page.keyboard.press('Space');
+        assert.equal(await box.isChecked(), target);
+        assert(await box.evaluate(n => n === document.activeElement), 'Filter redraw lost focus');
+      }
+    }
     await reachable(native);
     await page.keyboard.press('Enter');
     assert.equal(await native.getAttribute('aria-expanded'), 'false');
   }
   assert.deepEqual(await selection(), before, 'Map navigation changed a filter');
   return groups.sort();
+}
+
+// The Completion index adds shortcuts inside the original panel. Verify
+// each shortcut against its own section before comparing the underlying
+// controls. Only these exact nodes can be omitted from the comparison.
+async function completionIndex(page) {
+  const fold = page.locator('#panel [data-keep=compMore]');
+  const summary = fold.locator(':scope > summary');
+  const open = await fold.evaluate(el => el.open);
+  if (!open) await summary.press('Enter');
+  const links = fold.locator('.z-completion-index > a[href]');
+  const sections = fold.locator('.cp3-fold-body > .group:has(> .section-head > h3)');
+  const count = await sections.count();
+  assert(count > 1, 'Expected detailed Completion sections');
+  assert.equal(await links.count(), count);
+  const checked = [];
+  for (let i = 0; i < count; ++i) {
+    const link = links.nth(i), section = sections.nth(i);
+    const heading = section.locator(':scope > .section-head > h3');
+    const label = await heading.evaluate(el => {
+      const copy = el.cloneNode(true);
+      for (const extra of copy.querySelectorAll('.risk, .vh, svg, button, .badge')) extra.remove();
+      return copy.textContent.trim();
+    });
+    assert(label);
+    assert.equal(await link.textContent(), label);
+    assert.equal(await link.getAttribute('href'), '#' + await section.getAttribute('id'));
+    await reachable(link);
+    checked.push(await link.elementHandle());
+    await page.keyboard.press('Enter');
+    assert(await section.evaluate(el => el === document.activeElement && el.tabIndex === -1 &&
+      el.getBoundingClientRect().top < innerHeight && el.getBoundingClientRect().bottom > 0),
+      'Completion link lost its destination: ' + label);
+  }
+  if (!open) await summary.press('Enter');
+  assert.equal(await fold.evaluate(el => el.open), open);
+  return checked;
 }
 
 async function audit(browser, base, zema, originals, plate, rails, map) {
@@ -381,7 +483,8 @@ async function audit(browser, base, zema, originals, plate, rails, map) {
       const names = await page.locator('#editor-sections [data-tab]').evaluateAll(nodes => nodes.map(n => n.dataset.tab).sort());
       assert.deepEqual(names, expected, 'Review the complete section map');
     }
-    const items = await page.evaluate(inventory), disclosures = await checkHelp(page);
+    const shortcuts = zema && tab === 'completion' ? await completionIndex(page) : [];
+    const items = await page.evaluate(inventory, shortcuts), disclosures = await checkHelp(page);
     if (!zema) originals[tab] = {items, disclosures};
     else result[tab] = {...compareControls(tab, originals[tab].items, items),
       helpTested: {Default:originals[tab].disclosures, Zema:disclosures}};
@@ -598,6 +701,7 @@ async function example(browser, base, zema) {
 module.exports = async function verifyCompatibility(browser, base) {
   await checkStartup(browser, base);
   await checkHelpReturn(browser, base);
+  for (const zema of [false, true]) await unavailableMap(browser, base, zema);
   const originals = {}, plate = {}, rails = {}, map = {};
   await audit(browser, base, false, originals, plate, rails, map);
   contract(originals);

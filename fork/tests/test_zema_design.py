@@ -114,6 +114,121 @@ for (const mode of ['parked','detached','replaced','normal','studio','failed']) 
 }
 """], check=True, timeout=30)
 
+    def test_save_data_only_paints_the_current_read(self):
+        source = (UI / 'app.js').read_text(encoding='utf-8')
+        start = source.index('  async function sdOpen(')
+        read = source[start:source.index('  function onRaw(', start)]
+        subprocess.run(['node', '--input-type=module', '-e', read + r"""
+import assert from 'node:assert/strict';
+const S = {sd: {file: {}}}, sd = S.sd.file;
+const document = {documentElement: {dataset: {design: 'zema'}}};
+const queue = [], errors = [], renders = [];
+const api = url => new Promise((resolve, reject) => queue.push({url, resolve, reject}));
+const problemToast = error => errors.push(error);
+const renderMain = () => renders.push(sd.cur);
+const open = (id, append = false) => sdOpen('file', 'items', [id], id, append);
+const a = open('a'), b = open('b');
+const fail = new Error('test failure');
+queue[1].reject(fail);
+await b;
+assert.equal(sd.cur.problem, fail);
+assert.deepEqual(errors, []);
+const retry = open('b');
+queue[2].resolve({items: ['item'], offset: 0});
+await retry;
+assert.equal(sd.cur.problem, undefined);
+const before = renders.length;
+queue[0].resolve({items: ['stale']});
+await a;
+assert.equal(renders.length, before);
+assert.deepEqual(sd.node.items, ['item']);
+const first = open('b', true), second = open('b', true);
+assert.match(queue[3].url, /&offset=1$/);
+queue[4].resolve({items: ['next'], offset: 1});
+await second;
+queue[3].resolve({items: ['next'], offset: 1});
+await first;
+assert.deepEqual(sd.node, {items: ['item', 'next'], offset: 0});
+assert.equal(renders.length, before + 1);
+const late = open('c');
+S.sd.file = {};
+queue[5].reject(fail);
+await late;
+assert.deepEqual(errors, []);
+document.documentElement.dataset.design = undefined;
+const original = open('a');
+queue[6].reject(fail);
+await original;
+assert.deepEqual(errors, [fail]);
+assert.equal(S.sd.file.cur.problem, undefined);
+"""], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_outfit_check_reattaches_focused_undo_only_in_the_current_slot(self):
+        source = (UI / 'zema-design.js').read_text(encoding='utf-8')
+        helper = source[source.index('  function keepOutfitNotice('):source.index('  function returnToOutfit(')]
+        subprocess.run(['node', '-e', helper + r"""
+const assert = require('node:assert/strict');
+const calls = [];
+const undo = {focus() { calls.push('focus'); }, scrollIntoView() { calls.push('reveal undo'); }};
+const note = {contains: el => el === undo, scrollIntoView() { calls.push('reveal notice'); }};
+const document = {activeElement: undo}, main = {};
+let available = true;
+const enabled = () => true, $ = () => note;
+function placeOutfitNotice(n) { assert.equal(n, note); return available && undo; }
+const restore = keepOutfitNotice();
+document.activeElement = {};  // the transient fallback while replacing the previous controls
+restore();
+assert.deepEqual(calls, ['focus', 'reveal undo', 'reveal notice']);
+calls.length = 0;
+keepOutfitNotice()();  // the user already tabbed out of the notice
+document.activeElement = undo;
+available = false;
+keepOutfitNotice()();  // the edited slot is no longer visible
+assert.deepEqual(calls, []);
+"""], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_share_feedback_stays_with_latest_copy(self):
+        source = (UI / 'wardrobe/share.js').read_text(encoding='utf-8')
+        helper = source[source.index('  function say('):source.index('  // a fresh picture for the card')]
+        subprocess.run(['node', '-e', helper + r"""
+const assert = require('node:assert/strict');
+const status = {}, notes = [];
+const document = {createElement() {
+  return {setAttribute(k, v) { this[k] = v; }, scrollIntoView() { this.revealed = true; }};
+}};
+const group = {append(x) { notes.push(x); }};
+const button = {closest() { return group; }};
+const dlg = {open: true, querySelector(q) {
+  if (q === '[data-wdx-share-live]') return status;
+  if (q === '[data-wdx-share-act="copy-code"]') return button;
+}};
+let live = '', notice = null;
+say('Default', null);
+assert.equal(status.textContent, 'Default');
+assert.equal(notes.length, 0);
+document.activeElement = button;
+const earlier = {name: 'copy-pic'};
+notice = {name: 'copy-code'};
+say('Try again', notice);
+assert.equal(notes.length, 1);
+assert.equal(notes[0].textContent, 'Try again');
+assert.equal(notes[0]['aria-hidden'], 'true');
+assert.equal(notes[0].revealed, true);
+say('Old result', earlier);
+assert.equal(status.textContent, 'Try again');
+assert.equal(notes.length, 1);
+document.activeElement = {};
+showNotice();  // card completed, so the sheet was rebuilt
+assert.equal(notes[1].textContent, 'Try again');
+assert.equal(notes[1].revealed, undefined);
+dlg.open = false;
+say('Closed', notice);
+assert.equal(status.textContent, 'Try again');
+assert.equal(notes.length, 2);
+"""], check=True, timeout=30)
+
     def test_browser(self):
         destination = os.environ.get('FORK_SYNC_OUTPUT')
         evidence = Path(destination) / 'paired-ui.json' if destination else None

@@ -117,19 +117,36 @@ import assert from 'node:assert/strict';
 import {create} from './wardrobe/looks.js';
 let who = 'lucia';
 const memory = new Map(), id = 'save:current';
-const looks = create({
+const ctx = {
   host: {who: () => who},
   local: {getItem: k => memory.get(k), setItem: (k, v) => memory.set(k, v)},
   data: {saveOutfits: w => [{id, who: w, source: 'save', name: 'Wearing now',
     outfit: {who: w, pieces: [{id: w === 'lucia' ? 'aaaaaaaa' : 'bbbbbbbb'}]}}]},
   viewer: {dress() {}, renderTo: () => who}
-});
+};
+const looks = create(ctx);
 const current = async () => (await looks.list('save'))[0];
 """
 
 
 @unittest.skipUnless(NODE, 'Node.js is not installed')
 class WardrobeShelf(unittest.TestCase):
+    def test_open_garment_uses_new_quality_when_retried(self):
+        app = (WD.parent / 'app.js').read_text(encoding='utf-8')
+        tier = app[app.index('  const m3dTier ='):].splitlines()[0]
+        lookup = app[app.index('  function m3dFor('):app.index('  function m3dGarmentText(')]
+        result = node(tier + lookup + """
+let quality = 'hd';
+const m3dQuality = () => quality;
+const shirt = {src: {web: 'small', hd: 'large'}};
+const items = {lucia: {shirt}, jason: {}};
+const S = {models3d: {manifest: {items}}, wd: {who: 'lucia'}};
+const preview = m3dFor('garment', 'shirt'), sequence = [preview.src];
+for (quality of ['web', 'simple', 'hd']) sequence.push(preview.src);
+console.log(JSON.stringify(sequence));
+""")
+        self.assertEqual(result, ['large', 'small', 'small', 'large'])
+
     def check_shelf(self, script):
         with Sandbox() as d:
             (d / 'wardrobe').symlink_to(WD, target_is_directory=True)
@@ -154,6 +171,31 @@ who = 'lucia';
 assert.equal((await current()).thumb.url, pictures[0]);
 assert.equal(await looks.makePictures([await current()]), 0);
 assert.equal(memory.size, 0);
+""")
+
+    def test_make_pictures_waits_for_the_selected_character(self):
+        self.check_shelf("""
+let release;
+const frames = [];
+ctx.viewer.renderTo = () => { frames.push(onStage); return onStage; };
+globalThis.createImageBitmap = () => ({width: 3, height: 4});
+globalThis.document = {createElement: () => ({
+  getContext: () => ({drawImage() {}}), toDataURL: () => 'data:image/webp;base64,AAAA'
+})};
+let onStage = 'lucia';
+who = 'jason';
+ctx.dressing = {ready: new Promise(resolve => { release = resolve; })};
+const pending = looks.makePictures([await current()]);
+await new Promise(setImmediate);
+assert.deepEqual(frames, [], 'The old model must not be used for the new shelf');
+onStage = 'jason';
+release(true);
+assert.equal(await pending, 1);
+assert.deepEqual(frames, ['jason']);
+who = 'lucia';
+ctx.dressing = {ready: Promise.resolve(false)};
+assert.equal(await looks.makePictures([await current()]), 0);
+assert.deepEqual(frames, ['jason']);
 """)
 
     def test_favouriting_the_same_slot_for_each_character(self):

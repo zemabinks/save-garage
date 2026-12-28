@@ -65,9 +65,12 @@ module.exports = async function check(start, browser, base) {
       if (path === '/mm-hq/index.json') return route.fulfill({json:{studioIndex:2,
         cars:{'16186345':'first', '440851d8':'second'}, files:['first.glb', 'second.glb']}});
       if (path.endsWith('.glb')) return route.fulfill({body:triangle(),contentType:'model/gltf-binary'});
-      if (path.endsWith('_parts.opts.json')) return route.fulfill({json:{labels:{},partGeometry:{}}});
-      if (path.endsWith('.opts.json')) return route.fulfill({json:{factory:{},
-        categories:[{id:1234, group:'body.exhaust', label:'Sample exhaust', options:[1201,1202]}]}});
+      if (path.endsWith('_parts.opts.json')) return route.fulfill({json:{
+        labels:{1302:'Interior panel insert with multiple material layers and a secondary textile colour'},
+        partGeometry:{}}});
+      if (path.endsWith('.opts.json')) return route.fulfill({json:{factory:{1235:1302},
+        categories:[{id:1234, group:'body.exhaust', label:'Sample exhaust', options:[1201,1202]},
+          {id:1235, group:'interior.trim', label:'Interior door panel insert respray', options:[1301,1302,1303]}]}});
       if (path.endsWith('search.json')) return route.fulfill({json:{words:[],lists:[],has:[],cars:[],cats:[]}});
       return route.fulfill({status:404,json:{error:'not_found'}});
     });
@@ -152,6 +155,69 @@ module.exports = async function check(start, browser, base) {
   await camera(original.width,original.height);
   await spin.click();
   assert.equal(await spin.getAttribute('aria-pressed'),'false');
+  // The last category must stay readable when the parts list takes
+  // focus and the window narrows. Keep all camera actions reachable.
+  const more = page.locator('.st [data-act=st-cat][data-cat=more]');
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.st #st-gq').focus();
+  const minimum = await camera(800,600);
+  assert.equal(minimum.width,800);
+  assert.equal(minimum.height,600);
+  assert(await more.evaluate(tab => {
+    const rail = tab.closest('.st-rail').getBoundingClientRect(), box = tab.getBoundingClientRect();
+    const cams = document.querySelector('.st .st-cams');
+    return tab.getAttribute('aria-pressed') === 'true' && box.width > 0 &&
+      box.left >= rail.left - 1 && box.right <= rail.right + 1 &&
+      cams.scrollWidth <= cams.clientWidth + 1 && document.activeElement.id === 'st-gq';
+  }), 'Resizing clipped the active Studio category or the camera controls');
+  await camera(original.width,original.height);
+  // A long section title and its selected finish must fit together even
+  // with the Studio controls stacked above the car.
+  await page.click('.st [data-act=st-cat][data-cat=interior]');
+  await camera(390,744);
+  const finishRow = page.locator('.st [data-act=st-chopen][data-cat="1235"]');
+  const onScreen = (el, focused) => {
+    const box = el.getBoundingClientRect();
+    return (!focused || document.activeElement === el) && [box.top + 2, box.bottom - 2].every(y =>
+      el.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+  };
+  await finishRow.press('Enter');
+  const back = page.locator('.st [data-act=st-chclose]');
+  await page.locator('.st [data-act=st-chpick][data-w="1302"]').press('Enter');
+  const receipt = page.locator('.st .st-toast');
+  assert(await receipt.locator('span').evaluate(t => t.scrollWidth <= t.clientWidth + 1),
+    'Keep the changed part name readable beside the mobile camera controls');
+  assert(await receipt.evaluate(t => {
+    const box = t.getBoundingClientRect();
+    const view = t.parentElement.querySelector('.st-stage').getBoundingClientRect();
+    const controls = t.parentElement.querySelector('.st-cams').getBoundingClientRect();
+    return box.top >= view.bottom - 1 && controls.width >= 44 &&
+      (box.left >= controls.right || box.right <= controls.left);
+  }), 'Keep the mobile preview and camera controls clear of the notification');
+  assert(await receipt.locator('[data-act=st-undo]').evaluate(onScreen, false), 'Keep Undo clear of the mobile toolbar');
+  await back.press('Enter');
+  await finishRow.press('Enter');
+  const selected = page.locator('.st [data-act=st-chpick][aria-pressed=true]');
+  await selected.waitFor();
+  assert(await page.locator('.st-ph h3').evaluate(h => h.scrollWidth <= h.clientWidth + 1),
+    'Wrap the entire Interior title on narrow screens');
+  assert(await selected.evaluate(onScreen, true), 'Keep the focused finish inside the visible part of the list');
+  assert(await selected.evaluate(b => {
+    const factory = b.querySelector('.st-tag');
+    return factory && getComputedStyle(factory).color === getComputedStyle(b).color;
+  }), 'Keep the Factory label legible on a selected finish');
+  const bookmark = page.locator('.st [data-act=st-fav][data-w="1302"]');
+  await page.keyboard.press('Tab');
+  for (const pressed of ['true', 'false']) {
+    await page.keyboard.press('Enter');
+    assert.equal(await bookmark.getAttribute('aria-pressed'), pressed);
+    assert(await bookmark.evaluate(onScreen, true), 'Redrawing the compact list must keep its focused star in view');
+  }
+  await back.press('Enter');
+  assert(await finishRow.evaluate(onScreen, true), 'Restore focus to the visible Interior row');
+  await camera(original.width,original.height);
+  await page.locator('.st .st-ur [data-act=st-undo]').click();
   // Keep the second option in Favourites without changing the car, even
   // when the panel redraws between a keyboard press and the next action.
   await page.click('.st [data-act="st-cat"][data-cat=body]');
@@ -203,7 +269,7 @@ module.exports = async function check(start, browser, base) {
   }
   // At the smallest width for the wide layout, a genuine change to
   // the synthetic part must still have its own unobstructed Undo.
-  await camera(1001,636);
+  await camera(800,600);
   await choice.click();
   await checkNotice(true);
   await notice.locator('button[data-act=st-undo]').click();
@@ -231,6 +297,23 @@ module.exports = async function check(start, browser, base) {
   assert.equal(await remove.count(), 0);
   assert.equal(await page.locator('.st [data-act=st-cat][data-cat=merge]').evaluate(b => b === document.activeElement), true,
     'Removing the final favourite must return focus to the current section');
+  // In a short window the camera receipt scrolls away. Keep malformed
+  // codes and the reason for rejection at the field where they can be fixed.
+  await camera(520,420);
+  await page.locator('.st [data-act=st-cat][data-cat=presets]').press('Enter');
+  const code = page.locator('.st [data-st-pre-in]');
+  const importCode = page.locator('.st [data-act=st-pre-import]');
+  await code.fill('bad-preset');
+  await importCode.press('Enter');
+  await page.locator('.st .st-pre-f [role=alert], .st .st-toast').filter({hasText: /preset code/i}).first().waitFor();
+  assert.equal(await code.inputValue(), 'bad-preset', 'Keep the rejected preset for correction');
+  const problem = page.locator('.st .st-pre-f [role=alert]');
+  assert(await problem.evaluate(onScreen, false), 'Show the reason in the current panel');
+  assert(await importCode.evaluate(onScreen, true), 'Stay on the visible preset import action');
+  assert.equal(await code.getAttribute('aria-invalid'), 'true');
+  await code.fill('correcting');
+  assert.equal(await problem.count(), 0);
+  assert.equal(await code.getAttribute('aria-invalid'), null);
   await finish();
   return {sameRecord:true, installedAgain:true, privateBuffersFreed:true, reducedMotion:true};
 };

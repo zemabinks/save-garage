@@ -474,21 +474,30 @@ export function create(ctx = {}) {
   }
   // viewer work, one job at a time (a job that fails gives null)
   const job = fn => (queue = queue.then(() => (alive ? fn() : null)).catch(() => null));
+  async function stageReady(person, file) {
+    const request = ctx.dressing;
+    if (request?.ready && !await request.ready) return false;
+    return alive && request === ctx.dressing && person === who() && file === lastFile &&
+      (!ctx.viewer?.readyFor || ctx.viewer.readyFor(person));
+  }
   // the stage as a picture; with pieces: dressed in them first (the caller puts the draft back)
   async function render(pcs, w = THUMB.w * 2, h = THUMB.h * 2) {
     const v = ctx.viewer;
     if (!v?.renderTo) return null;
     const outfit = w === THUMB.w * 2 && !!body?.closest?.(':root[data-z-outfit]');
     const person = who(), file = lastFile;
+    if (!await stageReady(person, file)) return null;
     if (outfit) v.holdPose?.(true);
     try {
       if (pcs) await v.dress(pcs);
-      if (outfit && (!alive || person !== who() || file !== lastFile)) return null;
+      if (!await stageReady(person, file)) return null;
       return await v.renderTo(w, h, {transparent: true, scale: outfit ? 2 : 1, outfit});
     } finally { if (outfit) v.holdPose?.(false); }
   }
   const snap = pcs => job(async () => shrink(await render(pcs)));
-  const putBack = () => ctx.viewer?.dress?.(store?.outfit(who()).pieces || []);
+  const putBack = async () => {
+    if (await stageReady(who(), lastFile)) await ctx.viewer?.dress?.(store?.outfit(who()).pieces || []);
+  };
   // after a look is worn: its picture once the stage has drawn it (viewer:progress reaching its total), if the draft is
   // still that look
   function afterDress(l) {
@@ -700,7 +709,7 @@ export function create(ctx = {}) {
       if (used.length) top += `<div class="wdx-lk-chips" role="group" aria-label="Style tags">${used.map(([k, lb]) => `<button type="button" class="wdx-lk-chip" data-wdx-lk-tag="${k}" aria-pressed="${view.tag === k}">${esc(lb)}</button>`).join('')}</div>`;
       if (view.tag) looks = looks.filter(l => l.tags.includes(view.tag));
     }
-    if (sec === 'mine' && view.removed) top += `<p class="wdx-lk-undo" role="status"><span>Look deleted.</span> <button type="button" class="btn small quiet" data-wdx-lk-act="undo-delete">Undo</button></p>`;
+    if (sec === 'mine' && view.removed) top += `<p class="wdx-lk-undo" role="status"><span>Look deleted.</span> <button type="button" class="btn small quiet" data-wdx-lk-act="undo-delete" data-wdx-lk-restore="${esc(view.removed.look.id)}">Undo</button></p>`;
     if ((sec === 'story' || sec === 'save' || sec === 'mine') && looks.length && ctx.viewer?.renderTo) {
       const need = looks.slice(0, view.shown).filter(l => !l.thumb && !thumbs.has(thumbKey(l)));
       if (view.busy === 'pictures') {
@@ -778,7 +787,9 @@ export function create(ctx = {}) {
     // A picture, a catalogue update or a design switch may finish while
     // someone is typing. Capture the live form just before replacement.
     const act = typeof document !== 'undefined' ? document.activeElement : null;
-    const keep = act && body.contains(act) ? focusKey(act) : null;
+    const zema = act && body.closest?.(':root[data-z-outfit]');
+    const paste = zema && body.querySelector('[data-wdx-lk-favtext]');
+    const keep = paste && paste === act ? '[data-wdx-lk-favtext]' : act && body.contains(act) ? focusKey(act) : null;
     const typed = keep && act.matches('input[type="search"], input[type="text"]') ?
       [act.selectionStart, act.selectionEnd] : null;
     const save = body.querySelector('[data-wdx-lk-name]')?.value;
@@ -799,11 +810,56 @@ export function create(ctx = {}) {
     const edit = body.querySelector('[data-wdx-lk-rename]');
     if (edit && edited !== undefined && edit.dataset.wdxLkRename === rename.dataset.wdxLkRename)
       edit.querySelector('[data-wdx-lk-newname]').value = edited;
-    if (keep) {
-      const x = body.querySelector(keep);
-      x?.focus({preventScroll: true});
-      if (typed) x?.setSelectionRange?.(...typed);
+    // A successful import clears the textarea. Keep it through a rejected
+    // paste, a duplicate or a late picture update in this same drawer.
+    if (paste) body.querySelector('[data-wdx-lk-favtext]')?.replaceWith(paste);
+    const saved = zema && act.closest?.('[data-wdx-lk-saved]')?.dataset.wdxLkSaved;
+    if (keep || saved || (zema && rename?.contains(act))) {
+      let x = keep && body.querySelector(keep);
+      // The active button changes identity twice during picture generation.
+      // Return to the same shelf, without taking focus back from another field.
+      if (!x && zema && act.matches('.wdx-lk-pics')) {
+        const shelf = act.closest('[data-wdx-lk-sec]')?.dataset.wdxLkSec;
+        const group = shelf && body.querySelector(`[data-wdx-lk-sec="${CSS.escape(shelf)}"]`);
+        x = group?.querySelector(`.wdx-lk-pics[data-wdx-lk-for="${who()}"]`)
+          || group?.querySelector('.wdx-lk-pics') || group?.querySelector('[data-wdx-lk-act="open"]');
+      }
+      // A completed or cancelled action can remove its own button. Follow
+      // the same card or its Undo action only while it still owns focus.
+      const next = !x && zema && lookFocusAfterRedraw(act, saved);
+      const target = next || x;
+      target?.focus({preventScroll: true});
+      if (x && typed) x.setSelectionRange?.(...typed);
+      // Imported pieces appear above the button that submitted them.
+      if (next || (zema && x?.dataset.wdxLkAct === 'fav-import')) {
+        // Scroll only the Looks rail. Centering the entire page hides the editor
+        // heading, and a tall portrait can push its caption below a short drawer.
+        const rail = target.closest('.wdx-looks');
+        if (rail) {
+          const actions = body.querySelector('.wdx-lk-acts');
+          const inset = actions && getComputedStyle(actions).position === 'sticky' ? actions.offsetHeight : 0;
+          const room = rail.clientHeight - inset;
+          const caption = saved && target.querySelector('.wdx-lk-name');
+          const rect = (caption && target.offsetHeight > room ? caption : target).getBoundingClientRect();
+          rail.scrollTop += rect.top - rail.getBoundingClientRect().top - inset + (rect.height - room) / 2;
+        }
+      }
     }
+  }
+  function lookFocusAfterRedraw(act, saved) {
+    const action = act.dataset.wdxLkAct;
+    const find = name => body.querySelector('[data-wdx-lk-act="' + name + '"]');
+    if (action === 'panel-close') return find(act.closest('form') ? 'save-open' : 'roll-open');
+    if (action === 'delete') return find('undo-delete');
+    if (action === 'rename') return body.querySelector('[data-wdx-lk-newname]');
+    if (saved || action === 'undo-delete' || act.closest('[data-wdx-lk-rename]')) {
+      const id = saved || act.dataset.wdxLkRestore || act.closest('[data-wdx-lk-id]')?.dataset.wdxLkId;
+      const target = saved ? 'wear' : 'more-tools';
+      const shelf = body.querySelector('[data-wdx-lk-sec="mine"]');
+      return shelf?.querySelector('[data-wdx-lk-id="' + CSS.escape(id) + '"] [data-wdx-lk-act="' + target + '"]')
+        || shelf?.querySelector('[data-wdx-lk-act="open"]');
+    }
+    return null;
   }
   function focusKey(x) {
     const id = x.closest('[data-wdx-lk-id]')?.dataset.wdxLkId, item = x.closest('[data-wdx-lk-item]')?.dataset.wdxLkItem;
@@ -903,7 +959,12 @@ export function create(ctx = {}) {
       e.preventDefault();
       const nm = f.querySelector('[data-wdx-lk-name]')?.value || '', tags = [...f.querySelectorAll('[data-wdx-lk-newtag]:checked')].map(x => x.value);
       const id = saveLook(nm, {tags});
-      if (id) { view.panel = null; view.open = 'mine'; ctx.prefs?.set('looks.open', 'mine'); emit('announce', {text: 'Saved to My looks.'}); draw(); }
+      if (id) {
+        // Only follow the submitted form while it still owns focus at redraw.
+        if (body.closest?.(':root[data-z-outfit]')) f.dataset.wdxLkSaved = id;
+        view.panel = null; view.open = 'mine'; ctx.prefs?.set('looks.open', 'mine');
+        emit('announce', {text: 'Saved to My looks.'}); draw();
+      }
     } else if (f.dataset?.wdxLkRename) {
       e.preventDefault();
       const id = f.dataset.wdxLkRename;

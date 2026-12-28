@@ -110,6 +110,10 @@ async function run(base) {
     await page.waitForSelector('.help-toc a[aria-current="location"]');
     await page.setViewportSize({width: 390, height: 780});
     await page.waitForSelector('#mast #help-pill[aria-current="page"]');
+    // The selected background switches instantly. Keep the text in sync,
+    // including the first frame after opening a page from the menu.
+    assert.equal(await page.locator('#help-pill').evaluate(el =>
+      getComputedStyle(el).transitionProperty), 'none');
     await page.focus('#mast .z-menu');
     await page.keyboard.press('m');
     await page.waitForSelector('#find-pill:focus');
@@ -129,13 +133,15 @@ async function run(base) {
     // Sample an actual visible picture. A wider DOM rect extends behind its
     // neighbour and cannot serve as a reliable pointer target.
     for (const key of ['extras', 'crew', 'progress', 'garage']) {
-      const [x, y] = await page.evaluate(key => {
+      const point = await page.waitForFunction(key => {
         const y = Math.floor(document.querySelector('.z-deck').getBoundingClientRect().bottom / 2);
         const xs = [];
         for (let x = 4; x < innerWidth; x += 8)
           if (document.elementFromPoint(x, y)?.closest('.z-tile')?.dataset.zKey === key) xs.push(x);
-        return [xs[Math.floor(xs.length / 2)], y];
+        return xs.length && [xs[Math.floor(xs.length / 2)], y];
       }, key);
+      const [x, y] = await point.jsonValue();
+      await point.dispose();
       await page.mouse.move(x, y);
       assert.equal(await page.getAttribute(picked, 'data-z-key'), key);
       assert.equal(await page.locator('.z-tile').evaluateAll(tiles =>
@@ -204,17 +210,52 @@ async function run(base) {
     await page.click('.z-menu');
     for (const id of ['help-pill', 'discord-pill', 'support-pill', 'vip-pill', 'cv-pill', 'ap-pill', 'lang'])
       assert(await page.isVisible('#' + id), id + ' is accessible in the menu');
+    await page.click('#ap-pill');
+    await page.check('#ap-dialog [name=ap-theme][value=light]');
+    await page.waitForSelector('html[data-theme=light]');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#ap-dialog', {state: 'hidden'});
+    await page.mouse.move(0, 0);
+    const contrast = await page.evaluate(() => {
+      const luminance = colour => colour.match(/[\d.]+/g).slice(0, 3).reduce((sum, c, i) => {
+        const v = Number(c) / 255;
+        return sum + [0.2126, 0.7152, 0.0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+      }, 0);
+      const a = luminance(getComputedStyle(document.querySelector('#help-pill')).color);
+      const b = luminance(getComputedStyle(document.querySelector('#mast')).backgroundColor);
+      return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    });
+    assert(contrast >= 4.5, 'Light menu contrast after closing Display: ' + contrast);
+    await page.click('#ap-pill');
+    await page.click('#ap-reset');
+    await page.click('#ap-close');
     await page.keyboard.press('Escape');
     await page.click('.z-find');
     await page.waitForSelector('#find-q');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#find-dialog', {state: 'hidden'});
     assert.equal(await on(), 'money');
+    await page.locator('.z-pick').nth(1).click();
+    assert(!await page.isVisible(bank));
+    await page.click('.z-find');
+    await page.fill('#find-q', 'Bank account');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.mx-primary .mg3-name.is-found');
+    assert.equal(await page.getAttribute('html', 'data-z-mode'), 'money', 'Find left the split Money page');
+    assert(await page.isVisible(bank));
+    assert.equal(await page.inputValue(bank), draft);
     await page.click('.z-back');
     await page.waitForSelector('.z-deck');
     await page.locator('.z-tile[data-tab="garage"]').focus();
     await page.keyboard.press('Space');
     await page.waitForSelector('.z-tab[data-z-sub="merge"]');
+    const experimental = page.locator('#ga-exp');
+    const optedIn = await experimental.isChecked();
+    await page.click('.z-find');
+    await page.fill('#find-q', 'Make Bulletproof');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#ga-exp:focus');
+    assert.equal(await experimental.isChecked(), optedIn, 'Find changed the experimental switch');
     assert.equal(await page.locator('.z-tab').count(), await page.locator('.ga-subtabs .ga-tab').count());
     assert.equal(await page.locator('#pending:not([hidden])').count(), 1);
     await checkDraftLayout(page);

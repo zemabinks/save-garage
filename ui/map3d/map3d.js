@@ -236,16 +236,19 @@ export async function createMap3d(host, opts = {}) {
     if (scene3 || !gl) return scene3;
     try {
       const m = await importAgain('./scene.js');
-      scene3 = await m.createScene(stage, B, {...common, look});
+      scene3 = await m.createScene(stage, B, {...common, look, surface: flat2?.surface});
       scene3.setPlaces(PL, A, states); scene3.setArt(art); scene3.setLevel(level);
     } catch (e) { console.warn('Map: 3D is unavailable, showing the 2D map', e); scene3 = null; }
     return scene3;
   }
+  let firstFlatLook;
   async function get2d() {
     if (!flat2) {
       const f = await importAgain('./flat.js');
       flat2 = f.createFlat(stage, B, common);
-      flat2.setPlaces(PL, A, states); flat2.setLook(look); flat2.setArt(art); flat2.setLevel(level);
+      flat2.setPlaces(PL, A, states);
+      firstFlatLook = flat2.setLook(look).catch(() => say(t('The map couldn’t be loaded.')));
+      flat2.setArt(art); flat2.setLevel(level);
     }
     return flat2;
   }
@@ -259,7 +262,16 @@ export async function createMap3d(host, opts = {}) {
   use(is3d ? scene3 : await get2d());
   el.classList.toggle('is-flat-only', !gl);
   if (!gl) for (const b of $$('[data-dim="3d"], [data-dim2="3d"]')) b.title = t('This browser can’t show 3D maps, so only the 2D map is offered.');
-  $('.lm3-wait').hidden = true;
+  const curtain = $('.lm3-wait');
+  const firstLook = scene3?.firstLook || firstFlatLook;
+  if (firstLook && document.documentElement.dataset.design === 'zema') {
+    // The marker layer is ready before the terrain. Keep the existing
+    // loading view through the first terrain paint. Controls stay usable
+    // even if an image request stalls.
+    const reveal = () => { curtain.hidden = true; };
+    const limit = setTimeout(reveal, 2500);
+    firstLook.then(() => requestAnimationFrame(() => { clearTimeout(limit); reveal(); }));
+  } else curtain.hidden = true;
   artP.then(a => { art = a; for (const e of [scene3, flat2]) e?.setArt(a); el.classList.toggle('has-art', !!a); applyCam({...cam}); });
   async function onLost() {
     say(t('3D stopped working in this browser, so the 2D map is shown.'));
@@ -705,12 +717,15 @@ export async function createMap3d(host, opts = {}) {
     floorsNear = best ? best.i : null;
     fb.hidden = floorsNear === null;
     if (floorsNear === null) { fl.hidden = true; fb.setAttribute('aria-expanded', 'false'); return; }
+    const focused = document.documentElement.dataset.design === 'zema' && fl.contains(document.activeElement)
+      ? document.activeElement.dataset.floor : null;
     const b = PL.interiors[floorsNear], items = [];
     for (let f = b[6] - 1; f >= 0; f--) {
       const L = floorLabel(b, f), label = L.n === null ? t(L.key) : t(L.key, L.n);
       items.push(`<button type="button" data-floor="${f}" aria-pressed="${typeof level === 'object' && level.inner === floorsNear && level.floor === f}">${esc(label)}</button>`);
     }
     fl.innerHTML = `<p class="lm3-ftitle"><span>${esc(t(INTERIOR_KIND[b[8]] || 'Interior'))}</span></p>` + items.join('');
+    if (focused != null) fl.querySelector('[data-floor="' + CSS.escape(focused) + '"]')?.focus({preventScroll: true});
   }
 
   // ------------------------------------------------------------------------------------------------- filters (tree)
@@ -753,7 +768,9 @@ export async function createMap3d(host, opts = {}) {
     zToggle.title = t('Filters') + ' · ' + t('Search the map');
     zToggle.setAttribute('aria-label', zToggle.title);
     zToggle.setAttribute('aria-controls', search.id + ' ' + panel.id);
-    zToggle.setAttribute('aria-expanded', 'true');
+    // Start the wide Zema map on its icon strip. A narrow map still uses
+    // the native sheet, and focusing a filter keeps it open across resizes.
+    zToggle.setAttribute('aria-expanded', String(document.documentElement.dataset.design !== 'zema'));
     zToggle.addEventListener('click', () => {
       zBrowse(!zExpanded());
       (zExpanded() ? $('.lm3-q') : zToggle).focus({preventScroll: true});
@@ -785,7 +802,14 @@ export async function createMap3d(host, opts = {}) {
           // The native handler recreates the tree, including this group's button.
           const target = $(selector);
           target?.focus({preventScroll: true});
-          target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+          // Leave space for the newly revealed choices. Scrolling the
+          // whole page would also move the map and its other controls.
+          const pane = $('.lm3-pbody');
+          if (target && pane) {
+            const box = target.getBoundingClientRect(), bounds = pane.getBoundingClientRect();
+            if (box.top < bounds.top || box.bottom + 2 * box.height > bounds.bottom)
+              pane.scrollTop += box.top - bounds.top - 8;
+          }
         });
         zNav.append(b);
       }
@@ -822,7 +846,10 @@ export async function createMap3d(host, opts = {}) {
   function tree() {
     const C = counts(PL, found);
     const open = store.get('open', {});
-    $('.lm3-tree').innerHTML = allGroups().map(gr => {
+    const list = $('.lm3-tree'), active = document.activeElement;
+    const focused = document.documentElement.dataset.design === 'zema' && list.contains(active)
+      && ['data-cat-on', 'data-group-on', 'data-only'].find(name => active.hasAttribute(name));
+    list.innerHTML = allGroups().map(gr => {
       const st = groupState(gr, on), gc = C.group.get(gr.id) || {n: 0, found: 0};
       const n = gr.cats.reduce((a, id) => a + (metaCat(id)?.n || 0), 0);
       const rows = gr.cats.map(id => {
@@ -844,6 +871,9 @@ export async function createMap3d(host, opts = {}) {
     const shown = [...on].reduce((a, id) => a + (metaCat(id)?.n || 0), 0);
     $('.lm3-shown').textContent = t('{0} shown', nf.format(shown));
     zGroups();
+    // Rebuilding the filter tree removes the original checkbox or Only
+    // button. Keep keyboard navigation on the equivalent live control.
+    if (focused) list.querySelector(`[${focused}="${CSS.escape(active.getAttribute(focused))}"]`)?.focus({preventScroll: true});
   }
   async function setOn(next, why) {
     on = new Set(next);
@@ -877,7 +907,10 @@ export async function createMap3d(host, opts = {}) {
     if (sel === null) return;
     const g = nextUnfound(PL, sel, dir, found);
     if (g === null) { say(t('All of this category are found.')); return; }
+    const active = document.activeElement;
+    const action = document.documentElement.dataset.design === 'zema' && active?.closest('.lm3-card') && active.dataset.act;
     choose(g, {fly: true});
+    if (action === 'prev' || action === 'next') $('.lm3-card [data-act="' + action + '"]')?.focus({preventScroll: true});
   }
 
   // ------------------------------------------------------------------------------------------------------ the card
@@ -1173,6 +1206,7 @@ export async function createMap3d(host, opts = {}) {
     }
     if (a === 'read-found' && opts.readFound) {
       const note = $('.lm3-pnote');
+      const focused = document.documentElement.dataset.design === 'zema' && document.activeElement === b;
       b.disabled = true; note.textContent = t('Reading your save…');
       try {
         const ids = await opts.readFound(B.places);
@@ -1181,7 +1215,10 @@ export async function createMap3d(host, opts = {}) {
         saveFound(); updateStates(); tree(); if (sel !== null) card();
         note.textContent = ids?.size ? t('{0} places ticked from your save ({1} new). Only hoops, gold doubloons and the bridge and knife flight stunts can be read so far.', ids.size, k)
           : t('Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).');
-      } catch (err) { note.textContent = t('Your save couldn’t be read.'); console.warn(err); } finally { b.disabled = false; }
+      } catch (err) { note.textContent = t('Your save couldn’t be read.'); console.warn(err); } finally {
+        b.disabled = false;
+        if (focused && document.activeElement === document.body && b.isConnected) b.focus({preventScroll: true});
+      }
       return;
     }
     if (a === 'export') {
@@ -1290,8 +1327,9 @@ export async function createMap3d(host, opts = {}) {
   function toggleHelp(force) {
     const hp = $('.lm3-help'), open = force ?? hp.hidden;
     hp.hidden = !open;
-    $('[data-act="help"]').setAttribute('aria-expanded', String(open));
-    if (!open) return;
+    const trigger = $('.lm3-top [data-act="help"]');
+    trigger.setAttribute('aria-expanded', String(open));
+    if (!open) { trigger.focus({preventScroll: true}); return; }
     const row = (k, v) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`;
     hp.innerHTML = `<div class="lm3-hhead"><h3>${esc(t('How to use the map'))}</h3><button type="button" class="lm3-icon" data-act="help" aria-label="${esc(t('Close'))}">${SVG.x}</button></div>
       <table><tbody>
@@ -1307,10 +1345,18 @@ export async function createMap3d(host, opts = {}) {
       <div class="lm3-prow"><span class="lm3-plabel">${esc(t('Place size'))}</span>${['s', 'm', 'l'].map(k => `<button type="button" class="lm3-chip" data-size="${k}" aria-pressed="${k === sizeKey}">${esc({s: t('Small'), m: t('Medium'), l: t('Large')}[k])}</button>`).join('')}</div>
       <label class="lm3-prow"><input type="checkbox" data-names ${names ? 'checked' : ''}> <span>${esc(t('Place names'))}</span></label>
       ${app ? `<p class="lm3-pnote">${esc(t('Click the map where you want to be to place the Teleport marker, or pick a place and use Teleport here. With the keyboard, move the map and press Enter to place it at the middle.'))}</p>` : ''}`;
+    hp.scrollTop = 0;
+    hp.querySelector('[data-act="help"]').focus({preventScroll: true});
   }
   el.addEventListener('click', e => {
     const s = e.target.closest('[data-size]');
-    if (s) { sizeKey = s.dataset.size; updateStates(); toggleHelp(true); onRest(); }
+    if (!s) return;
+    // Keep the real button and help scroll position so the next Escape
+    // stays in the map, even when the editor has its own Back shortcut.
+    sizeKey = s.dataset.size;
+    for (const b of el.querySelectorAll('.lm3-help [data-size]')) b.setAttribute('aria-pressed', String(b === s));
+    updateStates();
+    onRest();
   });
   el.addEventListener('change', e => { if (e.target.dataset.names !== undefined) { names = e.target.checked; onFrame(); engine.request(); onRest(); } });
 

@@ -86,6 +86,114 @@
     root.toggleAttribute('data-z-stack', w < 50 || h < 28 || innerHeight > innerWidth * .97);
     turntable?.adapt();
     showSelection();
+    if (body.classList.contains('st-open')) revealStudioTab();
+  }
+  // A parts search can change the selected category without focusing its tab.
+  // Keep the label visible after a resize or redraw without moving focus.
+  function revealStudioTab() {
+    const rail = $('.st .st-rail', main);
+    if (!rail || rail.scrollWidth <= rail.clientWidth) return;
+    const tab = $('.st-rail-b:focus', rail) || $('.st-rail-b.is-on', rail);
+    if (!tab) return;
+    const box = rail.getBoundingClientRect(), item = tab.getBoundingClientRect();
+    if (item.left < box.left) rail.scrollLeft += Math.floor(item.left - box.left) - 3;
+    else if (item.right > box.right) rail.scrollLeft += Math.ceil(item.right - box.right) + 3;
+  }
+  // A parts refresh may arrive while a preset is being typed or checked.
+  // Reuse just the fields for this vehicle. Leaving Presets drops the draft.
+  function keepPresetFields(old, next) {
+    if (!enabled()) return;
+    for (const row of all('[data-st-preset-car]', next)) {
+      const field = $('input', row);
+      const current = $(field.hasAttribute('data-st-pre-in') ? '[data-st-pre-in]' : '[data-st-pre-name]', old);
+      if (current?.parentElement.dataset.stPresetCar !== row.dataset.stPresetCar) continue;
+      const result = $('.z-preset-result', current.parentElement);
+      if (result) row.append(result);
+      field.replaceWith(current);
+    }
+  }
+  function clearPresetFeedback({target}) {
+    $('.z-preset-result', target.parentElement)?.remove();
+    target.removeAttribute('aria-invalid');
+    target.removeAttribute('aria-describedby');
+  }
+  function presetFeedback(button) {
+    if (!enabled()) return;
+    const row = button.closest('[data-st-preset-car]');
+    if (!row) return;
+    const field = $('input', row), value = field.value;
+    clearPresetFeedback({target: field});
+    const result = make('p', 'z-preset-result', tr('Loading…'));
+    result.id = 'z-' + button.dataset.act;
+    result.setAttribute('role', 'status');
+    field.setAttribute('aria-describedby', result.id);
+    row.append(result);
+    field.addEventListener('input', clearPresetFeedback, {once: true});
+    const reveal = () => {
+      const form = field.parentElement;
+      if (result.isConnected && form.contains(document.activeElement)) {
+        form.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      }
+    };
+    // A redraw restores the old list offset. Reveal the message after
+    // that, but never scroll back once the user has left this field.
+    requestAnimationFrame(reveal);
+    return (message, kind) => {
+      if (!result.isConnected || !enabled() || field.value !== value) return false;
+      if (kind === 'success') field.value = '';
+      else {
+        if (kind === 'invalid') field.setAttribute('aria-invalid', 'true');
+        result.setAttribute('role', 'alert');
+      }
+      text(result, message);
+      requestAnimationFrame(reveal);
+      return true;
+    };
+  }
+  // Keep the native modal open while Studio replaces a folder listing or
+  // polls an import. The existing controls and all their actions stay in main.
+  function studioImport(container, markup) {
+    if (!enabled()) return false;
+    const box = $('.st-imp-box', container);
+    if (!box || (box.open && !markup)) return false;
+    const modal = box.open ? box : make('dialog', box.className);
+    const previous = $('[data-st-imp-path]', box);
+    const keepPath = previous && previous === document.activeElement && previous.value !== previous.defaultValue && !previous.submitted;
+    let content = box;
+    if (markup) {
+      const template = document.createElement('template');
+      template.innerHTML = markup;
+      content = template.content.firstElementChild;
+    }
+    modal.setAttribute('aria-label', content.getAttribute('aria-label'));
+    modal.replaceChildren(...content.childNodes);
+    const path = $('[data-st-imp-path]', modal);
+    if (path) {
+      path.setAttribute('aria-label', path.placeholder);
+      if (keepPath) {
+        path.value = previous.value;
+        path.setSelectionRange(previous.selectionStart, previous.selectionEnd);
+      }
+    }
+    const target = path || $('.st-done, .st-imp-f button', modal) || modal;
+    if (!modal.open) {
+      // Escape is handled by Studio. An import already in progress stays open.
+      modal.addEventListener('cancel', e => e.preventDefault());
+      modal.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && e.target.matches('[data-st-imp-path]')) e.target.submitted = true;
+        if (e.key !== 'Tab') return;
+        const stops = all('button:enabled, input:enabled', modal).filter(el => el.getClientRects().length);
+        const first = stops[0], last = stops.at(-1);
+        if (!first || e.target === modal || e.target === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        }
+      });
+      box.replaceWith(modal);
+      target.autofocus = true;
+      modal.showModal();
+    } else target.focus();
+    return true;
   }
   function action(label, cls, key) {
     const b = make('button', cls);
@@ -349,15 +457,38 @@
     const close = action('Close', 'z-close', 'Esc');
     mast.prepend(close);
     if (window.ResizeObserver) {
-      pendingSize = new ResizeObserver(entries => {
+      pendingSize = new ResizeObserver(() => {
         // The app already measures the draft in --bar-h. Adjusting its
         // maximum height during this delivery can resize an observed sibling
         // before WebKit has delivered that sibling's notification.
-        if (entries.some(entry => entry.target === foot) && !footerFrame) {
+        if (!footerFrame) {
           footerFrame = requestAnimationFrame(() => {
             footerFrame = 0;
             const value = foot.offsetHeight + 'px';
             if (root.style.getPropertyValue('--z-footer') !== value) root.style.setProperty('--z-footer', value);
+            // The first edit can raise the pending bar across its new Undo button
+            // or a field. Reapply the page's scroll padding once the bar has a size.
+            const field = document.activeElement;
+            if (field?.matches('#panel :is(input, select, textarea, [role="textbox"], button)')) {
+              const box = field.getBoundingClientRect();
+              // Keep the first newly picked piece visible beside Random glitch.
+              const pick = field.closest('.mc > .mm-oncar')?.querySelector('.mm-chip');
+              const edge = foot.getBoundingClientRect().top - 6;
+              if (pick && box.top > 6 && box.bottom <= edge && pick.getBoundingClientRect().bottom > edge) {
+                window.scrollBy({top: Math.min(box.top - 6, pick.getBoundingClientRect().bottom - edge), behavior: 'instant'});
+              } else if (box.height && box.top >= 0 && box.bottom > edge) {
+                field.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+              }
+            }
+            // The category list shrinks independently. Keep its active row in view
+            // without moving the editor, keyboard focus or the user's page scroll.
+            const active = $('#main > .z-rail .z-pick[aria-pressed=true]');
+            if (active?.offsetHeight) {
+              const rail = active.closest('.z-rail');
+              const bounds = rail.getBoundingClientRect(), row = active.getBoundingClientRect();
+              if (row.top < bounds.top) rail.scrollTop += Math.floor(row.top - bounds.top);
+              else if (row.bottom > bounds.bottom) rail.scrollTop += Math.ceil(row.bottom - bounds.bottom);
+            }
           });
         }
         showSelection();
@@ -609,12 +740,68 @@
     return head;
   }
 
+  // A salon or tool catalogue can span over a dozen screens. Link to the
+  // live sections so disabled states, search and drafts stay with the editor.
+  function closetIndex(panel) {
+    const stage = $('#wd-stage', panel);
+    const part = stage?.getAttribute('aria-labelledby');
+    let groups;
+    if (part === 'wd-tab-barber') {
+      groups = all('.cl-promo, .wd-barber > .bb-sec, .nl-stage > .bb-sec, .wd-eyes, .cl-stage', stage);
+    } else if (part === 'wd-tab-tools') {
+      groups = all('.wd-tools-grid > .wd-tool-sec, .wd-fixes-wrap > .wd-foot', stage);
+    } else return;
+    sectionIndex(groups, main, panel, 'closet', $('#z-section-title')?.textContent || tr('Wardrobe and gear'));
+  }
+
+  function sectionIndex(groups, parent, before, key, title) {
+    const nav = make('nav', 'z-' + key + '-index');
+    nav.setAttribute('aria-label', title);
+    const targets = [];
+    for (const group of groups) {
+      const heading = $('h3, h4', group) || $('.row > button[data-act]', group);
+      const copy = heading?.cloneNode(true);
+      if (copy) for (const extra of all('.risk, .vh, svg, button, .badge', copy)) extra.remove();
+      const label = copy?.textContent.trim();
+      if (!label || group.hidden) continue;
+      const link = make('a', '', label);
+      link.href = '#' + (group.id || ('z-' + key + '-section-' + targets.length));
+      targets.push({group, link, generated: !group.id, addFocus: !group.hasAttribute('tabindex')});
+      nav.append(link);
+    }
+    if (targets.length < 2) return;
+    for (const {group, link, generated, addFocus} of targets) {
+      if (generated) group.id = link.hash.slice(1);
+      // The late catalogue redraw restores focus by ID. Its replacement
+      // section must already accept focus without adding a Tab stop.
+      if (addFocus) group.tabIndex = -1;
+      link.addEventListener('click', event => {
+        event.preventDefault();
+        group.scrollIntoView({block: 'start'});
+        group.focus({preventScroll: true});
+      });
+    }
+    parent.insertBefore(nav, before);
+    watchSections(targets.map(item => item.link));
+    header.clearIndex = () => {
+      nav.remove();
+      for (const {group, generated, addFocus} of targets) {
+        if (generated) group.removeAttribute('id');
+        if (addFocus) group.removeAttribute('tabindex');
+      }
+    };
+  }
+
   // Keep the existing jump links, edit controls and search results in one
   // document. Track the first section in view, including filtered results.
   let stopJumps;
   function watchSections(links) {
     if (!links.length || !window.IntersectionObserver) return;
     const groups = links.map(a => document.getElementById(a.hash.slice(1)));
+    // Let native fragment navigation put the keyboard at the section it
+    // reveals. Leave existing Tab stops and the other design untouched.
+    const marked = groups.filter(el => el && !el.hasAttribute('tabindex'));
+    for (const el of marked) el.tabIndex = -1;
     const seen = new Set();
     let activeLink;
     const observer = new IntersectionObserver(entries => {
@@ -632,6 +819,7 @@
     for (const el of groups) if (el) observer.observe(el);
     function stop() {
       observer.disconnect();
+      for (const el of marked) el.removeAttribute('tabindex');
       activeLink?.removeAttribute('aria-current');
       stopJumps = null;
     }
@@ -639,6 +827,8 @@
   }
   function removeHeader() {
     stopJumps?.();
+    header?.clearIllustrations?.();
+    header?.clearIndex?.();
     header?.clearTabs?.();
     header?.remove();
     header = null;
@@ -731,6 +921,14 @@
       header = headerFor(c, panel, group);
       main.prepend(header);
       if (c.tab === 'stats') watchSections(all('.pp3-jump [data-pp3-jump]', panel));
+      if (c.tab === 'completion') {
+        const more = $('[data-keep="compMore"]', panel);
+        const fields = more && $('.cp3-fold-body', more);
+        if (fields) {
+          const groups = all(':scope > .group:has(> .section-head > h3)', fields);
+          sectionIndex(groups, fields, fields.firstElementChild, 'completion', $('.cp3-sum-t', more)?.textContent || tr('Progress'));
+        }
+      }
       const lead = $('.mx-lead, .wd3-lead, .mg3-lead', panel)?.textContent || c.task || '';
       const caption = $('.z-caption', foot);
       text(caption, lead);
@@ -741,7 +939,12 @@
         board = window.SGZemaPanels.build({panel, c, main, header, stage, foot, $, all, make, text, tr, cash, foldState,
           anchor: switching ? oldAnchor : null, redraw: draw, workshop: api.workshop, turntable});
       }
+      // Both navigation modes use the same clothing grid, including when
+      // the optional thumbnail library is unavailable.
+      const clothing = c.tab === 'wardrobe' && $('.wd-main', panel);
+      if (clothing) header.clearIllustrations = window.SGZemaPanels?.illustrate(clothing, tr);
       if (!board) {
+        if (c.tab === 'wardrobe' && !outfit) closetIndex(panel);
         if (turntable) { turntable.close(); turntable = null; }
         const more = $('.z-full', header);
         more.hidden = !outfit && fullTab !== c.tab;
@@ -786,7 +989,341 @@
   function reveal(target) {
     if (!enabled()) return;
     if (target.lang || (target.foot && mast.contains($(target.foot)))) showMenu(true, false);
-    if (target.tab && (target.find || target.open || target.paste)) fullTab = target.tab;
+    // A pasted code needs the original import controls. A named destination
+    // can open its own row without forcing the whole section into All controls.
+    if (target.tab && target.paste) fullTab = target.tab;
+  }
+  function locate(node) {
+    if (!active || !node || !main.contains(node)) return node;
+    if (node.matches('.ga-tab, .wd-tab')) {
+      return all('.z-tab', header).find(b => b.zSource === node && !b.hidden) || node;
+    }
+    if (!board) return node;
+    const target = board.locate(node);
+    if (target?.getClientRects().length) return target;
+    // Future controls can land outside the current index. Keep the actual
+    // destination available without guessing which editor action to run.
+    if (node.closest('[data-z-off]')) {
+      fullTab = context.tab;
+      draw();
+    }
+    return node;
+  }
+  // The classic picker keeps focus on its filter across a redraw. Leave it
+  // below the sticky search field, with the first garment and its name in view.
+  function revealOutfitMatches(picker, list) {
+    if (!enabled()) return;
+    requestAnimationFrame(() => {
+      const field = document.activeElement;
+      if (!enabled() || !list.isConnected || !picker.contains(field) ||
+          !field.matches('.w3e-catb, .w3e-chip, [data-w3e="q"]')) return;
+      const first = $('.w3e-tnm', list) || $('.w3e-tpic', list) || list;
+      const shelf = $('#pending');
+      const edge = Math.min(innerHeight, foot.getBoundingClientRect().top,
+        shelf?.offsetHeight ? shelf.getBoundingClientRect().top : innerHeight);
+      const sample = () => first.getBoundingClientRect().bottom + 6;
+      if (sample() > edge && picker.getBoundingClientRect().bottom > edge) {
+        picker.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      }
+      const top = picker.getBoundingClientRect().top;
+      const safe = Math.max(0, top) + ($('.w3e-search', picker)?.offsetHeight || 0) + 6;
+      const room = field.matches('[data-w3e="q"]') ? Infinity : field.getBoundingClientRect().top - safe;
+      picker.scrollTop += Math.min(Math.max(0, sample() - Math.min(edge, top + picker.clientHeight)), room);
+    });
+  }
+
+  // Keep the garment name and focused colour together below the sticky
+  // search field. In a short sheet the swatch itself takes priority.
+  function revealOutfitColour(field) {
+    requestAnimationFrame(() => {
+      if (!enabled() || document.activeElement !== field) return;
+      const picker = field.closest('.w3e-picker-body');
+      const caption = $('.w3e-tnm', field.closest('.w3e-tile'));
+      if (!picker || !caption) return;
+      const bounds = picker.getBoundingClientRect();
+      const top = Math.max(bounds.top, $('.w3e-search', picker)?.getBoundingClientRect().bottom || 0) + 6;
+      const bottom = Math.min(bounds.bottom, innerHeight) - 6;
+      const box = field.getBoundingClientRect();
+      const start = Math.max(caption.getBoundingClientRect().top, box.bottom - (bottom - top));
+      picker.scrollTop += Math.min(0, start - top) || Math.max(0, box.bottom - bottom);
+    });
+  }
+
+  // Show more replaces the list, sometimes removing its own button. Follow
+  // the first new choice without activating it or jumping to the next page.
+  function beforeListPage(button) {
+    if (!enabled()) return;
+    const action = button.dataset.act;
+    const list = {
+      'sd-more': '.pp3-data .pp3-raws',
+      'ns-more': '.ns-cards .ns-grid',
+      'rc-more': '.wd-rmclothes .rc-list:not([data-no-i18n])',
+      'w3e-more': '.w3e-picker .w3e-tiles',
+      'wd-more': '#wd-items > :is(.gg3-wlist, .wd-list, .wd-wgrid)',
+      'wd-tt-more': '#tt-items > .tt-list',
+      'bb-more': '.bb-grid[aria-labelledby="bb-h-style"]',
+      'cl-more': '.cl-list',
+      'nl-more': '.nl-sec[aria-labelledby$="-' + CSS.escape(button.dataset.nl || '') + '"] .nl-cols'
+    }[action];
+    if (!list) return;
+    const rows = () => all(list + ' > li:not([role="presentation"])', main);
+    const count = rows().length;
+    return () => {
+      if (!enabled()) return;
+      const added = rows().slice(count);
+      if (!added.length) return;
+      // Let the user read a new character, removal candidate or save field
+      // before Tab reaches any action. Another Enter should be harmless.
+      const readFirst = ['sd-more', 'rc-more', 'ns-more'].includes(action);
+      let target;
+      if (!readFirst) for (const row of added) {
+        target = $('input:enabled, button:enabled, [tabindex="0"]', row);
+        if (target) break;
+      }
+      // A search page can consist entirely of unavailable or owned clothes.
+      if (!target) {
+        target = added[0];
+        target.tabIndex = -1;
+        target.addEventListener('blur', () => target.removeAttribute('tabindex'), {once: true});
+      }
+      target.focus({preventScroll: true});
+      const card = target.closest('.w3e-tile, .gg3-wtile, .tt-row, .bb-card, .cl-row') || target.closest('li');
+      (card || target).scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+    };
+  }
+
+  // Use the short confirmation sheet for a mismatched recovery copy. The
+  // same warning and explicit choice apply from Barber and Play As.
+  function confirmLook(who, warning, action) {
+    if (!enabled()) return null;
+    const source = $(`.cl-lookback [data-act$="-anyway"][data-who="${CSS.escape(who)}"]`, main);
+    if (!source || $('dialog[open]')) return Promise.resolve(false);
+    const dialog = make('dialog', 'dialog z-look-confirm');
+    const box = make('div', 'dialog-box');
+    const title = make('h2', '', tr('Character looks'));
+    const message = make('p', '', warning);
+    const actions = make('div', 'dialog-actions');
+    const accept = make('button', 'btn primary', action);
+    const cancel = make('button', 'btn quiet', tr('Cancel'));
+    title.id = 'z-look-title';
+    message.id = 'z-look-warning';
+    dialog.setAttribute('aria-labelledby', title.id);
+    dialog.setAttribute('aria-describedby', message.id);
+    cancel.autofocus = true;
+    actions.append(accept, cancel);
+    box.append(title, message, actions);
+    dialog.append(box);
+    body.append(dialog);
+    return new Promise(resolve => {
+      accept.addEventListener('click', () => dialog.close('restore'));
+      cancel.addEventListener('click', () => dialog.close());
+      dialog.addEventListener('close', () => {
+        dialog.remove();
+        if (source.isConnected) source.focus({preventScroll: true});
+        resolve(dialog.returnValue === 'restore' && source.isConnected && !source.disabled && enabled());
+      }, {once: true});
+      dialog.showModal();
+    });
+  }
+
+  function returnToLook(button) {
+    if (!enabled() || !button.closest?.('.cl-back, .cl-lookback')) return false;
+    const panel = $(button.dataset.act.startsWith('ns-') ? '.ns-pick' : '.cl-sec', main);
+    const next = $('.cl-back button:enabled, .cl-lookback button:enabled', panel);
+    if (!next) return false;
+    const reveal = () => {
+      if (!next.isConnected) return;
+      const fold = next.closest('details.note-fold');
+      const target = fold && !fold.open ? $('summary', fold) : next;
+      target.focus({preventScroll: true});
+      target.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    };
+    reveal();
+    // Warning disclosures are wrapped on the next layout frame.
+    requestAnimationFrame(() => {
+      if (document.activeElement === next || document.activeElement === body) reveal();
+    });
+    return true;
+  }
+
+  // A stale toast used to cover the next validation result. Keep one
+  // announcement in this section and leave other open pages alone.
+  function characterFeedback(source) {
+    if (!enabled() || !source?.closest('#ns-addc')) return null;
+    const who = source.dataset.who;
+    return (phase, message) => {
+      const field = $(`#ns-addc [data-addc-text][data-who="${CSS.escape(who)}"]`, main);
+      const form = field?.form;
+      if (!enabled() || !form?.getClientRects().length) return;
+      const busy = phase === 'busy';
+      form.setAttribute('aria-busy', String(busy));
+      let status = $('.addc-res', form.parentElement);
+      if (message) {
+        status?.remove();
+        status = make('p', 'addc-res note' + (busy ? '' : ' warn'));
+        status.setAttribute('role', busy ? 'status' : 'alert');
+        if (phase === 'empty') {
+          status.id = 'z-addc-empty';
+          form.before(status);
+          field.setAttribute('aria-invalid', 'true');
+          field.setAttribute('aria-describedby', status.id);
+          field.addEventListener('input', () => {
+            status.remove();
+            field.removeAttribute('aria-invalid');
+            field.removeAttribute('aria-describedby');
+          }, {once: true});
+        } else form.after(status);
+        status.textContent = message;
+      }
+      if (!status) return;
+      status.tabIndex = -1;
+      if (phase === 'result' && document.activeElement !== body && !form.contains(document.activeElement)) return;
+      const target = phase === 'empty' ? field : status;
+      target.focus({preventScroll: true});
+      target.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+    };
+  }
+
+  function beforeCharacterRemoval() {
+    const source = document.activeElement;
+    if (!enabled() || !source.matches('#ns-addc [data-act="cl-addc-x"], #ns-addc [data-act="cl-addc-clear"]')) return;
+    const index = all('#ns-addc [data-act="cl-addc-x"]').indexOf(source);
+    return () => {
+      const section = $('#ns-addc', main);
+      if (!section) return;
+      const rows = all('[data-act="cl-addc-x"]:enabled', section);
+      const row = index < 0 ? $('[data-act="cl-addc-clear"]:enabled', section) : rows[Math.min(index, rows.length - 1)];
+      const target = section.open && (row || $('[data-addc-text]:enabled', section)) || $('summary', section);
+      target?.focus({preventScroll: true});
+      target?.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+    };
+  }
+
+  // Keep the result with its outfit. A floating Undo can hide the entire
+  // action row between the compact navigation and the pending strip.
+  function placeOutfitNotice(note) {
+    const {source, item} = note.dataset;
+    if (source === 'oe-bare') {
+      const row = $('#wd-stage [data-act="oe-bare"]', main)?.closest('.w3e-adv-row');
+      if (!row) return null;
+      row.after(note);
+      return $('button', note);
+    }
+    const attr = source === 'of-mdadd' ? 'mdid' : 'clid';
+    const row = $(`#wd-stage .of-srow[data-${attr}="${CSS.escape(item)}"]`, main);
+    const actions = $('.of-slot-acts', row);
+    if (!actions) return null;
+    actions.after(note);
+    const open = $('[data-act="wd-sub"][data-sub="editor"]', actions);
+    if (open) open.id = 'z-outfit-open';
+    return open || $('[data-act="cl-outfit"]:enabled', actions) || $('button', note);
+  }
+
+  function outfitAdded(button, message, render) {
+    if (!enabled() || !button.closest('#wd-stage')) return false;
+    render();
+    const note = make('div', 'z-wardrobe-notice z-outfit-added');
+    note.dataset.source = button.dataset.act;
+    if (button.dataset.id) note.dataset.item = button.dataset.id;
+    const status = make('span');
+    status.setAttribute('role', 'status');
+    const undo = make('button', 'btn small quiet', tr('Undo'));
+    undo.id = 'z-outfit-undo';
+    undo.dataset.act = 'oe-undo';
+    note.append(status, undo);
+    const target = placeOutfitNotice(note);
+    if (!target) return false;
+    status.textContent = message;
+    target.focus({preventScroll: true});
+    target.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+    note.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    return true;
+  }
+
+  // The pending slot check redraws the same list. Reattach before the
+  // editor restores focus, without pulling focus back from another row.
+  function keepOutfitNotice() {
+    const note = enabled() && $('#wd-stage .z-outfit-added', main);
+    if (!note) return null;
+    const active = document.activeElement;
+    const hadFocus = note.contains(active);
+    return () => {
+      if (!placeOutfitNotice(note) || !hadFocus) return;
+      // The old Undo disappeared during the check. The fallback target
+      // (Advanced options) can be several screens above this slot.
+      active.focus({preventScroll: true});
+      active.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+      note.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    };
+  }
+
+  function returnToOutfit(button) {
+    if (!enabled()) return false;
+    const from = button.closest('.z-outfit-added')?.dataset;
+    const target = from?.source === 'oe-bare' ? $('#wd-stage [data-act="oe-bare"]', main)
+      : from ? $(`#wd-stage [data-act="${from.source}"][data-id="${CSS.escape(from.item)}"]`, main)
+      : button.dataset.act === 'of-none' && $('#wd-stage [data-act="of-all"]:enabled', main);
+    if (!target || target.matches(':disabled, [aria-disabled=true]')) return false;
+    target.focus({preventScroll: true});
+    target.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    return true;
+  }
+
+  // Story and capacity notices can be several paragraphs long. Leave them
+  // with the active choice until the next render, outside the fixed footer.
+  function wardrobeNotice(action, message) {
+    if (!enabled()) return false;
+    const row = $(`#wd-stage [data-act="${action}"]`)?.closest('.row, .wd3-intro-act');
+    if (!row) return false;
+    const note = make('p', 'z-wardrobe-notice');
+    note.setAttribute('role', 'status');
+    row.after(note);
+    note.textContent = tr(message);
+    row.scrollIntoView({block: 'start', inline: 'nearest'});
+    return true;
+  }
+
+  // Return to the group just left, including nested read-only arrays.
+  function revealSaveField(section, path) {
+    if (!enabled() || !section) return;
+    const button = $('.pp3-data .pp3-item [data-act="sd-open"][data-section="' + CSS.escape(section) +
+      '"][data-path="' + CSS.escape(JSON.stringify(path)) + '"]', main);
+    if (!button?.getClientRects().length) return;
+    button.focus({preventScroll: true});
+    button.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+  }
+
+  // Xbox redraws its entire page after a backup is ticked and when a
+  // transfer advances. A long backup history can leave the result offscreen.
+  function beforeXbox() {
+    if (!enabled()) return;
+    const old = $('[data-sgxb-screen]', main), field = document.activeElement;
+    if (!old || (field !== body && !old.contains(field))) return;
+    return () => {
+      if (old.isConnected || document.activeElement !== body) return;
+      const kept = field.dataset.xboxKept;
+      if (kept) {
+        const input = all('[data-xbox-kept]', main).find(b => b.dataset.xboxKept === kept && b.value === field.value);
+        input?.focus({preventScroll: true});
+        return;
+      }
+      const panel = $('.sgxb-send', main);
+      if (!panel) return;
+      const stop = $('[data-xbox-action="stop-wait"]', panel);
+      if (stop && field.matches('[data-xbox-action="stop-wait"]')) {
+        stop.focus({preventScroll: true});
+        return;
+      }
+      const status = $('.sgxb-status:not(.sgxb-hint), .pb-card', panel);
+      if (!status) return;
+      const fromTransfer = field.closest('.sgxb-status, .pb-card, [data-xbox-action]');
+      const newResult = field === body && !$('.sgxb-send .sgxb-status--done', old) &&
+        status.matches('.sgxb-status--done, .pb-card');
+      if (!fromTransfer && !newResult) return;
+      status.tabIndex = -1;
+      status.focus({preventScroll: true});
+      status.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    };
   }
   function beforeSwitch() {
     const panel = $('#panel');
@@ -836,9 +1373,25 @@
   function click(event) {
     if ((!active && !outerMenu) || event.defaultPrevented) return;
     const t = event.target, b = t.closest?.('button');
+    // At the end of transfer history a disclosure can open entirely below
+    // the viewport. Keep its header and first lines in view without taking focus.
+    const log = t.closest?.('details.log:not([open]) > summary')?.parentElement;
+    if (log) requestAnimationFrame(() => {
+      if (!enabled() || !log.isConnected || !log.open) return;
+      const block = log.offsetHeight < innerHeight ? 'nearest' : 'start';
+      log.scrollIntoView({block, inline: 'nearest', behavior: 'instant'});
+    });
     if (t.closest?.('dialog')) return;
     if (b?.matches('.z-menu, .z-close')) { showMenu(!drawer); return; }
     if (drawer && (!mast.contains(t) || b?.matches('[data-act="go"]'))) showMenu(false, false);
+    const summary = active && !b && t.closest?.('#panel details.cp3-fold:not([open]) > summary');
+    if (summary) requestAnimationFrame(() => {
+      if (!active || !summary.isConnected || !summary.parentElement.open) return;
+      const top = summary.getBoundingClientRect().top;
+      const bottom = foot.getBoundingClientRect().top - 16;
+      const height = Math.min(summary.parentElement.offsetHeight, bottom * .6);
+      if (top + height > bottom) window.scrollBy({top: top + height - bottom, behavior: 'instant'});
+    });
     if (!b || !active) return;
     if (b.matches('.z-save, .z-this')) { showSave(); return; }
     if (b.matches('.z-full')) {
@@ -950,8 +1503,62 @@
       const tile = e.target.closest?.('.z-tile');
       if (tile && tile.dataset.zKey !== chosen) switchPanel(tile.dataset.zKey);
     }, {passive: true});
+    // Try again disables itself until the catalogue returns. Keep that
+    // wait keyboard-visible in place. A Tab away cancels focus restoration.
+    main.addEventListener('click', e => {
+      if (!enabled()) return;
+      const retry = e.target.closest?.('[data-act="m3d-retry"]:enabled');
+      if (!retry) return;
+      const wait = make('span', 'z-model-wait', tr('Loading…'));
+      wait.id = 'z-model-wait';
+      wait.tabIndex = -1;
+      wait.setAttribute('role', 'status');
+      retry.after(wait);
+      wait.focus({preventScroll: true});
+      wait.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    }, true);
+    document.addEventListener('focusout', e => {
+      // The phone's character switch disappears when both columns fit.
+      const tab = e.target;
+      if (!active || e.relatedTarget || tab.dataset?.act !== 'pp3-who' || !tab.isConnected || tab.getClientRects().length) return;
+      const heading = document.getElementById(tab.getAttribute('aria-controls') + '-h');
+      if (!heading?.getClientRects().length) return;
+      heading.tabIndex = -1;
+      heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), {once: true});
+      heading.focus({preventScroll: true});
+      heading.scrollIntoView({block: 'nearest'});
+    });
     document.addEventListener('focusin', e => {
       if (!active && !outerMenu) return;
+      // A new draft bar or a shorter replacement page can leave the
+      // restored control behind the header or footer after layout.
+      const target = e.target;
+      if (target.matches('.w3e-sw, .w3e-swmore')) revealOutfitColour(target);
+      if (target.matches('[data-act="wd-partkind"][aria-pressed="true"], [data-act="wd-offilter"][aria-pressed="true"]')) {
+        // The parts list follows the search controls and fitting notes. Keep
+        // the selected filter in view, with room for its first matching item.
+        requestAnimationFrame(() => {
+          if (document.activeElement !== target) return;
+          const items = target.closest('#wd-main, .of-ready')?.querySelector('#wd-items, .of-list');
+          if (!items) return;
+          const edge = Math.min(innerHeight, foot.getBoundingClientRect().top);
+          const strip = target.parentElement.getBoundingClientRect();
+          const box = target.getBoundingClientRect();
+          const start = box.bottom - strip.top < edge - 20 ? strip.top : box.top;
+          const delta = items.getBoundingClientRect().top + 96 - edge;
+          if (delta > 0 && start > 10) window.scrollBy({top: Math.min(start - 10, delta), behavior: 'instant'});
+        });
+      }
+      if (target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
+        requestAnimationFrame(() => {
+          if (document.activeElement !== target) return;
+          const box = target.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          if (![box.top + 2, box.bottom - 2].every(y => target.contains(document.elementFromPoint(x, y)))) {
+            target.scrollIntoView({block: target.closest('.pp3-crumbs') ? 'start' : 'center', inline: 'nearest', behavior: 'instant'});
+          }
+        });
+      }
       const tile = e.target.closest?.('.z-tile');
       if (tile && !touchStart) {
         switchPanel(tile.dataset.zKey);
@@ -971,6 +1578,107 @@
       if (active) draw();
     }).observe(root, {attributes: true, attributeFilter: ['lang']});
   }
-  window.SGZema = {connect, draw, refresh, navigated, beforeSwitch, reveal, show: node => board?.reveal(node),
+  // When staging a change replaces the original action with its inverse,
+  // follow the *same* item. Never dispatch a click or focus another record.
+  function focusReplacement(previous) {
+    if (!enabled() || document.activeElement !== body) return;
+    const {act, feature, value, cat, id, gun, group, line} = previous.dataset;
+    const attr = (name, v) => v == null ? '' : `[data-${name}="${CSS.escape(v)}"]`;
+    const pair = {
+      'ic-add': 'ic-unpick', 'ic-unpick': 'ic-add',
+      'ga-up-all': 'ga-up-clear', 'ga-up-clear': 'ga-up-all',
+      'ga-up-car-all': 'ga-up-car-clear', 'ga-up-car-clear': 'ga-up-car-all',
+      'act-line': 'act-line-undo', 'act-line-undo': 'act-line',
+      'comp-line': 'comp-line-undo', 'comp-line-undo': 'comp-line',
+      'coll-add': 'coll-undo', 'coll-undo': 'coll-add',
+      'coll-repair': 'coll-repair-undo', 'coll-repair-undo': 'coll-repair',
+      'coll-sets': 'coll-sets-undo', 'coll-sets-undo': 'coll-sets',
+      'stats-max': 'stats-max-undo', 'stats-max-undo': 'stats-max',
+      'awards-add': 'awards-undo', 'awards-undo': 'awards-add',
+      'stunts': 'stunts-undo', 'stunts-undo': 'stunts',
+      'line-again': 'line-pick', 'line-pick': 'line-again',
+      'pick-none': 'pick-all', 'ot-none': 'ot-all', 'gc-none': 'gc-all',
+      'mc-drop': 'mc-undrop', 'mc-undrop': 'mc-drop'
+    }[act];
+    let selector;
+    if (previous.id === 'z-model-wait') {
+      selector = $('[data-act="m3d-retry"]:enabled', main);
+      if (!selector && previous.closest('.wd-storyhair')) {
+        selector = $('.wd-storyhair h3', main);
+        if (selector) selector.tabIndex = -1;
+      }
+    } else if (pair) {
+      selector = attr('act', pair) + attr('feature', feature) + attr('value', value) +
+        attr('group', group) + attr('line', line) + attr('id', id);
+      if (act.startsWith('ga-up-car-')) selector += attr('key', previous.dataset.key);
+    } else if (act === 'stunt-pick-none' && group) {
+      selector = attr('sp-group', group) + ' input[data-sp-q]';
+    } else if ((act === 'world-fill' || act === 'world-undo') && previous.dataset.what === 'armour') {
+      selector = attr('act', act === 'world-fill' ? 'world-undo' : 'world-fill') + '[data-what="armour"]';
+    } else if (act === 'eq-none') {
+      selector = '#eq-hash';
+    } else if (act === 'ga-remove') {
+      const spot = previous.closest('[id^="ga-s-"]');
+      const free = spot && document.getElementById(spot.id)?.querySelector('[data-act="ga-here"]');
+      selector = free?.getClientRects().length ? free : '[data-ga-q], #z-ga-tab-mine';
+    } else if (act === 'comp-add') {
+      selector = '[data-act="comp-undo"]' + attr('feature', value && value !== 'all' ? feature + ':' + value : feature);
+    } else if (act === 'comp-undo') {
+      const [kind, part] = feature.split(':');
+      selector = '[data-act="comp-add"]' + attr('feature', kind) + attr('value', part);
+    } else if (act === 'cp3-cat') selector = '[data-act="cp3-cat"]' + attr('cat', cat);
+    else if (act === 'gg-more') {
+      // A page can end midway through a kit. Land on the first new row
+      // itself so another Enter cannot reset the gun or remove a part.
+      const rows = '.gg-kit > .gg-row, .gg-part';
+      const count = all(rows, previous.closest('.gg-gun')).length;
+      const reset = $('[data-act="gg-reset"]' + attr('gun', gun) + attr('who', previous.dataset.who), main);
+      selector = all(rows, reset?.closest('.gg-gun') || null)[count];
+      if (selector) {
+        selector.tabIndex = -1;
+        selector.addEventListener('blur', () => selector.removeAttribute('tabindex'), {once: true});
+      }
+    } else if (act === 'mc-add' && previous.closest('.mc-ntats')) {
+      const fold = $('.mc-ntats', main);
+      if (fold) fold.open = true;
+      selector = '.mc-ntats [data-act="mc-add"]' + attr('id', id);
+    } else selector = {
+      'st-undo': '.st-ur [data-act="st-redo"]:enabled',
+      'st-redo': '.st-ur [data-act="st-undo"]:enabled',
+      'ic-editor': '#z-wd-tab-editor',
+      'ga-owner-reset': attr('ga-owner', previous.dataset.key),
+      'ga-drive-reset': attr('ga-drive', previous.dataset.key),
+      'ga-standout-add': '#ga-standout-query',
+      'wd-all': '.wd-tools [data-act="wd-none"]:enabled',
+      'wd-none': $('.wd-tools [data-act="wd-all"]:enabled') || '[data-wd-q]',
+      'wd-clear-all': '[data-act="wd-everything"]',
+      'wd-tt-all': '[data-act="wd-tt-off"]',
+      'gg3-who': '[data-wd-q]',
+      'gg3-editor': '[data-w3e="q"], [data-act="w3e-sheet"], #z-wd-tab-editor',
+      'oe-from-current': '.w3e-slot.is-on',
+      'oe-goto': '.w3e-slot.is-on',
+      'oe-allow-goto': '.w3e-slot.is-on',
+      'oe-allow-on': '.w3e-slot.is-on',
+      'oe-undo': '.w3e-adv > summary',
+      'oe-clear': '[data-act="oe-restore"]',
+      'oe-restore': $('.w3e-adv [data-act="oe-clear"]:enabled') || '.w3e-adv > summary',
+      'oe-complete': '.w3e-adv > summary',
+      'mc-unadd': '[data-mc-q]', 'mc-clear': '.mc-npc > summary',
+      'stunt-tick-again': '[data-act="stunt-tick"]' + attr('group', group),
+      'trophy-set-all': '[data-act="trophy-set"]'
+    }[act];
+    if (!selector) return;
+    const target = typeof selector === 'string' ? all(selector, main).find(el =>
+      !el.matches(':disabled') && el.getClientRects().length) : selector;
+    target?.focus({preventScroll: true});
+    // The first wardrobe pick mounts the draft bar after the list redraw.
+    // Wait for its scroll padding before bringing Undo into view.
+    if (act === 'ic-add' && target) {
+      queueMicrotask(() => {
+        if (document.activeElement === target) target.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      });
+    } else target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  }
+  window.SGZema = {connect, draw, refresh, revealStudioTab, keepPresetFields, presetFeedback, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
     modelsChanged: () => board?.modelsChanged(), presentationFold: e => foldState.has(e)};
 })();

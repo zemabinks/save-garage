@@ -36,28 +36,74 @@
 }
 /* Balances. The input reads and validates the application's actual amount.
    All available quick-add or max buttons share the row below it. */
-:root[data-z-mode="money"] #panel .mg3-card {
+:root[data-z-view="money"] #panel .mg3-card {
   display: flex; flex-direction: column; align-items: stretch; gap: 1.65rem; max-width: none;
 }
-:root[data-z-mode="money"] #panel .mg3-card > * { margin-block: 0; }
-:root[data-z-mode="money"] #panel .mg3-card-head { justify-content: flex-start; gap: .92rem; }
-:root[data-z-mode="money"] #panel .tier { border-radius: .1rem; font-size: .825rem; background: var(--sg-surface-2); }
-:root[data-z-mode="money"] #panel .mg3-now { display: grid; gap: .34rem; margin: 0; }
-:root[data-z-mode="money"] #panel .mg3-now .fig {
+:root[data-z-view="money"] #panel .mg3-card > * { margin-block: 0; }
+:root[data-z-view="money"] #panel .mg3-card-head { justify-content: flex-start; gap: .92rem; }
+:root[data-z-view="money"] #panel .tier { border-radius: .1rem; font-size: .825rem; background: var(--sg-surface-2); }
+:root[data-z-view="money"] #panel .mg3-now { display: grid; gap: .34rem; margin: 0; }
+:root[data-z-view="money"] #panel .mg3-now .fig {
   color: var(--sg-text-1); text-align: start; font: 790 2.64rem/1.16 'Archivo SG', sans-serif; font-stretch: 91%;
 }
-:root[data-z-mode="money"] #panel .with-unit { display: flex; flex-wrap: wrap; gap: .54rem; }
-:root[data-z-mode="money"] #panel .with-unit input[data-edit="money"] {
+:root[data-z-view="money"] #panel .with-unit { display: flex; flex-wrap: wrap; gap: .54rem; }
+:root[data-z-view="money"] #panel .with-unit input[data-edit="money"] {
   flex: 1 1 100%; width: 100%; min-width: 0; max-width: none; padding: .55rem .85rem;
   font: 770 2.45rem/1.2 'Archivo SG', sans-serif; font-stretch: 91%; min-height: 4.25rem;
   letter-spacing: .006em; font-variant-numeric: tabular-nums;
 }
-:root[data-z-mode="money"] #panel .with-unit .btn { flex: 1 1 6rem; min-height: 2.75rem; }
-:root[data-z-mode="money"] #panel .mg3-over { padding-block-start: .85rem; }
-:root[data-z-mode="money"] #panel .mg3-over summary { font-size: .92rem; font-weight: 500; }
+:root[data-z-view="money"] #panel .with-unit .btn { flex: 1 1 6rem; min-height: 2.75rem; }
+:root[data-z-view="money"] #panel .mg3-over { padding-block-start: .85rem; }
+:root[data-z-view="money"] #panel .mg3-over summary { font-size: .92rem; font-weight: 500; }
+/* All controls keeps every fold, warning and amount. Saved balances
+   and help occupy the space normally used by the section list. */
+:root[data-z-view="money"]:not([data-z-mode]) {
+  & #panel .mg3-money {
+    display: grid; align-items: start; gap: .75rem var(--z-gap);
+    max-width: none; margin: 0; padding: 0; background: none; box-shadow: none; border: 0;
+  }
+  & #panel .mg3-money > * { min-width: 0; }
+  & #panel .mx-head { margin: 0; }
+  & #panel .mx-title { display: none; }
+  & #panel .mx-primary { display: block; }
+  & #panel .mg3-card {
+    border: 0; border-radius: 0; padding: 0; background: none; box-shadow: none; margin: 0;
+    gap: .85rem;
+  }
+  & #panel .mg3-cards .mg3-card { border-block-start: 1px solid var(--z-line); padding-block: .9rem; }
+  & #panel .mg3-name {
+    font: 730 1.65rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
+  }
+  & #panel .mx-fold > summary { min-height: 3rem; padding: .5rem; border-radius: 0; font-size: 1.06rem; }
+  & #panel .mx-fold > summary:is(:hover, :focus-visible) {
+    color: var(--z-ink); background: var(--z-selected);
+    & :is(svg, b, span) { color: inherit; }
+  }
+  & #panel .mx-balances dl { display: block; }
+  & #panel .mx-balances dl > div {
+    display: flex; justify-content: space-between; gap: .8rem; border: 0;
+    padding: .72rem .5rem; border-block-end: 1px solid var(--z-line);
+  }
+  &:not([data-z-small]) #panel .mg3-money:has(.mx-primary) {
+    grid-template-columns: minmax(0, var(--z-list)) minmax(0, 38rem);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    & .mx-primary { grid-area: 1 / 2 / span 3; }
+    & .mx-balances { grid-area: 2 / 1; }
+    & .mx-more { grid-area: 4 / 2; }
+    & .mx-learn { grid-area: 3 / 1; }
+  }
+  &:not([data-theme=light],[data-cv],[data-palette]) .z-stage[data-wide] .z-backdrop {
+    opacity: .7;
+    -webkit-mask-image: linear-gradient(105deg, transparent 40%, #0003 68%, #000 94%);
+    mask-image: linear-gradient(105deg, transparent 40%, #0003 68%, #000 94%);
+  }
+}
 /* Crew. Keep the three working dials on one line when there is space. */
 :root[data-z-mode="world"] .z-stage:is([data-art="lucia"], [data-art="jason"]) {
   --z-size: auto 213%; --z-pos: right 50%;
+}
+:root[data-z-mode="world"] .z-stage[data-art="jason"] {
+  --z-size: auto 165%; --z-pos: right -8vw top 9%;
 }
 :root[data-z-mode="world"] .z-backdrop {
   -webkit-mask-image: linear-gradient(90deg, transparent 49%, #0001 57%, #0005 65%, #000 78%);
@@ -116,26 +162,26 @@
 :root[data-z-mode="garage"] #panel:not([data-z-capacity]) #ga-sum > .ga-hud { display: none; }
 :root[data-z-mode="garage"] #panel .ga3-gsec > .ga-gsec-head { margin: 0 0 .4rem; }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-cars { display: block; margin: 1.22rem 0 0; padding: 0; }
-:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) :is(.ga-vcard-top, .ga-vcard-body) {
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) :is(.ga-vcard-top, .ga-vcard-body) {
   display: block; padding: 0; margin: 0; border: 0; min-height: 0;
 }
-:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga-vcard-media {
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-media {
   display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; background: none;
   padding: 0; width: auto; height: auto; aspect-ratio: auto; margin: 0 0 .75rem;
 }
-:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga-vcard-media > * { position: static; }
-:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga-vcard-media::after { display: none; }
-:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga-vcard-pic {
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-media > * { position: static; }
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-media::after { display: none; }
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-pic {
   width: 5.5rem; height: auto; aspect-ratio: 16 / 9; border-radius: 0; flex: none;
 }
-:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga-spot-badge { border-radius: .12rem; }
-:root[data-z-mode="garage"] #panel .ga3-car .ga-vcard-title > .nm { font-size: 2.4rem; line-height: 1.06; }
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-spot-badge { border-radius: .12rem; }
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car .ga-vcard-title > .nm { font-size: 2.4rem; line-height: 1.06; }
 :root[data-z-mode="garage"] #panel .ga-vcard-sub { color: var(--sg-text-2); font-size: .85rem; }
 :root[data-z-mode="garage"] #panel .ga-car-meta { width: auto; margin-top: .5rem; }
-:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga3-acts {
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga3-acts {
   justify-content: flex-start; display: flex; flex-wrap: wrap; padding: 0; margin-block: .58rem .55rem;
 }
-:root[data-z-mode="garage"] #panel .ga3-car:not(.is-open) .ga3-acts .btn { flex: 0 1 auto; min-height: 2.1rem; }
+:root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga3-acts .btn { flex: 0 1 auto; min-height: 2.1rem; }
 :root[data-z-mode="garage"] #panel .ga3-full { font-size: .86rem; padding: .6rem 0; line-height: 1.38; }
 .z-workshop { margin: .25rem 0 0; }
 .z-workshop .ga-mod-sec { padding: .24rem 0 .31rem; margin: 0; border: 0; background: none; }
@@ -182,61 +228,70 @@
 :root[data-z-mode="wardrobe"] #panel .wd-tools > .search { flex: 1 1 18rem; max-width: none; }
 :root[data-z-mode="wardrobe"] #panel .wd-tools > .toggle { flex-basis: 100%; }
 :root[data-z-mode="wardrobe"] #panel .wd-tools .track { border-radius: 0; }
-:root[data-z-mode="wardrobe"] #panel .gg3-wlist {
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-wlist {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.95rem), 1fr));
   gap: 1.4rem .8rem;
 }
-:root[data-z-mode="wardrobe"] #panel .gg3-wtile {
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile {
   position: relative; background: none; border: 0; border-radius: 0; padding: 0; gap: .48rem;
 }
-:root[data-z-mode="wardrobe"] #panel .gg3-wtile .gg3-pic {
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile .gg3-pic {
   border-radius: 0; border: 0; background: var(--sg-input-bg); display: grid; place-items: center;
 }
-:root[data-z-mode="wardrobe"] #panel .gg3-pic .gg3-img { width: 100%; height: auto; aspect-ratio: 1; }
-:root[data-z-mode="wardrobe"] #panel .gg3-img.is-ic { display: grid; place-items: center; }
-:root[data-z-mode="wardrobe"] #panel .gg3-img.is-ic .icon { width: 48%; height: 48%; opacity: .8; }
-:root[data-z-mode="wardrobe"] #panel .gg3-img:has(.z-illustration) > .icon { display: none; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-pic .gg3-img { width: 100%; height: auto; aspect-ratio: 1; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-img.is-ic { display: grid; place-items: center; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-img.is-ic .icon { width: 48%; height: 48%; opacity: .8; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-img:has(.z-illustration) > .icon { display: none; }
 .z-illustration { display: block; width: 100%; height: 100%; filter: brightness(.9) contrast(1.09); }
-:root[data-z-mode="wardrobe"] #panel .gg3-img.is-ic:has(.z-illustration) {
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-img.is-ic:has(.z-illustration) {
   background: radial-gradient(ellipse at 50% 56%, #46405563, transparent 71%);
 }
-:root[data-z-mode="wardrobe"] #panel .gg3-nm { font-weight: 580; font-size: .92rem; line-height: 1.3; }
-:root[data-z-mode="wardrobe"] #panel .gg3-body { gap: .15rem; }
-:root[data-z-mode="wardrobe"] #panel .gg3-sw { min-height: 2rem; }
-:root[data-z-mode="wardrobe"] #panel .gg3-chip { border-radius: 50%; }
-:root[data-z-mode="wardrobe"] #panel .gg3-wsws { gap: .42rem; }
-:root[data-z-mode="wardrobe"] #panel .gg3-wtile:is(:focus-within, :has(.gg3-sw:hover)) .gg3-cur:not(:empty) {
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-nm { font-weight: 580; font-size: .92rem; line-height: 1.3; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-body { gap: .15rem; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-sw { min-height: 2rem; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-chip { border-radius: 50%; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-wsws { gap: .42rem; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile:is(:focus-within, :has(.gg3-sw:hover)) .gg3-cur:not(:empty) {
   position: absolute; inset: .15rem .15rem auto; display: block; padding: .18rem .3rem;
   background-color: #110c1eeb; color: white; font: 520 .81rem/1.26 var(--sg-font-text);
   overflow-wrap: anywhere; pointer-events: none; z-index: 1;
 }
-:root[data-z-mode="wardrobe"] #panel .gg3-foot { margin: 0; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-foot { margin: 0; }
 /* Missions. A decorative place image sits behind completed chapters when
    optional thumbnails are unavailable. Unplayed mission art stays hidden. */
-:root[data-z-mode="missions"] #panel :is(.ms-card, .ms-chip, .ms-pill, .ms-seg, .ms-seg-b) { border-radius: .1rem; }
-:root[data-z-mode="missions"] #panel .ms-ch-head h3 { font-size: 1.72rem; }
-:root[data-z-mode="missions"] #panel .ms-ch-head { align-items: baseline; margin: .4rem 0 1.05rem; }
-:root[data-z-mode="missions"] #panel .ms-ch-c { font-size: .94rem; }
-:root[data-z-mode="missions"] #panel :is(.ms-chip, .ms-seg-b)[aria-pressed=true],
-:root[data-z-mode="missions"] #panel .ms-chip[aria-pressed=true] .ms-chip-n { color: var(--z-ink); background: var(--z-selected); }
-:root[data-z-mode="missions"] #panel .ms-chip-n { font-weight: 630; }
-:root[data-z-mode="missions"] #panel .ms-chip { padding: .4rem .82rem; }
-:root[data-z-mode="missions"] #panel .ms-find { flex: 1 1 12rem; }
-:root[data-z-mode="missions"] #panel .ms-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18.5rem), 1fr)); }
-:root[data-z-mode="missions"] #panel .ms-card-b { padding: .75rem 1rem; gap: .6rem; }
-:root[data-z-mode="missions"] #panel .ms-card-t { font-size: 1.28rem; text-transform: uppercase; }
-:root[data-z-mode="missions"] #panel .ms-band { height: 3.5rem; aspect-ratio: auto; }
-:root[data-z-mode="missions"] #panel .ms-band-n { font-size: 2.55rem; bottom: -.115em; }
-:root[data-z-mode="missions"] #panel .ms-card.is-done .ms-band:not(.has-pic) {
+:root[data-z-view="missions"] #panel :is(.ms-card, .ms-chip, .ms-pill, .ms-seg, .ms-seg-b) { border-radius: .1rem; }
+:root[data-z-view="missions"] #panel .ms-ch-head h3 { font-size: 1.72rem; }
+:root[data-z-view="missions"] #panel .ms-ch-head { align-items: baseline; margin: .4rem 0 1.05rem; }
+:root[data-z-view="missions"] #panel .ms-ch-c { font-size: .94rem; }
+:root[data-z-view="missions"] #panel :is(.ms-chip, .ms-seg-b)[aria-pressed=true],
+:root[data-z-view="missions"] #panel .ms-chip[aria-pressed=true] .ms-chip-n { color: var(--z-ink); background: var(--z-selected); }
+:root[data-z-view="missions"] #panel .ms-chip-n { font-weight: 630; }
+:root[data-z-view="missions"] #panel .ms-chip { padding: .4rem .82rem; }
+:root[data-z-view="missions"] #panel .ms-find { flex: 1 1 12rem; }
+:root[data-z-view="missions"] #panel :is(.ms-hero,.ms-stop,.ms-find,.ms-find input) {
+  border-radius: 0; box-shadow: none;
+}
+:root[data-z-view="missions"] #panel .ms-stop[aria-selected=true] {
+  outline: 2px solid var(--sg-text-1); outline-offset: -2px;
+}
+:root[data-z-view="missions"] #panel .ms-stop:focus-visible {
+  outline: 3px solid var(--sg-focus); outline-offset: -3px;
+}
+:root[data-z-view="missions"] #panel .ms-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18.5rem), 1fr)); }
+:root[data-z-view="missions"] #panel .ms-card-b { padding: .75rem 1rem; gap: .6rem; }
+:root[data-z-view="missions"] #panel .ms-card-t { font-size: 1.28rem; text-transform: uppercase; }
+:root[data-z-view="missions"] #panel .ms-band { height: 3.5rem; aspect-ratio: auto; }
+:root[data-z-view="missions"] #panel .ms-band-n { font-size: 2.55rem; bottom: -.115em; }
+:root[data-z-view="missions"] #panel .ms-card.is-done .ms-band:not(.has-pic) {
   background: linear-gradient(0deg, #1d142bc2, #25163326), var(--z-scene, url("art/place-port-gellhorn-1600.webp")) center 56% / cover;
 }
-:root[data-z-mode="missions"] .ms-card:nth-child(6n+1) { --z-scene: url("art/place-leonida-keys-1600.webp"); }
-:root[data-z-mode="missions"] .ms-card:nth-child(6n+2) { --z-scene: url("art/texture-sunset-palms-1600.webp"); }
-:root[data-z-mode="missions"] .ms-card:nth-child(6n+3) { --z-scene: url("art/place-mount-kalaga-1600.webp"); }
-:root[data-z-mode="missions"] .ms-card:nth-child(6n+4) { --z-scene: url("art/extra-vice-city-sign-1600.webp"); }
-:root[data-z-mode="missions"] .ms-card:nth-child(6n+6) { --z-scene: url("art/texture-night-city-1600.webp"); }
-:root[data-z-mode="missions"]:not([data-cv]) #panel .ms-card.is-next { border-color: var(--sg-text-accent); }
-:root[data-z-mode="missions"]:not([data-cv]) #panel .ms-pill.is-next { background: #ffaccb; color: #28182d; }
+:root[data-z-view="missions"] .ms-card:nth-child(6n+1) { --z-scene: url("art/place-leonida-keys-1600.webp"); }
+:root[data-z-view="missions"] .ms-card:nth-child(6n+2) { --z-scene: url("art/texture-sunset-palms-1600.webp"); }
+:root[data-z-view="missions"] .ms-card:nth-child(6n+3) { --z-scene: url("art/place-mount-kalaga-1600.webp"); }
+:root[data-z-view="missions"] .ms-card:nth-child(6n+4) { --z-scene: url("art/extra-vice-city-sign-1600.webp"); }
+:root[data-z-view="missions"] .ms-card:nth-child(6n+6) { --z-scene: url("art/texture-night-city-1600.webp"); }
+:root[data-z-view="missions"]:not([data-cv]) #panel .ms-card.is-next { border-color: var(--sg-text-accent); }
+:root[data-z-view="missions"]:not([data-cv]) #panel .ms-pill.is-next { background: #ffaccb; color: #28182d; }
 
 
 /* Side pages use the same frame. Keep the original headings in the

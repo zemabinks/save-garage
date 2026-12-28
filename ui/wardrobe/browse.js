@@ -489,6 +489,7 @@ export function create(ctx = {}) {
     const q = box.querySelector('[data-wdx-q]');
     if (q && document.activeElement !== q && q.value !== b.q) q.value = b.q || '';
     box.querySelector('[data-wdx-qclear]').hidden = !b.q;
+    const zema = box.ownerDocument?.documentElement?.dataset?.design === 'zema';
     const catsEl = box.querySelector('[data-wdx-cats]');
     // a category or kind button that has focus keeps it through the redraw (the buttons are drawn again)
     const fc = typeof document !== 'undefined' ? document.activeElement?.closest?.('[data-wdx-cat], [data-wdx-sub]') : null;
@@ -496,16 +497,36 @@ export function create(ctx = {}) {
     // every category on view at once (they wrap; 1.57.0, wardrobeux: a row that scrolled sideways hid most of them)
     catsEl.innerHTML = catsHtml();
     const subs = box.querySelector('[data-wdx-subs]'), sh = subsHtml();
+    const subTop = zema ? subs.scrollTop : 0;
     subs.innerHTML = sh;
     subs.hidden = !sh;
-    if (keep && /^\[data-wdx-(cat|sub)="[a-z0-9_-]+"\]$/i.test(keep)) (box.querySelector(keep) || box.querySelector(`[data-wdx-cat="${b.cat}"]`))?.focus({preventScroll: true});
+    if (zema && subTop) subs.scrollTop = subTop;
+    if (keep && /^\[data-wdx-(cat|sub)="[a-z0-9_-]+"\]$/i.test(keep)) {
+      const current = box.querySelector(keep) || box.querySelector(`[data-wdx-cat="${b.cat}"]`);
+      current?.focus({preventScroll: true});
+      if (zema) current?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    }
     const k = activeCount(), fb = box.querySelector('[data-wdx-filters-b]');
     fb.setAttribute('aria-expanded', String(filtersOpen));
     fb.classList.toggle('wdx-is-active', k > 0);
     fb.querySelector('[data-wdx-fcount]').textContent = k ? n(k) : '';
     const fp = box.querySelector('[data-wdx-filters]');
+    const opening = fp.hidden && filtersOpen;
     fp.hidden = !filtersOpen;
-    if (filtersOpen) fp.innerHTML = filtersHtml();
+    if (filtersOpen) {
+      // The facet groups always render all choices in the same order. Keep
+      // keyboard focus on the same option when the match counts change.
+      const active = zema && fp.contains(document.activeElement)
+        ? [...fp.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+      fp.innerHTML = filtersHtml();
+      if (zema && opening) fp.scrollTop = 0;
+      if (active >= 0) {
+        const option = fp.querySelectorAll('button')[active];
+        const target = option && !option.disabled ? option : fp.querySelector('[data-wdx-fdone]');
+        target?.focus({preventScroll: true});
+        target?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      }
+    }
     box.querySelector('[data-wdx-count]').textContent = countText();
     const fv = box.querySelector('[data-wdx-favonly]'), nf = favIds().length;
     fv.setAttribute('aria-pressed', String(!!b.fav));
