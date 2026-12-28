@@ -152,6 +152,23 @@ module.exports = async function check(start, browser, base) {
   await camera(original.width,original.height);
   await spin.click();
   assert.equal(await spin.getAttribute('aria-pressed'),'false');
+  // The last category must stay readable when the parts list takes
+  // focus and the window narrows. Keep all camera actions reachable.
+  const more = page.locator('.st [data-act=st-cat][data-cat=more]');
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.st #st-gq').focus();
+  const minimum = await camera(800,600);
+  assert.equal(minimum.width,800);
+  assert.equal(minimum.height,600);
+  assert(await more.evaluate(tab => {
+    const rail = tab.closest('.st-rail').getBoundingClientRect(), box = tab.getBoundingClientRect();
+    const cams = document.querySelector('.st .st-cams');
+    return tab.getAttribute('aria-pressed') === 'true' && box.width > 0 &&
+      box.left >= rail.left - 1 && box.right <= rail.right + 1 &&
+      cams.scrollWidth <= cams.clientWidth + 1 && document.activeElement.id === 'st-gq';
+  }), 'Resizing clipped the active Studio category or the camera controls');
+  await camera(original.width,original.height);
   // Keep the second option in Favourites without changing the car, even
   // when the panel redraws between a keyboard press and the next action.
   await page.click('.st [data-act="st-cat"][data-cat=body]');
@@ -203,7 +220,7 @@ module.exports = async function check(start, browser, base) {
   }
   // At the smallest width for the wide layout, a genuine change to
   // the synthetic part must still have its own unobstructed Undo.
-  await camera(1001,636);
+  await camera(800,600);
   await choice.click();
   await checkNotice(true);
   await notice.locator('button[data-act=st-undo]').click();

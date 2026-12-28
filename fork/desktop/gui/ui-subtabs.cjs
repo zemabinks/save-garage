@@ -183,11 +183,60 @@ async function walk(page, section, zema, release) {
   return visited;
 }
 
+// Selecting a subcategory should leave focus on the filter and the first
+// matching name above the fixed footer, even with both pickers scrolling.
+async function classicPicker(page) {
+  const size = page.viewportSize();
+  try {
+    await page.setViewportSize({width:930, height:720});
+    const experimental = page.locator('input[data-wd-exp]');
+    if (!await experimental.isChecked()) {
+      await experimental.focus();
+      await page.keyboard.press('Space');
+    }
+    const tops = page.locator('[data-act=w3e-cat][data-k=tops]');
+    await tops.focus();
+    await page.keyboard.press('Enter');
+    const filter = page.locator('[data-act=w3e-sub][data-k=base]');
+    await filter.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => {
+      const match = document.querySelector('.w3e-tiles .w3e-tnm');
+      const control = document.querySelector('[data-act=w3e-sub][data-k=base][aria-pressed=true]:focus');
+      return [control, match].every(el => {
+        if (!el) return false;
+        const b = el.getBoundingClientRect();
+        return b.height && el.contains(document.elementFromPoint(b.left + b.width / 2, b.bottom - 2));
+      });
+    }, null, {timeout:3000});
+    // Enter on Show more should reveal the first new garment, not move
+    // focus to a second Show more several screenfuls further down.
+    await page.locator('[data-act=w3e-sub][data-k=all]').focus();
+    await page.keyboard.press('Enter');
+    const more = page.locator('[data-act=w3e-more]');
+    if (await more.isVisible()) {
+      const shown = await page.locator('.w3e-tiles .w3e-tile').count();
+      await more.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(count => {
+        const first = document.querySelectorAll('.w3e-tiles .w3e-tile')[count];
+        const name = first?.querySelector('.w3e-tnm');
+        if (!name || !first.contains(document.activeElement)) return false;
+        const b = name.getBoundingClientRect();
+        return b.height && first.contains(document.elementFromPoint(b.left + b.width / 2, b.bottom - 2));
+      }, shown, {timeout:3000});
+    }
+  } finally {
+    await page.setViewportSize(size);
+  }
+}
+
 // Resizing in the full-screen editor rechecks the original Wardrobe tabs.
 // They must stay unavailable behind the scene and return on the first Back.
 async function phoneEditor(page, zema) {
   const tab = page.locator(zema ? '#z-wd-tab-editor' : '#wd-tab-editor');
   await tab.click();
+  if (zema) await classicPicker(page);
   const preview = page.locator('input[data-wdx-preview]');
   await preview.focus();
   // Simulate a slow first module load. Resize after the shell appears but
@@ -225,6 +274,42 @@ async function phoneEditor(page, zema) {
   await page.keyboard.press('Enter');
   await focused(reopen);
   await actionable(tab);
+  if (zema) await browseFilters(page);
+}
+
+// Browse has its own scrolling category list. Rebuilding the filter counts
+// must preserve focus and keep the active choice clear of the Done row.
+async function browseFilters(page) {
+  const size = page.viewportSize();
+  const press = async selector => {
+    await page.locator(selector).focus();
+    await page.keyboard.press('Enter');
+  };
+  const exposed = selector => page.waitForFunction(selector => {
+    const item = document.querySelector(selector);
+    if (!item) return false;
+    const r = item.getBoundingClientRect();
+    return r.height && [r.y + 2, r.bottom - 2].every(y =>
+      item.contains(document.elementFromPoint(r.x + r.width / 2, y)));
+  }, selector, {timeout:3000});
+  try {
+    await page.setViewportSize({width:800, height:600});
+    await press('[data-wdx-drawer-toggle]');
+    await exposed('[data-wdx-q]:focus');
+    await press('[data-wdx-filters-b]');
+    await press('[data-wdx-fam=black]');
+    await exposed('[data-wdx-fam=black][aria-pressed=true]:focus');
+    await press('[data-wdx-flag=owned]');
+    await exposed('[data-wdx-flag=owned][aria-pressed=true]:focus');
+    await press('[data-wdx-clear]');
+    await exposed('[data-wdx-fdone]:focus');
+    await page.keyboard.press('Enter');
+    await exposed('[data-wdx-filters-b][aria-expanded=false]:focus');
+    await page.keyboard.press('Escape');
+    await exposed('[data-wdx-drawer-toggle][aria-expanded=false]:focus');
+  } finally {
+    await page.setViewportSize(size);
+  }
 }
 
 module.exports = async function subtabs(start, browser, base) {

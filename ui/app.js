@@ -2894,12 +2894,14 @@
     }
     if (xboxUI() && !SIDE.includes(view) && (view !== 'edit' || !st.xboxCloud?.editorActive)) {
       S.shownView = 'xbox-' + view; S.mainKey = '';
+      const afterXbox = window.SGZema?.beforeXbox?.();
       window.SGXboxFlow.renderInto(main);
       window.SGZema?.draw();
       // Xbox keeps the current screen between polls. Keep its preview button and keyboard focus too.
       if (['connect', 'signin', 'download'].includes(view) && !main.querySelector('[data-editor-preview]')) {
         main.insertAdjacentHTML('afterbegin', editorPreview.entry());
       }
+      afterXbox?.();
       return;
     }
     const job = st.job || {};
@@ -2931,7 +2933,7 @@
     const gunFocus = had && !newView && document.documentElement.dataset.design === 'zema' &&
       document.activeElement.closest('[data-gun-scope]');
     // A Tools & hair search can land before the gallery above it is ready.
-    const repairHeading = previous?.matches('.sh-fix-h, .wd-rmclothes > h3');
+    const repairHeading = previous?.matches('.sh-fix-h, .wd-rmclothes > h3, .mc.is-standalone > .section-head > h3');
     const cardFocus = had && !newView && (gunFocus || repairHeading || document.activeElement.closest('[data-ga-standout-card]'))
       ? document.activeElement.getBoundingClientRect() : null;
     // a text box with focus gets its caret (or selection) back on the new drawing (sendv4-161: the PS5's IP address field)
@@ -3067,7 +3069,23 @@
     // option or star, including the donor car when it is a search result.
     if (el.dataset.act?.startsWith('st-')) keys.push('m', 'w', 'k', 's');
     if (document.documentElement.dataset.design === 'zema') {
-      if (el.dataset.act === 'st-open') keys.push('slot');
+      if (el.dataset.act === 'sd-open') keys.push('section', 'path');
+      if (el.dataset.act === 'rc-pick') keys.push('item');
+      if (el.dataset.act === 'mc-alltat') keys.push('set');
+      if (['st-open', 'ge-ps-stock', 'ge-ps-off'].includes(el.dataset.act)) keys.push('slot');
+      if (el.dataset.act === 'pm-del') keys.push('k');
+      if (el.dataset.act === 'pm-offsaved') keys.push('w');
+      if (el.dataset.act === 'st-height') keys.push('heightStop', 'heightWord');
+      if (el.dataset.act === 'st-aero' || el.dataset.act === 'st-shell-finish') keys.push('word');
+      // Restoring a finish removes the reset button. Return to its radio,
+      // which shares the same item, and keep preview choices on their swatch.
+      if (el.dataset.act === 'ge-finish') {
+        const radio = 'button[data-act="ge-finish"][role="radio"]';
+        return radio + (el.dataset.item === 'reset' ? '[aria-checked="true"]' : `[data-item="${CSS.escape(el.dataset.item)}"]`);
+      }
+      if (el.dataset.act === 'ge-paint') keys.push('rgb');
+      if (el.matches('.st .st-pre-code')) return '.st .st-pre-code';
+      if (el.dataset.act === 'ge-tint') keys.push('tint');
       // Crew shares the experimental switch with the Outfit Editor.
       if (el.hasAttribute('data-wd-exp')) return 'input[data-wd-exp]';
       // These hosts are rebuilt as a model moves through loading, failure
@@ -3081,6 +3099,7 @@
     if (document.documentElement.dataset.design === 'zema' && el.closest('#wd-stage')) {
       if (el.matches('.sh-fix-h')) return '#wd-stage .sh-fix-h';
       if (el.matches('.wd-rmclothes > h3')) return '#wd-stage .wd-rmclothes > h3';
+      if (el.matches('.mc.is-standalone > .section-head > h3')) return '#wd-stage .mc.is-standalone > .section-head > h3';
       keys.push('slot', 'oe', 'w3e', 'ndModel', 'w3dLights');
     }
     const attrs = keys.filter(k => el.dataset[k] != null).map(k => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(el.dataset[k])}"]`);
@@ -9171,7 +9190,9 @@
       W3E.npc = k === 'other'; wdRender(true);
       $(`.w3e-picker [data-act="w3e-src"][data-k="${CSS.escape(k || '')}"]`)?.focus({preventScroll: true}); return;
     }
+    const afterPage = a === 'w3e-more' && globalThis.SGZema?.beforeListPage?.(b);
     wdRender(true);
+    if (afterPage) { afterPage(); return; }
     if (a === 'w3e-cat' || a === 'w3e-sub') w3eToList();
     const f = $(`.w3e-picker [data-act="${a}"][data-k="${CSS.escape(k || '')}"]`) || (a === 'w3e-cat' ? $(`.w3e-picker [data-act="w3e-cat"][data-k="${CSS.escape(k || '')}"]`) : null);
     if (f && f !== document.activeElement) f.focus({preventScroll: true});
@@ -9233,6 +9254,7 @@
     const head = body.querySelector('.w3e-search')?.offsetHeight || 0;
     const want = Math.max(0, body.scrollTop + list.getBoundingClientRect().top - body.getBoundingClientRect().top - head - 8);
     if (body.scrollTop > want) body.scrollTop = want;
+    globalThis.SGZema?.revealOutfitMatches?.(body, list);
   }
   function w3eChange(el) {
     if (el.dataset.w3e === 'q') return;
@@ -10274,7 +10296,13 @@
     const s = slotOf(S.slot);
     if (!s || !WDX) return;
     const d = draftOf(s.file), who = b.dataset.who;
-    if (a === 'rc-more') { S.wd.rcLimit = (S.wd.rcLimit || RC_PAGE) + RC_PAGE; wdRender(true); return; }
+    if (a === 'rc-more') {
+      const afterPage = globalThis.SGZema?.beforeListPage?.(b);
+      S.wd.rcLimit = (S.wd.rcLimit || RC_PAGE) + RC_PAGE;
+      wdRender(true);
+      afterPage?.();
+      return;
+    }
     if (!['lucia', 'jason'].includes(who)) return;
     const r = d.removeClothes ||= {all: [], pick: {}};
     r.all ||= []; r.pick ||= {};
@@ -11431,7 +11459,12 @@
     const s = slotOf(S.slot);
     if (!s) return;
     const W = S.wd;
-    if (a === 'nl-more') { const k = el.dataset.nl; W[`nlLim_${k}`] = (W[`nlLim_${k}`] || NL_PAGE) + NL_PAGE * 3; wdRender(true); return; }
+    if (a === 'nl-more') {
+      const afterPage = globalThis.SGZema?.beforeListPage?.(el);
+      const k = el.dataset.nl; W[`nlLim_${k}`] = (W[`nlLim_${k}`] || NL_PAGE) + NL_PAGE * 3; wdRender(true);
+      afterPage?.();
+      return;
+    }
     const d = draftOf(s.file), who = el.dataset.nlWho, kind = el.dataset.nl, id = el.dataset.nlId;
     if (!['lucia', 'jason'].includes(who) || !NL_KINDS.includes(kind)) return;
     if (id) ((d.nails ||= {})[who] ||= {})[kind] = id;
@@ -12692,10 +12725,12 @@
     const s = slotOf(S.slot), who = b.dataset.who;
     if (!s || !['lucia', 'jason'].includes(who)) return;
     if (a === 'cl-src' || a === 'cl-more') {      // the list's group pills and its next page (1.58.0, npcall)
+      const afterPage = a === 'cl-more' && globalThis.SGZema?.beforeListPage?.(b);
       if (a === 'cl-src') { S.wd.clSrc = CL_GROUPS.some(([k]) => k === b.dataset.src) ? b.dataset.src : 'all'; S.wd.clLimit = CL_PAGE; }
       else S.wd.clLimit = (S.wd.clLimit || CL_PAGE) + CL_PAGE;
       wdRender(true);
-      $(a === 'cl-src' ? `[data-act="cl-src"][data-src="${CSS.escape(S.wd.clSrc)}"]` : '[data-act="cl-more"]')?.focus({preventScroll: true});
+      if (afterPage) afterPage();
+      else $(a === 'cl-src' ? `[data-act="cl-src"][data-src="${CSS.escape(S.wd.clSrc)}"]` : '[data-act="cl-more"]')?.focus({preventScroll: true});
       return;
     }
     if (a === 'cl-sl-open') { (S.wd.clSl ||= {})[who] = true; wdRender(true); $(`.cl-sl-list input[data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true}); return; }
@@ -12809,7 +12844,12 @@
       set({restore: clRestoreOf(kept)});
     } else if (a === 'cl-anyway') {               // 1.61.0 (lookback): the kept copy over the look as it is now, after a confirm
       const kept = clKept(s.file, who);
-      if (!kept || !confirm(T(CL_KB_SURE[who]))) return;
+      if (!kept) return;
+      const ask = globalThis.SGZema?.confirmLook?.(who, T(CL_KB_SURE[who]), T(CL_KB_ANYWAY[who]));
+      if (ask) {
+        if (!await ask || S.slot !== s.file || draftOf(s.file) !== d || !wdExp() ||
+            JSON.stringify(clKept(s.file, who)) !== JSON.stringify(kept)) return;
+      } else if (!confirm(T(CL_KB_SURE[who]))) return;
       const {size: _size, worn: _worn, whole: _whole, ...r} = clRestoreOf(kept);   // not byte for byte: the copy's look only
       set({restore: {...r, anyway: true}});
     } else if (a === 'cl-own') set({preset: 'own', parts: [...CL_LOOK]});
@@ -12848,7 +12888,9 @@
       oeSet(s.file, who, slot, JSON.parse(JSON.stringify(clOutfit(p))));
       (OE.sel[s.file] ||= {})[who] = slot;
       const n = oc.slots.findIndex(x => x.slot === slot) + 1;
-      toast(T(`Added to Outfit ${n} in the Outfit editor. Check it, then press Save edits to this save.`), 'ok', {act: 'oe-undo', label: T('Undo')});
+      const message = T(`Added to Outfit ${n} in the Outfit editor. Check it, then press Save edits to this save.`);
+      if (globalThis.SGZema?.outfitAdded?.(b, message, () => wdRender(true))) return;
+      toast(message, 'ok', {act: 'oe-undo', label: T('Undo')});
     }
     // Keep the open picker in the document. The edit follows the same
     // path as Character looks, but replacing the page would close the
@@ -12859,6 +12901,7 @@
       return;
     }
     wdRender(true);
+    if (globalThis.SGZema?.returnToLook?.(b)) return;
     ($(`.cl-sec [data-act][data-who="${CSS.escape(who)}"]`) || $(`.bs-view [data-act="${CSS.escape(a)}"][data-who="${CSS.escape(who)}"]`))?.focus({preventScroll: true});
   }
 
@@ -13417,8 +13460,17 @@
   async function addcAdd(who) {
     const A = S.wd.addc ||= {}, box = $(`[data-addc-text][data-who="${CSS.escape(who)}"]`);
     if (box) A.text = box.value;
-    if (!String(A.text || '').trim()) { toast(T('Paste a Kerosene line or a character dump first.')); box?.focus(); return; }
+    const feedback = globalThis.SGZema?.characterFeedback?.(box);
+    if (!String(A.text || '').trim()) {
+      const message = T('Paste a Kerosene line or a character dump first.');
+      if (feedback) feedback('empty', message);
+      else { toast(message); box?.focus(); }
+      return;
+    }
+    if (feedback) A.r = null;
     A.busy = true; wdRender(true);
+    feedback?.('busy', T('Reading…'));
+    let failure;
     try {
       const r = await api('/api/charlooks/custom', {who, dump: String(A.text || ''), name: String(A.name || '')});
       A.busy = false; A.r = r; A.rWho = who;
@@ -13427,12 +13479,17 @@
         A.text = '';
         for (const f in S.items) if (S.items[f]?.charLooks) clMergeCustom(S.items[f].charLooks);
         const n = (r.added || []).length;
-        toast(T(`${n} ${n === 1 ? 'character' : 'characters'} added to the list above. Written when you pick and save.`), 'ok');
-      } else if (r && r.refused) {
+        if (!feedback) toast(T(`${n} ${n === 1 ? 'character' : 'characters'} added to the list above. Written when you pick and save.`), 'ok');
+      } else if (!feedback && r && r.refused) {
         toast(r.refused === 'no_kits' ? T('None of those kits can be placed in a look.') : r.refused === 'too_many' ? T('That is as many added characters as you can keep at once.') : T('That isn’t a character Save Garage can read.'), 'error');
       }
-    } catch { A.busy = false; toast(T('Save Garage couldn’t add that character. Try again.'), 'error'); }
+    } catch {
+      A.busy = false;
+      failure = T('Save Garage couldn’t add that character. Try again.');
+      if (!feedback) toast(failure, 'error');
+    }
     wdRender(true);
+    if (feedback) { feedback('result', failure); return; }
     $(`[data-addc-text][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true});
   }
   async function addcRemove(who, id, all) {
@@ -13444,7 +13501,9 @@
         for (const f in S.items) if (S.items[f]?.charLooks) clMergeCustom(S.items[f].charLooks);
       }
     } catch { toast(T('Save Garage couldn’t update the added characters. Try again.'), 'error'); }
+    const restore = globalThis.SGZema?.beforeCharacterRemoval?.();
     wdRender(true);
+    restore?.();
   }
 
   // ---- NPC swap (1.59.0, npcswap; owner: "a section called npc swap and have all the npc swap stuff in there so its easy
@@ -13831,10 +13890,12 @@
     if (!who) return;
     if (a === 'ns-who') { W.who = who; W.nsLimit = NS_PAGE; wdRender(true); $(`[data-act="ns-who"][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true}); return; }
     if (a === 'ns-f' || a === 'ns-more') {
+      const afterPage = a === 'ns-more' && globalThis.SGZema?.beforeListPage?.(b);
       if (a === 'ns-f') { W.nsF = NS_FILTERS.some(([k]) => k === b.dataset.f) ? b.dataset.f : 'all'; W.nsLimit = NS_PAGE; }
       else W.nsLimit = (W.nsLimit || NS_PAGE) + NS_PAGE;
       wdRender(true);
-      $(a === 'ns-f' ? `[data-act="ns-f"][data-f="${CSS.escape(W.nsF)}"]` : '[data-act="ns-more"]')?.focus({preventScroll: true});
+      if (afterPage) afterPage();
+      else $(a === 'ns-f' ? `[data-act="ns-f"][data-f="${CSS.escape(W.nsF)}"]` : '[data-act="ns-more"]')?.focus({preventScroll: true});
       return;
     }
     if (a === 'ns-ah-where') {                       // Boyley1996 (local change): Part and Slot from the drawing data
@@ -13872,6 +13933,7 @@
     const cl = {'ns-from-x': 'cl-from-x', 'ns-use': 'cl-use', 'ns-unpick': 'cl-unpick', 'ns-restore': 'cl-restore', 'ns-own': 'cl-own', 'ns-anyway': 'cl-anyway', 'ns-pierce': 'cl-pierce'}[a];
     if (!cl) return;
     await onCharLooks(cl, {dataset: {who, id: b.dataset.id || '', ...(b.dataset.one ? {one: b.dataset.one} : {})}});
+    if (globalThis.SGZema?.returnToLook?.(b)) return;
     const id = b.dataset.id;
     (id && $(`[data-nsid="${CSS.escape(id)}"] .ns-card-act button`) || (a === 'ns-pierce' && $('.ns-pick .cl-pierce-fix button')) || $('.ns-pick .cl-back button') || $('#ns-pick-h'))?.focus({preventScroll: true});
   }
@@ -14362,7 +14424,7 @@
     }
     const clothes = added.some(([, e]) => e.l === 4 && WD_CATS.find(c => c[0] === e.cat)?.[2]);   // 1.61.0: sbShopToast
     const msg = [sbLeftOut(held, sbTrim(file, who, added), file, sbFrom(file, who, heldIds)), clothes ? sbShopToast(file) : ''].filter(Boolean).join(' ');
-    if (msg) toast(msg);
+    return msg;
   }
   // 1.58.0 (storyblock.py; Discord, 1.57.0: avnue.alt and 9ygm found Bird in the Hand's wardrobe showing only Exit after
   // adding all clothes, 93cu found Gear Up's gun shop with nothing left to sell after adding all guns): every bulk add
@@ -14455,7 +14517,7 @@
     }
     const msg = [left ? `${nf.format(left)} garments didn’t fit: the inventory is nearly full, so Save Garage added as many as fit within ${nf.format(WDX.limit ?? 4095)} slots.` : '',
                  sbLeftOut(held, 0, file, titles), added ? sbShopToast(file) : ''].filter(Boolean).join(' ');
-    if (msg) toast(msg);
+    return msg;
   }
   // re-render the section after a change of picks; a click on a single box only touches its row and the counts
   function wdRender(full) {
@@ -14734,7 +14796,7 @@
     const code = who === 'jason' ? 'J' : 'L', q = EQ.q.trim().toLowerCase();
     const found = q.length < 2 || !WDX ? [] : [...WDX.byId.values()].filter(e => e.l === 4 && e.c.includes(code)
       && (e.id.includes(q.replace(/^0x/, '')) || e.text.includes(q) || e.cat.includes(q) || slotHint(e).includes(q))).slice(0, 20);
-    return `<search class="row"><label class="vh" for="eq-q">Search the catalogue</label><input id="eq-q" type="search" class="in" data-eq-q placeholder="Search the catalogue (name, type or hash)" value="${esc(EQ.q)}" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></search>
+    return `<search class="row"><label class="vh" for="eq-q">Search the catalogue</label><input id="eq-q" type="search" class="in" data-eq-q placeholder="${document.documentElement.dataset.design === 'zema' ? 'Name, type or hash' : 'Search the catalogue (name, type or hash)'}" value="${esc(EQ.q)}" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></search>
       ${found.length ? `<ul class="oe-found">${found.map(e => `<li><div class="oe-kit-row"><span class="wd-ic-badge sm is-${esc(e.cat)}" aria-hidden="true">${ic(wdItemIcon(e))}</span><div class="oe-kit-txt">${gnName(e.id, e.lp, e.name)}<span class="sub">${e.lp && !e.anon ? `<span>${esc(gnDetail(e.lp))}</span>` : ''}${oeHash(e.id)}</span></div></div>
           <div class="oe-found-acts">${gmLinkBtn(e.id, true)}<button type="button" class="btn small" data-act="eq-pick" data-id="${e.id}">Use</button></div></li>`).join('')}</ul>`
         : q.length >= 2 ? '<p class="note">Nothing in the catalogue matches.</p>' : ''}`;
@@ -14942,7 +15004,11 @@
       try { r = await api('/api/outfit-editor/check', {file, edit: ed}); } catch (e) { r = {refused: e.code || 'request_failed'}; }
       if (JSON.stringify(oeEdit(draftOf(file).outfitEditor)) !== sent) return;           // changed again meanwhile: that one checks
       OE.check[file] = {...r, auto: true};
-      if (S.tab === 'wardrobe' && slotOf(S.slot)?.file === file) w3eKeepFocus(() => wdRender(true));
+      if (S.tab === 'wardrobe' && slotOf(S.slot)?.file === file) w3eKeepFocus(() => {
+        const restore = globalThis.SGZema?.keepOutfitNotice?.();
+        wdRender(true);
+        restore?.();
+      });
     }, 350);
   }
   // the friendly words for the engine's findings (oeErr keeps the exact reasons, shown under "Details")
@@ -15257,6 +15323,7 @@
     if (a === 'oe-undo') {
       if (oeUndoStep(s.file)) { delete OE.check[s.file]; oeAutoCheck(s.file); }
       toastEl.classList.remove('show'); wdRender(true);
+      if (globalThis.SGZema?.returnToOutfit?.(b)) return;
       if (!b.closest('#toast')) { const part = b.closest('.w3e-picker') ? '.w3e-picker ' : '.w3e-save ';   // the Undo pressed, the picker's or the save bar's
         (b.isConnected && !b.disabled ? b : $(`${part}[data-act="oe-undo"]:not(:disabled)`) || $('[data-act="oe-undo"]:not(:disabled)'))?.focus({preventScroll: true}); }
       return;
@@ -15354,8 +15421,11 @@
     else if (a === 'oe-bare') {                               // Remove all clothing: the game's bare (Nudist) look (barePreset)
       const bare = c.barePreset; if (!bare) return;
       oeSet(s.file, who, sel, {kits: bare.kits.map(k => [...k]), label: bare.label, flag: 0});
-      W3.hidden.clear(); wdRender(true);
-      toast(T('All clothing removed. This outfit is now the game’s bare look. Pick clothes to dress again, or Undo.'), 'info', {act: 'oe-undo', label: T('Undo')});
+      W3.hidden.clear();
+      const message = T('All clothing removed. This outfit is now the game’s bare look. Pick clothes to dress again, or Undo.');
+      if (globalThis.SGZema?.outfitAdded?.(b, message, () => wdRender(true))) return;
+      wdRender(true);
+      toast(message, 'info', {act: 'oe-undo', label: T('Undo')});
       return;
     }
     else if (a === 'oe-clear') oeSet(s.file, who, sel, null);
@@ -16390,7 +16460,9 @@
       oeSet(s.file, who, slot, JSON.parse(JSON.stringify(lk.target)));
       (OE.sel[s.file] ||= {})[who] = slot;
       const n = c.slots.findIndex(x => x.slot === slot) + 1;
-      toast(T(`Added to Outfit ${n} in the Outfit editor. Check it, then press Save edits to this save.`), 'ok', {act: 'oe-undo', label: T('Undo')});
+      const message = T(`Added to Outfit ${n} in the Outfit editor. Check it, then press Save edits to this save.`);
+      if (globalThis.SGZema?.outfitAdded?.(b, message, () => wdRender(true))) return;
+      toast(message, 'ok', {act: 'oe-undo', label: T('Undo')});
       wdRender(true);
       $(`.of-srow[data-mdid="${CSS.escape(lk.id)}"] [data-sub="editor"]`)?.focus({preventScroll: true});
       return;
@@ -16425,6 +16497,7 @@
       ofSetSel(s.file, who, []);
     }
     wdRender(true);
+    if (a === 'of-none' && globalThis.SGZema?.returnToOutfit?.(b)) return;
     const next = $(`[data-act="${a === 'of-none' ? 'of-these' : 'of-none'}"]:not(:disabled)`) || $(`[data-act="${a}"]:not(:disabled)`);
     next?.focus({preventScroll: true});
   }
@@ -19362,9 +19435,14 @@
     const open = status.querySelector('details')?.open;
     const html = gbSummary(B, review);
     if (status.lastSummary !== html) {
+      // A late disclosure toggle refreshes the summary after Apply or Undo.
+      const active = document.activeElement;
+      const restore = document.documentElement.dataset.design === 'zema' && status.contains(active) &&
+        active.matches('[data-gb="apply"], [data-gb="undo"]');
       status.lastSummary = html;
       status.innerHTML = html;
       if (open) status.querySelector('details')?.setAttribute('open', '');
+      if (restore) status.querySelector(`[data-gb="${active.dataset.gb}"]:enabled`)?.focus({preventScroll: true});
     }
     root.querySelector('[data-gb="clear"]').disabled = !raw;
     PlateGallery.render(root, text, mmHqOn() ? MMHQ : null);
@@ -19628,6 +19706,13 @@
       gaTidy(file); gaRender();
       render();
       d.querySelector('[data-feedback]').textContent = T(cmd === 'undo' ? 'Undo' : 'Changed') + ' · ' + nf.format(changed);
+      // Applying a change disables its own button. Keep keyboard navigation
+      // in the dialog when the operation leaves focus on the document.
+      if (document.documentElement.dataset.design === 'zema' &&
+          (!d.contains(document.activeElement) || document.activeElement.matches(':disabled'))) {
+        const next = cmd === 'apply' ? 'undo' : 'apply';
+        (d.querySelector(`[data-fleet="${next}"]:enabled`) || action).focus();
+      }
     };
     d.onclose = () => {
       d.remove();
@@ -26504,14 +26589,16 @@
     const rows = (I.parent != null && I.path ? [`<button type="button" class="st-opt st-imp-up" data-act="st-hq-go" data-p="${esc(I.parent)}"><span class="st-opt-n">${esc(T(I.zip ? 'Back to its folder' : 'Up one folder'))}</span></button>`] : [])
       .concat((I.zips || []).map(z => `<button type="button" class="st-opt" data-act="st-hq-go" data-p="${esc(z.path)}"><span class="st-opt-n" data-no-i18n><span data-private="paths" data-no-i18n>${esc(z.name)}</span><span data-private-mask="paths" data-no-i18n>•••</span></span><span class="st-tag" data-no-i18n>ZIP · ${size(z.size)}</span></button>`))
       .concat((I.folders || []).map(d => `<button type="button" class="st-opt" data-act="st-hq-go" data-p="${esc(d.path)}"><span class="st-opt-n" data-no-i18n><span data-private="paths" data-no-i18n>${esc(d.name)}</span><span data-private-mask="paths" data-no-i18n>•••</span></span>${ic('chevron-right')}</button>`));
+    const zema = document.documentElement.dataset.design === 'zema';
     const found = !I.path ? T('Pick the folder or zip file that holds the 3D car files.')
+      : zema && f?.cars ? ['cars', 'parts', 'rims', 'files'].filter(k => f[k]).map(k => `${T(k)} ${nf.format(f[k])}`).join(' · ')
       : f && f.cars ? `${[['cars', 'cars'], ['parts', 'parts'], ['rims', 'rims']].filter(([k]) => f[k]).map(([k, w]) => `${nf.format(f[k])} ${T(w)}`).join(' · ')} · ${nf.format(f.files)} ${T('files')}`
       : f && f.files ? `${nf.format(f.files)} ${T('files')} · ${T('no whole car in here: part of a split zip? They are added to the files you already have.')}` : T(I.zip ? 'No 3D car files in this zip.' : 'No 3D car files in this folder.');
     return `<div class="st-imp-box" role="dialog" aria-label="${esc(T('Import 3D models'))}">${head}
       <p class="st-note">${esc(T('Pick the folder or the zip file on this computer that holds your high-quality 3D car files, for example mm-hq.zip in your Downloads. A zip is unpacked into Save Garage; a folder is linked (copied when on another drive). Nothing is changed in what you pick.'))}</p>
       <div class="st-imp-path"><label class="st-search"><input type="text" data-st-imp-path data-no-i18n value="${esc(I.path || '')}" placeholder="${esc(T('Paste the path of a folder or zip, then press Enter'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-chip" data-act="st-hq-path">${esc(T('Open'))}</button></div>
       ${I.err ? `<p class="st-imp-err" role="alert">${esc(T(I.err))}${I.detail ? ` <span data-no-i18n>${esc(I.detail)}</span>` : ''}</p>` : ''}
-      <div class="st-imp-list st-list" role="listbox" aria-label="${esc(T('Folders and zip files'))}">${I.loading ? `<p class="st-note">${esc(T('Loading…'))}</p>` : rows.join('') + (I.zip || (I.folders || []).length || (I.zips || []).length ? '' : `<p class="st-note">${esc(T('No folders or zip files in here.'))}</p>`)}</div>
+      <div class="st-imp-list st-list" role="listbox" aria-label="${esc(T('Folders and zip files'))}">${I.loading ? `<p class="st-note">${esc(T('Loading…'))}</p>` : rows.join('') + (I.zip || (zema && f?.files) || (I.folders || []).length || (I.zips || []).length ? '' : `<p class="st-note">${esc(T('No folders or zip files in here.'))}</p>`)}</div>
       <div class="st-imp-f"><span class="st-imp-found${f && f.cars ? ' is-ok' : ''}" role="status">${esc(found)}</span><span class="st-sp"></span>
         <button type="button" class="st-done" data-act="st-hq-import" ${f && f.files && !I.loading ? '' : 'disabled'}>${ic('upload')}${esc(T(I.zip ? 'Import this zip' : 'Import this folder'))}</button></div></div>`;
   }
@@ -26519,7 +26606,8 @@
     const el = main.querySelector('[data-st-imp]');
     if (!el || !ST.imp) return geRefresh();
     const y = el.querySelector('.st-imp-list')?.scrollTop || 0, keep = ST.imp.keepY;
-    el.innerHTML = stImpUi();
+    const markup = stImpUi();
+    if (!globalThis.SGZema?.studioImport?.(el, markup)) el.innerHTML = markup;
     if (keep) { const l = el.querySelector('.st-imp-list'); if (l) l.scrollTop = y; }
     ST.imp.keepY = false;
   }
@@ -26702,7 +26790,9 @@
     if (!j || j.state === 'running') { if (j) I.job = j; I.view = 'run'; stImpPaint(); setTimeout(stImpPoll, 400); return; }
     I.job = j;
     if (j.state === 'done') { I.view = 'done'; stImpLoaded(); return geRefresh(); }
-    I.view = 'pick';
+    // A resumed job bypasses the initial directory request. Its failure
+    // returns to a usable picker with no folder request in flight.
+    I.view = 'pick'; I.loading = false;
     if (j.state === 'error') { I.err = ST_IMP_ERR[j.error] || ST_IMP_ERR.failed; I.detail = j.detail || ''; }
     stImpPaint();
   }
@@ -27485,15 +27575,17 @@
       ${pmWrites(s.file, car) ? '' : `<p class="st-note">${esc(T('Shown only: this car isn’t parked in a garage of this save, so its parts can’t be written.'))}</p>`}
       ${original ? `<p class="st-note">${esc(T('Experimental factory tint. No verified swatch or preview. Reset a pending tint set first. Keep a backup.'))}</p>` : ''}
       ${paint && k[2] === 'c' ? `<div class="st-chips"><button type="button" class="st-chip${ST.baseOnly ? ' is-on' : ''}" aria-pressed="${!!ST.baseOnly}" data-act="st-base-only">${esc(T('Keep current highlight'))}</button></div>` : ''}
-      ${paint || glass ? `<label class="st-search">${ic('search')}<input type="search" data-st-q maxlength="96" value="${esc(ST.q || '')}" aria-label="${esc(T('Search parts…'))}" placeholder="${esc(T('Search parts…') + hint)}" autocomplete="off"></label>` : ''}
       ${(() => {
+        const search = paint || glass ? `<label class="st-search">${ic('search')}<input type="search" data-st-q maxlength="96" value="${esc(ST.q || '')}" aria-label="${esc(T('Search parts…'))}" placeholder="${esc(T('Search parts…') + hint)}" autocomplete="off"></label>` : '';
         const swN = opts.filter(o => o[2]).length, swCan = swN >= 6 && swN >= opts.length * 0.6, grid = swCan && !ST.swList, onW = now ? now.w : null;
         const btn = o => { const on = onW === o[0];
           return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-light-pick" data-k="${k}" data-w="${o[0] ?? ''}"${(paint || glass) && o[0] != null ? ` title="${esc(title(o))}"` : ''}${lamp?.blocked || held(o) ? ' disabled' : ''}>${o[2] ? `<span class="st-swd" style="--sw:#${mmHex(o[2])}"></span>` : ''}<span class="st-opt-n" data-no-i18n>${esc(display(o))}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; };
         const sw = o => { const on = onW === o[0];
           return `<button type="button" class="st-swo${on ? ' is-on' : ''}" data-act="st-light-pick" data-k="${k}" data-w="${o[0]}" style="--sw:#${mmHex(o[2])}" title="${esc(title(o))}" aria-label="${esc(title(o))}" aria-pressed="${on}"${lamp?.blocked ? ' disabled' : ''}></button>`; };
         const mode = swCan ? `<div class="st-chips st-g-f"><button type="button" class="st-chip" data-act="st-swmode" title="${esc(T('Colours as a grid of swatches, or as a list of names'))}">${esc(T(ST.swList ? 'Swatches' : 'Names'))}</button></div>` : '';
-        return `${mode}<div class="st-list ${paint || glass || grid || opts.some(o => String(o[1]).length > 26) ? 'st-wide' : 'st-down'}" style="--n:${Math.max(1, Math.ceil(list.length / 2))}" role="listbox" aria-label="${esc(T(row[1]))}">${grid
+        const controls = search && mode && document.documentElement.dataset.design === 'zema'
+          ? `<div class="st-colour-controls">${search}${mode}</div>` : search + mode;
+        return `${controls}<div class="st-list ${paint || glass || grid || opts.some(o => String(o[1]).length > 26) ? 'st-wide' : 'st-down'}" style="--n:${Math.max(1, Math.ceil(list.length / 2))}" role="listbox" aria-label="${esc(T(row[1]))}">${grid
           ? `<div class="st-pvn" data-st-pvn data-no-i18n data-now="${esc(nameOf(onW))}">${esc(nameOf(onW))}</div>${list.filter(o => !o[2]).map(btn).join('')}<div class="st-swg">${list.filter(o => o[2]).map(sw).join('')}</div>`
           : list.map(btn).join('')}</div>`;
       })()}`;
@@ -29998,7 +30090,7 @@
       const label = m.test ? `Test: ${m.name}` : m.kit != null ? `${d?.name || 'Car'} kit` : `${d?.name || 'Car'} ${sn === 'livery' ? 'livery' : sn.replace(/_/g, ' ')}`;
       chips.push(chip(label, 'pm-del', `data-k="${esc(k)}"`, nw.has(k)));
     }
-    return `<div class="mm-oncar">${PM_BADGE}<button type="button" class="btn small" data-act="pm-rand" title="Take the parts from other cars off this car and put 3 random ones on (parts, presets or a livery from another car)">🎲 Randomize</button><button type="button" class="btn small quiet" data-act="pm-randmore" title="Keep what is on and add 2 more random parts">+ More random</button>
+    return `<div class="mm-oncar">${PM_BADGE}<button type="button" class="btn small" data-act="pm-rand" title="Take the parts from other cars off this car and put 3 random ones on (parts, presets or a livery from another car)">${document.documentElement.dataset.design === 'zema' ? ic('sparkles') : '🎲'} Randomize</button><button type="button" class="btn small quiet" data-act="pm-randmore" title="Keep what is on and add 2 more random parts">+ More random</button>
       ${chips.length ? `<ul class="mm-chips">${chips.join('')}</ul>` : '<span class="ge-fine">No parts from other cars on this car yet</span>'}</div>`;
   }
   // EXPCODES' FORK: WORKBENCH. The right column is one panel with tabs (Quick looks, Other cars, This car's parts, Liveries,
@@ -30054,15 +30146,17 @@
     if (mode === 'stk') return mmStickers(s, car, nm);      // EXPCODES' FORK 1.57.0
     if (mode === 'lab') return mmLab(s, car);
     if (mode === 'more') {
+      // The preview can redraw a second time after the last part is removed.
+      const resultAttrs = id => document.documentElement.dataset.design === 'zema' ? ` id="${id}" tabindex="-1"` : '';
       const list = Object.entries(set).map(([k, m]) => m.perf ? `<li>${esc(m.name)} (performance) <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`
-        : m.leftover ? `<li>Leftovers from earlier merges: ${m.drop.length} parts come off when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Keep them</button></li>`
+        : m.leftover ? `<li${resultAttrs('pm-leftover-result')}>Leftovers from earlier merges: ${m.drop.length} parts come off when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Keep them</button></li>`
         : m.saved ? `<li>Saved before: ${m.put?.length || 0} parts on, ${m.drop?.length || 0} off <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Undo</button></li>`
         : m.ch ? `<li><span>${esc(T('Car Editor Studio list'))}</span> <span data-no-i18n>${esc(stSlotText({slot: m.ch, label: ST_SLOT_NAMES[m.ch] || GE_SLOT[m.ch] || '', extra: true, hash: /^[0-9a-f]{8}$/.test(m.ch)}))}</span> <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`
         : m.clean ? `<li>Start fresh: ${m.drop.length} parts from other cars come off${m.put?.length ? `, ${m.put.length} of its own back` : ''} when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Keep them</button></li>`
         : m.test ? `<li>Test: <code>${esc(m.name)}</code></li>`
         : `<li><span data-no-i18n>${esc(nm(m.from))}</span>: ${esc(m.kit != null ? `lights, siren and extras ${m.kit}` : G3D_MOD_SYNC.slotLabel(G[m.from], m.slot))} <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`).join('');
       return `
-        <section class="mm-card"><h5 class="ga3-pgroup-h">${ic('check')}<span>Everything from other cars on this car</span></h5>
+        <section class="mm-card"><h5 class="ga3-pgroup-h"${resultAttrs('pm-parts-h')}>${ic('check')}<span>Everything from other cars on this car</span></h5>
           ${list ? `<ul class="pm-list">${list}</ul><button type="button" class="btn small quiet" data-act="pm-clear">${ic('restore')}Take them all off this car</button>` : '<p class="ge-fine">Nothing yet.</p>'}
           ${(() => { const sv = pmList(s.file, car).filter(m => m.saved && !Object.values(pmStore(s.file, car)).some(e => (e.put || []).includes(m.part))); return sv.length ? `<p class="ge-fine">Already in the save from before (shown in 3D):</p><ul class="pm-list">${sv.map(m => `<li><span data-no-i18n>${esc(pmGarage()[m.from]?.name || m.from)}</span>: ${esc(G3D_MOD_SYNC.slotLabel(pmGarage()[m.from], m.slot))} <button type="button" class="btn small quiet" data-act="pm-offsaved" data-w="${m.part}">${ic('trash')}Take off</button></li>`).join('')}</ul><button type="button" class="btn small quiet" data-act="pm-offsaved" data-w="${sv.map(m => m.part).join(',')}">${ic('restore')}Take all ${sv.length} off this car</button>` : ''; })()}</section>
         <section class="mm-card"><h5 class="ga3-pgroup-h">${ic('restore')}<span>Start fresh</span></h5><p class="ge-fine">Takes every part from other cars off every car in the save (compared with the save as downloaded).</p>
@@ -30343,7 +30437,9 @@
     // End it before the first frame so controls stay under the pointer.
     if (stOn) main.classList.remove('is-entering');
     document.body.classList.toggle('st-open', stOn);
-    if (stOn && (MMHQ.state === 'wait' || main.querySelector('[data-st-ask]'))) return;
+    const asking = stOn && main.querySelector('[data-st-ask]');
+    if (asking || (stOn && ST.imp)) globalThis.SGZema?.studioImport?.(main);
+    if (stOn && (MMHQ.state === 'wait' || asking)) return;
     rzMount();                                           // EXPCODES' FORK: the randomizer's own small view
     if (stOn) { const l = main.querySelector('.st .st-list'); if (l && !ST.pv && !ST.fitDrag && !ST.noY) l.scrollTop = ST.y || 0; requestAnimationFrame(() => GE.viewer?.resize?.());
       if (ST.findGo) { const f = main.querySelector('.st .st-opt.is-found, .st .st-swo.is-found'); if (f) { f.scrollIntoView({block: 'center'}); ST.findGo = false; } } }   // EXPCODES' FORK: SEARCH EVERY VEHICLE
@@ -30538,15 +30634,23 @@
     if (!old || !s) return;
     // EXPCODES' FORK: HOVER PREVIEW: the panel stays as it is while a part is tried on, only the 3D view follows
     if ((ST.pv || ST.fitDrag?.el.isConnected) && old.matches('.st')) { const m = old.querySelector('.st-msg'); if (m) { m.textContent = GE.msg || ''; m.classList.toggle('is-err', !!GE.err); } old.querySelectorAll('.st-cams button, .st-solo').forEach(b => { b.disabled = !GE.viewer || !!GE.busy; }); geMount(); return; }
+    const importClosed = ST.on && !ST.imp && old.querySelector('dialog.st-imp-box[open]');
     const models = old.querySelector('.st-model-list'), modelTop = models?.scrollTop;
     const had = old.contains(document.activeElement) ? focusKey(document.activeElement) : null;
-    const inStudio = had && ST.on && document.documentElement.dataset.design === 'zema';
+    const zemaFocus = had && document.documentElement.dataset.design === 'zema';
+    const inStudio = zemaFocus && ST.on;
+    const partsAction = zemaFocus && document.activeElement.matches('.mm-pane[data-mm-pane="more"] [data-act]') && document.activeElement.dataset.act;
     const shop = inStudio && document.activeElement.closest('.st-panel');
     const modelAction = inStudio && document.activeElement.dataset.act;
+    // The chosen finish becomes disabled. The previous finish is now the
+    // enabled way back, even when it wasn't the first factory option.
+    const priorFinish = modelAction === 'st-shell-finish' && old.querySelector('[data-act="st-shell-finish"].is-on');
     const entering = shop && document.activeElement.matches('.st-row[data-act]');
     const leaving = shop && document.activeElement.matches('.st-back');
     // EXPCODES' FORK: a search box being typed in keeps its caret across the redraw (the studio's search over every vehicle)
-    const caret = had && document.activeElement.matches?.('input[type="search"]') ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+    const presetCode = inStudio && document.activeElement.matches('.st-pre-code');
+    const caret = (presetCode || (had && document.activeElement.matches('input[type="search"]')))
+      ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     const strip = old.querySelector(':scope > .st-strip');
     const refresh = {previous:strip?.stMarkup};
     const t = document.createElement('div'), plan = gaPlan(s.file);
@@ -30618,6 +30722,11 @@
     } else old.replaceWith(neu);
     if (modelTop && nextModels) nextModels.scrollTop = modelTop;
     if (had) { try { const n = main.querySelector(had); if (n && n !== document.activeElement) { n.focus({preventScroll: true}); if (caret) n.setSelectionRange(caret[0], caret[1]); } } catch { /* not a selector */ } }
+    if (document.activeElement === document.body && (priorFinish || modelAction === 'st-aero')) {
+      const current = priorFinish ? main.querySelector(focusKey(priorFinish)) : main.querySelector('[data-act="st-aero"].is-on');
+      const target = current?.matches(':enabled') ? current : main.querySelector(`.st [data-act="${modelAction}"]:enabled`);
+      target?.focus({preventScroll: true});
+    }
     if (inStudio && (modelAction === 'ge-ps-open' || had === '#ge-ps-h')) {
       const target = main.querySelector('#ge-ps-donor') || main.querySelector('#ge-ps-h');
       if (target?.id === 'ge-ps-h') target.tabIndex = -1;
@@ -30629,6 +30738,15 @@
       const target = main.querySelector(modelAction === 'st-addcar' ? '.st .st-car.is-on' : '.st .st-stage');
       target?.focus({preventScroll: true});
       if (modelAction === 'st-addcar') target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    }
+    // A cross-vehicle search opens a list directly. Its search result is
+    // gone after the redraw, so Back should return to that list's own row.
+    if (modelAction === 'st-gcar' && ST.ch) {
+      ST.zReturn = {opener: `[data-act="st-chopen"][data-cat="${ST.ch}"]`, car: S.ga.ge.sel, category: ST.cat};
+      if (document.activeElement === document.body) {
+        const panel = main.querySelector('.st .st-panel');
+        (panel?.querySelector('.is-found:enabled') || panel?.querySelector('.st-back'))?.focus({preventScroll: true});
+      }
     }
     // A sublist replaces both its opener and its Back button. Remember the
     // exact row on this Studio instance while the parts list is up.
@@ -30651,9 +30769,21 @@
       }
     }
     geMount();
+    // Removing a saved donor or clearing the last part removes its button.
+    // Read the result before Tab reaches any further destructive action.
+    if (['pm-clear', 'pm-del', 'pm-offsaved'].includes(partsAction) && document.activeElement === document.body) {
+      const changed = partsAction === 'pm-offsaved' && main.querySelector('#pm-leftover-result');
+      const result = changed || main.querySelector('#pm-parts-h');
+      if (result) {
+        result.focus({preventScroll: true});
+        result.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+      }
+    }
+    if (importClosed && !main.querySelector('.st-imp-box')) main.querySelector('.st [data-act="st-hq-open"]')?.focus();
+    if (shop) window.SGZema?.revealStudioTab?.();
     // Mount restores the previous list offset. A donor change can insert
     // the fitted part above the current row, moving the target below it.
-    if (inStudio && document.activeElement.closest('.st .ge-ps')) {
+    if (inStudio && (leaving || document.activeElement.closest('.st .ge-ps, .st .st-pre-code, .st .st-pre-b, .st .st-chips, .st .st-height-quick'))) {
       document.activeElement.scrollIntoView({block: 'nearest', inline: 'nearest'});
     }
   }
@@ -30673,9 +30803,21 @@
     // (only when they changed something): the action runs as before, then what it changed is kept for the studio's Undo
     if (ST.on && s && !geAct.inner && ['ge-force', 'ge-ps-fit', 'ge-ps-off', 'ge-ps-stock'].includes(a)) {
       const car = geCar(), before = car && stSnap(s.file, car);
+      const removing = document.documentElement.dataset.design === 'zema' && b === document.activeElement &&
+        (a === 'ge-ps-stock' || a === 'ge-ps-off');
       geAct.inner = true;
       try { geAct(b); } finally { geAct.inner = false; }
-      if (before && !stSame(before, stSnap(s.file, car))) { ST.hist.push(before); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = []; geRefresh(); }
+      if (before && !stSame(before, stSnap(s.file, car))) {
+        ST.hist.push(before); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = []; geRefresh();
+        if (removing && document.activeElement === document.body) {
+          const heading = main.querySelector('.st #ge-ps-h');
+          if (heading) {
+            heading.tabIndex = -1;
+            heading.focus({preventScroll: true});
+            heading.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+          }
+        }
+      }
       return;
     }
     if (a === 'ge-retry') {
@@ -34615,7 +34757,12 @@
     const crumbs = [`<button class="btn small" data-act="sd-home">Sections</button>`, `<button class="btn small" data-act="sd-open" data-section="${sd.cur.section}" data-path="[]">${esc(sec?.name || '0x' + sd.cur.section)}</button>`]
       .concat(sd.cur.path.map((p, i) => `<button class="btn small" data-act="sd-open" data-section="${sd.cur.section}" data-path='${esc(JSON.stringify(sd.cur.path.slice(0, i + 1)))}'>${esc(String(sd.cur.labels[i] ?? p))}</button>`));
     const nav = `<nav class="crumbs pp3-crumbs" aria-label="Where you are in the save">${crumbs.join(`<span aria-hidden="true">›</span>`)}</nav>`;
-    if (!n) return `<div class="pp3 pp3-data">${head}${nav}<div class="empty">Reading…</div></div>`;
+    if (!n && sd.cur.problem) {
+      const problem = problemOf(sd.cur.problem);
+      const retry = `<button type="button" class="btn small primary" data-act="sd-open" data-section="${esc(sd.cur.section)}" data-path='${esc(JSON.stringify(sd.cur.path))}'>${esc(T('Try again'))}</button>`;
+      return `<div class="pp3 pp3-data">${head}${nav}${problemCard(problem, {level: 3, fixHtml: problem.fix ? '' : retry})}</div>`;
+    }
+    if (!n) return `<div class="pp3 pp3-data">${head}${nav}<div class="empty" role="status">Reading…</div></div>`;
     const ro = n.readOnly;
     const rows = n.items.map(x => {
       const path = [...n.path, x.key], k = rawKey(n.section, path), dr = d[k], lid = 'sd-' + n.section + '-' + String(x.key).replace(/[^\w-]/g, '_');
@@ -34635,7 +34782,7 @@
   }
 
   async function sdOpen(file, section, path, labelText, append) {
-    const sd = S.sd[file];
+    const sd = S.sd[file], from = sd.cur;
     if (!append) {
       const same = sd.cur && sd.cur.section === section;
       const labels = same ? sd.cur.labels.slice(0, path.length) : [];
@@ -34643,13 +34790,28 @@
       sd.cur = {section, path, labels};
       sd.node = null; S.mainKey = ''; renderMain();
     }
-    const offset = append ? sd.node.offset + sd.node.items.length : 0;
+    // A breadcrumb or a later page can supersede this read while it is in flight.
+    const request = sd.cur, previous = sd.node;
+    const current = () => S.sd[file] === sd && sd.cur === request && sd.node === previous;
+    const offset = append ? previous.offset + previous.items.length : 0;
     try {
       const n = await api('/api/savedata?file=' + encodeURIComponent(file) + '&section=' + section + '&path=' + encodeURIComponent(JSON.stringify(path)) + '&offset=' + offset);
-      if (append) { n.items = sd.node.items.concat(n.items); n.offset = sd.node.offset; }
+      if (!current()) return;
+      if (append) { n.items = previous.items.concat(n.items); n.offset = previous.offset; }
       sd.node = n;
-    } catch (e) { problemToast(e); }
+    } catch (e) {
+      if (!current()) return;
+      if (!append && document.documentElement.dataset.design === 'zema') request.problem = e;
+      else problemToast(e);
+    }
+    // Only follow the loaded page if the user stayed on Show more while waiting.
+    const more = append && document.activeElement?.matches('[data-act="sd-more"]');
+    const afterPage = more ? globalThis.SGZema?.beforeListPage?.(document.activeElement) : null;
+    const returning = !append && from?.section === section && from.path.length > path.length &&
+      document.activeElement?.matches('.pp3-crumbs [data-act="sd-open"]:last-child');
     S.mainKey = ''; renderMain();
+    afterPage?.();
+    if (returning && sd.node) globalThis.SGZema?.revealSaveField?.(section, from.path.slice(0, path.length + 1));
   }
 
   function onRaw(el) {
@@ -36576,7 +36738,11 @@
           el = $('.z-title');
         }
       } else if (open) el = main.querySelector(`details[data-keep="${open}"] > summary`);
-      else if (at) el = main.querySelector(split && at.startsWith('#panel ') ? '.z-title' : at);
+      else if (at) {
+        // Even a single-column Zema page replaces the original panel heading.
+        if (at.startsWith('#panel ')) el = main.querySelector('.z-heading .z-title');
+        el ||= main.querySelector(at);
+      }
       if (!el && tries++ < 50 && (want.length || open || at)) { findTimer = setTimeout(look, 200); return; }
       if (!el) el = main.querySelector('[data-edit-nav] .round[aria-selected="true"]') || main.querySelector('h1');
       for (let d = el?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
@@ -36746,12 +36912,23 @@
       supportFrom = null; supportDlg = null;
       d.remove();
       if (back?.isConnected) back.focus({preventScroll: true});
+      // The automatic question may have no opener after the transfer redraw.
+      if (mode === 'ask' && document.documentElement.dataset.design === 'zema' && document.activeElement === document.body) {
+        const done = main.querySelector('.st3-success h1');
+        if (done) {
+          done.tabIndex = -1;
+          done.focus({preventScroll: true});
+          done.scrollIntoView({block: 'nearest'});
+        }
+      }
     });
     d.addEventListener('click', e => { if (e.target === d && mode !== 'ask') d.close(); });   // the backdrop closes it, except the send-back ask, so a tap outside doesn't miss it
     // Tab and Shift+Tab go round the dialog's controls, never out of it
     d.addEventListener('keydown', e => {
       if (e.key !== 'Tab') return;
-      const stops = $$('a[href], button:not(:disabled)', d);
+      // Shift+Tab from the custom amount goes to the preceding fixed amount.
+      const stops = $$(document.documentElement.dataset.design === 'zema'
+        ? 'a[href], button:enabled, input:enabled' : 'a[href], button:not(:disabled)', d);
       if (!stops.length) return;
       const i = stops.indexOf(document.activeElement);
       if (e.shiftKey && i <= 0) { e.preventDefault(); stops[stops.length - 1].focus(); }
@@ -38288,8 +38465,26 @@
     const full = S.pendingFold ? title : html + extra;
     if (pendingEl.dataset.html !== full) {
       const had = pendingEl.querySelector('.sv3-msg')?.outerHTML || '', back = keepLogs(pendingEl);
+      const zema = document.documentElement.dataset.design === 'zema';
+      const dismissing = zema && !S.autoHint && pendingEl.querySelector('[data-act="auto-hint-ok"]:focus');
+      const copyFocus = zema && pendingEl.querySelector(':focus:is([data-act^="copy-"], [data-copy-to])');
       pendingEl.innerHTML = full; pendingEl.dataset.html = full;
       back();
+      if (dismissing) focusAfterDraft(false);
+      // The chooser redraws as each destination finishes opening. Keep
+      // keyboard users on their own row, including after a failed copy.
+      if (copyFocus) {
+        const {act, copyTo} = copyFocus.dataset;
+        const opener = pendingEl.querySelector('[data-act="copy-open"]');
+        const target = copyTo !== undefined
+          ? pendingEl.querySelector('[data-copy-to="' + CSS.escape(copyTo) + '"]')
+          : act === 'copy-open-manual' || (act === 'copy-open' && copyFocus.getAttribute('aria-expanded') === 'false')
+            ? pendingEl.querySelector('[data-copy-to]')
+            : pendingEl.querySelector('[data-act="' + act + '"]:enabled');
+        const next = target || opener;
+        next?.focus({preventScroll: true});
+        (next?.closest('label') || next)?.scrollIntoView({block: 'nearest', behavior: 'instant'});
+      }
       const k = pendingEl.querySelector('[data-pb-key]')?.dataset.pbKey; if (k) requestAnimationFrame(() => pbReveal(pendingEl, k));
       // a new message: on a phone it is drawn at the top of the bar (styles.css, sv3-), which scrolls back up to it
       const msg = pendingEl.querySelector('.sv3-msg');
@@ -39321,10 +39516,12 @@
       return;
     }
     if (a === 'bb-src' || a === 'bb-more') {     // the Barber: where the hairstyles come from, and the next page of them
+      const afterPage = a === 'bb-more' && globalThis.SGZema?.beforeListPage?.(b);
       if (a === 'bb-src') { S.wd.bbSrc = ['all', 'barber', 'story', 'npc'].includes(b.dataset.src) ? b.dataset.src : 'all'; S.wd.bbLimit = BB_PAGE; }
       else S.wd.bbLimit = (S.wd.bbLimit || BB_PAGE) + BB_PAGE;
       wdRender(true);
-      $(a === 'bb-src' ? `[data-act="bb-src"][data-src="${CSS.escape(S.wd.bbSrc)}"]` : '[data-act="bb-more"]')?.focus({preventScroll: true});
+      if (afterPage) afterPage();
+      else $(a === 'bb-src' ? `[data-act="bb-src"][data-src="${CSS.escape(S.wd.bbSrc)}"]` : '[data-act="bb-more"]')?.focus({preventScroll: true});
       return;
     }
     if (a === 'nl-more') { onNails(a, b); return; }   // the nail salon: the next page of owned nail polishes
@@ -39372,7 +39569,12 @@
         return;
       }
       if (a === 'wd-offilter') { W.ofFilter = b.dataset.filter || 'all'; wdRender(true); $(`[data-act="wd-offilter"][data-filter="${CSS.escape(W.ofFilter)}"]`)?.focus({preventScroll: true}); return; }
-      if (a === 'wd-more') { W.limit += WD_PAGE * 3; const m = $('#wd-items'); if (m) m.innerHTML = wdList(s); return; }
+      if (a === 'wd-more') {
+        const afterPage = globalThis.SGZema?.beforeListPage?.(b);
+        W.limit += WD_PAGE * 3; const m = $('#wd-items'); if (m) m.innerHTML = wdList(s);
+        afterPage?.();
+        return;
+      }
       if (a === 'wd-tt-all') {                         // EXPCODES' FORK: every parlour tattoo owned + worn, or undo the picks
         const d = draftOf(s.file), R = S.items[s.file]?.tattoos, who = W.who, c = R?.characters?.[who];
         if (b.dataset.on) { for (const o of (R?.offer || []).filter(o => o.who === who)) { const {h, p} = ttState(c, d.tattoos || {}, who, o.id); if (!(h.owned && h.worn) && !p) (d.tattoos ||= {})[`${who}:${o.id}`] = {owner: who, item: o.id, op: 'add'}; } }
@@ -39394,11 +39596,31 @@
         $(`[data-act="wd-tt-off"][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true});
         return;
       }
-      if (a === 'wd-tt-more') { W.ttLimit = (W.ttLimit || WD_PAGE) + WD_PAGE * 3; const m = $('#tt-items'); if (m) m.innerHTML = ttList(s, W.who); return; }
-      if (a === 'wd-tattoos') { W.sub = 'clothing'; W.cat = 'tattoos'; wdRender(true); focusSubtab('wd-tab-clothing'); return; }
-      if (a === 'wd-all') { wdAddAll(s.file, W.who, wdActiveCat(), W.gun); wdRender(true); return; }
-      if (a === 'wd-everything') { wdAddAll(s.file, b.dataset.who, 'all'); wdRender(true); return; }
-      if (a === 'wd-clothing') { wdAddClothing(s.file); wdRender(true); return; }
+      if (a === 'wd-tt-more') {
+        const afterPage = globalThis.SGZema?.beforeListPage?.(b);
+        W.ttLimit = (W.ttLimit || WD_PAGE) + WD_PAGE * 3; const m = $('#tt-items'); if (m) m.innerHTML = ttList(s, W.who);
+        afterPage?.();
+        return;
+      }
+      if (a === 'wd-tattoos') {
+        W.sub = 'clothing'; W.cat = 'tattoos';
+        if (document.documentElement.dataset.design === 'zema') { W.q = ''; W.limit = WD_PAGE; }
+        wdRender(true);
+        const tattoos = document.documentElement.dataset.design === 'zema' && $('#wd-stage [data-act="wd-cat"][data-cat="tattoos"][aria-pressed=true]');
+        if (tattoos?.offsetHeight) {
+          tattoos.focus({preventScroll: true});
+          tattoos.scrollIntoView({block: 'center', inline: 'nearest'});
+        } else focusSubtab('wd-tab-clothing');
+        return;
+      }
+      if (a === 'wd-all' || a === 'wd-everything' || a === 'wd-clothing') {
+        const message = a === 'wd-clothing' ? wdAddClothing(s.file)
+          : a === 'wd-everything' ? wdAddAll(s.file, b.dataset.who, 'all')
+          : wdAddAll(s.file, W.who, wdActiveCat(), W.gun);
+        wdRender(true);
+        if (message && !globalThis.SGZema?.wardrobeNotice?.(a, message)) toast(message);
+        return;
+      }
       if (a === 'wd-fix-variants') {              // stage or unstage making the owned weapon variants equippable
         if (d.fixVariants) delete d.fixVariants; else d.fixVariants = true;
         wdRender(true);
@@ -39730,7 +39952,22 @@
         if (li) { li.scrollIntoView({block: 'center', behavior: motionOK() ? 'smooth' : 'auto'}); li.focus({preventScroll: true}); }
         return;
       }
-      if (a === 'ga-more') { S.ga.limit += GA_PAGE * 3; list(); return; }
+      if (a === 'ga-more') {
+        const firstNew = S.ga.limit;
+        S.ga.limit += GA_PAGE * 3;
+        list();
+        if (document.documentElement.dataset.design === 'zema') {
+          // Continue through the new results without focusing an Add button.
+          const row = $$('#ga-models > :is(.ga-grid, .ga-list) > li')[firstNew];
+          if (row) {
+            row.tabIndex = -1;
+            row.addEventListener('blur', () => row.removeAttribute('tabindex'), {once: true});
+            row.focus({preventScroll: true});
+            row.scrollIntoView({block: 'nearest', inline: 'nearest'});
+          }
+        }
+        return;
+      }
       if (a === 'ga-ed' || a === 'ga-ed-undo') {   // the keyboard stays on the edition car: on Undo, then on its first Add
         const id = b.dataset.id;
         if (a === 'ga-ed') gaPut(g, {model: id, edition: true, record: b.dataset.value === 'donor' ? 'donor' : 'none'}); else delete g.add['e:' + id];
@@ -39741,7 +39978,12 @@
       return;
     }
     if (a === 'tp-spot') { tpPickSpot(b.dataset.id); return; }   // Teleport: a named spot, the marker moves there
-    if (a === 'sd-home') { S.sd[S.slot].cur = null; S.sd[S.slot].node = null; S.mainKey = ''; renderMain(); return; }
+    if (a === 'sd-home') {
+      const sd = S.sd[S.slot], section = sd.cur?.section;
+      sd.cur = null; sd.node = null; S.mainKey = ''; renderMain();
+      globalThis.SGZema?.revealSaveField?.(section, []);
+      return;
+    }
     if (a === 'sd-open') { sdOpen(S.slot, b.dataset.section, JSON.parse(b.dataset.path), b.dataset.label, false); return; }
     if (a === 'sd-more') { const c = S.sd[S.slot].cur; sdOpen(S.slot, c.section, c.path, null, true); return; }
     if (a === 'tp-fill') {                          // Teleport: the custom fields start from the marker or the save's position
@@ -39989,7 +40231,14 @@
         toast(!copied && left ? 'These edits can’t be copied: they belong to this save, or don’t fit the others.' : !copied ? 'Nothing to copy: those saves already have these edits, or don’t have what they change.'
           : (copied === 1 ? 'Copied to 1 save.' : `Copied to ${copied} saves.`) + leftOut);
         renderPending(); renderCounts();
-      }).catch(e => { S.copyBusy = false; renderPending(); problemToast(e); });
+      }).catch(e => {
+        S.copyBusy = false; renderPending(); problemToast(e);
+        if (document.documentElement.dataset.design === 'zema') {
+          toastEl.querySelector('[data-act="pb-close"]')?.addEventListener('click', () => {
+            pendingEl.querySelector('[data-act="copy-run"]:enabled')?.focus();
+          }, {once: true});
+        }
+      });
       return;
     }
     if (a === 'save-all' || a === 'save-all-but-auto') {   // save-all-but-auto: from the Autosave's size error, the Autosave left as it is

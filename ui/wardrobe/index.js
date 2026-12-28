@@ -165,6 +165,10 @@ function makeCtx(root, host, v, signal) {
   const T = typeof host.T === 'function' ? host.T : s => s;
   const ctx = {
     version: CONTRACT_VERSION, root, host, signal,
+    clearModelNote() {
+      const el = q(ctx, '[data-wdx-fnote]');
+      if (el && el.textContent === ctx.t(MODEL_NOTE)) el.hidden = true;
+    },
     // a text in the page's language, for text that isn't in the page (a canvas, a file name, a confirm); {0}, {1} filled
     // (numbers go in first, so the page finds the text as it finds any text with numbers; other values after)
     t(s, ...args) {
@@ -380,6 +384,7 @@ function drawLoad(ctx, p) {
 }
 
 // a quiet line in the footer for a while (a module had a problem, the 3D view was lost)
+const MODEL_NOTE = 'Some 3D models couldn’t load. You can still edit the outfit.';
 function note(ctx, text, ms = 8000) {
   const el = q(ctx, '[data-wdx-fnote]');
   if (!el) return;
@@ -441,6 +446,23 @@ function applyUi(ctx) {
   for (const [k, off] of Object.entries(hide)) { const p = q(ctx, `[data-wdx-panel-of="${k}"]`); if (p) p.inert = off || !!ui.photo; }
 }
 
+// At short tablet heights the sticky action bar can cover the first row of
+// the drawer. Wait for its layout before moving the page or focusing search.
+function revealDrawer(ctx, opener) {
+  const sh = shell(ctx), doc = sh?.ownerDocument;
+  if (doc?.documentElement?.dataset?.design !== 'zema' || sh.dataset.wdxDrawer !== 'true') return;
+  requestAnimationFrame(() => {
+    if (!sh.isConnected || sh.dataset.wdxDrawer !== 'true') return;
+    const side = q(ctx, '[data-wdx-side]');
+    if (opener && doc.activeElement === opener) {
+      areaTarget(ctx, sh.dataset.wdxPanel === 'looks' ? 'looks' : 'browse')?.focus({preventScroll: true});
+    }
+    if (side?.contains(doc.activeElement) || doc.activeElement === opener) {
+      side?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    }
+  });
+}
+
 function setLayout(ctx, width) {
   const sh = shell(ctx);
   if (!sh) return;
@@ -452,6 +474,7 @@ function setLayout(ctx, width) {
   const tab = active && sh.contains(active) && active.closest?.('[data-wdx-tab]');
   sh.dataset.wdxLayout = L;
   if (L !== 'tablet' && current) current.ui.drawer = false;
+  else if (current && active && sh.contains(active) && active.closest?.('[data-wdx-side]')) current.ui.drawer = true;
   if (!ctx.store) return;
   applyUi(ctx);
   ctx.bus.emit('layout:change', {layout: L});
@@ -479,6 +502,7 @@ function setSheet(ctx, sheet, say = true) {
 function openPanel(ctx, panel) {
   const ui = ctx.store.get().ui;
   setUi(ctx, {panel, sheet: ui.sheet === 'peek' ? 'half' : ui.sheet});
+  if (panel === 'browse' || panel === 'looks') revealDrawer(ctx);
 }
 
 // ---- the bar's More menu (1.62.0, wardroberedo): 3D quality, Quick mode, the keyboard shortcuts, the classic editor (and
@@ -1056,8 +1080,11 @@ export async function mount(root, host = {}) {
     B.on('photo:close', () => setUi(ctx, {photo: false})),
     B.on('error', d => {
       try { console.warn('New Wardrobe:', d?.module || '?', d?.code || '', d?.detail || ''); } catch { /* no console */ }
+      // Failed garments have a persistent status on the Zema stage. Keep the footer for other errors.
+      if (d?.module === 'viewer' && d.garment && root.ownerDocument?.documentElement?.hasAttribute('data-z-outfit') &&
+          q(ctx, '.wdx-shell:not([data-wdx-quick=true]) [data-wdx-partial]')) return;
       if (d?.module === 'viewer' && d.code === 'offline' && root.ownerDocument?.documentElement?.dataset?.design === 'zema') {
-        note(ctx, ctx.t('Some 3D models couldn’t load. You can still edit the outfit.'));
+        if (!q(ctx, '[data-wdx-partial]:not([hidden])')) note(ctx, ctx.t(MODEL_NOTE));
       } else if (d?.code !== 'load' || d?.module !== 'index') note(ctx, 'Part of the editor had a problem. The rest still works.');
     }),
   );
@@ -1103,7 +1130,16 @@ export async function mount(root, host = {}) {
     if (cm) { charsMore(ctx, cm.dataset.wdxCharsMore); return; }
     const cg = t.closest?.('[data-wdx-chars-go]');
     if (cg) { q(ctx, '[data-wdx-chars-dlg]')?.close(); ctx.host.goTo?.(cg.dataset.wdxCharsGo, ctx.store.get().who); return; }
-    if (t.closest?.('[data-wdx-drawer-toggle]')) { me.ui.drawer = !me.ui.drawer; applyUi(ctx); if (me.ui.drawer) ctx.browse.focusSearch?.(); return; }
+    const drawerButton = t.closest?.('[data-wdx-drawer-toggle]');
+    if (drawerButton) {
+      me.ui.drawer = !me.ui.drawer;
+      applyUi(ctx);
+      if (me.ui.drawer) {
+        ctx.browse.focusSearch?.();
+        revealDrawer(ctx, drawerButton);
+      }
+      return;
+    }
     if (t.closest?.('[data-wdx-full-on]')) { me.ui.full = true; ctx.prefs.set('full', true); applyUi(ctx); q(ctx, '[data-wdx-full-off]')?.focus(); return; }
     if (t.closest?.('[data-wdx-full-off]')) { leaveFull(); return; }
     const tab = t.closest?.('[data-wdx-tab]');
@@ -1188,6 +1224,14 @@ export async function mount(root, host = {}) {
     const mo = new MutationObserver(() => roveSoon(me));
     mo.observe(root, {childList: true, subtree: true});
     const onFocusIn = e => {
+      // The compact two-column layout shares the page with a sticky
+      // action bar. Reveal the whole panel when keyboard focus enters it.
+      const side = e.target.closest?.('[data-wdx-side]');
+      if (side && !side.contains(e.relatedTarget) &&
+          sh.matches?.(':root[data-z-outfit][data-z-medium] .wdx-shell:is([data-wdx-layout=compact],[data-wdx-layout=desktop])') &&
+          !sh.matches('[data-wdx-full=true],[data-wdx-photo=true],[data-wdx-quick=true]')) {
+        side.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      }
       const g = e.target.closest?.('[data-wdx-rove]');
       if (g && e.target.matches?.(ROVE_ITEM)) { me.rove.set(g.dataset.wdxRove, roveKey(e.target)); roveFix(me, g); }
       const st = e.target.closest?.('[data-wdx-side-tab]');
@@ -1205,7 +1249,12 @@ export async function mount(root, host = {}) {
     me.offs.push(() => ro.disconnect());
   }
   if (typeof window !== 'undefined') {
-    const onResize = () => { setLayout(ctx, window.innerWidth); const w = Number(ctx.prefs.get('browseW', null)); if (w > 0) setSplit(ctx, w); };
+    const onResize = () => {
+      setLayout(ctx, window.innerWidth);
+      const w = Number(ctx.prefs.get('browseW', null));
+      if (w > 0) setSplit(ctx, w);
+      revealDrawer(ctx);
+    };
     window.addEventListener('resize', onResize, {signal: abort.signal});
   }
   if (ctx.prefs.get('quick', false) === true) setQuick(ctx, true, false);   // Quick mode as this browser left it: no 3D load at all

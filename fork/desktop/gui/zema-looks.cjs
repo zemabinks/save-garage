@@ -66,6 +66,20 @@ module.exports = async function verifyLooks(page) {
       resume?.();
       await rendered();
       const retained = store.outfit('lucia').pieces[0]?.id;
+      // Use the second card so a return to the first cannot pass.
+      const focus = [];
+      for (const action of ['more-tools', 'rename', 'rename-cancel', 'more-tools', 'delete', 'undo-delete', 'save-open', 'panel-close']) {
+        const card = ['undo-delete', 'save-open', 'panel-close'].includes(action) ? root
+          : root.querySelector('[data-wdx-lk-id="mine:jason"]');
+        const button = card.querySelector('[data-wdx-lk-act="' + action + '"]');
+        button.focus();
+        button.click();
+        await rendered();
+        const active = document.activeElement;
+        focus.push([active.closest('[data-wdx-lk-id]')?.dataset.wdxLkId || '',
+          active.dataset.wdxLkAct || (active.hasAttribute('data-wdx-lk-newname') ? 'rename field'
+            : active.hasAttribute('data-wdx-lk-name') ? 'save field' : active.tagName)]);
+      }
       root.querySelector('[data-wdx-lk-act="save-open"]').click();
       await rendered();
       const name = root.querySelector('[data-wdx-lk-name]');
@@ -76,7 +90,7 @@ module.exports = async function verifyLooks(page) {
       await rendered();
       const restored = root.querySelector('[data-wdx-lk-name]');
       const form = [restored.value, restored.selectionStart, restored.selectionEnd, document.activeElement === restored];
-      return {before, combined, early, worn, loads, undo: !!undo, retained, after: cards(), form};
+      return {before, combined, early, worn, loads, undo: !!undo, retained, after: cards(), form, focus};
     } finally {
       delete app.dataset.zOutfit;
       controller.abort();
@@ -88,6 +102,11 @@ module.exports = async function verifyLooks(page) {
   assert.deepEqual(result, {
     before: ['mine:lucia'], combined: ['mine:lucia', 'mine:jason'], early: 0,
     worn: 'mine:jason', loads: [['jason', 'jason']], undo: true,
-    retained: '00000042', after: ['mine:lucia'], form: ['Draft name', 1, 4, true]
+    retained: '00000042', after: ['mine:lucia'], form: ['Draft name', 1, 4, true],
+    focus: [
+      ['mine:jason', 'more-tools'], ['mine:jason', 'rename field'], ['mine:jason', 'more-tools'],
+      ['mine:jason', 'more-tools'], ['', 'undo-delete'], ['mine:jason', 'more-tools'],
+      ['', 'save field'], ['', 'save-open']
+    ]
   });
 };

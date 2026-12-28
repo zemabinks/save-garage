@@ -375,7 +375,13 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 /* Recovery precedes the deck, whose heading normally clears Colours. */
 :root[data-z-view] .sv3-keep:not([hidden]) { padding-block-start: 4.25rem; }
 :root[data-design=zema] .sv3-keep-row { border-inline-start: .2rem solid var(--sg-text-accent); }
-:root[data-design=zema] .pending .copy-panel { background: var(--z-menu-scene); }
+:root[data-design=zema] .pending .copy-panel {
+  background: transparent; padding-inline: 0; border: 0; border-top: 1px solid var(--z-line);
+}
+:root[data-design=zema] .copy-panel .copy-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  scroll-padding: .25rem;
+}
 :root[data-design=zema] .copy-panel .copy-to {
   min-height: var(--z-menu-row); border-block-end: 1px solid var(--z-line); transition: none;
 }
@@ -383,6 +389,10 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   color: var(--z-ink); background: var(--z-menu-hilite);
 }
 :root[data-design=zema] .copy-panel .copy-to:is(:hover,:focus-within,:has(input:checked)) span { color: inherit; }
+:root[data-design=zema] .copy-panel .copy-to input { accent-color: var(--sg-text-accent); }
+:root[data-design=zema] .copy-panel .copy-to:has(:focus-visible) {
+  outline: 2px solid var(--sg-focus); outline-offset: -2px;
+}
 
 /* Original disclosure, platform radios and destination controls in reading order. */
 :root[data-z-view=overview] #main .edit-local .local-file {
@@ -716,7 +726,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 /* File decisions keep their original form, consequences and safe focus.
    Let the sheet grow and scroll when long labels wrap. */
 :root[data-design="zema"] dialog:is(.dialog, .wdx-dlg):is([data-wdx-write-dlg], [aria-labelledby="checkpoint-title"], [aria-labelledby="export-question"],
-    .history-export-dialog, [aria-labelledby="vsh-copy-title"], #support[data-mode="ask"]) {
+    .history-export-dialog, [aria-labelledby="vsh-copy-title"], #support[data-mode="ask"], .z-look-confirm) {
   width: 100%; max-height: 100dvh; margin: auto 0 0;
   background: var(--sg-bg);
   box-shadow: inset 0 1px var(--sg-line-1);
@@ -728,7 +738,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
     min-height: min(27dvh, 24rem);
     align-content: end;
   }
-  & :is(.dialog-box, .wdx-dlg-box) :is(#checkpoint-title, #export-question, #history-export-title, #vsh-copy-title, #support-title, #wdx-write-h) {
+  & :is(.dialog-box, .wdx-dlg-box) :is(#checkpoint-title, #export-question, #history-export-title, #vsh-copy-title, #support-title, #wdx-write-h, #z-look-title) {
     font-size: clamp(1.75rem, 2.8vw, 3.5rem);
     padding-block-end: .36em;
     background: linear-gradient(var(--z-menu-axis), var(--sg-text-accent), var(--sg-text-accent) 48%, transparent)
@@ -742,7 +752,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 }
 :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette])
   dialog:is(.dialog, .wdx-dlg):is([data-wdx-write-dlg], [aria-labelledby="checkpoint-title"], [aria-labelledby="export-question"],
-    .history-export-dialog, [aria-labelledby="vsh-copy-title"], #support[data-mode="ask"]) {
+    .history-export-dialog, [aria-labelledby="vsh-copy-title"], #support[data-mode="ask"], .z-look-confirm) {
   background: #23232f;
   &::backdrop { background: rgb(17 16 28 / 48%); }
 }
@@ -776,6 +786,15 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
     border-radius: 0; white-space: normal; overflow-wrap: anywhere;
   }
   & :is(.cm-actions, .dialog-actions) { gap: .55rem; }
+  /* Leave room for Undo and Apply by shrinking the car list first.
+     The outer dialog can still scroll when the garage filters expand. */
+  &.ga-fleet > .dialog-box {
+    display: flex; flex-direction: column; max-height: 94dvh;
+    gap: clamp(.55rem, 1.4dvh, 1rem);
+    & > * { flex: none; }
+    & > ul { flex-shrink: 1; min-height: min(8.5rem, 24dvh); }
+    & > .ga-fleet-line:last-child { padding-block-start: .45rem; border-top: 1px solid var(--z-line); }
+  }
   & :is(.btn.primary, .btn[aria-pressed=true], .btn:not(:disabled):is(:hover, :focus-visible)) {
     color: var(--z-ink); background: var(--z-menu-hilite); box-shadow: none;
   }
@@ -959,6 +978,21 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0;
   margin-block: 0 1.25rem;
 }
+:root[data-z-outer] #main .sgxb-send :is(.sgxb-status, .pb-card)[tabindex="-1"] {
+  scroll-margin-block: 4.5rem; outline-offset: .25rem;
+}
+:root[data-z-outer] #main .sgxb-status:has([data-xbox-action=stop-wait]) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: .3rem .8rem;
+  & .icon { align-self: start; margin-top: .18rem; }
+  & p { grid-column: 2; margin: 0; }
+  & p + p { font-weight: 400; color: var(--sg-text-2); }
+  & .btn { grid-area: 1 / 3 / 3; }
+  @media (max-width: 42em) {
+    grid-template-columns: auto minmax(0, 1fr);
+    & .btn { grid-area: auto / 2; justify-self: start; }
+  }
+}
 :root[data-z-outer] #main .sgxb-page .sgxb-saves .save {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .16rem .75rem;
   min-width: 0; min-height: var(--z-menu-row); padding: .6rem .8rem;
@@ -970,6 +1004,33 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   font: 520 1.04rem/1.35 var(--sg-font-text); text-transform: none;
 }
 :root[data-z-outer] #main .sgxb-page .sgxb-saves .save small { grid-column: 1 / -1; color: var(--sg-text-2); }
+/* Save history and recovery share a keyboard disclosure. Keep the native
+   summary, including its open state and the focusable diagnostic text. */
+:root[data-design="zema"] details.log {
+  scroll-margin-block: .6rem;
+  & > summary {
+    display: flex; width: 100%; gap: .6rem; padding: .45rem .7rem;
+    min-height: var(--z-menu-row); border: 0; border-block-end: 1px solid var(--z-line);
+    border-radius: 0; box-shadow: none; background: transparent; color: inherit;
+    font: 600 1.08rem/1.2 var(--sg-font-display); text-transform: uppercase;
+  }
+  & > summary::before { content: none; }
+  & > summary .icon, & > summary:not(:has(.icon))::after { order: 1; margin-inline-start: auto; }
+  & > summary:not(:has(.icon))::after {
+    content: ""; width: .5rem; height: .5rem; border: solid currentColor;
+    border-width: 0 2px 2px 0; transform: rotate(45deg); margin-inline-end: .3rem;
+  }
+  &[open] > summary:not(:has(.icon))::after { transform: rotate(225deg); }
+  &[open] > summary, & > summary:is(:hover, :focus-visible) {
+    background: var(--z-menu-hilite); color: var(--z-ink); outline-offset: -3px;
+  }
+  & pre {
+    border-radius: 0; margin: 0; background: var(--z-rail-bg);
+    color: var(--sg-text-1); font-size: .9rem; overflow-wrap: anywhere;
+    outline-offset: -3px;
+  }
+}
+:root[data-z-outer] #main .sgxb-page .sgxb-kept-save input { accent-color: #ae275f; }
 :root[data-z-outer] #main .sgxb-page .sgxb-kept-save:has(input:checked) {
   background: var(--z-menu-hilite); color: var(--z-ink);
 }

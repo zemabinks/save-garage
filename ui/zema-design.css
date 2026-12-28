@@ -188,6 +188,15 @@
 }
 :root[data-z-view] :is(#toast, #passed) { margin-bottom: var(--z-footer); }
 :root[data-z-view] #toast:not(.pb-toast) { border-radius: 0; }
+/* A copy or save warning can arrive while the pending bar is expanded. */
+:root[data-z-view] #toast.pb-toast .pb-card {
+  max-height: min(70dvh, 32rem, calc(100dvh - var(--z-footer) - var(--z-pending) - var(--sg-space-4) - 4.5rem));
+  overscroll-behavior: contain;
+}
+:root[data-design=zema] #toast.pb-toast:not(.show) { visibility: hidden; }
+@media (max-height: 36em) {
+  :root[data-z-view]:has(#toast.pb-toast.show) #pending { max-height: 44dvh; }
+}
 :root[data-z-mode=money]:not([data-z-medium]):has(#toast.show) .z-call {
   bottom: calc(var(--z-footer) + var(--z-pending) + 7rem);
 }
@@ -365,6 +374,7 @@
   text-transform: uppercase; letter-spacing: .02em; font-stretch: 65%; margin: 0; overflow-wrap: anywhere;
 }
 .z-heading .z-title:focus { outline: 0; }
+.z-heading .z-title.is-found:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 3px; }
 .z-heading .risk { font: 500 .82rem/1.4 var(--sg-font-text); letter-spacing: normal; text-transform: none; }
 .z-options { grid-area: options; padding-inline-end: 7rem; display: flex; flex-wrap: wrap; gap: .55rem; margin-top: -.16rem; }
 :root[data-z-view]:not([data-z-menu], [data-cv]) #cv-pill:not(:hover),

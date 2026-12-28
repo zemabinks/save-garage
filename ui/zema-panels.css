@@ -228,35 +228,35 @@
 :root[data-z-mode="wardrobe"] #panel .wd-tools > .search { flex: 1 1 18rem; max-width: none; }
 :root[data-z-mode="wardrobe"] #panel .wd-tools > .toggle { flex-basis: 100%; }
 :root[data-z-mode="wardrobe"] #panel .wd-tools .track { border-radius: 0; }
-:root[data-z-mode="wardrobe"] #panel .gg3-wlist {
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-wlist {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.95rem), 1fr));
   gap: 1.4rem .8rem;
 }
-:root[data-z-mode="wardrobe"] #panel .gg3-wtile {
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile {
   position: relative; background: none; border: 0; border-radius: 0; padding: 0; gap: .48rem;
 }
-:root[data-z-mode="wardrobe"] #panel .gg3-wtile .gg3-pic {
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile .gg3-pic {
   border-radius: 0; border: 0; background: var(--sg-input-bg); display: grid; place-items: center;
 }
-:root[data-z-mode="wardrobe"] #panel .gg3-pic .gg3-img { width: 100%; height: auto; aspect-ratio: 1; }
-:root[data-z-mode="wardrobe"] #panel .gg3-img.is-ic { display: grid; place-items: center; }
-:root[data-z-mode="wardrobe"] #panel .gg3-img.is-ic .icon { width: 48%; height: 48%; opacity: .8; }
-:root[data-z-mode="wardrobe"] #panel .gg3-img:has(.z-illustration) > .icon { display: none; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-pic .gg3-img { width: 100%; height: auto; aspect-ratio: 1; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-img.is-ic { display: grid; place-items: center; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-img.is-ic .icon { width: 48%; height: 48%; opacity: .8; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-img:has(.z-illustration) > .icon { display: none; }
 .z-illustration { display: block; width: 100%; height: 100%; filter: brightness(.9) contrast(1.09); }
-:root[data-z-mode="wardrobe"] #panel .gg3-img.is-ic:has(.z-illustration) {
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-img.is-ic:has(.z-illustration) {
   background: radial-gradient(ellipse at 50% 56%, #46405563, transparent 71%);
 }
-:root[data-z-mode="wardrobe"] #panel .gg3-nm { font-weight: 580; font-size: .92rem; line-height: 1.3; }
-:root[data-z-mode="wardrobe"] #panel .gg3-body { gap: .15rem; }
-:root[data-z-mode="wardrobe"] #panel .gg3-sw { min-height: 2rem; }
-:root[data-z-mode="wardrobe"] #panel .gg3-chip { border-radius: 50%; }
-:root[data-z-mode="wardrobe"] #panel .gg3-wsws { gap: .42rem; }
-:root[data-z-mode="wardrobe"] #panel .gg3-wtile:is(:focus-within, :has(.gg3-sw:hover)) .gg3-cur:not(:empty) {
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-nm { font-weight: 580; font-size: .92rem; line-height: 1.3; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-body { gap: .15rem; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-sw { min-height: 2rem; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-chip { border-radius: 50%; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-wsws { gap: .42rem; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile:is(:focus-within, :has(.gg3-sw:hover)) .gg3-cur:not(:empty) {
   position: absolute; inset: .15rem .15rem auto; display: block; padding: .18rem .3rem;
   background-color: #110c1eeb; color: white; font: 520 .81rem/1.26 var(--sg-font-text);
   overflow-wrap: anywhere; pointer-events: none; z-index: 1;
 }
-:root[data-z-mode="wardrobe"] #panel .gg3-foot { margin: 0; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-foot { margin: 0; }
 /* Missions. A decorative place image sits behind completed chapters when
    optional thumbnails are unavailable. Unplayed mission art stays hidden. */
 :root[data-z-view="missions"] #panel :is(.ms-card, .ms-chip, .ms-pill, .ms-seg, .ms-seg-b) { border-radius: .1rem; }

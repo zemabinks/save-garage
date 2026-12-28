@@ -912,10 +912,10 @@ export function create(ctx = {}) {
   // mounted when switching between the horizontal dock and the wide rail.
   function swatches() {
     if (disposed || !el?.querySelectorAll) return;
-    const rail = el.closest?.(':root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-quick=true])');
+    const studio = el.closest?.(':root[data-z-outfit=studio] .wdx-shell:not([data-wdx-quick=true])');
     const w = who_();
     const head = el.querySelector('.wdx-wear-head'), tools = el.querySelector('.wdx-z-styles');
-    if (head && rail && !tools) {
+    if (head && studio && !tools) {
       const poses = host.previewShapes?.(w) || [];
       if (poses.length) {
         const selected = ctx.viewer?.shape?.(w) || '';
@@ -931,7 +931,7 @@ export function create(ctx = {}) {
         <button type="button" class="btn small" data-wdx-b="wild" title="Randomise">${ic('sparkles')}<span>Wild</span></button>
         <button type="button" class="btn small" data-wdx-b="colours-only">${ic('palette')}<span>Only colours</span></button>
       </div>`);
-    } else if (!rail && tools) {
+    } else if (!studio && tools) {
       const pick = head?.querySelector('.wdx-z-shape');
       if (tools.contains(document.activeElement) || pick?.contains(document.activeElement)) {
         (el.querySelector('.wdx-chip-main') || head?.querySelector('[data-wdx-b="clear"]'))?.focus({preventScroll: true});
@@ -942,7 +942,7 @@ export function create(ctx = {}) {
     }
     for (const li of el.querySelectorAll('[data-wdx-piece]')) {
       const old = li.querySelector('.wdx-z-colours');
-      if (!rail) {
+      if (!studio) {
         if (old?.contains(document.activeElement)) li.querySelector('.wdx-chip-main')?.focus({preventScroll: true});
         old?.remove();
         continue;
@@ -1151,7 +1151,7 @@ export function create(ctx = {}) {
       el.addEventListener('focusin', onFocus);
       if (typeof MutationObserver === 'function' && el.ownerDocument?.documentElement) {
         const observer = new MutationObserver(swatches);
-        observer.observe(el.ownerDocument.documentElement, {attributes: true, attributeFilter: ['data-z-outfit','data-z-medium']});
+        observer.observe(el.ownerDocument.documentElement, {attributes: true, attributeFilter: ['data-z-outfit']});
         const shell = el.closest?.('.wdx-shell');
         if (shell) observer.observe(shell, {attributes: true, attributeFilter: ['data-wdx-quick']});
         offs.push(() => observer.disconnect());

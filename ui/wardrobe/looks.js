@@ -709,7 +709,7 @@ export function create(ctx = {}) {
       if (used.length) top += `<div class="wdx-lk-chips" role="group" aria-label="Style tags">${used.map(([k, lb]) => `<button type="button" class="wdx-lk-chip" data-wdx-lk-tag="${k}" aria-pressed="${view.tag === k}">${esc(lb)}</button>`).join('')}</div>`;
       if (view.tag) looks = looks.filter(l => l.tags.includes(view.tag));
     }
-    if (sec === 'mine' && view.removed) top += `<p class="wdx-lk-undo" role="status"><span>Look deleted.</span> <button type="button" class="btn small quiet" data-wdx-lk-act="undo-delete">Undo</button></p>`;
+    if (sec === 'mine' && view.removed) top += `<p class="wdx-lk-undo" role="status"><span>Look deleted.</span> <button type="button" class="btn small quiet" data-wdx-lk-act="undo-delete" data-wdx-lk-restore="${esc(view.removed.look.id)}">Undo</button></p>`;
     if ((sec === 'story' || sec === 'save' || sec === 'mine') && looks.length && ctx.viewer?.renderTo) {
       const need = looks.slice(0, view.shown).filter(l => !l.thumb && !thumbs.has(thumbKey(l)));
       if (view.busy === 'pictures') {
@@ -808,19 +808,42 @@ export function create(ctx = {}) {
     const edit = body.querySelector('[data-wdx-lk-rename]');
     if (edit && edited !== undefined && edit.dataset.wdxLkRename === rename.dataset.wdxLkRename)
       edit.querySelector('[data-wdx-lk-newname]').value = edited;
-    if (keep) {
-      let x = body.querySelector(keep);
+    const zema = act && body.closest?.(':root[data-z-outfit]');
+    if (keep || (zema && rename?.contains(act))) {
+      let x = keep && body.querySelector(keep);
       // The active button changes identity twice during picture generation.
       // Return to the same shelf, without taking focus back from another field.
-      if (!x && body.closest?.(':root[data-z-outfit]') && act.matches('.wdx-lk-pics')) {
+      if (!x && zema && act.matches('.wdx-lk-pics')) {
         const shelf = act.closest('[data-wdx-lk-sec]')?.dataset.wdxLkSec;
         const group = shelf && body.querySelector(`[data-wdx-lk-sec="${CSS.escape(shelf)}"]`);
         x = group?.querySelector(`.wdx-lk-pics[data-wdx-lk-for="${who()}"]`)
           || group?.querySelector('.wdx-lk-pics') || group?.querySelector('[data-wdx-lk-act="open"]');
       }
-      x?.focus({preventScroll: true});
-      if (typed) x?.setSelectionRange?.(...typed);
+      // A completed or cancelled action can remove its own button. Follow
+      // the same card or its Undo action only while it still owns focus.
+      const next = !x && zema && lookFocusAfterRedraw(act);
+      if (next) {
+        next.focus({preventScroll: true});
+        next.scrollIntoView({block: 'center', inline: 'nearest'});
+      } else {
+        x?.focus({preventScroll: true});
+        if (typed) x?.setSelectionRange?.(...typed);
+      }
     }
+  }
+  function lookFocusAfterRedraw(act) {
+    const action = act.dataset.wdxLkAct;
+    const find = name => body.querySelector('[data-wdx-lk-act="' + name + '"]');
+    if (action === 'panel-close') return find(act.closest('form') ? 'save-open' : 'roll-open');
+    if (action === 'delete') return find('undo-delete');
+    if (action === 'rename') return body.querySelector('[data-wdx-lk-newname]');
+    if (action === 'undo-delete' || act.closest('[data-wdx-lk-rename]')) {
+      const id = act.dataset.wdxLkRestore || act.closest('[data-wdx-lk-id]')?.dataset.wdxLkId;
+      const shelf = body.querySelector('[data-wdx-lk-sec="mine"]');
+      return shelf?.querySelector('[data-wdx-lk-id="' + CSS.escape(id) + '"] [data-wdx-lk-act="more-tools"]')
+        || shelf?.querySelector('[data-wdx-lk-act="open"]');
+    }
+    return null;
   }
   function focusKey(x) {
     const id = x.closest('[data-wdx-lk-id]')?.dataset.wdxLkId, item = x.closest('[data-wdx-lk-item]')?.dataset.wdxLkItem;

@@ -264,6 +264,22 @@ class StudioModelEffects(unittest.TestCase):
                              text=True, capture_output=True, timeout=15)
         self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_resumed_model_import_failure_leaves_folder_picker_ready(self):
+        src = cut('  async function stImpPoll()', '  async function stImpRun()')
+        self.exercise(src, """
+const ST = {}, ST_IMP_ERR = {failed: 'Import failed'};
+const geRefresh = () => {}, stImpPaint = () => {};
+const replies = [{state:'running'}, {state:'error', error:'failed', detail:'Missing folder'}];
+const fetch = async () => ({ok:true, json:async () => replies.shift()});
+(async () => {
+  await stImpOpen();
+  assert.equal(ST.imp.view, 'pick');
+  assert.equal(ST.imp.err, 'Import failed');
+  assert.equal(ST.imp.detail, 'Missing folder');
+  assert.equal(ST.imp.loading, false);
+})().catch(err => { console.error(err); process.exitCode = 1; });
+""")
+
     def test_roll_preview_rejects_stale_parts_and_retries_the_current_roll(self):
         src = cut('  const rzDrop =', '  let hqStudioPresets')
         self.exercise(src, """

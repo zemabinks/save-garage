@@ -44,7 +44,7 @@ function upstreamChange(source) {
 // Compare controls in context, with multiplicity. Distinguish a closed
 // disclosure from CSS removal. Treat only a real, visible counterpart in the
 // header as a substitute for one of the original Garage or Closet tabs.
-function inventory() {
+function inventory(checkedLinks = []) {
   const panel = document.querySelector('#panel');
   const controls = panel.querySelectorAll('button, input:not([type=hidden]), summary, select, textarea, a[href], ' +
     '[role=button], [role=switch], [role=tab], [role=option], [role=menuitem], [contenteditable=true]');
@@ -54,7 +54,7 @@ function inventory() {
   // More help. Check its target and effect below instead of comparing counts.
   // The wide map adds shortcuts to existing groups. mapGroups exercises
   // each shortcut separately. Keep every original filter in this inventory.
-  return [...controls].filter(el => !el.hasAttribute('data-more-help') &&
+  return [...controls].filter(el => !checkedLinks.includes(el) && !el.hasAttribute('data-more-help') &&
     !el.matches('[data-tpm-host] .lm3-znav > button:is(.lm3-ztoggle,[data-z-group])')).map(el => {
     const ids = el.closest('.lm3') ? names.concat('group-on','cat-on','only','look','dim','dim2','level','tilt','found','size','names') : names;
     const data = ids.filter(k => el.hasAttribute('data-' + k)).map(k => k + '=' + el.getAttribute('data-' + k));
@@ -426,6 +426,43 @@ async function mapGroups(page, zema) {
   return groups.sort();
 }
 
+// The Completion index adds shortcuts inside the original panel. Verify
+// each shortcut against its own section before comparing the underlying
+// controls. Only these exact nodes can be omitted from the comparison.
+async function completionIndex(page) {
+  const fold = page.locator('#panel [data-keep=compMore]');
+  const summary = fold.locator(':scope > summary');
+  const open = await fold.evaluate(el => el.open);
+  if (!open) await summary.press('Enter');
+  const links = fold.locator('.z-completion-index > a[href]');
+  const sections = fold.locator('.cp3-fold-body > .group:has(> .section-head > h3)');
+  const count = await sections.count();
+  assert(count > 1, 'Expected detailed Completion sections');
+  assert.equal(await links.count(), count);
+  const checked = [];
+  for (let i = 0; i < count; ++i) {
+    const link = links.nth(i), section = sections.nth(i);
+    const heading = section.locator(':scope > .section-head > h3');
+    const label = await heading.evaluate(el => {
+      const copy = el.cloneNode(true);
+      for (const extra of copy.querySelectorAll('.risk, .vh, svg, button, .badge')) extra.remove();
+      return copy.textContent.trim();
+    });
+    assert(label);
+    assert.equal(await link.textContent(), label);
+    assert.equal(await link.getAttribute('href'), '#' + await section.getAttribute('id'));
+    await reachable(link);
+    checked.push(await link.elementHandle());
+    await page.keyboard.press('Enter');
+    assert(await section.evaluate(el => el === document.activeElement && el.tabIndex === -1 &&
+      el.getBoundingClientRect().top < innerHeight && el.getBoundingClientRect().bottom > 0),
+      'Completion link lost its destination: ' + label);
+  }
+  if (!open) await summary.press('Enter');
+  assert.equal(await fold.evaluate(el => el.open), open);
+  return checked;
+}
+
 async function audit(browser, base, zema, originals, plate, rails, map) {
   const {page, enter, finish} = await start(browser, base, zema), result = {};
   const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -446,7 +483,8 @@ async function audit(browser, base, zema, originals, plate, rails, map) {
       const names = await page.locator('#editor-sections [data-tab]').evaluateAll(nodes => nodes.map(n => n.dataset.tab).sort());
       assert.deepEqual(names, expected, 'Review the complete section map');
     }
-    const items = await page.evaluate(inventory), disclosures = await checkHelp(page);
+    const shortcuts = zema && tab === 'completion' ? await completionIndex(page) : [];
+    const items = await page.evaluate(inventory, shortcuts), disclosures = await checkHelp(page);
     if (!zema) originals[tab] = {items, disclosures};
     else result[tab] = {...compareControls(tab, originals[tab].items, items),
       helpTested: {Default:originals[tab].disclosures, Zema:disclosures}};

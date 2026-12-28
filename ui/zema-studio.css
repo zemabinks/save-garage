@@ -2,6 +2,10 @@
    The same live Showroom fills the stage behind the controls. The car, its
    room and the free camera stay together. The compact layout keeps a separate
    viewport so enlarged text and touch controls never sit over the model. */
+/* The page header is outside the fixed Studio. Its 8.5rem anchor offset
+   would push focused controls below the bottom of short parts lists. */
+:root[data-design="zema"] #main .st .st-panel :is(button, input, label, summary) { scroll-margin-block: .2rem; }
+:root[data-design="zema"] .st-colour-controls { display: contents; }
 :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):not([data-st-workshop]) .st[data-st] {
   --z-showroom: compact;
   & .st-view > .st-rz {
@@ -44,6 +48,10 @@
   & .st-panel :is(.st-chip,.st-fitc):not(:disabled):is(:hover,:focus-visible,.is-pv) {
     background: var(--z-menu-hilite); color: var(--z-ink); border-color: white;
   }
+  & .st-panel .st-chip.is-on[data-act="st-shell-finish"]:disabled { opacity: 1; }
+  & .st-panel .st-chip.is-on[aria-pressed=true]:is(:focus-visible, :hover):enabled {
+    box-shadow: inset 0 -.23rem #c32465;
+  }
   & .st-panel .st-fitc .st-opt-n { color: inherit; font: inherit; }
   @media (pointer: coarse) {
     & .st-panel :is(.st-chip,.st-fitc) { min-height: 2.75rem; min-width: 2.75rem; }
@@ -57,7 +65,7 @@
     border-block-start: 2px solid #ff94bc;
   }
 }
-@media (min-width: 1001px) and (min-height: 636px) and (forced-colors: none) {
+@media (min-width: 800px) and (min-height: 600px) and (forced-colors: none) {
   :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette], [data-text-size]):not([data-st-workshop]) .st[data-st] {
     --z-showroom: wide;
     --shop-gap: clamp(.85rem, 1.7vw, 2.4rem);
@@ -72,6 +80,13 @@
     padding: calc(var(--shop-gap) * .55) var(--shop-gap) calc(var(--shop-gap) * .53) !important;
     gap: clamp(.3rem, .86vh, .7rem);
     isolation: isolate;
+
+    /* Shorter lists and narrower instrument panels leave room for the live car
+       on landscape tablets. Enlarged text keeps the separate compact viewport. */
+    @media (max-width: 1000px) {
+      --shop-rail: clamp(18.5rem, 33vw, 22rem);
+      --shop-stats: clamp(12rem, 22vw, 14.5rem);
+    }
 
     /* Status and warnings stay visible. A shorter toolbar can use the
        second copy of the exact status markup in the vehicle panel. */
@@ -108,12 +123,35 @@
       }
     }
 
+    @media (max-width: 1000px) {
+      & .st-top { gap: .28rem; }
+      & .st-top .risk { max-width: 10.5rem; line-height: 1.15; }
+      & .st-top .st-sp { min-width: 0; margin: 0; }
+      & .st-top :is(.st-save,.st-done) { padding-inline: .5rem; }
+    }
+
+    @media (max-width: 1100px) {
+      & .st-top:has(.st-addb) .risk { max-width: 7.25rem; line-height: 1.15; }
+      & .st-top .st-addb { max-width: 7rem; white-space: normal; padding: .2rem .4rem; line-height: 1.1; }
+    }
+    @media (max-width: 899px) {
+      & .st-top .risk { max-width: 7.25rem; }
+      & .st-top:has(.st-addb) .st-brand { max-width: 6.5rem; }
+      & .st-top:has(.st-addb) .st-count { max-width: 5rem; white-space: normal; }
+    }
+
+    @media (max-width: 835px) and (pointer: fine) {
+      & .st-top:has(.st-addb) { gap: .12rem; }
+      & .st-top:has(.st-addb) .st-count { max-width: 4.65rem; }
+      & .st-top .st-impb { min-width: 2.25rem; }
+    }
+
     /* The strip of categories spans the screen. Only the list below it
        intercepts pointer input over the left side of the live car. */
     & .st-panel {
       grid-column: 1; grid-row: 2; z-index: 3;
       align-self: stretch; min-width: 0; width: var(--shop-width);
-      overflow: visible; pointer-events: none; padding: 0; margin: 0; border: 0; background: none;
+      overflow: hidden auto; pointer-events: none; padding: 0; margin: 0; border: 0; background: none;
       & > * { pointer-events: auto; max-width: var(--shop-rail); }
     }
     & .st-panel .st-rail {
@@ -140,6 +178,12 @@
       width: var(--shop-rail); padding-inline: 0; padding-block-start: 0; gap: 1px; align-content: start;
       grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none;
     }
+    & .st-panel .st-list:has(.st-pvn) { scroll-padding-block: 2.25rem .25rem; }
+    & .st-panel .st-colour-controls {
+      display: flex; flex: none; align-items: center; gap: .3rem; margin-block-end: .4rem;
+      & .st-search { min-width: 0; flex: 1; margin: 0; min-height: 2.25rem; }
+      & .st-chips { max-width: 45%; margin: 0; padding: 0; }
+    }
     & .st-panel .st-list > :is(.st-row, .st-choice, .st-opt) {
       border-radius: 0; border-width: 0 0 1px; border-color: #ffffff3d;
       gap: .5rem; padding-inline: clamp(.65rem, .86vw, 1.2rem);
@@ -165,6 +209,24 @@
     }
     & .st-row .st-no3d { display: block; margin-inline: 0; }
     & .st-panel .st-note { color: #eeeaf2; }
+    & .st-panel .st-ph h3 {
+      white-space: normal; overflow-wrap: anywhere;
+    }
+    /* Leave room for both the selected colour and its swatches. Long help
+       can scroll independently of the choices and the car strip. */
+    & .st-panel > .st-note {
+      margin-inline: 0; padding-inline: .5rem;
+    }
+    @media (max-height: 800px) {
+      & .st-panel > .st-note {
+        flex: 0 1 auto; min-height: 2lh; overflow-y: auto;
+        line-height: 1.32; scrollbar-width: thin;
+      }
+      & .st-panel > :is(.st-was, .st-chips, .st-search) { margin: 0 0 .3rem; }
+      & .st-panel > .st-search { min-height: 2.25rem; }
+      & .st-panel > .st-rail { margin-block-end: .4rem; }
+      & .st-panel > .st-list { min-height: min(7.5rem, 33%); }
+    }
 
     /* A translucent edge wash keeps text readable over both the plain
        background and the 3D service bay. */
@@ -203,12 +265,25 @@
       justify-content: safe center; flex-wrap: nowrap; overflow: auto hidden;
     }
     & .st-cams button { min-width: 2.25rem; min-height: 2.25rem; }
+    @media (max-width: 930px) {
+      & .st-cams { gap: .16rem; }
+      & .st-cams .st-solo { padding-inline: .45rem; }
+    }
+    @media (max-width: 835px) and (pointer: fine) {
+      & .st-cams button { min-width: 2rem; padding-inline: .3rem; }
+    }
     & :is(.st-msg, .st-basic, .st-model-retry) { z-index: 4; }
-    /* Leave the whole category strip clear, including the scrollable
-       space past the last tab. It sits above the 3D view. */
+    /* Put retry next to the failure instead of over the category strip
+       or vehicle details in short windows. */
     & .st-view > .st-model-retry {
-      top: clamp(4.5rem, 7.7vh, 7.5rem);
+      top: calc(50% + .6rem);
+      inset-inline: calc(var(--shop-rail) + 1rem) calc(var(--shop-stats) + 1rem);
+      width: fit-content; margin-inline: auto;
+      max-width: calc(100% - var(--shop-rail) - var(--shop-stats) - 2rem);
       border-radius: 0; background: var(--shop-base); color: white;
+    }
+    & .st-view:has(> .st-model-retry) > .st-msg:not(:empty) {
+      top: calc(50% - .25rem); transform: translateY(-100%);
     }
     & :is(.st-msg, .st-basic) { inset-inline: 32% 21%; max-width: 47%; transform: translateY(-50%); }
     & .st-stage:not(:has(canvas)) ~ .st-msg:not(:empty) {
@@ -236,7 +311,7 @@
     @media (max-width: 1250px) {
       & .st-strip .st-car { display: grid; grid-template-columns: 3.8rem minmax(0, 1fr); }
       & .st-strip .st-car-t { display: grid; text-align: start; }
-      & .st-top .st-brand { font-size: 1.28rem; }
+      & .st-top .st-brand { font-size: clamp(1.17rem, 2.16vw, 1.28rem); }
       & .st-top .st-count { font-size: .76rem; }
     }
 
@@ -304,6 +379,11 @@
     & .st-find-pic { width: min(19vw, 5.2rem); }
     & :is(.search, select) { border-radius: 0; min-height: 2.45rem; }
   }
+  & .st[data-st] dialog.st-imp-box {
+    position: fixed; inset: 0; margin: auto; max-width: none;
+    &::backdrop { background: transparent; }
+    &.st-imp-ask { margin-block-end: 0; }
+  }
   & .st[data-st] .st-imp-box {
     & > * { flex-shrink: 0; }
     & :is(.st-note, .st-imp-st, .st-imp-found) { margin: 0; font: 470 1rem/1.42 var(--sg-font-text); color: inherit; }
@@ -319,6 +399,22 @@
     }
     & .st-chip { min-height: 2.65rem; height: auto; white-space: normal; font-size: 1rem; }
     & .st-imp-f { justify-content: flex-end; gap: .55rem; }
+    & .st-imp-err {
+      margin: 0; padding: .5rem .75rem; background: var(--z-rail-bg); border-inline-start: .22rem solid var(--sg-text-accent);
+      color: var(--sg-text-1); font: 500 1rem/1.35 var(--sg-font-text);
+    }
+    & .st-imp-err + .st-imp-list:not(:has(button)) { display: none; }
+    & .st-imp-bar { height: .7rem; border-radius: 0; border: 1px solid var(--z-ink); background: #ffffff47; }
+    & .st-imp-bar i { background: var(--sg-text-accent); border-inline-end: 2px solid var(--z-ink); }
+    @media (max-height: 32rem) {
+      gap: .45rem; padding-block: .7rem;
+      & :is(.st-note, .st-imp-found, .st-imp-err) { font-size: .94rem; line-height: 1.3; }
+      & .st-imp-list { min-height: 3.25rem; }
+      & .st-imp-f { flex-wrap: nowrap; }
+      & .st-imp-found { flex: 1 1 auto; min-width: 0; }
+      & .st-imp-f .st-sp { display: none; }
+    }
+    & .st-imp-found.is-ok { font: 600 1.12rem/1.26 var(--sg-font-display); text-transform: uppercase; }
   }
   & .st[data-st] [data-st-ask] {
     align-items: end;

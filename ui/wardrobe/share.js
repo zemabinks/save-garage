@@ -488,10 +488,19 @@ export function create(ctx = {}) {
     const at = typeof document !== 'undefined' ? document.activeElement : null;
     const key = at && dlg.contains(at) ? (at.dataset.wdxShareAct || at.dataset.wdxShareTab || (at.matches('[data-wdx-share-in]') ? 'in' : '')) : '';
     dlg.innerHTML = sheetHtml();
-    const back = focus || key;
+    // The remake button is disabled while rendering. Keep keyboard focus on
+    // the status and return only if the user hasn't moved to another control.
+    const zema = document.documentElement.dataset.design === 'zema';
+    const back = focus || (zema && at?.matches('.wdx-share-wait') ? 'remake' : key);
     const el2 = back === 'in' ? dlg.querySelector('[data-wdx-share-in]') : back === 'msg' ? dlg.querySelector('[data-wdx-share-msg]')
       : back ? dlg.querySelector(`[data-wdx-share-act="${back}"], [data-wdx-share-tab="${back}"]`) : null;
-    el2?.focus({preventScroll: true});
+    if (zema && back === 'remake' && el2?.disabled) {
+      const status = dlg.querySelector('.wdx-share-wait');
+      if (status) {
+        status.tabIndex = -1;
+        status.focus({preventScroll: true});
+      }
+    } else el2?.focus({preventScroll: true});
   }
   function say(text) { live = text; const p = dlg?.querySelector('[data-wdx-share-live]'); if (p) p.textContent = text; }
   // a fresh picture for the card (one at a time; the newest wins)

@@ -504,8 +504,6 @@
     const chosen = target || (prior?.proxy && !prior.on ? initial : prior) || initial || rows[0];
     main.insertBefore(compact, panel);
     main.insertBefore(rail, panel);
-    const clothing = c.tab === 'wardrobe' && find('.wd-main');
-    const releaseIllustrations = clothing ? illustrate(clothing, tr) : null;
     select(chosen, state.focus);
     if (!state.focus && state.scroll) rail.scrollTop = state.scroll;
     state.focus = false;
@@ -554,7 +552,6 @@
       destroy(anchor) {
         disposed = true;
         carryFilter?.removeEventListener('change', syncInventory);
-        releaseIllustrations?.();
         observer?.disconnect();
         // The layout attribute is removed before detach. At that point this
         // list has already expanded and its scrollTop would read as zero.
@@ -579,5 +576,5 @@
       }
     };
   }
-  window.SGZemaPanels = {build, clear() { pages.clear(); }};
+  window.SGZemaPanels = {build, illustrate, clear() { pages.clear(); }};
 })();

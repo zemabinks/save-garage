@@ -175,6 +175,7 @@ export function create(ctx = {}) {
       <div class="wdx-canvas" data-wdx-canvas tabindex="0" role="group" aria-roledescription="3D view" aria-label="3D view. Drag or use the arrow keys to turn, plus and minus to zoom, 1 to 7 for camera presets, R to reset."></div>
       <div class="wdx-ghost" data-wdx-ghost aria-hidden="true"></div>
       <p class="wdx-pill" data-wdx-pill hidden>Preview</p>
+      <p class="wdx-partial" data-wdx-partial role="status" hidden><span></span> <span></span></p>
       <p class="wdx-busy" data-wdx-busy hidden><span class="wdx-busy-s" aria-hidden="true"></span><span class="vh">Loading</span></p>
       <p class="wdx-hd" data-wdx-hd hidden><span class="wdx-hd-dot" aria-hidden="true"></span><span data-wdx-hd-text></span></p>
       <div class="wdx-msg" data-wdx-msg hidden><p data-wdx-msg-text></p><button type="button" class="btn small" data-wdx-retry hidden>Show in 3D</button></div>
@@ -193,7 +194,7 @@ export function create(ctx = {}) {
     </div>`);
     const $ = s => el.querySelector(s);
     dom = {view: $('[data-wdx-view]'), canvas: $('[data-wdx-canvas]'), ghost: $('[data-wdx-ghost]'), pill: $('[data-wdx-pill]'), hd: $('[data-wdx-hd]'), busy: $('[data-wdx-busy]'),
-      hdText: $('[data-wdx-hd-text]'), msg: $('[data-wdx-msg]'), msgText: $('[data-wdx-msg-text]'), retry: $('[data-wdx-retry]'), perf: $('[data-wdx-perf]'),
+      partial: $('[data-wdx-partial]'), hdText: $('[data-wdx-hd-text]'), msg: $('[data-wdx-msg]'), msgText: $('[data-wdx-msg-text]'), retry: $('[data-wdx-retry]'), perf: $('[data-wdx-perf]'),
       camMenu: $('[data-wdx-cam-menu]'), camPop: $('[data-wdx-cam-pop]'), camNow: $('[data-wdx-cam-now]')};
     const s0 = store?.get?.().camera;
     if (s0?.preset && CAMERAS.includes(s0.preset)) cam.preset = s0.preset;
@@ -326,7 +327,10 @@ export function create(ctx = {}) {
     dom.msgText.textContent = text || '';
     dom.retry.hidden = !retry;
   }
-  function ghost(on) { if (dom.ghost) dom.ghost.hidden = !on; }
+  function ghost(on) {
+    if (dom.ghost) dom.ghost.hidden = !on;
+    if (on && dom.partial) dom.partial.hidden = true;
+  }
 
   // ---- the view
   async function ensureView() {
@@ -829,6 +833,8 @@ export function create(ctx = {}) {
     const v = view;
     const drawnList = [...slots.values()].map(x => ({id: x.id, hidden: !!x.hidden}));
     const plan = dressPlan(drawnList, [...loading.keys()], list, id => !!itemOf(id)?.m3d?.web && !underSkin(id));
+    // Show only missing, visible models in the current outfit. An Undo with no loads clears it too.
+    if (!plan.add.length && !plan.wait.length && dom.partial) dom.partial.hidden = true;
     let changed = false;
     for (const [id, hidden] of plan.hide) { const sl = slots.get(id); if (sl) { sl.hidden = hidden; v.setHidden(id, hidden, false); changed = true; } }
     // a piece taken off before it arrived: its load stops (the fetch too, when nothing else wants the file)
@@ -867,7 +873,18 @@ export function create(ctx = {}) {
     await Promise.all([...fresh, ...waits].map(x => x.catch(() => {})));
     clearTimeout(late);
     if (v !== view) { done(); return; }
-    if (job === dressJob) takeOff();
+    if (job === dressJob) {
+      takeOff();
+      if (dom.partial && dom.view?.closest?.(':root[data-z-outfit]')) {
+        const missing = id => !slots.has(id) && list.some(p => p.id === id && !p.hidden);
+        dom.partial.hidden = !(plan.add.some(missing) || plan.wait.some(missing));
+        if (!dom.partial.hidden) {
+          ctx.clearModelNote?.(); // an HD request can have failed while the outfit was loading
+          dom.partial.firstElementChild.textContent = t('Some 3D models couldn’t load.');
+          dom.partial.lastElementChild.textContent = t('You can still edit the outfit.');
+        }
+      }
+    }
     requestAnimationFrame(() => requestAnimationFrame(() => done()));
     if (job === dressJob) startHd();
     busy();
@@ -936,7 +953,7 @@ export function create(ctx = {}) {
       if (lit === p.id) setRim(U, ACCENT);
       afterChange();
     } catch (e) {
-      if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'piece', detail: `${p.id}: ${String(e?.message || e)}`});
+      if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'piece', garment: true, detail: `${p.id}: ${String(e?.message || e)}`});
     }
   }
   const partRank = p => { const i = PART_ORDER.indexOf(p); return i < 0 ? PART_ORDER.length : i; };
@@ -1839,6 +1856,7 @@ export function create(ctx = {}) {
     if (view) { try { view.dispose(); } catch { /* gone already */ } }
     lookCtl?.abort(); lk = null;
     view = null; base = null; baseHair = []; slots.clear(); lit = null;
+    if (dom.partial) dom.partial.hidden = true;
     cache?.clear(); cache = null;
     perf.bytesDirty = true;
   }
