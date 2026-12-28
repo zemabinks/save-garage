@@ -275,10 +275,31 @@ class Compatibility(unittest.TestCase):
         release = (ROOT / '.github/workflows/development-downloads.yml').read_text(encoding='utf-8')
         self.assertIn('python tools/ui_compatibility.py --release --output', release)
         self.assertIn('FORK_SYNC_OUTPUT=', release)
-        self.assertIn('needs: compatibility', release)
+        # A failed or unassigned OS must only block its own native job.
+        # The paired browser journey still gates every public package.
+        self.assertIn('::ZemaDesign::test_browser', release)
+        self.assertIn('FORK_RELEASE_VERSION:', release)
+        self.assertIn('name: paired-editor', release)
+        for job, target in [('windows', 'windows-x64'), ('linux', 'linux-x64'),
+                            ('intel', 'macos-x64'), ('arm', 'macos-arm64')]:
+            source = release.split(f'\n  source_{job}:\n', 1)[1].split('\n\n', 1)[0]
+            native = release.split(f'\n  native_{job}:\n', 1)[1].split('\n\n', 1)[0]
+            self.assertNotIn('needs:', source)
+            self.assertIn(f"inputs.platform == '{target}'", source)
+            self.assertIn(f'TARGET: {target}', source)
+            self.assertIn(f'TARGET: {target}', native)
+            self.assertIn(f'needs: [compatibility, source_{job}]', native)
+            self.assertNotIn('always()', native.split('steps:', 1)[0])
+            self.assertIn('source_steps', source)
+            self.assertIn('native_steps', native)
+        self.assertIn('python -m pytest tests -q', release)
+        self.assertIn('python -m pytest fork/tests -q', release)
+        self.assertIn('fork/desktop/check-upgrade.py', release)
+        self.assertIn('fork/desktop/check-existing-package.py', release)
+        self.assertIn('development-${{ env.TARGET }}', release)
         fallback = (ROOT / '.github/workflows/mac-development-fallback.yml').read_text(encoding='utf-8')
         for workflow in (release, fallback):
             self.assertIn('git remote add upstream ' + gate.HGM, workflow)
             self.assertIn('git fetch --no-tags upstream refs/heads/main:refs/remotes/upstream/main', workflow)
             self.assertIn('python tools/ui_compatibility.py --release --output', workflow)
-            self.assertIn('needs: compatibility', workflow)
+        self.assertIn('needs: compatibility', fallback)

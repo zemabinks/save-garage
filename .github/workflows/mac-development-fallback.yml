@@ -8,7 +8,6 @@ on:
       version:
         description: Unofficial development version
         required: true
-        default: 1.59.0-dev.1
 permissions:
   contents: read
 jobs:
@@ -52,9 +51,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26-intel
+          - os: macos-15-intel
             name: macos-x64
-          - os: xcode-27
+          - os: macos-15
             name: macos-arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 80
@@ -66,6 +65,17 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
+      - name: Check native Mac architecture
+        env:
+          TARGET: ${{ matrix.name }}
+        run: |
+          case "$TARGET" in
+            macos-arm64) arch=arm64 ;;
+            macos-x64) arch=x86_64 ;;
+            *) exit 1 ;;
+          esac
+          test "$(uname -m)" = "$arch"
+          test "$(python -c 'import platform; print(platform.machine())')" = "$arch"
       - name: Verify the exact source and install build dependencies
         env:
           SOURCE_REF: ${{ inputs.source_ref }}
