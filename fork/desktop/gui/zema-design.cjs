@@ -57,6 +57,8 @@ async function run(base) {
   const local = new URL(base);
   assert.equal(local.hostname, '127.0.0.1');
   assert.equal(local.protocol, 'http:');
+  const progress = name => console.error('[' + Math.round(process.uptime()) + 's] ' + name);
+  progress('Launch Chrome');
   const browser = await chromium.launch({
     ...(process.env.SG_CHROMIUM ? {executablePath: process.env.SG_CHROMIUM} : {channel: 'chrome'}),
     // The test profile is loopback-only. Permit software WebGL on headless CI.
@@ -77,6 +79,7 @@ async function run(base) {
       }
       return route.continue();
     });
+    progress('Plate previews');
     await require('./plate-previews.cjs')(context, local);
     const load = async () => {
       await page.goto(new URL('?editor-example=1', local).href, {waitUntil: 'domcontentloaded'});
@@ -96,6 +99,7 @@ async function run(base) {
       await page.click('#cv-close');
       await page.locator('#cv-dialog').waitFor({state: 'detached'});
     };
+    progress('Menu and controls');
     await load();
     assert.equal(await mode(), null);
     assert.equal(await page.locator('.z-deck').count(), 0);
@@ -258,6 +262,7 @@ async function run(base) {
     assert.equal(await experimental.isChecked(), optedIn, 'Find changed the experimental switch');
     assert.equal(await page.locator('.z-tab').count(), await page.locator('.ga-subtabs .ga-tab').count());
     assert.equal(await page.locator('#pending:not([hidden])').count(), 1);
+    progress('Compact draft layout');
     await checkDraftLayout(page);
     await page.click('.z-back');
     await page.setViewportSize({width: 520, height: 420});
@@ -315,10 +320,12 @@ async function run(base) {
     await toggle(false);
     await load();
     assert.equal(await mode(), null);
+    progress('Outfit and hair');
     await require('./zema-looks.cjs')(page);
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
-    const report = await verifyCompatibility(browser, local);
+    const report = await verifyCompatibility(browser, local, progress);
+    progress('Checks complete');
     console.log(JSON.stringify(report));
   } finally { await browser.close(); }
 }

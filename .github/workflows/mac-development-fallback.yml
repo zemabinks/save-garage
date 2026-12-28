@@ -15,7 +15,7 @@ jobs:
   compatibility:
     if: github.repository == 'zemabinks/save-garage'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -27,6 +27,7 @@ jobs:
           python-version: '3.12'
       - name: Require paired editor checks on the exact fallback source
         env:
+          FORK_RELEASE_VERSION: ${{ inputs.version }}
           SOURCE_REF: ${{ inputs.source_ref }}
           FORK_SYNC_OUTPUT: ${{ runner.temp }}/paired-editor
         run: |

@@ -698,20 +698,27 @@ async function example(browser, base, zema) {
   return {effects,rejected};
 }
 
-module.exports = async function verifyCompatibility(browser, base) {
+module.exports = async function verifyCompatibility(browser, base, progress = () => {}) {
+  progress('Startup, help and offline map');
   await checkStartup(browser, base);
   await checkHelpReturn(browser, base);
   for (const zema of [false, true]) await unavailableMap(browser, base, zema);
   const originals = {}, plate = {}, rails = {}, map = {};
+  progress('Default controls');
   await audit(browser, base, false, originals, plate, rails, map);
   contract(originals);
+  progress('Zema controls');
   const sections = await audit(browser, base, true, originals, plate, rails, map);
   assert.deepEqual(map.Zema, map.Default);
+  progress('Default editing');
   const original = await example(browser, base, false);
+  progress('Zema editing');
   const alternate = await example(browser, base, true);
   assert.deepEqual(original.effects, alternate.effects);
   assert.deepEqual(alternate.rejected, ['missing','unreachable']);
+  progress('Sub-tabs');
   const subtabs = await require('./ui-subtabs.cjs')(start, browser, base);
+  progress('Showroom');
   const showroom = await require('./zema-showroom.cjs')(start, browser, base);
   return {status:'passed', sections, plate, rails, map, subtabs, showroom, journeys:['rail','compact','search-empty','dialog-cancel','dynamic-tab','escape','plate-reset'],
     update:{Default:original.effects, Zema:alternate.effects, rejected:alternate.rejected}};

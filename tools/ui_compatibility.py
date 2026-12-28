@@ -177,7 +177,7 @@ def paired(data, candidate):
             update.get('rejected') == ['missing', 'unreachable'])
 
 
-def require_release(directory, candidate):
+def require_release(directory, candidate, version=None):
     """Recheck the downloaded reports against the exact release and local history."""
     valid(candidate)
     paths = [directory / name for name in ('ui-compatibility.json', 'paired-ui.json')]
@@ -187,7 +187,8 @@ def require_release(directory, candidate):
     if (not isinstance(report, dict) or report.get('candidate') != candidate or
             report.get('status') != 'passed' or report.get('review_unchanged') is not True or
             report.get('paired') is not True or report.get('approved_sources') is not True or
-            not isinstance(journey, dict) or not paired(journey, candidate)):
+            not isinstance(journey, dict) or not paired(journey, candidate) or
+            (version is not None and journey.get('stagedVersion') != version)):
         raise ValueError('Incomplete or mismatched UI compatibility evidence.')
     record = json.loads(git('show', candidate + ':' + RECORD))
     reviewed = compare(record, candidate, integrated_hgm(candidate), candidate)

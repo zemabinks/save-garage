@@ -85,6 +85,11 @@ struct Package: Decodable {
 struct Release: Decodable {
     let repository, version: String
     let packages: [String: Package]
+    let updateTargets: [String]?
+    static let archives = ["windows-x64": "zip", "macos-x64": "zip",
+                           "macos-arm64": "zip", "linux-x64": "tar.gz"]
+    var targets: [String] { updateTargets ?? Self.archives.keys.sorted() }
+    var platforms: String { targets.joined(separator: ", ") }
     let `protocol`: Int
 }
 
@@ -96,12 +101,15 @@ func review(_ index: URL) throws -> (Release, Data) {
     }
     let data = try Data(contentsOf: index)
     let release = try JSONDecoder().decode(Release.self, from: data)
-    guard release.repository == repository, release.protocol == 1, release.packages.count == 4,
+    guard release.repository == repository, release.protocol == 1, !release.targets.isEmpty,
+          release.targets == Set(release.targets).sorted(), release.packages.count == release.targets.count,
           release.version.range(of: #"^(?:0|[1-9][0-9]{0,7})(?:\.(?:0|[1-9][0-9]{0,7})){2}-dev\.(?:0|[1-9][0-9]{0,7})\z"#,
                                 options: .regularExpression) != nil else {
         throw Refusal("This is not a compatible development release.")
     }
-    for suffix in ["windows-x64.zip", "macos-x64.zip", "macos-arm64.zip", "linux-x64.tar.gz"] {
+    for target in release.targets {
+        guard let ext = Release.archives[target] else { throw Refusal("Unknown update platform.") }
+        let suffix = target + "." + ext
         let name = "GarageDevBuild-\(release.version)-\(suffix)"
         let file = index.deletingLastPathComponent().appendingPathComponent(name)
         let resource = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -122,6 +130,7 @@ struct ReviewedRequest {
     let version: String
     let data: Data
     let pin: String
+    let platforms: String
 
     init(_ args: [String]) throws {
         guard args.count == 6, ["--sign-reviewed", "--check-reviewed"].contains(args[1]),
@@ -136,6 +145,7 @@ struct ReviewedRequest {
               try Data(contentsOf: pinFile) == Data((pin + "\n").utf8) else {
             throw Refusal("The reviewed release or signing identity changed.")
         }
+        platforms = release.platforms
         data = bytes
         try requireUnsigned()
     }
@@ -167,12 +177,12 @@ func writeSignature(_ key: Key, _ data: Data, _ file: URL) throws {
 
 func signRelease() throws {
     let panel = NSOpenPanel()
-    panel.message = "Choose the reviewed update list beside the four release packages."
+    panel.message = "Choose the reviewed update list beside the release packages."
     panel.canChooseDirectories = false
     guard panel.runModal() == .OK, let file = panel.url else { return }
     let (release, data) = try review(file)
     guard message("Sign \(release.version)?",
-                  "Approve these four verified downloads for the development fork. Signing is separate from publishing.",
+                  "Approve verified downloads for \(release.platforms). Signing is separate from publishing.",
                   "Sign Release") else { return }
     let context = LAContext()
     context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Sign development build \(release.version)") { ok, _ in
@@ -199,7 +209,7 @@ do {
     app.setActivationPolicy(.regular)
     app.activate(ignoringOtherApps: true)
     let context = LAContext()
-    let reason = "Sign Garage Development Build \(request.version) for Windows, Mac and Linux."
+    let reason = "Sign Garage Development Build \(request.version) for \(request.platforms)."
     context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in
         DispatchQueue.main.async {
             guard ok else {

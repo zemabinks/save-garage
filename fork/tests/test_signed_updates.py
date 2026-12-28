@@ -250,7 +250,7 @@ def test_prepare_and_verify_owner_release(signed, tmp_path, monkeypatch):
     info.write_text(json.dumps(record))
     with pytest.raises(FileNotFoundError):
         signer.process(tmp_path, NEW, commit, 'Reviewed notes')
-    check.assert_called_once_with(tmp_path / 'paired-editor', commit)
+    check.assert_called_once_with(tmp_path / 'paired-editor', commit, NEW)
     monkeypatch.setattr(channel, 'TARGETS', {SYSTEM: channel.TARGETS[SYSTEM]})
     signer.process(tmp_path, NEW, commit, 'Reviewed notes')
     with pytest.raises(FileExistsError):
@@ -287,7 +287,7 @@ def test_one_prompt_release_retry_and_verify(signed, tmp_path, monkeypatch):
 
     with pytest.raises(subprocess.CalledProcessError):
         sign()
-    check.assert_called_once_with(tmp_path / 'reports', commit)
+    check.assert_called_once_with(tmp_path / 'reports', commit, NEW)
     original = target.read_bytes()
     request.assert_called_once_with(app, target, NEW, original)
     assert not sig.exists()
@@ -517,3 +517,35 @@ def test_cleanup_rechecks_selection_and_retries_locked_files(signed, tmp_path, m
     assert prior.exists() and current.exists() and boot.active(home) == state
     manager._cleanup()
     assert current.exists() and not prior.exists()
+
+
+def test_explicit_partial_release(signed, tmp_path, monkeypatch):
+    gate = Mock()
+    monkeypatch.setattr(signer.ui_compatibility, 'require_release', gate)
+    _, payload, seed = signed
+    commit = 'a' * 40
+    record = dict(source='https://github.com/' + channel.REPO, version=NEW, sourceCommit=commit,
+                  official=False, packages=json.loads(payload[channel.INDEX])['packages'],
+                  tag='v' + NEW, updateTargets=[SYSTEM])
+    (tmp_path / 'BUILD-INFO.json').write_text(json.dumps(record))
+    for targets in (None, [], [SYSTEM, SYSTEM], ['unknown'], ['macos-arm64']):
+        with pytest.raises(ValueError):
+            signer.process(tmp_path, NEW, commit, 'Notes', targets=targets)
+    other = tmp_path / channel.package(NEW, 'macos-arm64')
+    other.write_bytes(b'unreviewed')
+    with pytest.raises(ValueError, match='outside'):
+        signer.process(tmp_path, NEW, commit, 'Notes', targets=[SYSTEM])
+    other.unlink()
+
+    def approve(app, target, version, index):
+        assert json.loads(index)['updateTargets'] == [SYSTEM]
+        (tmp_path / channel.SIGNATURE).write_bytes(up.ed25519.sign(seed, index))
+
+    monkeypatch.setattr(signer, 'request_approval', approve)
+    signer.process(tmp_path, NEW, commit, 'Notes', targets=[SYSTEM], owner_app=tmp_path)
+    gate.assert_called_with(tmp_path / 'paired-editor', commit, NEW)
+    for system in channel.TARGETS:
+        assert bool(list(channel.release_candidates([row()], OLD, system, True))) == (system == SYSTEM)
+    (tmp_path / NAME).unlink()
+    with pytest.raises(FileNotFoundError):
+        signer.process(tmp_path, NEW, commit, 'Notes', targets=[SYSTEM], verify=True)

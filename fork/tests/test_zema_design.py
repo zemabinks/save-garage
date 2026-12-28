@@ -252,14 +252,15 @@ assert.equal(notes.length, 2);
                 spec.loader.exec_module(build)
                 build.BUILD = Path(work)
                 engine = (ROOT / 'engine/app.py').read_text(encoding='utf-8')
-                version = re.search(r"^VERSION = '([^']+)'", engine, re.M).group(1) + '-dev.1'
+                upstream = re.search(r"^VERSION = '([^']+)'", engine, re.M).group(1)
+                version = os.environ.get('FORK_RELEASE_VERSION') or upstream + '-dev.1'
                 staged = build.stage(version)
                 metadata = json.loads((staged / 'fork-build.json').read_text(encoding='utf-8'))
                 self.assertEqual(metadata['sourceCommit'], candidate)
                 self.assertEqual(metadata['version'], version)
                 self.assertEqual(self.exercise(node, test, staged), report)
             self.assertEqual(clean_revision(), candidate)
-            report.update(candidate=candidate, stagedCandidate=metadata['sourceCommit'])
+            report.update(candidate=candidate, stagedCandidate=metadata['sourceCommit'], stagedVersion=version)
             evidence.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
 
     def exercise(self, node, test, source):
@@ -286,9 +287,19 @@ assert.equal(notes.length, 2);
                         break
                     except OSError:
                         time.sleep(.1)
-                result = subprocess.run([node, str(test), 'http://127.0.0.1:%d/' % port], cwd=ROOT, env=env,
-                                        capture_output=True, text=True, timeout=360)
-                self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-3000:])
+                # The inventory now covers both designs, all editor sections,
+                # map, sub-tabs, wardrobe and showroom in each build. Bound
+                # the full pass separately from individual interaction limits.
+                profile = 'source' if source == ROOT else 'packaged overlay'
+                try:
+                    result = subprocess.run([node, str(test), 'http://127.0.0.1:%d/' % port], cwd=ROOT, env=env,
+                                            capture_output=True, text=True, timeout=720)
+                except subprocess.TimeoutExpired as exc:
+                    trace = (exc.stderr or b'').decode('utf-8', 'replace')
+                    self.fail(f'{profile} UI timed out after {exc.timeout}s. Last steps\n{trace[-3000:]}')
+                self.assertEqual(result.returncode, 0, (profile + '\n' + result.stdout + result.stderr)[-3000:])
+                if os.environ.get('FORK_SYNC_OUTPUT'):
+                    print(profile, result.stderr, file=sys.stderr, flush=True)
                 report = json.loads(result.stdout)
                 self.assertEqual(report['status'], 'passed')
                 self.assertTrue(report['sections'])

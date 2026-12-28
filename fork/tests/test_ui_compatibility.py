@@ -153,6 +153,12 @@ class Compatibility(unittest.TestCase):
             self.assertEqual(gate.main(), 0)
         gate.require_release(evidence, candidate)
         with self.assertRaises(ValueError):
+            gate.require_release(evidence, candidate, '1.69.1-dev.2')
+        journey.write_text(json.dumps(dict(self.evidence(candidate), stagedVersion='1.69.1-dev.2')))
+        gate.require_release(evidence, candidate, '1.69.1-dev.2')
+        with self.assertRaises(ValueError):
+            gate.require_release(evidence, candidate, '1.69.1-dev.1')
+        with self.assertRaises(ValueError):
             gate.require_release(evidence, self.before)
         path = evidence / 'ui-compatibility.json'
         good = path.read_bytes()
