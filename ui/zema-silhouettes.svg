@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <!-- Original generic garment illustrations. No game models or textures. -->
+  <defs>
+    <linearGradient id="fabric">
+      <stop stop-color="#0b0615" stop-opacity=".5"/><stop offset=".09" stop-color="#fff" stop-opacity=".12"/>
+      <stop offset=".2" stop-color="#fff" stop-opacity=".25"/><stop offset=".36" stop-color="#aaa" stop-opacity=".03"/>
+      <stop offset=".49" stop-color="#060410" stop-opacity=".5"/><stop offset=".55" stop-color="#0e0817" stop-opacity=".3"/>
+      <stop offset=".72" stop-color="#fff" stop-opacity=".17"/><stop offset=".86" stop-color="#fff" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#0b0615" stop-opacity=".6"/>
+    </linearGradient>
+    <linearGradient id="light" x2=".28" y2="1">
+      <stop stop-color="#fff" stop-opacity=".18"/><stop offset=".43" stop-color="#8f899e" stop-opacity=".06"/>
+      <stop offset=".84" stop-color="#262333" stop-opacity=".14"/><stop offset="1" stop-color="#080611" stop-opacity=".32"/>
+    </linearGradient>
+    <linearGradient id="shadow" x2="0" y2="1">
+      <stop stop-color="#080611" stop-opacity=".4"/><stop offset="1" stop-color="#080611" stop-opacity="0"/>
+    </linearGradient>
+    <path id="trousers" d="M47 6Q80 13 113 6L115 21Q121 39 118 63L116 80 119 95 117 113 120 135 118 140 119 149Q105 156 87 152L85 139 87 132 84 118 85 105 81 72 79 58 75 78 73 107 75 114 72 132 73 141 71 152Q56 156 40 150L42 137 40 128 43 112 41 96 44 77 41 60Q40 35 45 21Z"/>
+    <path id="shorts" d="M35 33Q80 41 125 33L128 49Q135 68 134 88L137 119Q108 126 86 122L80 96 74 122Q46 127 23 119L26 90Q24 70 32 48Z"/>
+    <path id="skirt" d="M42 20Q80 27 118 20L120 38Q132 63 130 90L129 125Q78 139 30 125V85Q28 59 40 38Z"/>
+    <path id="top" d="M60 13Q80 24 100 13L128 24 151 64 125 79 115 56 119 138Q80 149 41 138L45 56 35 79 9 64 32 24Z"/>
+    <path id="jacket" d="M54 15 65 9 95 9 106 15 130 25 139 61 147 130 125 135 111 65 119 143Q80 150 41 143L49 65 35 135 13 130 21 62 30 25Z"/>
+    <path id="cap-body" d="M30 90Q24 37 81 34Q122 35 129 87C119 111 107 122 73 121C42 118 36 114 30 90Z"/>
+    <path id="shoe-body" d="M13 68 22 58Q41 75 61 61L72 48 81 47 93 66 116 84Q140 87 147 100L147 111Q93 124 12 113L10 93Z"/>
+    <path id="bag-body" d="M34 59Q37 34 58 35H103Q125 35 127 59L134 123Q135 140 118 143H43Q24 140 26 121Z"/>
+    <path id="track" d="M47 6Q80 13 113 6L115 21Q124 50 116 84L118 96 114 103 116 115 110 142 110 152Q99 155 89 152L89 143 84 125 86 103 82 90 81 53 79 53 77 91 73 107 75 119 71 141 71 152Q60 155 50 152L50 141 44 120 47 108 42 98 43 90Q35 48 45 21Z"/>
+    <path id="fitted" d="M49 4Q80 9 111 4L114 24Q124 50 110 86Q114 111 105 152L91 152 85 102 85 83 80 46 75 83 75 102 69 152 55 152Q46 111 50 86Q36 50 46 24Z"/>
+    <path id="straight" d="M47 11Q80 18 113 11L115 26Q126 48 119 88L113 143Q80 149 47 143L41 88Q34 48 45 26Z"/>
+    <path id="sundress" d="M54 10 66 8Q80 26 94 8L106 10Q103 27 114 38L102 72 117 100 124 142Q80 153 36 142L43 100 58 72 46 38Q57 27 54 10Z"/>
+    <g id="waist" fill="none" stroke="#180e22" stroke-opacity=".45" stroke-width="1.6">
+      <path d="M47 15Q80 22 113 15M45 23Q68 45 67 18M115 23Q92 45 93 18M76 18 77 48Q84 47 84 42V18M79 49 81 55"/>
+      <path stroke="#f6f7ff" stroke-opacity=".39" d="M48 13Q80 20 112 13M44 21Q63 43 65 18M116 21Q97 43 95 18M78 20 79 46"/>
+      <path stroke-width="3" d="M56 9 54 20M69 10 69 21M91 10V21M104 9 106 20"/>
+      <circle cx="80" cy="14" r="1.5" fill="#e1d1b3"/>
+    </g>
+    <g id="wrinkles" fill="#10091e" opacity=".3">
+      <path d="M48 36Q68 39 75 50L60 42 46 41ZM111 33 91 45 98 37ZM56 77 74 84 64 84ZM40 93 60 102 43 100ZM87 87 114 96 100 96ZM102 115 117 111 112 117ZM116 124 93 136 100 128ZM43 134 66 139 42 142ZM87 139 115 148 96 148Z"/>
+      <path fill="#fff" opacity=".48" d="M49 32 62 36 73 43 56 37ZM92 78 116 91 99 87ZM47 86 70 93 50 91ZM43 119 63 120 43 126ZM88 107 109 100 100 106ZM44 130 66 137 49 134Z"/>
+    </g>
+  </defs>
+  <symbol id="pants" viewBox="0 0 160 160">
+    <use href="#trousers" fill="currentColor"/><use href="#trousers" fill="url(#fabric)"/><use href="#trousers" fill="url(#light)"/>
+    <use href="#waist"/><use href="#wrinkles"/>
+    <path d="M47 36 51 149M113 36 109 149M42 147Q55 152 71 148M87 148Q99 152 117 146" stroke="#fff" stroke-opacity=".18" fill="none" stroke-dasharray="2 1"/>
+  </symbol>
+  <symbol id="cargo" viewBox="0 0 160 160">
+    <use href="#pants" width="160" height="160"/>
+    <g stroke="#0c0814" stroke-opacity=".38" stroke-width="1.5">
+      <path d="M39 54 59 56 58 85 39 84 37 70ZM121 54 101 56 102 85 121 84 123 70Z" fill="currentColor"/>
+      <path d="M39 54 59 56 58 85 39 84 37 70ZM121 54 101 56 102 85 121 84 123 70Z" fill="url(#fabric)"/>
+      <path d="M39 55 38 62 49 66 59 63V56ZM121 55 122 62 111 66 101 63V56Z" fill="#fff" fill-opacity=".08"/>
+    </g>
+  </symbol>
+  <symbol id="jogger" viewBox="0 0 160 160">
+    <use href="#track" fill="currentColor"/><use href="#track" fill="url(#fabric)"/><use href="#track" fill="url(#light)"/>
+    <path d="M47 6Q80 13 113 6L115 21Q80 25 45 21ZM50 142L71 143V152Q60 155 50 152ZM89 143L110 142V152Q99 155 89 152Z" fill="#050514" fill-opacity=".29"/>
+    <path d="M48 13Q80 18 112 13M49 10Q80 15 111 10M48 17Q80 22 112 17" stroke="white" opacity=".18" fill="none" stroke-dasharray="1 1"/>
+    <path d="M76 17Q71 29 76 41M83 17Q88 26 83 45" stroke="#ded8d2" fill="none" opacity=".8" stroke-width="1.7"/>
+    <path d="M59 22Q57 33 42 39M101 22Q103 33 118 39M46 59Q45 80 50 96L47 100 56 142M114 59Q115 80 110 96L113 100 104 142" stroke="#150d1a" fill="none" opacity=".43"/>
+    <path d="M44 86L71 94 52 93ZM48 110L67 101 53 114ZM50 132L71 140 54 138ZM116 96L92 90 112 100ZM114 113L98 117 115 108ZM111 133L89 141 104 139Z" fill="#11081a" opacity=".3"/>
+  </symbol>
+  <symbol id="legging" viewBox="0 0 160 160">
+    <use href="#fitted" fill="currentColor"/><use href="#fitted" fill="url(#fabric)"/><use href="#fitted" fill="url(#light)"/>
+    <path d="M49 4Q80 9 111 4L114 24Q80 29 46 24Z" opacity=".31"/>
+    <path d="M47 25Q80 30 113 25M49 25Q43 48 53 86Q49 112 58 151M111 25Q117 48 107 86Q111 112 102 151" stroke="#fff" opacity=".25" fill="none"/>
+    <path d="M52 81 73 88 53 85ZM106 82 90 88 106 86ZM55 133 68 140 56 137ZM105 133 92 141 104 138Z" fill="#120815" opacity=".27"/>
+  </symbol>
+  <symbol id="pencil" viewBox="0 0 160 160">
+    <use href="#straight" fill="currentColor"/><use href="#straight" fill="url(#fabric)"/><use href="#straight" fill="url(#light)"/>
+    <path d="M45 25Q80 31 115 25M47 138Q80 144 114 138M80 28V144M42 70Q74 73 89 79M119 51Q96 51 84 54" stroke="#090614" stroke-opacity=".46" fill="none"/>
+    <path d="M47 28Q80 34 113 28M48 140Q80 146 112 140M82 30V145" stroke="#fff" opacity=".23" stroke-dasharray="2 1" fill="none"/>
+  </symbol>
+  <symbol id="dress" viewBox="0 0 160 160">
+    <use href="#sundress" fill="currentColor"/><use href="#sundress" fill="url(#fabric)"/><use href="#sundress" fill="url(#light)"/>
+    <path d="M57 69Q80 74 103 69L104 76Q80 80 56 76ZM65 8Q79 27 95 8L96 11Q80 32 64 11ZM67 77 51 143 60 120ZM98 78 112 142 104 126Z" opacity=".24"/>
+    <path d="M37 139Q80 149 123 139M54 12Q58 29 48 37M106 12Q102 29 112 37M66 14Q80 31 94 14" stroke="#fff" opacity=".32" fill="none"/>
+  </symbol>
+  <symbol id="sport" viewBox="0 0 160 160">
+    <use href="#short" x="4" y="12" width="152" height="136" preserveAspectRatio="none"/>
+    <path d="M35 54Q31 74 29 109Q56 116 74 112M125 54Q129 74 131 109Q104 116 86 112" stroke="white" opacity=".57" fill="none" stroke-width="2.4"/>
+  </symbol>
+  <symbol id="short" viewBox="0 0 160 160">
+    <use href="#shorts" fill="currentColor"/><use href="#shorts" fill="url(#fabric)"/><use href="#shorts" fill="url(#light)"/>
+    <path d="M34 44Q80 52 126 44L127 53Q77 60 32 53Z" fill="url(#shadow)"/>
+    <path d="M39 44 34 112M121 44 128 112M33 46Q80 54 127 46M25 114Q45 122 74 117M86 117Q110 121 135 114" fill="none" stroke="#fff" stroke-opacity=".28"/>
+    <path d="M32 46 57 77 46 71ZM127 46 110 75 115 60ZM46 110 61 76 56 110ZM89 102 80 67 77 96ZM117 105 129 78 126 100Z" fill="#110d1f" opacity=".25"/>
+    <path d="M78 48Q84 58 80 78M81 48Q79 55 88 71" stroke="#eee" stroke-opacity=".6" stroke-width="2" fill="none"/>
+  </symbol>
+  <symbol id="tube" viewBox="0 0 160 160">
+    <use href="#skirt" fill="currentColor"/><use href="#skirt" fill="url(#fabric)"/><use href="#skirt" fill="url(#light)"/>
+    <path d="M41 32Q80 38 119 32M34 117Q80 129 126 117M80 36V124" stroke="#fff" stroke-opacity=".26" fill="none" stroke-width="1.2"/>
+    <path d="M41 40Q62 55 80 54L50 51ZM34 69 72 90 45 82ZM120 39 108 55 125 47Z" opacity=".26"/>
+  </symbol>
+  <symbol id="shirt" viewBox="0 0 160 160">
+    <use href="#top" fill="currentColor"/><use href="#top" fill="url(#fabric)"/><use href="#top" fill="url(#light)"/>
+    <path d="M60 13Q80 23 100 13C98 41 62 41 60 13Z" fill="#110d1f" opacity=".82"/>
+    <path d="M56 15C59 48 101 48 104 15M32 25Q48 32 45 56M128 25Q112 32 115 56M15 59 37 72M145 59 123 72M42 132Q80 141 118 132" fill="none" stroke="#fff" stroke-opacity=".23"/>
+    <path d="M46 55 56 95 44 76ZM114 55 102 102 116 76ZM48 121 73 129 54 129ZM84 120 102 115 116 105Z" fill="#10091e" opacity=".27"/>
+  </symbol>
+  <symbol id="coat" viewBox="0 0 160 160">
+    <use href="#jacket" fill="currentColor"/><use href="#jacket" fill="url(#fabric)"/><use href="#jacket" fill="url(#light)"/>
+    <path d="M57 15 80 65 103 15 99 10H61Z" fill="#110e18" opacity=".86"/>
+    <path d="M58 14 48 24 61 30 57 37 80 67 103 37 99 30 112 24 102 14 80 58Z" fill="currentColor" stroke="#10091e" stroke-opacity=".4"/>
+    <path d="M52 76H72L70 106H52ZM88 76H108V106H90Z" fill="#0f0818" opacity=".24"/>
+    <path d="M80 64V144M43 136H117M53 82H71M89 82H107M30 26Q44 35 48 64M129 26Q116 35 112 64" stroke="#fff" stroke-opacity=".4" fill="none" stroke-width="1.4"/>
+  </symbol>
+  <symbol id="hat" viewBox="0 0 160 160">
+    <use href="#cap-body" fill="currentColor"/><use href="#cap-body" fill="url(#fabric)"/>
+    <path d="M31 88Q80 74 129 87L146 102Q152 117 91 124Q49 124 31 88Z" fill="currentColor" stroke="#101020" stroke-opacity=".4"/>
+    <path d="M31 88Q80 74 129 87L146 102Q152 117 91 124Q49 124 31 88Z" fill="url(#light)"/>
+    <path d="M79 34Q57 54 59 82M82 34Q112 52 117 83M32 87Q80 71 128 86" stroke="#fff" stroke-opacity=".32" fill="none"/>
+  </symbol>
+  <symbol id="shoe" viewBox="0 0 160 160">
+    <use href="#shoe-body" fill="currentColor"/><use href="#shoe-body" fill="url(#light)"/>
+    <path d="M13 93Q39 104 78 101Q110 101 146 99L148 110Q105 121 12 113Z" fill="#e7e4dc" stroke="#867f8d"/>
+    <path d="M17 75Q37 89 79 58L114 84 100 91 69 76 50 94 13 86" fill="url(#fabric)"/>
+    <path d="M68 61 82 56M73 67 89 62M80 73 96 67M88 79 104 74" stroke="#ebe7f2" stroke-width="3.3"/>
+  </symbol>
+  <symbol id="bag" viewBox="0 0 160 160">
+    <path d="M58 61V36Q80-1 103 36V61" stroke="currentColor" stroke-width="8" fill="none"/>
+    <use href="#bag-body" fill="currentColor"/><use href="#bag-body" fill="url(#light)"/>
+    <rect x="39" y="77" width="82" height="54" rx="8" fill="url(#shadow)" stroke="#10091e" stroke-opacity=".65"/>
+    <path d="M40 89H120M54 90V101M37 67Q80 73 123 67" stroke="#fff" stroke-opacity=".46" stroke-width="2" fill="none"/>
+  </symbol>
+</svg>

@@ -1,5 +1,33 @@
 # Development checkpoint
 
+## 1.69.1-dev.2 · Zema Design
+
+This build follows 1.69.1-dev.1 on the same development update channel. Identify it by the full source commit in the build metadata. It includes the earlier 1.69.1 changes and adds a reversible Zema Design choice in Colours. Default remains available. The [visual guide](ZEMA-DESIGN.md) covers the editor, full menus and supporting screens.
+
+Garage previews use the installed Studio models and the parked vehicle’s parts and paint. The Outfit Editor uses the wardrobe’s existing models, fitted accessories and saved looks. This build also fixes plate feedback, search and keyboard focus, retry visibility, narrow layouts and reduced motion. The existing save, transfer and update safeguards remain in effect.
+
+In the full-screen Studio, the car and service bay share one 3D scene. The wheel and cabin views use the model’s own reference points when available. Choose Simple background for the pink Studio. If the room finishes loading while hidden, it stays hidden until selected and then aligns with the current car. Undo messages clear the part list and the category tabs.
+
+The vehicle gallery keeps keyboard focus and the selected row in place as the model catalogue arrives. Plate previews batch their layout work during bulk edits.
+
+The Studio turntable button follows the camera when a narrow window closes a wheel or cabin view. Returning to a loaded workshop fits the floor to the current vehicle. Pink stays available while a room loads or if the room cannot load.
+
+The character picker keeps focus on the next action after you pick or remove a look. On small windows the shortcut row follows the measured draft bar as text wraps.
+
+The Outfit Editor keeps the current hair and clothing when you change characters or quality during a fade. Taking off a garment while a model loads leaves it off. Putting it back uses the latest selection. Pictures, favourites and recent looks stay with the right character when both share a slot number.
+
+Help, Credits, Discord and Service open at the beginning of the page. In the Default design, the enlarged header scrolls with the content in narrow or short windows so the Back link stays accessible.
+
+Parked vehicle estimates appear in place as the catalogue loads. The Garage keeps the current action and keyboard focus when new vehicle art arrives and its navigation has not changed.
+
+The Studio part paint update includes the Paint group, individual layer names and swatches, part search and shared colour shortcuts. Vehicle-specific paint labels and search aliases distinguish front lids and rear covers. Studio also lists the visible parts that use the selected paint layer when the model provides that information.
+
+Studio now matches paint layers to the car’s panels before translating their names. The preview distinguishes a whole panel from a detail on the same mesh in all 15 translations. The shared-save search also recognises the memory.dat filename in every language.
+
+The paint picker, panel help, save warnings and Simple background switch follow the selected language. Switch between the 3D workshop and the plain backdrop without losing the car’s position or edits.
+
+Run the [paired checks](UI-COMPATIBILITY.md) against both the source and staged editor before distribution. Keep the private comparison archive, test profiles and model libraries outside the package.
+
 ## 1.66.0 · Studio model downloads
 
 Both providers use the in-app installer. Keep one pinned MM-HQ ZIP and the original Ra1nbox URL available to older releases. Check both choices, cross-provider resume, checksum rejection, cache-only downloads and previous-library upgrades before release. The mirror supplies a public file ID and the decryption key stays in the client. Never record ticket URLs in checkpoints or diagnostics.

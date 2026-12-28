@@ -332,7 +332,14 @@ export function create(root, host) {
     el.innerHTML = panel();
     const p2 = el.querySelector('.fs-pal');
     if (p2) p2.scrollTop = pal;
-    if (at) el.querySelector(`[${at.name}="${CSS.escape(at.value)}"]`)?.focus({preventScroll: true});
+    if (at) {
+      const same = el.querySelector(`[${at.name}="${CSS.escape(at.value)}"]`);
+      const reset = !same && /^(data-fs-reset|data-fs-stock)$/.test(at.name) && root.closest(':root[data-z-view="wardrobe"]');
+      const target = reset ? el.querySelector('.fs-zone.is-on') ||
+        el.querySelector('[data-fs-part][aria-pressed=true]') : same;
+      target?.focus({preventScroll: true});
+      if (reset) target?.scrollIntoView({block: 'nearest'});
+    }
     if (!host.slots()) host.loadSlots?.().then(() => { if (!gone && host.slots()?.length) draw(); }, () => {});
   }
   const change = f => { const x = now(); f(x); set(x); };

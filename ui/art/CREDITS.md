@@ -402,3 +402,10 @@ links to its file page and names its uploader.
 
 The Save Garage wordmark (`wordmark.svg`) and app icon (`icon.svg`) were drawn for Save Garage and are part of it
 (see NOTICE about the name and logo).
+
+## Zema Design
+
+The fork's seaplane and palm silhouettes (`zema-plane.svg` and `zema-palms.svg`) are original vector drawings.
+The wardrobe backdrop (`zema-wardrobe.jpg`) and four Progress category illustrations (`zema-progress.jpg`)
+were generated with OpenAI image generation for the fork. The in-app vehicle and outfit previews use
+the existing Save Garage viewers and model sources.

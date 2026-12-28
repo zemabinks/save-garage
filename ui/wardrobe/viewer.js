@@ -110,7 +110,10 @@ export function create(ctx = {}) {
     fixed: Number(ctx.prefs?.get?.('idleFps', 0)) || 0, get on() { return this.pick ?? !view?.software; }};
   // prefers-reduced-motion, read once (the idle animation asks every frame)
   const rmq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-  const calm = () => !!rmq?.matches;
+  // Use a separate query for frame reads. Sampling .matches during a
+  // preference change can consume the pending change on the observed list.
+  const liveMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const calm = () => !!liveMotion?.matches;
 
   // ---- the parts
   async function parts() {
@@ -172,6 +175,7 @@ export function create(ctx = {}) {
       <div class="wdx-canvas" data-wdx-canvas tabindex="0" role="group" aria-roledescription="3D view" aria-label="3D view. Drag or use the arrow keys to turn, plus and minus to zoom, 1 to 7 for camera presets, R to reset."></div>
       <div class="wdx-ghost" data-wdx-ghost aria-hidden="true"></div>
       <p class="wdx-pill" data-wdx-pill hidden>Preview</p>
+      <p class="wdx-partial" data-wdx-partial role="status" hidden><span></span> <span></span></p>
       <p class="wdx-busy" data-wdx-busy hidden><span class="wdx-busy-s" aria-hidden="true"></span><span class="vh">Loading</span></p>
       <p class="wdx-hd" data-wdx-hd hidden><span class="wdx-hd-dot" aria-hidden="true"></span><span data-wdx-hd-text></span></p>
       <div class="wdx-msg" data-wdx-msg hidden><p data-wdx-msg-text></p><button type="button" class="btn small" data-wdx-retry hidden>Show in 3D</button></div>
@@ -190,7 +194,7 @@ export function create(ctx = {}) {
     </div>`);
     const $ = s => el.querySelector(s);
     dom = {view: $('[data-wdx-view]'), canvas: $('[data-wdx-canvas]'), ghost: $('[data-wdx-ghost]'), pill: $('[data-wdx-pill]'), hd: $('[data-wdx-hd]'), busy: $('[data-wdx-busy]'),
-      hdText: $('[data-wdx-hd-text]'), msg: $('[data-wdx-msg]'), msgText: $('[data-wdx-msg-text]'), retry: $('[data-wdx-retry]'), perf: $('[data-wdx-perf]'),
+      partial: $('[data-wdx-partial]'), hdText: $('[data-wdx-hd-text]'), msg: $('[data-wdx-msg]'), msgText: $('[data-wdx-msg-text]'), retry: $('[data-wdx-retry]'), perf: $('[data-wdx-perf]'),
       camMenu: $('[data-wdx-cam-menu]'), camPop: $('[data-wdx-cam-pop]'), camNow: $('[data-wdx-cam-now]')};
     const s0 = store?.get?.().camera;
     if (s0?.preset && CAMERAS.includes(s0.preset)) cam.preset = s0.preset;
@@ -200,7 +204,11 @@ export function create(ctx = {}) {
     on(dom.view, 'click', e => {
       const b = e.target.closest?.('button');
       if (!b || !dom.view.contains(b)) return;
-      if (b.dataset.wdxCam) { camera(b.dataset.wdxCam); camPop(false); }
+      if (b.dataset.wdxCam) {
+        const fromMenu = dom.camPop?.contains(b);
+        camera(b.dataset.wdxCam); camPop(false);
+        if (fromMenu) dom.camMenu?.focus({preventScroll: true});
+      }
       else if ('wdxCamMenu' in b.dataset) camPop(dom.camPop?.hidden);
       else if ('wdxIdle' in b.dataset) setIdle(!idle.on);
       else if (b.dataset.wdxTurn) turn(Number(b.dataset.wdxTurn) * 0.4);
@@ -222,7 +230,24 @@ export function create(ctx = {}) {
       io.observe(dom.canvas);
       offs.push(() => io.disconnect());
     }
-    if (rmq?.addEventListener) on(rmq, 'change', () => { syncBar(); view?.wake?.(); });
+    if (rmq?.addEventListener) on(rmq, 'change', e => {
+      // Suspend a running turntable without overwriting the user's preference.
+      setTurntable(!e.matches && !!store?.get?.().camera?.turntable, false);
+    });
+    // Re-level the idle pose in place on a design switch. The camera, pose
+    // clock and the user's active drag belong to this mounted viewer.
+    if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && document.documentElement) {
+      const root = document.documentElement;
+      let level = root.hasAttribute('data-z-outfit');
+      const design = new MutationObserver(() => {
+        const next = root.hasAttribute('data-z-outfit');
+        if (next === level) return;
+        level = next;
+        if (!disposed && view?.base) { pose(true); view.render(); }
+      });
+      design.observe(root, {attributes: true, attributeFilter: ['data-z-outfit']});
+      offs.push(() => design.disconnect());
+    }
     // pointer: a click without a drag picks, a double click frames the piece
     let down = null;
     on(dom.canvas, 'pointerdown', e => { down = {x: e.clientX, y: e.clientY, at: performance.now()}; });
@@ -248,6 +273,18 @@ export function create(ctx = {}) {
       offs.push(bus.on('photo:close', () => holdPose(false)));
     }
     if (store?.subscribe) offs.push(store.subscribe(s => { const tt = !!s.camera?.turntable && !reduced(); if (tt !== cam.turntable) setTurntable(tt, false); }, ['camera']));
+    // Frame the first Looks visit like a fitting mirror. A drag, zoom or
+    // explicit camera choice always wins. Design switches never set a pose.
+    if (store?.subscribe) {
+      let panel = store.get().ui?.panel;
+      offs.push(store.subscribe(s => {
+        const next = s.ui?.panel;
+        if (next === panel) return;
+        panel = next;
+        if (next === 'looks' && !cam.moved && !cam.active && !cam.chosen && s.camera?.auto !== false &&
+            cam.preset === 'three-quarter' && dom.view?.closest?.(':root[data-z-outfit]:not([data-z-medium])')) camera('upper');
+      }, ['ui']));
+    }
     if (ctx.prefs?.get?.('viewerPerf', false)) dom.perf.hidden = false;
     // the stage resized (the phone's sheet, a rotation, the rail): the preset framed again unless the camera was moved
     if (typeof ResizeObserver === 'function') {
@@ -290,7 +327,10 @@ export function create(ctx = {}) {
     dom.msgText.textContent = text || '';
     dom.retry.hidden = !retry;
   }
-  function ghost(on) { if (dom.ghost) dom.ghost.hidden = !on; }
+  function ghost(on) {
+    if (dom.ghost) dom.ghost.hidden = !on;
+    if (on && dom.partial) dom.partial.hidden = true;
+  }
 
   // ---- the view
   async function ensureView() {
@@ -414,6 +454,9 @@ export function create(ctx = {}) {
       if (k >= 1) cam.tween = null; else more = true;
       view.dirty = true;
     }
+    // A media-query change can arrive after this frame. Stop before
+    // applying another rotation, without changing the saved camera.
+    if (cam.turntable && calm()) setTurntable(false, false);
     if (cam.turntable) { orbit(0.0045, 0); more = true; view.dirty = true; }
     const damped = view.controls.update();
     if (damped) { view.dirty = true; more = true; }
@@ -468,7 +511,7 @@ export function create(ctx = {}) {
       for (const b of sl.root.userData.sgGrafted || []) grafted.push(b);
       if (sl.bound) continue;
       // what isn't skinned follows the bone it sits on: strand hair the bone most of its strands hang from, the rest the head
-      let name = 'SKEL_Head';
+      let name = sl.root.userData.sgFollowBone || 'SKEL_Head';
       sl.root.traverse(o => { const U = o.geometry?.userData; if (U?.sgSegBone && U.sgBoneNames?.length) name = mainBone(U) || name; });
       const bone = v.base.bones.get(name) || v.base.bones.get('SKEL_Head');
       if (bone) loose.push({root: sl.root, bone});
@@ -610,7 +653,8 @@ export function create(ctx = {}) {
       o.userData.sgOwn = true;
       for (const m of [].concat(o.material)) if (m.color) m.userData.sgBase = m.color.clone();
     });
-    L.patchTree(THREE, c, U, {base: isBase, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod || (hairLod = H.hairLod(THREE))});
+    hairLod ||= H.hairLod(THREE, () => !!dom.view?.ownerDocument?.documentElement?.hasAttribute('data-z-outfit'));
+    L.patchTree(THREE, c, U, {base: isBase, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod});
     c.userData.sgU = U;
     cache.pin(entry.key);
     perf.bytesDirty = true;
@@ -690,6 +734,7 @@ export function create(ctx = {}) {
   }
   function clearAll() {
     endPreview(true);
+    cancelCover();
     for (const s of slots.values()) unpin(s.key);
     for (const h of baseHair) unpin(h.key);
     if (base) unpin(base.key);
@@ -698,7 +743,22 @@ export function create(ctx = {}) {
     view?.clear();
     perf.bytesDirty = true;
   }
-  async function applyShape(name) {
+  // Preview an existing named pose on the mounted rig. Never write a
+  // body edit or replace the active outfit, viewer, camera or undo history.
+  let shapeJob = 0;
+  async function previewShape(name, character) {
+    const v = view, cj = charJob;
+    if (who !== character || charBusy || !v?.base || !base || lk || C?.npc || (name && !C?.poses?.[name])) return false;
+    const n = ++shapeJob;
+    const spec = name ? await readShape(name) : null;
+    if (n !== shapeJob || v !== view || !v?.base || cj !== charJob || lk || disposed || (name && !spec)) return false;
+    shape = name;
+    v.setPose(spec, false);
+    pose(true);
+    v.render();
+    return true;
+  }
+  async function readShape(name) {
     const url = name && C?.poses?.[name];
     let pose = null;
     if (url) {
@@ -707,9 +767,15 @@ export function create(ctx = {}) {
         if (r.ok) pose = await r.json();
       } catch { /* the story's shape stays */ }
     }
-    view?.setPose(pose, false);
+    return pose && typeof pose.bones === 'object' && pose.bones ? pose : null;
+  }
+  async function applyShape(name) {
+    const cj = charJob, n = ++shapeJob, spec = await readShape(name);
+    if (cj === charJob && n === shapeJob && !disposed) view?.setPose(spec, false);
   }
   // the default hair: one file (web, hd) or scalp and face files (HD+); nodes a worn hair piece covers stay hidden
+  // Slot names are reused when changing character. Only finish our own fade.
+  const ownsHair = h => view?.slots.get(h.slotKey)?.root.userData.sgU === h.uniforms;
   function putBaseHair(list, {fade = true} = {}) {
     const {THREE, L} = M, olds = baseHair, ins = [];
     const next = list.map(({slot, entry, tier}) => {
@@ -723,8 +789,8 @@ export function create(ctx = {}) {
     hairCover();
     if (!fade) { for (const h of olds) { if (!next.some(n => n.slotKey === h.slotKey)) view.removeSlot(h.slotKey, false); unpin(h.key); } view.render(); return Promise.resolve(); }
     return crossFade(ins, olds.map(h => h.uniforms)).then(() => {
-      for (const h of olds) { view?.removeSlot(h.slotKey, false); unpin(h.key); }
-      for (const h of next) { view?.renameSlot(h.slotKey, h.slot); h.slotKey = h.slot; }
+      for (const h of olds) { if (ownsHair(h)) view.removeSlot(h.slotKey, false); unpin(h.key); }
+      for (const h of next) if (ownsHair(h)) { view.renameSlot(h.slotKey, h.slot); h.slotKey = h.slot; }
       view?.render();
     });
   }
@@ -750,19 +816,25 @@ export function create(ctx = {}) {
   // ---- dressing
   // exactly these pieces ([{id, state, hidden}]): web tier first, what is no longer worn comes off when what replaces it
   // is drawn (so nothing flashes bare), HD after. Answers when the web tier is on screen
-  async function dress(pieces = []) {
+  async function dress(pieces = [], {reframe = false} = {}) {
     const seen = new Set();
     want = (Array.isArray(pieces) ? pieces : []).filter(p => p && HEX8.test(p.id || '') && !seen.has(p.id) && seen.add(p.id)).map(p => ({id: p.id, hidden: !!p.hidden}));
     if (!base || !view?.renderer || charBusy) return;           // a model being made dresses itself when drawn
     lookCtl?.abort(); hideLook();
     const job = ++dressJob;
-    return dressNow(want, job);
+    await dressNow(want, job);
+    // Footwear can raise the head after the new character was first framed.
+    // Refit once on character change. Leave manual or in-progress views alone.
+    if (reframe && job === dressJob && base && !cam.moved && !cam.tween &&
+        dom.view?.closest?.(':root[data-z-outfit]')) moveTo(viewOf(cam.preset), true);
   }
   const loading = new Map();                     // id -> {ctl, promise}: web loads of pieces being put on
   async function dressNow(list, job) {
     const v = view;
     const drawnList = [...slots.values()].map(x => ({id: x.id, hidden: !!x.hidden}));
     const plan = dressPlan(drawnList, [...loading.keys()], list, id => !!itemOf(id)?.m3d?.web && !underSkin(id));
+    // Show only missing, visible models in the current outfit. An Undo with no loads clears it too.
+    if (!plan.add.length && !plan.wait.length && dom.partial) dom.partial.hidden = true;
     let changed = false;
     for (const [id, hidden] of plan.hide) { const sl = slots.get(id); if (sl) { sl.hidden = hidden; v.setHidden(id, hidden, false); changed = true; } }
     // a piece taken off before it arrived: its load stops (the fetch too, when nothing else wants the file)
@@ -801,7 +873,18 @@ export function create(ctx = {}) {
     await Promise.all([...fresh, ...waits].map(x => x.catch(() => {})));
     clearTimeout(late);
     if (v !== view) { done(); return; }
-    if (job === dressJob) takeOff();
+    if (job === dressJob) {
+      takeOff();
+      if (dom.partial && dom.view?.closest?.(':root[data-z-outfit]')) {
+        const missing = id => !slots.has(id) && list.some(p => p.id === id && !p.hidden);
+        dom.partial.hidden = !(plan.add.some(missing) || plan.wait.some(missing));
+        if (!dom.partial.hidden) {
+          ctx.clearModelNote?.(); // an HD request can have failed while the outfit was loading
+          dom.partial.firstElementChild.textContent = t('Some 3D models couldn’t load.');
+          dom.partial.lastElementChild.textContent = t('You can still edit the outfit.');
+        }
+      }
+    }
     requestAnimationFrame(() => requestAnimationFrame(() => done()));
     if (job === dressJob) startHd();
     busy();
@@ -870,13 +953,16 @@ export function create(ctx = {}) {
       if (lit === p.id) setRim(U, ACCENT);
       afterChange();
     } catch (e) {
-      if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'piece', detail: `${p.id}: ${String(e?.message || e)}`});
+      if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'piece', garment: true, detail: `${p.id}: ${String(e?.message || e)}`});
     }
   }
   const partRank = p => { const i = PART_ORDER.indexOf(p); return i < 0 ? PART_ORDER.length : i; };
   // after pieces came or went: the game's layer masks, the default hair under a hairstyle, one frame
   let culling = false;
   function afterChange() {
+    // A replacement may release the old slot's private geometry while
+    // the coverage test is yielding. Invalidate its snapshot immediately.
+    cancelCover();
     hairCover();
     pose();
     perf.bytesDirty = true;
@@ -893,7 +979,8 @@ export function create(ctx = {}) {
   const COVER = Object.freeze({cell: 0.02, near: 0.03, side: 0.012, under: 0.02, facing: 0.5});
   const coverCache = new Map();
   let coverRun = 0, coverBusy = false, coverTimer = 0;
-  function coverSoon() { clearTimeout(coverTimer); coverTimer = setTimeout(() => { coverAll().catch(e => { coverBusy = false; if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', detail: String(e?.message || e)}); }); }, 30); }
+  function cancelCover() { coverRun++; coverBusy = false; clearTimeout(coverTimer); }
+  function coverSoon() { coverTimer = setTimeout(() => { coverAll().catch(e => { coverBusy = false; if (!isAbort(e)) emit('error', {module: NAME, code: 'cover', detail: String(e?.message || e)}); }); }, 30); }
   const attrIds = new WeakMap();
   let attrNext = 0;
   const aid = a => { let x = attrIds.get(a); if (!x) attrIds.set(a, x = ++attrNext); return x; };
@@ -901,7 +988,7 @@ export function create(ctx = {}) {
   const seeThrough = m => [].concat(m.material || []).some(x => x && (x.transparent || x.alphaTest > 0 || x.opacity < 1));
   function meshesUnder(root, skip) {
     const out = [];
-    const walk = o => { if (o !== root && skip.has(o)) return; if (o.isMesh && o.geometry?.index && !o.userData.sgHair && !o.geometry.isInstancedBufferGeometry) out.push(o); for (const c of o.children) walk(c); };
+    const walk = o => { if (o !== root && skip.has(o)) return; if (o.isMesh && o.geometry?.index && o.geometry.getAttribute('position') && !o.userData.sgHair && !o.geometry.isInstancedBufferGeometry) out.push(o); for (const c of o.children) walk(c); };
     walk(root);
     return out;
   }
@@ -1019,13 +1106,18 @@ export function create(ctx = {}) {
   // flat idle would push the foot through), or the bind pose when "Arms out" is picked. Then the lowest point of the
   // feet (the body's or the shoes') goes onto the floor, and what isn't skinned (strand hair, brows and lashes, a few
   // accessories) follows the head
-  const guidOf = url => (/_([0-9a-f]{8,16})\.[a-z0-9.]*glb(?:$|\?)/.exec(url || '') || [])[1] || '';
-  function feetWorn() {
+  const guidOf = url => (/(?:^|[_/])([0-9a-f]{8,16})\.[a-z0-9.]*glb(?:$|\?)/i.exec(url || '') || [])[1]?.toLowerCase() || '';
+  function feetWorn(shoes) {
     const out = [];
     for (const [k, s] of view?.slots || []) {
       if (s.hidden) continue;
       const it = k === 'preview' ? (pv?.id ? itemOf(pv.id) : null) : slots.get(k.replace(/#hd$/, ''))?.item;
-      if (it?.part === 'feet') out.push(guidOf(it.m3d?.web?.url || it.m3d?.hd?.url || ''));
+      if (it?.part === 'feet') {
+        const m = it.m3d, g = chars()?.items?.[who]?.[it.id];
+        const drawable = String(g?.drawable || m?.drawable || '').toLowerCase();
+        out.push(/^[0-9a-f]{8,16}$/.test(drawable) ? drawable : guidOf(m?.web?.url || m?.hd?.url || m?.hdp?.url));
+        if (s.bound) shoes.push(s.root);
+      }
     }
     return out.sort();
   }
@@ -1037,7 +1129,8 @@ export function create(ctx = {}) {
   function pose(force = false) {
     const v = view;
     if (!v?.base || !M) return;
-    const feet = feetWorn(), key = stanceFor(feet), sig = feet.join(',');
+    const shoes = [], feet = feetWorn(shoes), key = stanceFor(feet);
+    const sig = [base?.key, ...feet, ...shoes.map(r => r.id)].join(',');
     if (force || key !== stance.key || sig !== stance.feet) {
       const {THREE} = M, r = v.base.root, head = v.base.bones.get('SKEL_Head');
       stance.key = key; stance.feet = sig;
@@ -1045,12 +1138,34 @@ export function create(ctx = {}) {
       r.position.y = stance.y0 ?? r.position.y;
       r.updateMatrixWorld(true);
       const bind = head ? head.matrixWorld.clone() : null, R0 = r.matrixWorld.clone().invert();
+      if (stance.fitted) M.L.restoreFeet(r);
+      stance.fitted = !armsOut && !!shoes.length && M.L.fitFeet(THREE, r, shoes, o => !v.isSlotMesh(o));
       stance.rel = new Map();
       for (const [n, b] of v.base.bones) stance.rel.set(n, R0.clone().multiply(b.matrixWorld));
       v.setStance(key ? M.St.STANCES[who][key] : null, false);
+      if (bind && key && !lk && !C?.npc && dom.view?.closest?.(':root[data-z-outfit]')) {
+        // Ease the static idle frame's sideways tilt without changing the
+        // authored yaw or overwriting the rig's original rest transforms.
+        r.updateMatrixWorld(true);
+        const up = new THREE.Vector3(0, 1, 0).transformDirection(head.matrixWorld.clone().multiply(bind.clone().invert()));
+        const roll = THREE.MathUtils.clamp(Math.atan2(up.x, up.y) * .78, -.21, .21);
+        for (const [bone, weight] of [[v.base.bones.get('SKEL_Neck1'), .4], [head, .6]]) {
+          if (!bone?.parent) continue;
+          const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+          bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, roll * weight));
+          bone.updateMatrixWorld(true);
+        }
+      }
       standOnFloor();
       r.updateMatrixWorld(true);
       stance.follow = bind ? head.matrixWorld.clone().multiply(bind.invert()) : new THREE.Matrix4();
+      stance.wrists = [];
+      for (const name of ['RB_L_Wrist01', 'RB_R_Wrist01', 'SKEL_L_Hand', 'SKEL_R_Hand']) {
+        const b = v.base.bones.get(name), rest = stance.rel.get(name);
+        if (!b || !rest) continue;
+        const world = R0.clone().invert().multiply(rest);
+        stance.wrists.push({name, at: new THREE.Vector3().setFromMatrixPosition(world), move: b.matrixWorld.clone().multiply(world.invert())});
+      }
       stance.ver = (stance.ver || 0) + 1;
       placeContact();
       if (lk || framed) v.render();
@@ -1066,13 +1181,31 @@ export function create(ctx = {}) {
   function attachLoose() {
     const v = view;
     if (!v?.base || !stance.rel || !M) return;
-    for (const s of v.slots.values()) {
+    for (const [k, s] of v.slots) {
       if (s.bound) continue;
       const r = s.root, home = r.userData.sgHome || (r.userData.sgHome = r.matrix.clone());
       let strands = false;
       r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) strands = true; });
       r.matrix.copy(home);
-      if (!strands && stance.follow) r.matrix.premultiply(stance.follow);
+      if (!strands && stance.follow) {
+        const it = k === 'preview' ? pv?.id && itemOf(pv.id) : slots.get(k.replace(/#hd$/, ''))?.item;
+        let wrist;
+        if (stance.wrists?.length && ['bracelet', 'watch', 'accessory'].includes(it?.part)) {
+          const {THREE} = M;
+          if (!r.userData.sgFollowBone) {
+            home.decompose(r.position, r.quaternion, r.scale);
+            r.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(r);
+            if (!box.isEmpty()) {
+              const center = box.getCenter(new THREE.Vector3());
+              const near = stance.wrists.reduce((a, b) => a.at.distanceToSquared(center) <= b.at.distanceToSquared(center) ? a : b);
+              if (near.at.distanceTo(center) < .20) r.userData.sgFollowBone = near.name;
+            }
+          }
+          wrist = stance.wrists.find(b => b.name === r.userData.sgFollowBone);
+        }
+        r.matrix.premultiply(wrist?.move || stance.follow);
+      }
       r.matrix.decompose(r.position, r.quaternion, r.scale);
       r.updateMatrixWorld(true);
       if (strands) r.traverse(o => { if (o.userData?.sgHair && o.geometry?.getAttribute?.('iA')) { try { poseStrands(o); } catch (e) { emit('error', {module: NAME, code: 'hair-pose', detail: String(e?.message || e)}); } } });
@@ -1219,10 +1352,9 @@ export function create(ctx = {}) {
   // the HD jobs of what is worn now: kept across dress() calls, so a piece still worn never restarts its download;
   // a piece taken off stops its own. Two run at a time, in hdOrder
   const hdJobs = new Map();                      // key ('base', 'hair', a garment id) -> {kind, tier, src, ctl, state}
-  let hdRunning = 0;
   function cancelHd() {
     for (const j of hdJobs.values()) j.ctl.abort();
-    hdJobs.clear(); hdRunning = 0;
+    hdJobs.clear();
     hd.done = hd.total = 0;
   }
   // the default hair's tier: the HD+ scalp's when it is added over the web hair, else the hair file's
@@ -1256,7 +1388,7 @@ export function create(ctx = {}) {
     }
     for (const [k, j] of [...hdJobs]) {
       const still = j.of === 'base' || j.of === 'hair' || slots.has(j.of);
-      const keep = plan.has(k) || (j.state === 'done' && still && target.get(j.of) === j.tier);
+      const keep = j.state === 'done' ? still && !plan.has(k) && target.get(j.of) === j.tier : plan.has(k);
       if (!keep) { j.ctl.abort(); hdJobs.delete(k); }
     }
     for (const [k, j] of plan) if (!hdJobs.has(k)) hdJobs.set(k, {...j, key: k, ctl: new AbortController(), state: 'queued'});
@@ -1264,7 +1396,11 @@ export function create(ctx = {}) {
   }
   function pumpHd() {
     const count = () => { hd.total = hdJobs.size; hd.done = [...hdJobs.values()].filter(j => j.state === 'done').length; emitProgress(); };
-    const order = M.S.hdOrder([...hdJobs.values()].filter(j => j.state === 'queued'));
+    // A picture batch or a fast outfit change can cancel just one garment.
+    // Its stale completion must neither reserve a worker nor finish its successor.
+    const jobs = [...hdJobs.values()];
+    let hdRunning = jobs.filter(j => j.state === 'running').length;
+    const order = M.S.hdOrder(jobs.filter(j => j.state === 'queued'));
     while (hdRunning < M.S.PARALLEL.hd && order.length) {
       const j = order.shift();
       if (overBudget()) { hdJobs.delete(j.key); continue; }
@@ -1273,9 +1409,7 @@ export function create(ctx = {}) {
         .catch(e => { if (!isAbort(e)) emit('error', {module: NAME, code: e?.code || 'hd', detail: String(e?.message || e)}); })
         .finally(() => {
           if (hdJobs.get(j.key) !== j) return;
-          hdRunning = Math.max(0, hdRunning - 1);
           j.state = 'done';
-          count();
           pumpHd();
         });
     }
@@ -1306,6 +1440,7 @@ export function create(ctx = {}) {
       afterChange();
       await crossFade([U], [old.uniforms]);
       v.dropMeshes(r.old);
+      if (v === view) afterChange();
       unpin(old.key);
       return;
     }
@@ -1315,21 +1450,7 @@ export function create(ctx = {}) {
       const e = await template(j.src, 'hd', {signal, priority: 1});
       const now = slots.get(j.id);
       if (signal.aborted || v !== view || now !== s) { if (!signal.aborted && now !== s) return; throw abortErr(); }
-      const U = L.pieceUniforms(THREE);
-      U.sgFade.value = 0;
-      const tmp = `${j.id}#hd`, m3d = s.item.m3d;
-      ctx.paint?.(j.id, v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true}), THREE);
-      if (lit === s.id) setRim(U, ACCENT);
-      afterChange();
-      await crossFade([U], [s.uniforms]);
-      if (slots.get(j.id) !== s || v !== view) { v.removeSlot(tmp); unpin(e.key); return; }
-      v.removeSlot(j.id, false);
-      v.renameSlot(tmp, j.id);
-      unpin(s.key);
-      Object.assign(s, {key: e.key, tier: j.tier, uniforms: U});
-      if (s.hidden) v.setHidden(j.id, true, false);
-      afterChange();
-      return;
+      return fadePiece(s, e, j.tier, signal);
     }
     // the default hair: past the strand guard the hair shown stays (04-hdplus-contract.md 2.7)
     const e = await template(j.src, 'hd', {signal, priority: 3});
@@ -1339,6 +1460,32 @@ export function create(ctx = {}) {
     if (signal.aborted || v !== view) throw abortErr();
     if (j.tier === 'hdp' && !f) { await addScalp(e, j.tier); return; }
     await putBaseHair([{slot: 'base-hair', entry: e, tier: j.tier}, ...(f ? [{slot: 'base-face', entry: f, tier: j.tier}] : [])]);
+  }
+  // The wearer can remove a piece, put it back or reverse quality during a
+  // fade. Both directions must check the actual mesh before retiring a slot.
+  async function fadePiece(s, e, tier, signal) {
+    const {THREE, L} = M, v = view, tmp = `${s.id}#hd`, m3d = s.item.m3d;
+    const U = L.pieceUniforms(THREE);
+    U.sgFade.value = 0;
+    const piece = v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
+    ctx.paint?.(s.id, piece, THREE);
+    if (lit === s.id) setRim(U, ACCENT);
+    afterChange();
+    await crossFade([U], [s.uniforms]);
+    if (v !== view) return;
+    if (v.slots.get(tmp)?.root !== piece) { unpin(e.key); return; }
+    const worn = slots.get(s.id) === s;
+    const cancelled = signal ? signal.aborted : hdWanted();
+    if (worn && !cancelled && v.renameSlot(tmp, s.id)) {
+      unpin(s.key);
+      Object.assign(s, {key: e.key, tier, uniforms: U});
+      if (s.hidden) v.setHidden(s.id, true, false);
+    } else {
+      v.removeSlot(tmp, false);
+      unpin(e.key);
+      if (worn) { s.uniforms.sgFade.value = 1; s.uniforms.sgFadeSide.value = 0; }
+    }
+    afterChange();
   }
   // an HD+ scalp over the hair shown, whose own scalp strands are then hidden (its brows, lashes and beard stay)
   async function addScalp(entry, tier) {
@@ -1351,7 +1498,12 @@ export function create(ctx = {}) {
     baseHair.push(h);
     hairCover();
     await crossFade([U], old ? [old.uniforms] : []);
-    if (old) { view?.removeSlot(old.slotKey, false); unpin(old.key); baseHair = baseHair.filter(x => x !== old); view?.renameSlot(slotKey, 'base-scalp'); h.slotKey = 'base-scalp'; }
+    if (old) {
+      if (ownsHair(old)) view.removeSlot(old.slotKey, false);
+      unpin(old.key);
+      baseHair = baseHair.filter(x => x !== old);
+      if (ownsHair(h)) { view.renameSlot(slotKey, 'base-scalp'); h.slotKey = 'base-scalp'; }
+    }
     h.fading = false;
     hairCover();
     view?.render();
@@ -1508,17 +1660,33 @@ export function create(ctx = {}) {
   function insets() {
     const H = dom.canvas?.clientHeight || 0;
     if (!H) return {bottom: 0, top: 0};
-    const bar = dom.view?.querySelector('.wdx-cams')?.offsetHeight || 0;
+    const controls = dom.view?.querySelector('.wdx-cams');
+    if (controls && getComputedStyle(controls).getPropertyValue('--z-camera-rail').trim() === '1') {
+      return {bottom: .045, top: .035};
+    }
+    const bar = controls?.offsetHeight || 0;
     return {bottom: Math.min(0.3, bar / H), top: Math.min(0.08, (H < 440 ? 24 : 40) / H)};
   }
   function viewOf(name) {
     const {THREE, C: Cm} = M;
     const at = n => { const b = view.base?.bones.get(n); return b ? b.getWorldPosition(new THREE.Vector3()) : null; };
-    return Cm.presetView(THREE, name, {at, box: bodyBox(), fov: view.camera.fov, aspect: view.camera.aspect, side: cam.side, inset: insets()});
+    const inset = insets();
+    const frame = Cm.presetView(THREE, name, {at, box: bodyBox(), fov: view.camera.fov, aspect: view.camera.aspect, side: cam.side, inset});
+    if (name === 'upper' && dom.view?.closest?.(':root[data-z-outfit]:not([data-z-medium])')) {
+      // Bring the lens closer to eye height for a neutral fitting view.
+      const offset = frame.position.sub(frame.target);
+      offset.applyAxisAngle(new THREE.Vector3(1, 0, 0), -.13);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), .025);
+      offset.multiplyScalar(1.075);
+      frame.target.y -= .061;
+      frame.position.add(frame.target);
+    }
+    return frame;
   }
   function camera(name, {instant = false} = {}) {
     if (name === 'reset') name = 'three-quarter';
     if (!CAMERAS.includes(name)) return;
+    if (!instant) cam.chosen = true;
     cam.moved = false;
     if (name === 'hands' && cam.preset === 'hands' && !instant) cam.side = cam.side === 'R' ? 'L' : 'R';
     else if (name !== 'hands') cam.side = 'R';
@@ -1640,33 +1808,31 @@ export function create(ctx = {}) {
   }
   // back to the web files of every piece shown in HD (from the cache when they're kept)
   async function downToWeb() {
-    const {THREE, L, S} = M, v = view;
+    const {THREE, L, S} = M, v = view, rig = v.base;
+    const current = () => v === view && v.base === rig && !hdWanted();
     hd.done = hd.total = 0;
     if (base && base.tier !== 'web') {
       const e = await template(S.tiersFor(C.base, 'web')[0].src, 'web', {kind: 'base'}).catch(() => null);
-      if (e && v === view) {
+      if (e && current()) {
         const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
         const r = v.replaceBase(instance(e, U, {base: true}), {meshLayers: C.layers || {}});
         const old = base; base = {key: e.key, tier: 'web', uniforms: U, src: C.base};
-        afterChange(); await crossFade([U], [old.uniforms]); v.dropMeshes(r?.old || []); unpin(old.key);
+        afterChange();
+        await crossFade([U], [old.uniforms]);
+        v.dropMeshes(r?.old || []);
+        if (v === view) afterChange();
+        unpin(old.key);
       }
     }
     for (const s of [...slots.values()]) {
-      if (s.tier === 'web' || v !== view) continue;
+      if (!current()) return;
+      if (s.tier === 'web') continue;
       const e = await template(S.tiersFor(srcOf(s.item.m3d), 'web')[0].src, 'web').catch(() => null);
-      if (!e || slots.get(s.id) !== s) continue;
-      const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
-      const tmp = `${s.id}#hd`, m3d = s.item.m3d;
-      v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
-      afterChange(); await crossFade([U], [s.uniforms]);
-      v.removeSlot(s.id, false); v.renameSlot(tmp, s.id); unpin(s.key);
-      Object.assign(s, {key: e.key, tier: 'web', uniforms: U});
-      if (s.hidden) v.setHidden(s.id, true, false);
-      afterChange();
+      if (e && current() && slots.get(s.id) === s) await fadePiece(s, e, 'web');
     }
-    if (hairTier() !== 'web' && C.hair) {
+    if (current() && hairTier() !== 'web' && C.hair) {
       const e = await template(S.tiersFor(C.hair, 'web')[0].src, 'web').catch(() => null);
-      if (e && v === view) await putBaseHair([{slot: 'base-hair', entry: e, tier: 'web'}]);
+      if (e && current()) await putBaseHair([{slot: 'base-hair', entry: e, tier: 'web'}]);
     }
   }
   // the view made again (quality in or out of Simple, after a lost context): every piece loads on the new one
@@ -1685,11 +1851,12 @@ export function create(ctx = {}) {
     fades.clear(); cam.tween = null;
     still.obj?.dispose(); still.obj = null; still.go = false;
     idle.rig?.forget(); idle.rig = null; idle.roots = []; idle.active = false; idle.amp = 0; idle.rebind = true;
-    coverRun++; coverBusy = false; clearTimeout(coverTimer); coverCache.clear();
+    cancelCover(); coverCache.clear();
     if (contact) { for (const m of [contact.body, ...contact.feet]) { m.geometry.dispose(); m.material.dispose(); } contact.tex.dispose(); contact = null; }
     if (view) { try { view.dispose(); } catch { /* gone already */ } }
     lookCtl?.abort(); lk = null;
     view = null; base = null; baseHair = []; slots.clear(); lit = null;
+    if (dom.partial) dom.partial.hidden = true;
     cache?.clear(); cache = null;
     perf.bytesDirty = true;
   }
@@ -1725,9 +1892,21 @@ export function create(ctx = {}) {
   // smoothing are the view's own), read into a canvas, scaled down when supersampled, and the view drawn again
   async function renderTo(w, h, opts = {}) {
     holdPose(true);
-    try { return await renderNow(w, h, opts); } finally { holdPose(false); }
+    try {
+      if (opts.outfit && view) {
+        // A batch picture can start as soon as the web tier is ready. Let
+        // in-flight replacements settle without waiting on a slow download.
+        const v = view, person = who, start = performance.now();
+        while (fades.size || [...hdJobs.values()].some(j => j.state !== 'done')) {
+          if (performance.now() - start > 540) break;
+          await new Promise(resolve => setTimeout(resolve, 20));
+          if (disposed || v !== view || person !== who) return null;
+        }
+      }
+      return await renderNow(w, h, opts);
+    } finally { holdPose(false); }
   }
-  async function renderNow(w, h, {transparent = false, scale = 1} = {}) {
+  async function renderNow(w, h, {transparent = false, scale = 1, outfit = false} = {}) {
     const v = view;
     if (!v?.renderer || !base || typeof document === 'undefined') return null;
     w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
@@ -1739,16 +1918,28 @@ export function create(ctx = {}) {
     const W = Math.round(w * s), H = Math.round(h * s);
     const cam0 = v.camera, aspect0 = cam0.aspect, fov0 = cam0.fov, pr0 = r.getPixelRatio(), size0 = r.getSize(new M.THREE.Vector2());
     const bg0 = v.scene.background, clear0 = r.getClearAlpha(), res0 = hairShared.sgRes.value.clone();
+    // A Looks card should show the entire outfit even after a face close-up.
+    // The detached camera leaves OrbitControls and the user's framing alone.
+    const capture = outfit ? cam0.clone() : cam0;
+    const floor = outfit && v.ground?.material, shadow = floor?.opacity;
     try {
       // the same subject: the vertical field of view kept, widened when the picture is narrower than the view
       const a = W / H;
-      if (a < aspect0) cam0.fov = M.THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(M.THREE.MathUtils.degToRad(fov0) / 2) * aspect0 / a));
-      cam0.aspect = a; cam0.updateProjectionMatrix();
+      if (outfit) {
+        const {target, position} = M.C.presetView(M.THREE, 'three-quarter', {box: bodyBox(), aspect: a, fov: fov0});
+        position.x = 2 * target.x - position.x;
+        // Leave headroom and space below the nearest shoe. The live
+        // stage's floor would draw a sharp dark patch on a portrait card.
+        position.lerp(target, -.09);
+        if (floor && Number.isFinite(shadow)) floor.opacity = shadow * .36;
+        capture.position.copy(position); capture.lookAt(target);
+      } else if (a < aspect0) capture.fov = M.THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(M.THREE.MathUtils.degToRad(fov0) / 2) * aspect0 / a));
+      capture.aspect = a; capture.updateProjectionMatrix();
       r.setPixelRatio(1); r.setSize(W, H, false);
       if (gl.drawingBufferWidth < W || gl.drawingBufferHeight < H) throw new Error('picture too large');
       if (transparent) { v.scene.background = null; r.setClearAlpha(0); }
       hairShared.sgRes.value.set(W, H);
-      r.render(v.scene, cam0);
+      r.render(v.scene, capture);
       const out = document.createElement('canvas');
       out.width = w; out.height = h;
       const g = out.getContext('2d');
@@ -1760,12 +1951,14 @@ export function create(ctx = {}) {
         g.fillRect(0, 0, w, h);
       }
       g.drawImage(r.domElement, 0, 0, W, H, 0, 0, w, h);
-      return await new Promise(res => out.toBlob(b => res(b), 'image/png'));
+      // Restore the live drawing buffer in finally before encoding yields.
+      return new Promise(res => out.toBlob(b => res(b), 'image/png'));
     } catch (e) {
       emit('error', {module: NAME, code: 'picture', detail: String(e?.message || e)});
       return null;
     } finally {
       cam0.fov = fov0; cam0.aspect = aspect0; cam0.updateProjectionMatrix();
+      if (floor) floor.opacity = shadow;
       v.scene.background = bg0; r.setClearAlpha(clear0);
       r.setPixelRatio(pr0); r.setSize(size0.x, size0.y, false);
       hairShared.sgRes.value.copy(res0);
@@ -1807,5 +2000,7 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-view]')?.remove?.();
     el = null; dom = {}; stage = null;
   }
-  return {mount, setCharacter, dress, preview, endPreview, camera, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, repaint, redraw, dispose};
+  const readyFor = person => !!base && !charBusy && who === person && base.src === C?.base;
+  return {mount, setCharacter, dress, readyFor, preview, endPreview, camera, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, repaint, redraw, dispose,
+    previewShape, shape: w => who === w ? shape : ''};
 }

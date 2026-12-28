@@ -91,7 +91,10 @@ const mmKeep = () => {}, pmDropEmpty = () => {}, pmWrites = () => true, pmPreset
 const GE_GROUPS = [['wheels', 'Wheels', ['rims']], ['front', 'Front and back', ['bumper_f']]];
 // geSelect, the Mod shop's own: here it records the call and writes the pick the way it does (Experimental only)
 const geSelect = el => { selects.push([el.dataset.geSlot, el.value]); if (!EXP) return; const set = {...(draft.mods['00000001'] || {})}; set[el.dataset.geSlot] = el.value || null; draft.mods['00000001'] = set; gaRender(); };
-eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') + `
+let focused;
+document.getElementById = id => ({hasAttribute: () => false, focus() { focused = id; }});
+eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') +
+  take('  function focusSubtab(id) {', '  function gaRender(anchor) {') + `
   const s = {file: 'f'};
   // sections: each slot under its group's section
   assert.equal(stSlotGroup(SLOTS[0]), 'front'); assert.equal(stCatOf('front'), 'body');
@@ -165,6 +168,7 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   assert.equal(ST.on, false); assert.equal(S.ga.sub, 'mine');
   S.ga.sub = 'trunks'; stAct({dataset: {act: 'st-enter'}}); assert.equal(ST.from, 'trunks');
   stAct({dataset: {act: 'st-exit'}}); assert.equal(S.ga.sub, 'trunks');
+  assert.equal(focused, 'ga-tab-trunks');
   S.ga.sub = 'mine'; stAct({dataset: {act: 'st-enter'}}); stAct({dataset: {act: 'st-exit', to: 'trunks'}}); assert.equal(S.ga.sub, 'trunks');
   S.ga.sub = 'merge'; stAct({dataset: {act: 'st-enter'}}); assert.equal(ST.from, 'merge');
   stAct({dataset: {act: 'st-exit', to: 'merge'}}); assert.equal(S.ga.sub, 'merge'); assert.equal(MMT.tab, 'donor');

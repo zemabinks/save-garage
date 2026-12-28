@@ -175,7 +175,10 @@ async function download(src, {onProgress, signal} = {}) {
 // a geometry that shares a kept model's buffers (shareGeometry) gives back only what is its own: its index (and its
 // vertex array bindings), never the kept model's buffers
 function disposeGeometry(g) {
-  if (g.userData?.sgShell) { g.attributes = {}; g.morphAttributes = {}; g.dispose(); return; }
+  if (g.userData?.sgShell) {
+    g.attributes = g.userData.sgOwnPosition ? {position: g.attributes.position} : {};
+    g.morphAttributes = {}; g.dispose(); return;
+  }
   if (!g.userData?.sgCached) g.dispose();
 }
 export const disposeTree = root => root?.traverse(o => {
@@ -365,8 +368,10 @@ function maskBits(mask) {
   }
   return out;
 }
-const sameRest = (a, b) => a.position.distanceTo(b.position) < 1e-3 && a.scale.distanceTo(b.scale) < 1e-3
-  && Math.abs(a.quaternion.dot(b.quaternion)) > 0.99999;
+// Incoming pieces are still in bind pose. The mounted body may already be
+// standing, breathing, or shaped when the higher-detail mesh arrives.
+const sameRest = (rest, b) => rest && rest[0].distanceTo(b.position) < 1e-3 && rest[2].distanceTo(b.scale) < 1e-3
+  && Math.abs(rest[1].dot(b.quaternion)) > 0.99999;
 const HIGHLIGHT = new THREE.Color(0.22, 0.42, 1);
 
 export class Viewer {
@@ -474,7 +479,13 @@ export class Viewer {
     this.lit = null;                      // the highlighted slot
     this.home = null;                     // the framed view, for reset()
     this.raf = 0;
-    this.ro = new ResizeObserver(() => this.resize());
+    this.ro = new ResizeObserver(() => {
+      // On-demand views already have a frame queue. Size the drawing buffer
+      // once there, after the surrounding layout has settled in WebKit.
+      if (!this.onDemand) { this.resize(); return; }
+      this.resizePending = true;
+      this.wake();
+    });
     this.ro.observe(host);
     this.resize();
     if (spin) this.setSpin(true);
@@ -635,7 +646,7 @@ export class Viewer {
       if (b.name === 'SKEL_ROOT' && shared) { mine.set(b, shared); return shared; }
       const up = b.parent && !b.parent.isScene && b.parent !== obj && b.parent.parent ? b.parent : null;
       const par = up ? pick(up) : null;
-      if (shared && (!par || (sameRest(shared, b) && par === shared.parent))) { mine.set(b, shared); return shared; }
+      if (shared && (!par || (par === shared.parent && sameRest(this.base.rest.get(b.name), b)))) { mine.set(b, shared); return shared; }
       const nb = new THREE.Bone();
       nb.name = b.name;
       nb.position.copy(b.position); nb.quaternion.copy(b.quaternion); nb.scale.copy(b.scale);
@@ -1053,11 +1064,18 @@ export class Viewer {
   resize() {
     if (!this.renderer) return;
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
-    this.renderer.setPixelRatio(this.mmRatio());
-    this.renderer.setSize(w, h, false);
+    // A resize observer also runs on mount. Resetting an unchanged WebGL
+    // drawing buffer discards the frame and can block the main thread.
+    const ratio = this.mmRatio(), canvas = this.renderer.domElement;
+    if (this.renderer.getPixelRatio?.() !== ratio) this.renderer.setPixelRatio(ratio);
+    if (canvas?.width !== Math.floor(w * ratio) || canvas?.height !== Math.floor(h * ratio)) this.renderer.setSize(w, h, false);
     this.root.traverse(o => { if (o.isLineSegments2) o.material.resolution.set(w, h); });
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (w > 1 && h > 1) {
+      this.studio?.resize(w, h);
+      if (this.home?.vehicleSize) this.refitVehicle();
+    }
     this.bd?.btn?.classList.toggle('is-compact', w < 760);
     this.render();
   }
@@ -1080,16 +1098,18 @@ export class Viewer {
     if (!this.bdOwnButton || !this.bd?.kind || !this.host || !this.bdSrc) return;
     let b = this.bd.btn;
     if (!b) {
+      // The stage skips automatic translation so vehicle and part names stay intact.
+      const translate = text => globalThis.SGI18N?.tr?.(text) ?? text;
       b = this.bd.btn = document.createElement('button');
       b.type = 'button';
       b.className = 'bd3-toggle';
-      b.title = 'Show a plain background instead of the game’s room';
+      b.title = translate('Show a plain background instead of the game’s room');
       const box = document.createElement('span'); box.className = 'bd3-box'; box.setAttribute('aria-hidden', 'true');
       const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
       svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'bd3-icon'); svg.setAttribute('aria-hidden', 'true');
       path.setAttribute('d', 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5');    // a picture: the plain background
       svg.append(path);
-      const txt = document.createElement('span'); txt.className = 'bd3-label'; txt.textContent = 'Simple background';
+      const txt = document.createElement('span'); txt.className = 'bd3-label'; txt.textContent = translate('Simple background');
       b.append(box, svg, txt);
       b.addEventListener('click', () => this.setSimple(!simpleBackground(), true));
       this.host.append(b);
@@ -1105,7 +1125,12 @@ export class Viewer {
     this.bdWanted = !simple;
     if (byUser) bdSetPref(simple ? '1' : '0');
     if (simple) this.bdShow(false);
-    else if (this.bd.root) this.bdShow(true);
+    else if (this.bd.root) {
+      // The room can finish loading, or the subject can change, while
+      // Plain is selected. Place it under the current model before display.
+      if (!this.bd.on) this.bdPlace();
+      this.bdShow(true);
+    }
     else if (this.bd.state !== 'loading') { this.bd.state = 'idle'; this.bdSync(); }
     this.bdButton();
     this.render();
@@ -1135,7 +1160,7 @@ export class Viewer {
   }
   async bdLoad(job) {
     const src = this.bdSrc;
-    let done = () => {};
+    let done = () => {}, drawn = false;
     try {
       if (!src) throw new ModelError('none');
       if (job !== this.bd.job || !this.renderer) return;
@@ -1151,13 +1176,15 @@ export class Viewer {
       this.render();
       this.bdButton();
       this.bdCheckSpeed();
+      drawn = true;
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(() => done()));
       else done();
     } catch {
-      done();
       if (job === this.bd.job) { this.bd.state = 'failed'; this.bdButton(); }   // the plain background stays
     } finally {
-      if (job !== this.bd.job || !this.renderer) done();
+      // A room hidden during the fetch never schedules the two-frame
+      // callback. Release its recovery guard just as the Studio hall does.
+      if (!drawn) done();
     }
   }
   // the file's chunks: floor and ceiling always drawn (the ceiling not from above it), the slices cut away towards the
@@ -1168,13 +1195,17 @@ export class Viewer {
     root.add(obj);
     obj.updateMatrixWorld(true);
     const chunks = [], tone = new THREE.Color(L.tone, L.tone, L.tone);
+    const original = this.studio && L === BD_LOOK.garage ? new Map() : null;
     let ceil = Infinity;
     obj.traverse(o => {
       if (!o.isMesh) return;
       o.castShadow = false; o.receiveShadow = false;
       rgbOnly(o.geometry);
       for (const m of [].concat(o.material)) {
-        if (m.color) m.color.multiply(tone);
+        if (m.color) {
+          if (original && !original.has(m)) original.set(m, m.color.clone());
+          m.color.multiply(tone);
+        }
         if ('envMapIntensity' in m) m.envMapIntensity = 0.6;
         if (m.emissive && m.emissiveMap) m.emissiveIntensity = 1.4;
       }
@@ -1185,6 +1216,7 @@ export class Viewer {
       const dx = Math.max(box.min.x, 0, -box.max.x), dz = Math.max(box.min.z, 0, -box.max.z);
       chunks.push({o, kind, az: Math.atan2(c.x, c.z), r0: Math.hypot(dx, dz)});
     });
+    if (original) this.studio.surfaces(root, original);
     this.bd.ceil = ceil;
     // the room's own lamps near the spot (hd: a few point lights, warm in the wardrobe)
     const lamps = (this.bdSrc?.lights || []).slice(0, this.quality === 'hd' ? L.lamps : 0);
@@ -1297,6 +1329,7 @@ export class Viewer {
     if (this.drawRaf || !this.renderer || this.lost || typeof requestAnimationFrame !== 'function') return;
     this.drawRaf = requestAnimationFrame(now => {
       if (!this.renderer || this.lost) { this.drawRaf = 0; return; }
+      if (this.resizePending) { this.resizePending = false; this.resize(); }
       let more = false;
       // a render() asked for by onTick (a camera move's 'change') is drawn below, in this frame: drawRaf stays set
       // until then, so it doesn't ask for another frame as well
@@ -1320,6 +1353,9 @@ export class Viewer {
     if (info) { f.calls = info.calls; f.triangles = info.triangles; }
     this.onChange();
     this.aaKick(!hooked && !this.onDemand);
+    // Keep shader programs referenced until the replacement materials have
+    // drawn once. A showroom closed before this frame releases them in dispose.
+    if (this.retired?.length) for (const obj of this.retired.splice(0)) disposeTree(obj);
   }
   // EXPCODES' FORK: SMOOTH EDGES. The picture drawn once has stepped edges along every panel gap, spoke and thin line (the
   // screen's own smoothing takes four samples a pixel). So once the view stands still it is drawn again 16 times (8 on
@@ -1345,6 +1381,8 @@ export class Viewer {
     const N = this.quality === 'hd' ? 16 : 8;
     const halton = (i, b) => { let f = 1, x = 0; while (i > 0) { f /= b; x += f * (i % b); i = Math.floor(i / b); } return x; };
     const cam = this.camera, shadowAuto = r.shadowMap.autoUpdate, autoClear = r.autoClear;
+    const lens = cam.view?.enabled ? {...cam.view} : null;
+    const restore = () => lens ? cam.setViewOffset(lens.fullWidth, lens.fullHeight, lens.offsetX, lens.offsetY, lens.width, lens.height) : cam.clearViewOffset();
     try {
       const size = r.getDrawingBufferSize(new THREE.Vector2()), W = size.x, H = size.y;
       if (!A.rt || A.rt.width !== W || A.rt.height !== H) {
@@ -1365,7 +1403,9 @@ export class Viewer {
       }
       const colour = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
       for (let k = 0; k < 2 && A.n < N; k++, A.n++) {
-        cam.setViewOffset(W, H, halton(A.n + 1, 2) - 0.5, halton(A.n + 1, 3) - 0.5, W, H);
+        const x = halton(A.n + 1, 2) - 0.5, y = halton(A.n + 1, 3) - 0.5;
+        if (lens) cam.setViewOffset(lens.fullWidth, lens.fullHeight, lens.offsetX + x * lens.width / W, lens.offsetY + y * lens.height / H, lens.width, lens.height);
+        else cam.setViewOffset(W, H, x, y, W, H);
         r.shadowMap.autoUpdate = false;
         r.setRenderTarget(A.rt);
         r.render(this.scene, cam);
@@ -1376,14 +1416,14 @@ export class Viewer {
         r.render(A.quad, A.quadCam);
         r.autoClear = autoClear;
       }
-      cam.clearViewOffset();
+      restore();
       r.shadowMap.autoUpdate = shadowAuto;
       A.mat.uniforms.t.value = A.acc.texture; A.mat.uniforms.k.value = N / A.n; A.mat.blending = THREE.NoBlending;
       r.setRenderTarget(null);
       r.render(A.quad, A.quadCam);
     } catch (e) {
       A.off = true;
-      try { cam.clearViewOffset(); r.shadowMap.autoUpdate = shadowAuto; r.autoClear = autoClear; r.setRenderTarget(null); r.render(this.scene, cam); } catch { /* the view is going away */ }
+      try { restore(); r.shadowMap.autoUpdate = shadowAuto; r.autoClear = autoClear; r.setRenderTarget(null); r.render(this.scene, cam); } catch { /* the view is going away */ }
       return;
     }
     if (A.n < N) A.raf = requestAnimationFrame(() => this.aaStep());
@@ -1838,7 +1878,10 @@ export class Showroom extends Viewer {
     this.mirror = null;
     this.raf = 0;
     this.controls.autoRotateSpeed = 1.2;
-    this.controls.addEventListener('start', () => { if (this.spin) this.setSpin(false, true); });
+    this.controls.addEventListener('start', () => {
+      this.studio?.manual();
+      if (this.spin) this.setSpin(false, true);
+    });
     this.vis = () => {
       const ac = this.sirens.ac;                    // no siren tone from a page nobody is looking at
       if (ac) { if (document.visibilityState === 'hidden') ac.suspend().catch(() => {}); else if (this.sirens.osc) ac.resume().catch(() => {}); }
@@ -1847,6 +1890,7 @@ export class Showroom extends Viewer {
     document.addEventListener('visibilitychange', this.vis);
     // the dark studio disc gives way to the garage's own floor while the backdrop shows (the contact shadow stays)
     this.onBackdrop = on => { for (const c of this.floor.children) if (c.userData.sgDisc) c.visible = !on; };
+    this.studio = o.studioLayout?.(THREE, this);
     this.setQuality(this.quality);
   }
 
@@ -1977,7 +2021,11 @@ export class Showroom extends Viewer {
   bdPlace() {
     super.bdPlace();
     const r = this.bd.root, car = this.vehicle?.root;
-    if (!r || !car || this.bdSrc !== HALL_SRC) return;
+    if (!r || !car) return;
+    if (this.bdSrc !== HALL_SRC) {
+      this.studio?.room(r, this.home?.vehicleSize);
+      return;
+    }
     const size = new THREE.Box3().setFromObject(car, true).getSize(new THREE.Vector3());
     r.scale.setScalar(Math.max(1, Math.max(size.x, size.z) / 13, size.y / 4.6));
     r.updateMatrixWorld(true);
@@ -2085,7 +2133,8 @@ export class Showroom extends Viewer {
     this.stage();
     this.findSirens();
     this.tick();
-    for (const c of oldKids) disposeTree(c);
+    if (this.onDemand && oldKids.length) (this.retired ||= []).push(...oldKids);
+    else for (const c of oldKids) disposeTree(c);
     return car;
   }
   // EXPCODES' FORK: HIGH-QUALITY CARS. A car from the high-quality files on this PC (ui/mm-hq): the body, then each part's
@@ -2227,6 +2276,9 @@ export class Showroom extends Viewer {
     this.vehicle = {root: car, paint: ['#paint'], colour: null, hq: true};
     this.dress(car);
     this.filter(car);
+    // The full vehicle bounds are identical for framing, floor and sirens
+    // in this pose. The separate visible-parts camera fit remains unchanged.
+    let bounds;
     this.mmLookState = null;
     this.mmFitRims(car);
     this.mmFitWheels(car, look);
@@ -2238,19 +2290,20 @@ export class Showroom extends Viewer {
       this.resize();                    // the canvas may have just moved into a bigger host: frame on its real size
       // the files' pieces are skinned: their bone matrices exist only after a render, so the box came out wrong
       // (the camera ended straight over the roof). Pose them now, then frame
-      this.mmFrameHQ(car, wide);
+      bounds = this.mmFrameHQ(car, wide);
       // EXPCODES' FORK: the posed size is only right after the first drawing (it came out 2.5 times too close): framed again
       // then, unless the camera was zoomed or moved meanwhile (the spin only turns it around)
       const t0 = this.controls.target.clone(), d0 = this.camera.position.distanceTo(t0);
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (this.vehicle?.root !== car || this.controls.target.distanceTo(t0) > 1e-4 || Math.abs(this.camera.position.distanceTo(t0) - d0) > 1e-3) return;
-        this.mmFrameHQ(car, wide); this.stage(); this.render();
+        this.stage(this.mmFrameHQ(car, wide)); this.render();
       }));
     }
-    this.stage();
-    this.findSirens();
+    this.stage(bounds);
+    this.findSirens(bounds);
     this.tick();
-    for (const c of oldKids) disposeTree(c);
+    if (this.onDemand && oldKids.length) (this.retired ||= []).push(...oldKids);
+    else for (const c of oldKids) disposeTree(c);
     return car;
   }
   // EXPCODES' FORK: ONE-CLICK LOOKS ON A HIGH-QUALITY CAR. A look's parts (a helicopter's rocket pods, a police kit) come from
@@ -2376,18 +2429,19 @@ export class Showroom extends Viewer {
   mmFrameHQ(car, wide) {
     car.updateMatrixWorld(true);
     car.traverse(o => { if (o.isSkinnedMesh) o.skeleton.update(); });
-    this.frame();
-    if (wide) {                       // the studio: a little air around the car (it stood at under half the view's width at 1.4)
+    const bounds = this.frame();
+    if (wide && bounds) {              // the studio: a little air around the car (it stood at under half the view's width at 1.4)
       const off = this.camera.position.clone().sub(this.controls.target).multiplyScalar(1.02);
       this.camera.position.copy(this.controls.target).add(off);
       this.controls.update();
-      this.home = {target: this.controls.target.clone(), position: this.camera.position.clone()};
+      this.home.position.copy(this.camera.position);
     }
     // the garage room keeps the zoom limit it found first (4 before any car): this car's own limit from now on, or
     // the room pulls the camera in until it ends straight over the roof
     const far = Math.max(this.controls.maxDistance, this.home.position.distanceTo(this.home.target) * 1.6);
     this.controls.maxDistance = far;
     if (this.bd?.saved) this.bd.saved.far = far;
+    return bounds;
   }
   // EXPCODES' FORK: THE SAVE'S LOOK ON A HIGH-QUALITY CAR. Every vertex of these files names its paint zone (the alpha of its
   // _color_24 colour, 0-255). The car's data maps zones to regions (each part file may have its own map), and the
@@ -2448,8 +2502,8 @@ export class Showroom extends Viewer {
     const car = this.vehicle?.root;
     if (!car || !look) return;
     this.mmLookState = look;
-    const painted = new Set();
-    this.mmPaintLayers = null;
+    const painted = new Set(), targets = new Map();
+    this.mmPaintLayers = this.mmPaintTargets = null;
     this.mmLookRoot = car;
     const LAYER = {P: '7ed76b9f', S: '4c440679', T: 'a16130b6', Q: '70decfae', V: '13c5157c'};
     const lin = {}, colOf = k => {
@@ -2520,8 +2574,12 @@ export class Showroom extends Viewer {
     const decXf = dec ? [Number(dec.layout[1]) || 1, Number(dec.layout[2]) || 1, Number(dec.layout[3]) || 0, Number(dec.layout[4]) || 0] : [1, 1, 0, 0];
     car.traverse(o => {
       if (!o.isMesh || !o.geometry) return;
-      let asset = null, role = '';
-      for (let p = o; p; p = p.parent) { asset ||= p.userData.mmAsset || null; role ||= p.userData.sgRole || ''; }
+      let asset = null, role = '', visible = true;
+      for (let p = o; p; p = p.parent) {
+        asset ||= p.userData.mmAsset || null;
+        role ||= p.userData.sgRole || '';
+        if (p.visible === false) visible = false;
+      }
       const mats = [].concat(o.material);
       const layerOf = m => { const x = /^paint_([pstqv])/i.exec(matName(m)); return x ? LAYER[x[1].toUpperCase()] : null; };
       const meshLayer = LAYER[look.meshPaint?.[o.name]] || null;
@@ -2544,7 +2602,13 @@ export class Showroom extends Viewer {
         return;
       }
       if (!z && !rz && !mats.some(layerOf) && !meshLayer) return;
-      if (!o.userData.mmOwnGeo) { o.geometry = o.geometry.clone(); o.userData.mmOwnGeo = true; }   // the kept file's geometry stays as it is
+      if (!o.userData.mmOwnGeo) {
+        // BufferGeometry.clone shares userData. This copy owns its GPU
+        // buffers, so give it private flags without changing the cache entry.
+        o.geometry = o.geometry.clone();
+        o.geometry.userData = {...o.geometry.userData, sgCached: false, sgShell: false};
+        o.userData.mmOwnGeo = true;
+      }
       const g = o.geometry, n = g.getAttribute('position').count;
       const groups = g.groups.length ? g.groups : [{start: 0, count: g.index ? g.index.count : n, materialIndex: 0}];
       // each vertex's material (for its base colour and paint layer)
@@ -2554,7 +2618,8 @@ export class Showroom extends Viewer {
       // glass, trim, donor pieces and separately painted zones keep their own finish.
       const shellKey = look.shellFinish && role === 'body' && !rz && o.name.endsWith('@bodyshell')
         && mats.length === 1 && /^(?:paint_P|paint_P#paint)$/.test(matName(mats[0])) ? look.shellFinish : null;
-      const zones = zonesOf(asset);
+      const zones = zonesOf(asset), panel = o.name.split('@')[1] || '';
+      let lastKey, lastRegion;
       // A local colour preview has evidence only on native body paint with UV2.
       const receivesDecal = local ? role === 'body' && this.mmPatternSurface(o, dec)
         : dec?.group === 'livery.liveries.patterns' ? this.mmPatternSurface(o, dec)
@@ -2563,10 +2628,11 @@ export class Showroom extends Viewer {
       for (const m of mats) if (m && !m.userData.mmBase) m.userData.mmBase = m.color ? m.color.clone() : new THREE.Color(1, 1, 1);
       for (let i = 0; i < n; i++) {
         const m = mats[vm[i]] || mats[0];
-        let key = null;
+        let key = null, region = null;
         if (rz) key = rimKey[rz[i]];
         else if (z) {
-          const zi = Math.round((zw ? z.getW(i) : z.getZ(i)) * 255), region = zones[zi];
+          const zi = Math.round((zw ? z.getW(i) : z.getZ(i)) * 255);
+          region = zones[zi];
           key = region ? look.regions[region] ?? null : meshKey;
           if (receivesDecal && decZones.has(zi)) decw[i] = 1;
         }
@@ -2579,7 +2645,17 @@ export class Showroom extends Viewer {
         if (key != null && !colOf(key) && colOf(look.regions[key])) key = look.regions[key];
         let c = colOf(key) || colOf(native);
         c ||= m?.userData.mmBase || new THREE.Color(1, 1, 1);
-        if (key && m?.isMeshStandardMaterial) painted.add(key);
+        if (key && m?.isMeshStandardMaterial) {
+          painted.add(key);
+          // Record the resolved surface, not every possible paint assignment.
+          // Adjacent vertices normally share both values.
+          if (visible && m.visible !== false && (key !== lastKey || region !== lastRegion)) {
+            if (!targets.has(key)) targets.set(key, new Set());
+            targets.get(key).add((region || '') + '|' + panel);
+            lastKey = key;
+            lastRegion = region;
+          }
+        }
         cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
         const f = look.finishes?.[key];
         fin[i * 3] = Array.isArray(f) && Number.isFinite(f[0]) ? f[0] : -1;
@@ -2633,6 +2709,7 @@ export class Showroom extends Viewer {
       }
     });
     this.mmPaintLayers = Object.keys(LAYER).filter(l => painted.has(LAYER[l]));
+    this.mmPaintTargets = Object.fromEntries(Object.entries(LAYER).map(([l, k]) => [l, [...(targets.get(k) || [])]]));
     this.mmTints();
     // A refreshed look rebuilds material colours. Restore this car's showroom
     // level, including zero, on panes left free by the saved film.
@@ -3232,6 +3309,7 @@ export class Showroom extends Viewer {
         w.traverse(o => {
           if (!o.isMesh || o.isSkinnedMesh || !isTyre(o) || !shown(o, w) || !o.geometry?.attributes?.position) return;
           const g = o.geometry = o.geometry.clone(), at = g.attributes.position;
+          g.userData = {...g.userData, sgCached: false, sgShell: false};
           const to = M().multiplyMatrices(inv, o.matrixWorld), from = M().copy(to).invert();
           for (let i = 0; i < at.count; i++) {
             p.fromBufferAttribute(at, i).applyMatrix4(to);
@@ -3359,18 +3437,49 @@ export class Showroom extends Viewer {
     // bigger tyres than the car's own (a monster truck's on a Comet): the whole car goes up until they touch the ground
     if (Number.isFinite(ground) && Number.isFinite(low) && ground - low > 0.02) for (const o of objs) o.position.y += ground - low;
   }
+  // Width limits the distance between the two side panels. With the
+  // panels stacked, allow for the roof and the near wheels in perspective.
+  vehicleDistance(size) {
+    // Use the exterior lens even when resizing a wheel or cabin view.
+    const tangent = Math.tan(THREE.MathUtils.degToRad(this.studio?.exteriorFov || this.camera.fov) / 2);
+    const wide = this.studio?.wide, span = Math.max(size.x, size.z);
+    const margin = wide ? THREE.MathUtils.clamp(1.59 - .44 * this.camera.aspect, .79, .96) : .56;
+    const across = span * margin / (tangent * this.camera.aspect);
+    const height = size.y + span * Math.abs(this.view.y);
+    return Math.max(across, height * (wide ? .607 : .49) / tangent + span * .44, size.length() * .5);
+  }
+  refitVehicle() {
+    const home = this.home, distance = this.vehicleDistance(home.vehicleSize);
+    if (distance === home.fitDistance || !home.fitDistance) return;
+    // Scale both the current view and Reset by the same ratio. Do not
+    // traverse the mesh, reset a manual orbit or restart a paused spin.
+    const ratio = distance / home.fitDistance;
+    home.fitDistance = distance;
+    home.position.sub(home.target).multiplyScalar(ratio).add(home.target);
+    const c = this.controls;
+    if (!this.studio?.refit(ratio)) {
+      this.camera.position.sub(c.target).multiplyScalar(ratio).add(c.target);
+      c.minDistance *= ratio;
+    }
+    if (this.bd?.on && this.bd.saved) {
+      this.bd.saved.far *= ratio;
+      c.maxDistance = Math.min(this.bd.saved.far, Math.max(home.position.distanceTo(home.target) * 1.6, 4));
+    } else c.maxDistance *= ratio;
+    c.update();
+  }
   // a car fills more of a wide stage than a garment does: frame on its box, not its bounding sphere
   frame() {
+    this.studio?.restore();
     super.frame();
     const box = new THREE.Box3().setFromObject(this.root, true);
     if (box.isEmpty()) return;
-    const size = box.getSize(new THREE.Vector3()), fov = THREE.MathUtils.degToRad(this.camera.fov);
-    const need = Math.max(size.y * 0.5 / Math.tan(fov / 2), Math.max(size.x, size.z) * 0.5 / Math.tan(Math.atan(Math.tan(fov / 2) * this.camera.aspect))) * 1.12;
-    const off = this.camera.position.clone().sub(this.controls.target).setLength(Math.max(need, size.length() * 0.5));
+    const size = box.getSize(new THREE.Vector3()), fitDistance = this.vehicleDistance(size);
+    const off = this.camera.position.clone().sub(this.controls.target).setLength(fitDistance);
     this.camera.position.copy(this.controls.target).add(off);
     this.controls.update();
-    this.home = {target: this.controls.target.clone(), position: this.camera.position.clone()};
+    this.home = {target: this.controls.target.clone(), position: this.camera.position.clone(), vehicleSize: size, fitDistance};
     this.render();
+    return box;
   }
   // a single-file vehicle (GTA VI Explorer's) gets the same treatment; show() is for vehicles here
   async show(src, o) { return this.loadVehicle(src, o); }
@@ -3447,19 +3556,20 @@ export class Showroom extends Viewer {
   }
 
   // the floor: a contact shadow always; on the high-detail setting a dark floor that takes the shadow
-  stage() {
+  stage(bounds) {
     for (const c of [...this.floor.children]) { this.floor.remove(c); if (c !== this.mirror) { c.geometry?.dispose(); c.material?.dispose(); } }
     this.mirror = null;
     const car = this.vehicle?.root;
     if (!car) { this.render(); return; }
     car.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(car, true);
+    const box = bounds || new THREE.Box3().setFromObject(car, true);
     if (box.isEmpty()) return;
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), y = box.min.y;
     const blob = new THREE.Mesh(new THREE.PlaneGeometry(size.x * 1.5, size.z * 1.25),
       new THREE.MeshBasicMaterial({map: this.shadowTex, transparent: true, depthWrite: false, toneMapped: false}));
     blob.rotation.x = -Math.PI / 2; blob.position.set(c.x, y + 0.004, c.z); blob.renderOrder = 1;
     this.floor.add(blob);
+    this.studio?.contact(car, y, blob);
     if (car.userData.mmNeon?.length) this.floor.add(this.mmNeonPool(car, car.userData.mmNeon, y + 0.003, c, size));   // EXPCODES' FORK: neon
     if (this.key) {
       // the key light high and to the front left, wide enough not to throw hard edges
@@ -3497,13 +3607,13 @@ export class Showroom extends Viewer {
   // light bar lamps: the meshes of the files marked siren (the parts only this police or emergency configuration has)
   // that are lamps (see-through, emissive or named so), and any mesh or material named siren or light bar. Each takes
   // red or blue by its side of the car.
-  findSirens() {
+  findSirens(bounds) {
     const car = this.vehicle?.root, S = this.sirens;
     for (const l of S.lights) { l.parent?.remove(l); l.dispose?.(); }
     S.meshes = []; S.lights = [];
     if (!car) return;
     car.updateMatrixWorld(true);
-    const cbox = new THREE.Box3().setFromObject(car, true), cx = cbox.getCenter(new THREE.Vector3()).x;
+    const cbox = bounds || new THREE.Box3().setFromObject(car, true), cx = cbox.getCenter(new THREE.Vector3()).x;
     car.traverse(o => {
       if (!o.isMesh || !o.visible) return;
       let fileSiren = false;
@@ -3588,7 +3698,12 @@ export class Showroom extends Viewer {
       l.intensity = (steady || (phase % 2) === i) ? 4 : 0;
     });
   }
+  reset() {
+    this.studio?.restore(false);
+    super.reset();
+  }
   setSpin(on, byUser = false) {
+    if (on) this.studio?.restore(false);
     this.spin = !!on;
     this.controls.autoRotate = this.spin;
     if (byUser) this.host.dispatchEvent(new CustomEvent('sg-spin', {detail: this.spin}));
@@ -3806,6 +3921,7 @@ export class Showroom extends Viewer {
     return n > 0;
   }
   clear() {
+    this.mmLookRoot = this.mmLookState = null;
     if (this.sirens) this.setSirenAudio('off');
     if (this.mirror) { this.floor.remove(this.mirror); this.mirror = null; }
     for (const l of this.sirens?.lights || []) l.parent?.remove(l);
@@ -3820,9 +3936,11 @@ export class Showroom extends Viewer {
     document.removeEventListener('visibilitychange', this.vis);
     this.clear();
     for (const c of [...this.floor.children]) { this.floor.remove(c); c.geometry?.dispose(); c.material?.dispose(); }
+    if (this.retired?.length) for (const obj of this.retired.splice(0)) disposeTree(obj);
     this.shadowTex?.dispose(); this.fadeTex?.dispose();
     this.mmDecTex?.dispose(); this.mmDecLowerTex?.dispose();
     for (const t of this.mmPrTex?.values() || []) t?.dispose();   // EXPCODES' FORK: the print pictures (mmPrTexOf)
+    for (const t of this.mmSurfTex?.values() || []) t?.dispose?.();
     super.dispose();
   }
 }

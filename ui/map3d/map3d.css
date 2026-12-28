@@ -171,6 +171,12 @@
 .lm3 .lm3-floorbtn { color: var(--m-sky) !important; }
 .lm3 .lm3-floors { position: absolute; right: calc(100% + 12px); top: 0; min-width: 170px; padding: 6px; border-radius: 12px; background: var(--m-raised); border: 1px solid var(--m-line); box-shadow: var(--m-shadow); display: flex; flex-direction: column; gap: 2px; }
 .lm3 .lm3-floors[hidden] { display: none; }
+/* The rail is a scroll container, so an absolutely positioned flyout
+   outside its bounds is clipped and clicks land on the canvas underneath.
+   Expand the rail over the stage only while choosing a floor. */
+.lm3 .lm3-rail:has(.lm3-floors:not([hidden])) { justify-self: end; width: min(13rem,52cqi); }
+.lm3 .lm3-rail:has(.lm3-floors:not([hidden])) > :where(.lm3-compass, .lm3-seg, .lm3-tilts, .lm3-levels, .lm3-zoom, .lm3-home) { flex: none; }
+.lm3 .lm3-rail .lm3-floors { position: static; min-width: 0; box-shadow: none; }
 .lm3 .lm3-floors button { text-align: left; padding: 6px 10px; border-radius: 8px; border: 1px solid transparent; background: none; font-weight: 600; }
 .lm3 .lm3-floors button:hover { background: var(--m-over); }
 .lm3 .lm3-floors button[aria-pressed="true"] { border-color: var(--m-accent); background: var(--m-strong); }
@@ -265,3 +271,6 @@
 .lm3 .lm3-building-list button { justify-content: space-between; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .lm3 .lm3-building-list button span:last-child { white-space: nowrap; color: var(--m-dim); font-variant-numeric: tabular-nums; }
 .lm3 .lm3-building-count { margin-inline: auto; font-size: .9em; }
+
+/* The optional editor navigation never appears in standalone maps. */
+.lm3 .lm3-znav { display: none; }

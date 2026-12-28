@@ -22,7 +22,13 @@ Runtime data is under a separate GarageDevBuild user application-data folder (Ap
 
 ## Building and verification
 
-`.github/workflows/development-downloads.yml` is manual only. It builds on pinned native CI images for Windows, both Mac architectures and Linux, and runs the complete original suite, fork safety/distribution tests and UI JavaScript checks. Native builds start only after all three compatibility jobs pass. Each executable starts against fresh disposable data and exercises the real model endpoint and in-memory example/garage; example mutation and official-update installation must be refused. Windows also installs, runs and uninstalls its actual installer in CI. A failed gate does not produce an authorized public release.
+**Development downloads** is a manual workflow. Enter the exact build version and leave all four platforms selected for an ordinary release. Each platform runs its full source and fork suites independently. The shared editor check exercises the original and packaged UI in both designs. It can be retried without repeating the source suites.
+
+A native job starts when its own source suite and the shared editor check pass. It runs the requested upgrade and rollback checks on the same host as packaging. Keep upgrade tests enabled for distribution. Source-only runs never upload installers. Intel uses macOS 15 by default. The Intel source check can also use macOS 26. The Apple Silicon and Intel steps verify the machine and Python architecture.
+
+If one platform encounters a runner outage, retain the successful artifacts. Retry only failed jobs or select the affected platform on the same commit with the same version and verification settings. Check the actual results, revision, artifact digests and evidence for each target before signing. Fix shared failures before distribution. A skipped job or a missing package is never a pass.
+
+Each executable starts against fresh disposable data and exercises the real model endpoint and in-memory example/garage; example mutation and official-update installation must be refused. Windows also installs, runs and uninstalls its actual installer in CI. A failed gate does not produce an authorized public release.
 
 Build locally using Python 3.12, requirements.txt and requirements-build.txt, then `python fork/desktop/build.py --version 1.60.1-dev.2` on the target OS. Generated packages are under build_out/fork/release. Build overlays are deterministic, assert the upstream source they replace, and affect only a generated staging folder. No feature or engine source is rewritten. PyInstaller bundles the tracked engine/UI/vendor files and runtime dependencies; model packs, saves, config, relay credentials, local evidence and caches are excluded.
 

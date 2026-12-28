@@ -222,7 +222,26 @@ def test_upgrade_excludes_interrupted_build_from_spotlight(tmp_path, monkeypatch
     assert len(destinations) == 1 and not destinations[0].exists()
 
 
+@pytest.mark.parametrize('action', ['prepare', 'sign'])
+def test_missing_interface_checks_stop_before_creating_an_update(signed, tmp_path, monkeypatch, action):
+    _, payload, _ = signed
+    commit = 'a' * 40
+    record = dict(source='https://github.com/' + channel.REPO, version=NEW, sourceCommit=commit,
+                  official=False, packages=json.loads(payload[channel.INDEX])['packages'])
+    (tmp_path / 'BUILD-INFO.json').write_text(json.dumps(record))
+    monkeypatch.setattr(channel, 'TARGETS', {SYSTEM: channel.TARGETS[SYSTEM]})
+    request = Mock(side_effect=AssertionError('The approval prompt must not be reached'))
+    monkeypatch.setattr(signer, 'request_approval', request)
+    with pytest.raises(ValueError, match='compatibility'):
+        signer.process(tmp_path, NEW, commit, 'Reviewed notes',
+                       owner_app=(tmp_path / 'Sign Update.app' if action == 'sign' else None))
+    request.assert_not_called()
+    assert not (tmp_path / channel.INDEX).exists()
+
+
 def test_prepare_and_verify_owner_release(signed, tmp_path, monkeypatch):
+    check = Mock()
+    monkeypatch.setattr(signer.ui_compatibility, 'require_release', check)
     _, payload, seed = signed
     commit = 'a' * 40
     record = dict(source='https://github.com/' + channel.REPO, version=NEW, sourceCommit=commit,
@@ -231,6 +250,7 @@ def test_prepare_and_verify_owner_release(signed, tmp_path, monkeypatch):
     info.write_text(json.dumps(record))
     with pytest.raises(FileNotFoundError):
         signer.process(tmp_path, NEW, commit, 'Reviewed notes')
+    check.assert_called_once_with(tmp_path / 'paired-editor', commit, NEW)
     monkeypatch.setattr(channel, 'TARGETS', {SYSTEM: channel.TARGETS[SYSTEM]})
     signer.process(tmp_path, NEW, commit, 'Reviewed notes')
     with pytest.raises(FileExistsError):
@@ -238,7 +258,9 @@ def test_prepare_and_verify_owner_release(signed, tmp_path, monkeypatch):
     index = (tmp_path / channel.INDEX).read_bytes()
     signature = tmp_path / channel.SIGNATURE
     signature.write_bytes(up.ed25519.sign(seed, index))
+    check.reset_mock()
     signer.process(tmp_path, NEW, commit, 'Reviewed notes', verify=True)
+    check.assert_not_called()
     with pytest.raises(ValueError):
         signer.process(tmp_path, NEW, commit, 'Different notes', verify=True)
     signature.write_bytes(bytes(64))
@@ -247,6 +269,8 @@ def test_prepare_and_verify_owner_release(signed, tmp_path, monkeypatch):
 
 
 def test_one_prompt_release_retry_and_verify(signed, tmp_path, monkeypatch):
+    check = Mock()
+    monkeypatch.setattr(signer.ui_compatibility, 'require_release', check)
     _, payload, seed = signed
     commit = 'a' * 40
     record = dict(source='https://github.com/' + channel.REPO, version=NEW, sourceCommit=commit,
@@ -259,10 +283,11 @@ def test_one_prompt_release_retry_and_verify(signed, tmp_path, monkeypatch):
     target, sig = tmp_path / channel.INDEX, tmp_path / channel.SIGNATURE
 
     def sign():
-        signer.process(tmp_path, NEW, commit, 'Reviewed notes', owner_app=app)
+        signer.process(tmp_path, NEW, commit, 'Reviewed notes', owner_app=app, compatibility=tmp_path / 'reports')
 
     with pytest.raises(subprocess.CalledProcessError):
         sign()
+    check.assert_called_once_with(tmp_path / 'reports', commit, NEW)
     original = target.read_bytes()
     request.assert_called_once_with(app, target, NEW, original)
     assert not sig.exists()
@@ -492,3 +517,35 @@ def test_cleanup_rechecks_selection_and_retries_locked_files(signed, tmp_path, m
     assert prior.exists() and current.exists() and boot.active(home) == state
     manager._cleanup()
     assert current.exists() and not prior.exists()
+
+
+def test_explicit_partial_release(signed, tmp_path, monkeypatch):
+    gate = Mock()
+    monkeypatch.setattr(signer.ui_compatibility, 'require_release', gate)
+    _, payload, seed = signed
+    commit = 'a' * 40
+    record = dict(source='https://github.com/' + channel.REPO, version=NEW, sourceCommit=commit,
+                  official=False, packages=json.loads(payload[channel.INDEX])['packages'],
+                  tag='v' + NEW, updateTargets=[SYSTEM])
+    (tmp_path / 'BUILD-INFO.json').write_text(json.dumps(record))
+    for targets in (None, [], [SYSTEM, SYSTEM], ['unknown'], ['macos-arm64']):
+        with pytest.raises(ValueError):
+            signer.process(tmp_path, NEW, commit, 'Notes', targets=targets)
+    other = tmp_path / channel.package(NEW, 'macos-arm64')
+    other.write_bytes(b'unreviewed')
+    with pytest.raises(ValueError, match='outside'):
+        signer.process(tmp_path, NEW, commit, 'Notes', targets=[SYSTEM])
+    other.unlink()
+
+    def approve(app, target, version, index):
+        assert json.loads(index)['updateTargets'] == [SYSTEM]
+        (tmp_path / channel.SIGNATURE).write_bytes(up.ed25519.sign(seed, index))
+
+    monkeypatch.setattr(signer, 'request_approval', approve)
+    signer.process(tmp_path, NEW, commit, 'Notes', targets=[SYSTEM], owner_app=tmp_path)
+    gate.assert_called_with(tmp_path / 'paired-editor', commit, NEW)
+    for system in channel.TARGETS:
+        assert bool(list(channel.release_candidates([row()], OLD, system, True))) == (system == SYSTEM)
+    (tmp_path / NAME).unlink()
+    with pytest.raises(FileNotFoundError):
+        signer.process(tmp_path, NEW, commit, 'Notes', targets=[SYSTEM], verify=True)

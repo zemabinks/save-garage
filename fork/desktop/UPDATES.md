@@ -24,15 +24,22 @@ The first five development releases after 1.63.1-dev.1 also check for older inst
 
    Both release workflows use the fork's published development tags to set `legacyCleanup` in the packaged build record. Drafts, test runs, version gaps and individual users' update counts do not consume releases. Local test builds default to ordinary replacement. Before signing, check that all four targets have the expected value. If another release was published during packaging, recheck the count and rebuild if the flag would change.
 4. Check the actual release downloads, platform, source commit, provenance and build records independently before signing. Keep the existing source archive and verification assets. Copy the four release archives, `BUILD-INFO.json` and reviewed notes to offline staging. Confirm compatibility with the original launcher. If a launcher or storage migration is required, use a manual release and a new protocol. Never sign conflicting builds under the same version.
-5. On the owner’s Mac, use **Sign Update** for the reviewed release. Set `OWNER_APP` to the installed, trusted `Sign Update.app` outside the staging folder. The command creates the list, checks all four packages, opens the macOS approval prompt for this version and verifies the result. The owner checks the version and authenticates in macOS. No file selection is needed. Stop on any failure. A cancelled request can be retried with the same files. Use `verify` for an existing signature.
+5. Keep the matching paired-editor artifact in private staging. Set `UI_EVIDENCE` to the directory containing `ui-compatibility.json` and `paired-ui.json`. Both `prepare` and `sign` recheck the reports, the staged version, reviewed source record and integrated HGM history locally. The checkout needs the reviewed commit and the verified `upstream/main` tracking ref. If you omit `--compatibility`, both commands look in `$RELEASE/paired-editor`. Leave these reports out of the public downloads.
+6. On the owner’s Mac, use **Sign Update** for the reviewed release. Set `OWNER_APP` to the installed, trusted `Sign Update.app` outside the staging folder. The command creates the list, checks all four packages, opens the macOS approval prompt for this version and verifies the result. The owner checks the version and authenticates in macOS. No file selection is needed. Stop on any failure. A cancelled request can be retried with the same files. Use `verify` for an existing signature.
 
 ```sh
-python3 fork/desktop/sign_updates.py sign "$RELEASE" --owner-app "$OWNER_APP" --version "$VERSION" --commit "$REVIEWED_COMMIT" --notes "$NOTES"
+python3 fork/desktop/sign_updates.py sign "$RELEASE" --compatibility "$UI_EVIDENCE" --owner-app "$OWNER_APP" --version "$VERSION" --commit "$REVIEWED_COMMIT" --notes "$NOTES"
 ```
 
 If the companion is unavailable, the original **Update Setup** remains a fallback. Use `prepare` for a new list, choose the reviewed file in Update Setup and run `verify` with the same arguments. Both commands omit `--owner-app`. Never replace an existing signature or generate a new identity to resolve a Keychain prompt.
 
-6. Transfer only `GarageDevBuild-updates.json` and `GarageDevBuild-updates.json.sig` back to the draft as additional assets. Verify the draft bytes, signature, release tag and source again. Test an upgrade from the prior trusted build in isolation before authorized publication. Keep the last working release. The update signature authenticates the development channel. Apple notarization and Windows publisher signing require their own credentials.
+7. Transfer only `GarageDevBuild-updates.json` and `GarageDevBuild-updates.json.sig` back to the draft as additional assets. Verify the draft bytes, signature, release tag and source again. Test an upgrade from the prior trusted build in isolation before authorized publication. Keep the last working release. The update signature authenticates the development channel. Apple notarization and Windows publisher signing require their own credentials.
+
+## When a platform is delayed
+
+All four platforms remain the default. For an explicitly approved partial release, collect the same source, UI, native, upgrade, recovery and download checks for each included platform. Stop on any shared failure. Record the sorted target names in updateTargets in BUILD-INFO.json and include only their packages. Pass the same names to --targets when preparing, signing and verifying. The approval prompt lists the platforms. Devices without a matching archive keep their existing installation.
+
+List delayed platforms in the release notes and label any older download with its actual version. Keep signed manifests immutable. Use a newer development version for a later release that adds a delayed platform.
 
 ## Implementation and limits
 

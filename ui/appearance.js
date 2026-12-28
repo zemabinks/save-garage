@@ -394,6 +394,7 @@
     d.setAttribute('aria-labelledby', 'ap-title');
     d.setAttribute('aria-describedby', 'ap-lead');
     d.innerHTML = body();
+    if (window.SGZemaSettings) window.SGZemaSettings(d);
     d.addEventListener('change', function (e) {
       var t = e.target;
       if (t && t.name === 'ap-privacy') { window.SGPrivacy.change(t); return; }

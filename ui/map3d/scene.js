@@ -54,7 +54,7 @@ export async function createScene(stage, B, opts = {}) {
 
   // ----------------------------------------------------------------------------------------------------- the ground
   const maxTex = Math.min(renderer.capabilities.maxTextureSize, small ? 2048 : 3072);
-  const P = {game: null, land: null, roads: prepareRoads(B.world, g.x0, g.y1)};
+  const P = {game: null, land: null, ...opts.surface, roads: prepareRoads(B.world, g.x0, g.y1)};
   const lw = L.xMax - L.xMin, lh = L.yMax - L.yMin, bm = Math.max(lw, lh) / maxTex;
   const baseC = document.createElement('canvas');
   baseC.width = Math.round(lw / bm); baseC.height = Math.round(lh / bm);
@@ -953,8 +953,9 @@ export async function createScene(stage, B, opts = {}) {
     groundU.night.value = look.night ? 1 : 0;
     artOn = !!art && look.style === 'sat' && !look.night;
     updateZk();
-    paintBase().catch(e => console.warn('Map: the ground picture', e));
+    const terrain = paintBase().catch(e => console.warn('Map: the ground picture', e));
     request();
+    return terrain;
   }
   function setFlat(f) {
     flat = !!f;
@@ -988,10 +989,17 @@ export async function createScene(stage, B, opts = {}) {
     request();
   }
 
-  setLook({style: opts.look?.style || 'sat', night: !!opts.look?.night});
+  const firstLook = setLook({style: opts.look?.style || 'sat', night: !!opts.look?.night});
+  // On a direct 3D start the first frame may beat the terrain download.
+  // An unpainted canvas would turn the map and its sampled horizon black.
+  if (!painted) {
+    const ctx = baseC.getContext('2d');
+    ctx.fillStyle = backdrop(plook()).sea;
+    ctx.fillRect(0, 0, baseC.width, baseC.height);
+  }
   resize();
   return {
-    kind: '3d', canvas: renderer.domElement, VEX,
+    kind: '3d', canvas: renderer.domElement, VEX, firstLook,
     setCam, get cam() { return cam; }, setLook, setFlat, setLevel, setPlaces, setArt,
     setActive(on2) { renderer.domElement.hidden = !on2; active = on2; if (on2) { resize(); request(); } },
     updatePlaces(size) { if (size) mU.size.value = size; if (mState) mState.needsUpdate = true; redraw(); },

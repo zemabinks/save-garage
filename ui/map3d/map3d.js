@@ -236,16 +236,19 @@ export async function createMap3d(host, opts = {}) {
     if (scene3 || !gl) return scene3;
     try {
       const m = await importAgain('./scene.js');
-      scene3 = await m.createScene(stage, B, {...common, look});
+      scene3 = await m.createScene(stage, B, {...common, look, surface: flat2?.surface});
       scene3.setPlaces(PL, A, states); scene3.setArt(art); scene3.setLevel(level);
     } catch (e) { console.warn('Map: 3D is unavailable, showing the 2D map', e); scene3 = null; }
     return scene3;
   }
+  let firstFlatLook;
   async function get2d() {
     if (!flat2) {
       const f = await importAgain('./flat.js');
       flat2 = f.createFlat(stage, B, common);
-      flat2.setPlaces(PL, A, states); flat2.setLook(look); flat2.setArt(art); flat2.setLevel(level);
+      flat2.setPlaces(PL, A, states);
+      firstFlatLook = flat2.setLook(look).catch(() => say(t('The map couldn’t be loaded.')));
+      flat2.setArt(art); flat2.setLevel(level);
     }
     return flat2;
   }
@@ -259,7 +262,16 @@ export async function createMap3d(host, opts = {}) {
   use(is3d ? scene3 : await get2d());
   el.classList.toggle('is-flat-only', !gl);
   if (!gl) for (const b of $$('[data-dim="3d"], [data-dim2="3d"]')) b.title = t('This browser can’t show 3D maps, so only the 2D map is offered.');
-  $('.lm3-wait').hidden = true;
+  const curtain = $('.lm3-wait');
+  const firstLook = scene3?.firstLook || firstFlatLook;
+  if (firstLook && document.documentElement.dataset.design === 'zema') {
+    // The marker layer is ready before the terrain. Keep the existing
+    // loading view through the first terrain paint. Controls stay usable
+    // even if an image request stalls.
+    const reveal = () => { curtain.hidden = true; };
+    const limit = setTimeout(reveal, 2500);
+    firstLook.then(() => requestAnimationFrame(() => { clearTimeout(limit); reveal(); }));
+  } else curtain.hidden = true;
   artP.then(a => { art = a; for (const e of [scene3, flat2]) e?.setArt(a); el.classList.toggle('has-art', !!a); applyCam({...cam}); });
   async function onLost() {
     say(t('3D stopped working in this browser, so the 2D map is shown.'));
@@ -373,6 +385,7 @@ export async function createMap3d(host, opts = {}) {
     recluster();
     onFrame(true);
     floorsCheck();
+    zCardSide();
     writeHash();
     store.set('view', {cam, style: look.style, night: look.night, is3d, size: sizeKey, names});
   }
@@ -633,10 +646,19 @@ export async function createMap3d(host, opts = {}) {
       if (!$('.lm3-picker').hidden) { $('.lm3-picker').hidden = true; stage.focus(); e.preventDefault(); return; }
       if (!$('.lm3-results').hidden) { closeResults(); e.preventDefault(); return; }
       if (sel !== null || point) { closeCard(); stage.focus(); e.preventDefault(); return; }
+      if (zWide() && zExpanded()) {
+        zBrowse(false);
+        zToggle.focus({preventScroll: true});
+        e.preventDefault();
+        return;
+      }
       if ($('.lm3-panel').dataset.stop !== 'peek' && narrow()) { sheet('peek'); e.preventDefault(); }
       return;
     }
     if (inField || e.altKey || e.ctrlKey || e.metaKey) return;
+    // Enter belongs to a focused button or link. Only the map itself uses
+    // Enter to put the marker at the centre.
+    if (e.key === 'Enter' && e.target !== stage) return;
     if (e.target.closest('.lm3-card, .lm3-panel, .lm3-results') && !['/', '[', ']'].includes(e.key)) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, far = e.shiftKey ? 4 : 1, stepM = cam.dist * 0.12 * far;
     const b = cam.bearing * Math.PI / 180, move = (fx, fy) => { stop(); applyCam({...cam, x: cam.x + (fx * Math.cos(b) + fy * Math.sin(b)) * stepM, y: cam.y + (-fx * Math.sin(b) + fy * Math.cos(b)) * stepM}); };
@@ -648,7 +670,7 @@ export async function createMap3d(host, opts = {}) {
       r: () => is3d && applyCam({...cam, tilt: cam.tilt + 7}), f: () => (sel !== null ? toggleFound(sel) : is3d && applyCam({...cam, tilt: cam.tilt - 7})),
       n: () => fly({bearing: 0, tilt: 0}), t: () => cycleTilt(), h: () => fly(home()),
       1: () => setLevel('all'), 2: () => setLevel('above'), 3: () => setLevel('street'), 4: () => setLevel('below'),
-      '/': () => { $('.lm3-q').focus(); }, ']': () => stepUnfound(1), '[': () => stepUnfound(-1),
+      '/': () => { if (zWide()) zBrowse(true); $('.lm3-q').focus(); }, ']': () => stepUnfound(1), '[': () => stepUnfound(-1),
       Enter: () => { if (app && opts.onPick && e.target === stage) opts.onPick(cam.x, cam.y); },
     }[k];
     if (act) { e.preventDefault(); act(); }
@@ -695,12 +717,15 @@ export async function createMap3d(host, opts = {}) {
     floorsNear = best ? best.i : null;
     fb.hidden = floorsNear === null;
     if (floorsNear === null) { fl.hidden = true; fb.setAttribute('aria-expanded', 'false'); return; }
+    const focused = document.documentElement.dataset.design === 'zema' && fl.contains(document.activeElement)
+      ? document.activeElement.dataset.floor : null;
     const b = PL.interiors[floorsNear], items = [];
     for (let f = b[6] - 1; f >= 0; f--) {
       const L = floorLabel(b, f), label = L.n === null ? t(L.key) : t(L.key, L.n);
       items.push(`<button type="button" data-floor="${f}" aria-pressed="${typeof level === 'object' && level.inner === floorsNear && level.floor === f}">${esc(label)}</button>`);
     }
     fl.innerHTML = `<p class="lm3-ftitle"><span>${esc(t(INTERIOR_KIND[b[8]] || 'Interior'))}</span></p>` + items.join('');
+    if (focused != null) fl.querySelector('[data-floor="' + CSS.escape(focused) + '"]')?.focus({preventScroll: true});
   }
 
   // ------------------------------------------------------------------------------------------------- filters (tree)
@@ -718,10 +743,113 @@ export async function createMap3d(host, opts = {}) {
     const ex = extraCats();
     return ex.length ? [...B.places.groups, {id: '_tp', name: 'Teleport', cats: ex.map(c => c.id)}] : B.places.groups;
   }
+  // Wide Zema map. Shortcuts move to the real filters without changing their state.
+  const zNav = app ? document.createElement('div') : null;
+  const zToggle = app ? document.createElement('button') : null;
+  const zWide = () => document.documentElement.dataset.design === 'zema' && !!zNav?.getClientRects().length;
+  const zExpanded = () => zToggle?.getAttribute('aria-expanded') === 'true';
+
+  function zBrowse(open) {
+    if (!zNav) return;
+    if (!open) closeResults();
+    if (zExpanded() !== open) zToggle.setAttribute('aria-expanded', String(open));
+  }
+
+  if (zNav) {
+    const panel = $('.lm3-panel'), search = $('.lm3-search');
+    panel.id = 'lm3-filter-panel';
+    search.id = 'lm3-map-search';
+    zNav.className = 'lm3-znav';
+    zNav.setAttribute('role', 'group');
+    zNav.setAttribute('aria-label', t('Categories'));
+    zToggle.type = 'button';
+    zToggle.className = 'lm3-ztoggle';
+    zToggle.innerHTML = SVG.layers;
+    zToggle.title = t('Filters') + ' · ' + t('Search the map');
+    zToggle.setAttribute('aria-label', zToggle.title);
+    zToggle.setAttribute('aria-controls', search.id + ' ' + panel.id);
+    // Start the wide Zema map on its icon strip. A narrow map still uses
+    // the native sheet, and focusing a filter keeps it open across resizes.
+    zToggle.setAttribute('aria-expanded', String(document.documentElement.dataset.design !== 'zema'));
+    zToggle.addEventListener('click', () => {
+      zBrowse(!zExpanded());
+      (zExpanded() ? $('.lm3-q') : zToggle).focus({preventScroll: true});
+    });
+    zNav.append(zToggle);
+    $('.lm3-body').prepend(zNav);
+    // Keep the focused filter visible when a narrow host grows across the breakpoint.
+    for (const node of [panel, search]) node.addEventListener('focusin', () => zBrowse(true));
+  }
+
+  function zGroups() {
+    if (!zNav) return;
+    const groups = allGroups();
+    const old = [...zNav.querySelectorAll('[data-z-group]')];
+    const rebuild = old.length !== groups.length || groups.some((g, i) => old[i].dataset.zGroup !== g.id);
+    const focused = rebuild && old.find(b => b === document.activeElement);
+    if (rebuild) old.forEach(b => b.remove());
+    groups.forEach((g, i) => {
+      const b = rebuild ? document.createElement('button') : old[i];
+      if (rebuild) {
+        b.type = 'button';
+        b.dataset.zGroup = g.id;
+        b.addEventListener('click', () => {
+          closeResults();
+          zBrowse(true);
+          const selector = '[data-group="' + CSS.escape(g.id) + '"] .lm3-gname';
+          const group = $(selector);
+          if (group?.getAttribute('aria-expanded') === 'false') group.click();
+          // The native handler recreates the tree, including this group's button.
+          const target = $(selector);
+          target?.focus({preventScroll: true});
+          // Leave space for the newly revealed choices. Scrolling the
+          // whole page would also move the map and its other controls.
+          const pane = $('.lm3-pbody');
+          if (target && pane) {
+            const box = target.getBoundingClientRect(), bounds = pane.getBoundingClientRect();
+            if (box.top < bounds.top || box.bottom + 2 * box.height > bounds.bottom)
+              pane.scrollTop += box.top - bounds.top - 8;
+          }
+        });
+        zNav.append(b);
+      }
+      const cat = metaCat(g.cats[0]);
+      b.title = t(g.name);
+      b.setAttribute('aria-label', b.title);
+      b.dataset.state = groupState(g, on);
+      if (b.dataset.icon !== (cat?.icon || '')) {
+        b.dataset.icon = cat?.icon || '';
+        b.innerHTML = cat ? iconSvg(cat, 24, 'lm3-zglyph') : SVG.layers;
+      }
+    });
+    if (focused) {
+      const id = CSS.escape(focused.dataset.zGroup);
+      (zNav.querySelector('[data-z-group="' + id + '"]') || zToggle).focus({preventScroll: true});
+    }
+  }
+
+  // A tapped marker can already be in the card's column. Use the other side without
+  // moving the camera. The existing search flight ends in the centre.
+  function zCardSide(direct = false) {
+    if (sel === null || !zWide()) return;
+    const [x, , visible] = engine.project(PL.x[sel], PL.y[sel], PL.z[sel]);
+    const w = stage.getBoundingClientRect().width;
+    const logicalX = getComputedStyle(stage).direction === 'rtl' ? w - x : x;
+    const flip = visible && logicalX > w * .53;
+    if (direct && flip && zExpanded()) {
+      if (document.activeElement?.closest('.lm3-search,.lm3-panel')) stage.focus({preventScroll: true});
+      zBrowse(false);
+    }
+    $('.lm3-card').toggleAttribute('data-z-start', flip);
+  }
+
   function tree() {
     const C = counts(PL, found);
     const open = store.get('open', {});
-    $('.lm3-tree').innerHTML = allGroups().map(gr => {
+    const list = $('.lm3-tree'), active = document.activeElement;
+    const focused = document.documentElement.dataset.design === 'zema' && list.contains(active)
+      && ['data-cat-on', 'data-group-on', 'data-only'].find(name => active.hasAttribute(name));
+    list.innerHTML = allGroups().map(gr => {
       const st = groupState(gr, on), gc = C.group.get(gr.id) || {n: 0, found: 0};
       const n = gr.cats.reduce((a, id) => a + (metaCat(id)?.n || 0), 0);
       const rows = gr.cats.map(id => {
@@ -742,6 +870,10 @@ export async function createMap3d(host, opts = {}) {
     for (const gr of allGroups()) { const i = el.querySelector(`[data-group-on="${CSS.escape(gr.id)}"]`); if (i) i.indeterminate = groupState(gr, on) === 'mixed'; }
     const shown = [...on].reduce((a, id) => a + (metaCat(id)?.n || 0), 0);
     $('.lm3-shown').textContent = t('{0} shown', nf.format(shown));
+    zGroups();
+    // Rebuilding the filter tree removes the original checkbox or Only
+    // button. Keep keyboard navigation on the equivalent live control.
+    if (focused) list.querySelector(`[${focused}="${CSS.escape(active.getAttribute(focused))}"]`)?.focus({preventScroll: true});
   }
   async function setOn(next, why) {
     on = new Set(next);
@@ -764,14 +896,21 @@ export async function createMap3d(host, opts = {}) {
     const id = PL.ids[g];
     if (found.has(id)) found.delete(id); else found.add(id);
     saveFound(); updateStates(); tree();
-    if (sel === g) card();
+    if (sel === g) {
+      const focused = document.activeElement === $('.lm3-card [data-act="found"]');
+      card();
+      if (focused) $('.lm3-card [data-act="found"]')?.focus({preventScroll: true});
+    }
     say(found.has(id) ? t('Marked as found.') : t('Marked as not found.'));
   }
   function stepUnfound(dir) {
     if (sel === null) return;
     const g = nextUnfound(PL, sel, dir, found);
     if (g === null) { say(t('All of this category are found.')); return; }
+    const active = document.activeElement;
+    const action = document.documentElement.dataset.design === 'zema' && active?.closest('.lm3-card') && active.dataset.act;
     choose(g, {fly: true});
+    if (action === 'prev' || action === 'next') $('.lm3-card [data-act="' + action + '"]')?.focus({preventScroll: true});
   }
 
   // ------------------------------------------------------------------------------------------------------ the card
@@ -802,6 +941,8 @@ export async function createMap3d(host, opts = {}) {
     updateStates();
     if (o.fly) fly({x: PL.x[g], y: PL.y[g], dist: Math.min(cam.dist, 900)});
     card();
+    if (o.fly) $('.lm3-card').removeAttribute('data-z-start');
+    else zCardSide(true);
     say(placeText(PL, g).title + ', ' + c.name);
     writeHash();
   }
@@ -849,6 +990,7 @@ export async function createMap3d(host, opts = {}) {
   }
   function showPoint(p) {
     sel = null; point = p;
+    $('.lm3-card').removeAttribute('data-z-start');
     const cd = $('.lm3-card'), c = engine.cell?.(p.x, p.y);
     cd.innerHTML = `<div class="lm3-chead"><span class="lm3-pdot"></span><div class="lm3-ctitle"><h3>${esc(t('A point on the map'))}</h3>
         <p class="lm3-cpath" data-no-i18n>${esc(placeName(p.x, p.y))}</p></div>
@@ -1064,6 +1206,7 @@ export async function createMap3d(host, opts = {}) {
     }
     if (a === 'read-found' && opts.readFound) {
       const note = $('.lm3-pnote');
+      const focused = document.documentElement.dataset.design === 'zema' && document.activeElement === b;
       b.disabled = true; note.textContent = t('Reading your save…');
       try {
         const ids = await opts.readFound(B.places);
@@ -1072,7 +1215,10 @@ export async function createMap3d(host, opts = {}) {
         saveFound(); updateStates(); tree(); if (sel !== null) card();
         note.textContent = ids?.size ? t('{0} places ticked from your save ({1} new). Only hoops, gold doubloons and the bridge and knife flight stunts can be read so far.', ids.size, k)
           : t('Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).');
-      } catch (err) { note.textContent = t('Your save couldn’t be read.'); console.warn(err); } finally { b.disabled = false; }
+      } catch (err) { note.textContent = t('Your save couldn’t be read.'); console.warn(err); } finally {
+        b.disabled = false;
+        if (focused && document.activeElement === document.body && b.isConnected) b.focus({preventScroll: true});
+      }
       return;
     }
     if (a === 'export') {
@@ -1102,6 +1248,7 @@ export async function createMap3d(host, opts = {}) {
       if (!s) { note.textContent = t('That file isn’t map progress from Save Garage.'); return; }
       for (const id of s) found.add(id);
       saveFound(); updateStates(); tree();
+      if (sel !== null) card();
       note.textContent = t('{0} found places loaded.', s.size);
     }
   });
@@ -1180,8 +1327,9 @@ export async function createMap3d(host, opts = {}) {
   function toggleHelp(force) {
     const hp = $('.lm3-help'), open = force ?? hp.hidden;
     hp.hidden = !open;
-    $('[data-act="help"]').setAttribute('aria-expanded', String(open));
-    if (!open) return;
+    const trigger = $('.lm3-top [data-act="help"]');
+    trigger.setAttribute('aria-expanded', String(open));
+    if (!open) { trigger.focus({preventScroll: true}); return; }
     const row = (k, v) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`;
     hp.innerHTML = `<div class="lm3-hhead"><h3>${esc(t('How to use the map'))}</h3><button type="button" class="lm3-icon" data-act="help" aria-label="${esc(t('Close'))}">${SVG.x}</button></div>
       <table><tbody>
@@ -1197,10 +1345,18 @@ export async function createMap3d(host, opts = {}) {
       <div class="lm3-prow"><span class="lm3-plabel">${esc(t('Place size'))}</span>${['s', 'm', 'l'].map(k => `<button type="button" class="lm3-chip" data-size="${k}" aria-pressed="${k === sizeKey}">${esc({s: t('Small'), m: t('Medium'), l: t('Large')}[k])}</button>`).join('')}</div>
       <label class="lm3-prow"><input type="checkbox" data-names ${names ? 'checked' : ''}> <span>${esc(t('Place names'))}</span></label>
       ${app ? `<p class="lm3-pnote">${esc(t('Click the map where you want to be to place the Teleport marker, or pick a place and use Teleport here. With the keyboard, move the map and press Enter to place it at the middle.'))}</p>` : ''}`;
+    hp.scrollTop = 0;
+    hp.querySelector('[data-act="help"]').focus({preventScroll: true});
   }
   el.addEventListener('click', e => {
     const s = e.target.closest('[data-size]');
-    if (s) { sizeKey = s.dataset.size; updateStates(); toggleHelp(true); onRest(); }
+    if (!s) return;
+    // Keep the real button and help scroll position so the next Escape
+    // stays in the map, even when the editor has its own Back shortcut.
+    sizeKey = s.dataset.size;
+    for (const b of el.querySelectorAll('.lm3-help [data-size]')) b.setAttribute('aria-pressed', String(b === s));
+    updateStates();
+    onRest();
   });
   el.addEventListener('change', e => { if (e.target.dataset.names !== undefined) { names = e.target.checked; onFrame(); engine.request(); onRest(); } });
 
@@ -1232,7 +1388,7 @@ export async function createMap3d(host, opts = {}) {
     setMarker(m) { pin = m ? {...m, z: m.z ?? engine.heightAt(m.x, m.y)} : null; onFrame(); },
     setNow(p) { const had = !!nowP; nowP = p ? {...p, z: (p.z ?? 1) - 1.5} : null; if (had !== !!nowP) tree(); onFrame(); },
     setSpots,
-    setFound(set) { found = new Set(set); saveFound(); updateStates(); tree(); },
+    setFound(set) { found = new Set(set); saveFound(); updateStates(); tree(); if (sel !== null) card(); },
     get found() { return new Set(found); },
     select(id) { if (PL.byId.has(id)) choose(PL.byId.get(id), {fly: true}); },
     view(kind) {

@@ -37,7 +37,7 @@ export const NAME = 'builder';
 export const LANE = 'E';
 // the actions apply() takes ({type, who?, ...}); CONTRACT.md lists their fields. 'untested' {on} and 'acknowledge' {on}
 // are the character's experimental options (the engine's allowUntested and acknowledgeUnverified)
-export const ACTIONS = Object.freeze(['wear', 'remove', 'state', 'hide', 'pin', 'clear', 'load', 'slot', 'label', 'allow', 'untested', 'acknowledge']);
+export const ACTIONS = Object.freeze(['wear', 'remove', 'state', 'hide', 'pin', 'clear', 'load', 'slot', 'label', 'allow', 'untested', 'acknowledge', 'colour']);
 // a piece's status words (tile marks, chips, the footer count)
 export const STATUS = Object.freeze(['safe', 'added', 'experimental', 'refused', 'unknown']);
 
@@ -87,6 +87,7 @@ export function create(ctx = {}) {
   const tt = (s, ...a) => { const f = fill(s, a); try { const x = typeof host.T === 'function' ? host.T(f) : f; return x == null ? f : String(x); } catch { return f; } };
   const offs = [];
   let moreOpen = false;                           // "Problems and options" opened (1.60.0: folded until opened)
+  let shapeRequest = null;
   let diffOpen = false;                           // the comparison's lists opened
   let focusId = null;                             // the chip last focused (the strip's one Tab stop)
   let langWas = null;                             // the page language the strip was drawn in ("Style n" is put in it here)
@@ -530,6 +531,17 @@ export function create(ctx = {}) {
         label = 'Put on'; note = said(w, [a.id], off, kept); toast = off.length > 0;
         break;
       }
+      case 'colour': {
+        // A swatch is an explicit choice of another item from this family,
+        // never permission to force a kit or change any other slot.
+        const to = a.to;
+        if (!has(a.id) || has(to) || !variants(a.id, w).some(it => it.id === to)) return false;
+        next = {...o, pieces: one(a.id, p => ({
+          id: to, state: p.state && wearStates({id: to}, w).includes(p.state) ? p.state : null
+        }))};
+        label = 'Changed an option';
+        break;
+      }
       case 'remove':
         if (!has(a.id)) return false;
         next = {...o, pieces: ps.filter(p => p.id !== a.id)}; label = 'Took off'; note = said(w, [], [a.id], []);
@@ -890,6 +902,94 @@ export function create(ctx = {}) {
       <ul class="wdx-chips" data-wdx-chips>${chips}</ul>
       ${det}${df.panel}${more}`;
   }
+  function variants(id, w) {
+    const piece = item(id, w);
+    if (!piece?.model || !piece.slot || !Array.isArray(piece.colours)) return [];
+    return piece.colours.map(k => HEX8.test(k) && item(k, w)).filter(it => it && it.model === piece.model &&
+      it.slot === piece.slot && it.part === piece.part && /^#[\da-f]{6}$/i.test(it.colour?.rgb));
+  }
+  // Keep the original chip, disclosure, scroll position and keyboard target
+  // mounted when switching between the horizontal dock and the wide rail.
+  function swatches() {
+    if (disposed || !el?.querySelectorAll) return;
+    const studio = el.closest?.(':root[data-z-outfit=studio] .wdx-shell:not([data-wdx-quick=true])');
+    const w = who_();
+    const head = el.querySelector('.wdx-wear-head'), tools = el.querySelector('.wdx-z-styles');
+    if (head && studio && !tools) {
+      const poses = host.previewShapes?.(w) || [];
+      if (poses.length) {
+        const selected = ctx.viewer?.shape?.(w) || '';
+        head.querySelector('.wdx-wear-n')?.insertAdjacentHTML('afterend',
+          `<label class="wdx-z-shape"><span>${ic('user')}<span>Body shape</span></span>
+          <select data-wdx-b="shape" aria-describedby="wdx-z-purpose"><option value="">Story default</option>
+          ${poses.map(([k, l]) => `<option value="${esc(k)}" ${selected === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          </label><span id="wdx-z-purpose">Preview only</span>`);
+      }
+      head.insertAdjacentHTML('afterend', `<div class="wdx-z-styles" role="group" aria-labelledby="wdx-z-options">
+        <h4 id="wdx-z-options">Surprise me</h4>
+        <button type="button" class="btn small" data-wdx-b="calm" title="Same colour family">${ic('sun-moon')}<span>Calm</span></button>
+        <button type="button" class="btn small" data-wdx-b="wild" title="Randomise">${ic('sparkles')}<span>Wild</span></button>
+        <button type="button" class="btn small" data-wdx-b="colours-only">${ic('palette')}<span>Only colours</span></button>
+      </div>`);
+    } else if (!studio && tools) {
+      const pick = head?.querySelector('.wdx-z-shape');
+      if (tools.contains(document.activeElement) || pick?.contains(document.activeElement)) {
+        (el.querySelector('.wdx-chip-main') || head?.querySelector('[data-wdx-b="clear"]'))?.focus({preventScroll: true});
+      }
+      tools.remove();
+      pick?.remove();
+      head?.querySelector('#wdx-z-purpose')?.remove();
+    }
+    for (const li of el.querySelectorAll('[data-wdx-piece]')) {
+      const old = li.querySelector('.wdx-z-colours');
+      if (!studio) {
+        if (old?.contains(document.activeElement)) li.querySelector('.wdx-chip-main')?.focus({preventScroll: true});
+        old?.remove();
+        continue;
+      }
+      if (old) continue;
+      const id = li.dataset.wdxPiece, choices = variants(id, w), active = choices.find(it => it.id === id);
+      if (!active) continue;
+      const label = nameOf(id, w);
+      const group = document.createElement('div');
+      group.className = 'wdx-z-colours';
+      group.dataset.noI18n = '';
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', label);
+      const more = choices.length > 6, many = choices.length > 1;
+      const shown = more ? choices.filter(it => it !== active).slice(0, 4).concat(active) : choices;
+      for (const it of choices) {
+        const current = it.id === id;
+        const b = document.createElement(many ? 'button' : 'span');
+        b.className = 'wdx-z-colour';
+        b.style.setProperty('--swatch', it.colour.rgb);
+        b.title = [label, it.colour.name || it.colour.rgb].join(' · ');
+        b.hidden = !shown.includes(it);
+        if (many) {
+          b.type = 'button'; b.dataset.wdxB = 'colour'; b.dataset.wdxId = id; b.dataset.wdxState = it.id;
+          b.tabIndex = current ? 0 : -1;
+          b.setAttribute('aria-pressed', String(current));
+          b.setAttribute('aria-label', b.title);
+        }
+        group.append(b);
+      }
+      if (more) {
+        const expand = document.createElement('button');
+        expand.type = 'button'; expand.className = 'wdx-z-more';
+        expand.dataset.wdxB = 'colours'; expand.dataset.wdxId = id;
+        expand.setAttribute('aria-expanded', 'false');
+        expand.textContent = '+' + (choices.length - shown.length);
+        expand.title = label;
+        group.append(expand);
+      } else if (active.colour.name) {
+        const name = document.createElement('span');
+        name.className = 'wdx-z-tone';
+        name.textContent = active.colour.name;
+        group.append(name);
+      }
+      li.append(group);
+    }
+  }
   function render() {
     if (!el || disposed || !store) return;
     const box = el.querySelector('[data-wdx-wear]');
@@ -905,6 +1005,7 @@ export function create(ctx = {}) {
       const o = pics.get(li.dataset.wdxPiece), n = li.querySelector('.wdx-chip-pic');
       if (o && n && typeof n.replaceWith === 'function' && o.outerHTML === n.outerHTML) n.replaceWith(o);
     }
+    swatches();
     if (keep?.b) {
       const q = `[data-wdx-b="${keep.b}"]${keep.id ? `[data-wdx-id="${keep.id}"]` : ''}${keep.s ? `[data-wdx-state="${keep.s}"]` : ''}`;
       (box.querySelector(q) || (keep.id ? box.querySelector(`[data-wdx-b="select"][data-wdx-id="${keep.id}"]`) : null) || (keep.b === 'off' ? box.querySelector('[data-wdx-b="select"]') : null))?.focus({preventScroll: true});
@@ -922,6 +1023,28 @@ export function create(ctx = {}) {
     if (k === 'more') { moreOpen = !moreOpen; render(); return; }
     if (k === 'diff') { diffOpen = !diffOpen; render(); return; }
     if (k === 'unselect') { focusId = id || focusId; select(null); return; }
+    if (k === 'calm' || k === 'wild' || k === 'colours-only') {
+      ctx.looks?.surprise?.(k === 'colours-only' ? 'colours' : k);
+      return;
+    }
+    if (k === 'colours') {
+      const group = b.parentElement, opening = b.getAttribute('aria-expanded') !== 'true';
+      const extra = [...group.querySelectorAll('[data-wdx-b="colour"][aria-pressed=false]')].slice(4);
+      for (const x of extra) x.hidden = !opening;
+      b.setAttribute('aria-expanded', String(opening));
+      b.textContent = opening ? '−' : '+' + extra.length;
+      if (opening) extra[0]?.focus();
+      return;
+    }
+    if (k === 'colour') {
+      const to = b.dataset.wdxState, selected = store.get().selected === id;
+      if (apply({type: k, id, to})) {
+        if (focusId === id) focusId = to;
+        if (selected) { store.set({selected: to}); bus?.emit('item:select', {id: to}); }
+        el.querySelector(`[data-wdx-b="colour"][data-wdx-id="${to}"][aria-pressed=true]`)?.focus({preventScroll: true});
+      }
+      return;
+    }
     if (k === 'select') { focusId = id; select(id); }
     else if (k === 'fav' || k === 'fav-sel') toggleFav(id);
     else if (k === 'off') apply({type: 'remove', id});
@@ -940,6 +1063,19 @@ export function create(ctx = {}) {
     const b = e.target.closest?.('[data-wdx-b]');
     if (!b || !el?.contains(b)) return;
     const k = b.dataset.wdxB;
+    if (k === 'shape') {
+      const requested = b.value, viewer = ctx.viewer, w = who_();
+      if (!viewer?.previewShape || (requested && !host.previewShapes?.(w)?.some(x => x[0] === requested))) return;
+      b.setAttribute('aria-busy', 'true');
+      const job = shapeRequest = {};
+      viewer.previewShape(requested, w).catch(() => false).then(ok => {
+        if (job !== shapeRequest || disposed || w !== who_()) return;
+        const current = el.querySelector('[data-wdx-b="shape"]');
+        if (current) { current.value = viewer.shape(w); current.removeAttribute('aria-busy'); }
+        bus?.emit(ok ? 'announce' : 'toast', {text: ok ? 'Preview only' : 'The 3D preview is unavailable.'});
+      });
+      return;
+    }
     if (k === 'slot') apply({type: 'slot', slot: b.value || null});
     else if (k === 'sw-allow') apply({type: 'allow', on: b.checked});
     else if (k === 'sw-untested') apply({type: 'untested', on: b.checked});
@@ -955,6 +1091,17 @@ export function create(ctx = {}) {
       el.querySelector(`[data-wdx-b="select"][data-wdx-id="${id}"]`)?.focus({preventScroll: true});
       return;
     }
+    const swatch = e.target.closest?.('[data-wdx-b="colour"]');
+    if (swatch && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const buttons = [...swatch.parentElement.querySelectorAll('[data-wdx-b="colour"]:not([hidden])')];
+      const index = buttons.indexOf(swatch), forward = getComputedStyle(swatch).direction === 'rtl' ? -1 : 1;
+      const next = {Home: 0, End: buttons.length - 1, ArrowLeft: index - forward, ArrowRight: index + forward}[e.key];
+      if (Number.isInteger(next)) {
+        e.preventDefault();
+        buttons[(next + buttons.length) % buttons.length]?.focus();
+      }
+      return;
+    }
     const b = e.target.closest?.('[data-wdx-b="select"]');
     if (!b || !el?.contains(b) || e.ctrlKey || e.metaKey || e.altKey) return;
     const all = [...el.querySelectorAll('[data-wdx-b="select"]')], i = all.indexOf(b);
@@ -962,6 +1109,8 @@ export function create(ctx = {}) {
     let to = -1;
     if (e.key === 'ArrowRight') to = rtl ? i - 1 : i + 1;
     else if (e.key === 'ArrowLeft') to = rtl ? i + 1 : i - 1;
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') &&
+      el.closest?.(':root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-quick=true])')) to = i + (e.key === 'ArrowDown' ? 1 : -1);
     else if (e.key === 'Home') to = 0;
     else if (e.key === 'End') to = all.length - 1;
     else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -1000,6 +1149,13 @@ export function create(ctx = {}) {
       el.addEventListener('change', onChange);
       el.addEventListener('keydown', onKey);
       el.addEventListener('focusin', onFocus);
+      if (typeof MutationObserver === 'function' && el.ownerDocument?.documentElement) {
+        const observer = new MutationObserver(swatches);
+        observer.observe(el.ownerDocument.documentElement, {attributes: true, attributeFilter: ['data-z-outfit']});
+        const shell = el.closest?.('.wdx-shell');
+        if (shell) observer.observe(shell, {attributes: true, attributeFilter: ['data-wdx-quick']});
+        offs.push(() => observer.disconnect());
+      }
       offs.push(() => { el?.removeEventListener('click', onClick); el?.removeEventListener('change', onChange); el?.removeEventListener('keydown', onKey); el?.removeEventListener('focusin', onFocus); });
     }
     if (bus) {
@@ -1034,5 +1190,5 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-wear]')?.remove?.();
     el = null;
   }
-  return {mount, apply, undo, redo, diff, target, status, check, stage, blockers, dispose};
+  return {mount, apply, undo, redo, diff, target, status, check, stage, blockers, wearStates, refresh: render, dispose};
 }

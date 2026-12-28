@@ -90,7 +90,12 @@ const geFinishUi = (file, c, st) => c.kind === 'car' ? `<h4 class="st-gh">Paint 
 // the Mod shop's own sections: Force any part and Parts from other cars, as the page has them
 eval(take('  function geForceCtl(file, car, live) {', "  // EXPCODES' FORK: Merge Cars, the Garage tab beside"));
 const gePsSection = (s, c) => `<section class="ge-sec ge-ps"><button type="button" class="btn small" data-act="ge-ps-open">Show parts from other cars</button></section>`;
-eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') + take('  function geAct(b) {', '  function geKey(e) {') + `
+let focused;
+const tab = {hasAttribute: key => key === 'data-z-mirrored', focus() { focused = 'original'; }};
+document.getElementById = id => id.startsWith('z-ga-tab-')
+  ? {zSource: tab, focus() { focused = id; }, scrollIntoView() {}} : tab;
+eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') + take('  function geAct(b) {', '  function geKey(e) {') +
+  take('  function focusSubtab(id) {', '  function gaRender(anchor) {') + `
   const s = {file: 'f'};
   // the way in: a car's Car Editor Studio button (the Mod shop's of before) opens the studio on that car, from Your garages
   geAct({dataset: {act: 'ge-open', car: 'v:00000001'}});
@@ -196,7 +201,9 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
 
   // the way out: Done goes back to Your garages; to the car's trunk, the Trunks tab
   stAct({dataset: {act: 'st-exit'}}); assert.equal(ST.on, false); assert.equal(S.ga.sub, 'mine');
+  assert.equal(focused, 'z-ga-tab-mine');
   geAct({dataset: {act: 'ge-open', car: 'v:00000001'}}); stAct({dataset: {act: 'st-exit', to: 'trunks'}}); assert.equal(S.ga.sub, 'trunks');
+  assert.equal(focused, 'z-ga-tab-trunks');
   console.log('ok');
 `);
 """

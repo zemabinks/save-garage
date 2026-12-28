@@ -162,7 +162,9 @@ body.st-open { overflow: hidden; }
 /* the list: rows in as many columns as fit; headings, notes, cards and the Mod shop's sections across all of them */
 .st-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sg-space-1) var(--sg-space-3) var(--sg-space-4); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
   align-content: start; grid-auto-rows: max-content; gap: .35rem .4rem; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .14) transparent; }
-.st-list > :not(.st-row):not(.st-opt) { grid-column: 1 / -1; }
+.st-list > :not(.st-row):not(.st-opt):not(.st-choice) { grid-column: 1 / -1; }
+.st-choice { display: flex; align-items: stretch; min-width: 0; gap: .15rem; }
+.st-choice > .st-opt { flex: 1 1 auto; width: auto; }
 .st-gh { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem var(--sg-space-2); margin: var(--sg-space-3) 0 .15rem; font: 700 var(--sg-text-small)/1.3 var(--sg-font-text); color: var(--sg-text-1); }
 .st-gh:first-child { margin-top: var(--sg-space-1); }
 .st-gh .risk, .st-top .risk { font-size: .75rem; }
@@ -298,6 +300,16 @@ body.st-open #toast { z-index: 960; }
 .st-rz-host { position: absolute; inset: 0; }
 .st-rz-host .m3d-canvas, .st-rz-host canvas { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0 !important; }
 .st-rz-host button { display: none !important; }
+/* Keep the renderer measurable. A previous roll must never accept picks during a change. */
+.st-rz-host:not([data-preview="ready"]) { visibility: hidden; pointer-events: none; }
+.st-rz-status {
+  position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column;
+  align-items: center; justify-content: safe center; gap: .6rem; padding: .5rem;
+  color: var(--sg-text-1); text-align: center;
+}
+.st-rz-status [data-rz-retry][hidden],
+.st-rz-host[data-preview="ready"] + .st-rz-status,
+.st-rz-host:not([data-preview="ready"]) ~ .st-rz-cap { display: none; }
 .st-rz-cap { position: absolute; inset-inline: 0; bottom: 0; padding: .35rem .6rem; background: rgb(13 12 32 / .72); color: var(--sg-text-1); font-size: var(--sg-text-label);
   font-weight: 650; pointer-events: none; }
 .st-basic { position: absolute; inset-inline-end: var(--sg-space-3); bottom: calc(var(--sg-space-3) + 3rem); z-index: 2; margin: 0; max-width: min(24rem, 60%); padding: .35rem .7rem;
@@ -388,7 +400,9 @@ body.st-open #toast { z-index: 960; }
   color: var(--sg-text-3); font-size: 1rem; line-height: 1; cursor: pointer; }
 .st-fav:hover { color: var(--sg-sun-gold); background: rgb(255 255 255 / .06); }
 .st-fav.is-on { color: var(--sg-sun-gold); }
-.st-fav + .st-check { margin-inline-start: .15rem; }
+.st button.st-fav { border: 0; padding: 0; background: transparent; height: auto; width: 2rem; }
+.st button.st-fav:enabled:is(:hover, :focus-visible) { color: var(--sg-sun-gold); background: var(--sg-surface-2); }
+.st button.st-fav:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
 .st-fav-box { grid-column: 1 / -1; margin-bottom: var(--sg-space-2); }
 
 /* COLOURS as a grid of round swatches, as the Garage's; the colour beside a list's name; the colour the pointer tries */

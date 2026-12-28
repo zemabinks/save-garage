@@ -90,6 +90,7 @@ class El {
   querySelector(sel) { for (const e of this.all()) if (e.matches(sel)) return e; return null; }
   querySelectorAll(sel) { return [...this.all()].filter(e => e.matches(sel)); }
   addEventListener(t, f) { (this.listeners[t] ||= []).push(f); } removeEventListener(t, f) { this.listeners[t] = (this.listeners[t] || []).filter(x => x !== f); }
+  contains(other) { return this === other || this.children.some(c => c.contains(other)); }
   focus() { globalThis.__focus = this; } showModal() { this.attrs.open = ''; } close() { delete this.attrs.open; }
   remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(c => c !== this); this.parentNode = null; }
   append(...els) { for (const e of els) { e.parentNode = this; this.children.push(e); } }
@@ -175,6 +176,36 @@ const out = {};
 I.unmount();
 out.after = root.children.length;
 console.log(JSON.stringify(out));''' % (json.dumps((WD / 'index.js').as_uri()), json.dumps(demo), json.dumps(file), body))
+
+    def test_character_pick_keeps_the_restored_control(self):
+        out = self.run_shell('''
+const c = {now:'own', presets:[{name:'Sample', id:'sample'}]};
+let refreshed, mapped = true, reads = 0;
+host.charLooks = () => { reads++; return {experimental:true, who:{lucia:c}}; };
+host.useCharLook = (who, id) => {
+  c.picked = id ? {preset:id} : null;
+  if (mapped) {
+    I.update();
+    refreshed = q(id ? '[data-wdx-chars-unpick]' : '[data-wdx-chars-use]');
+  }
+  return true;
+};
+fire(root, 'click', q('.wdx-chars-b'));
+const dlg = q('[data-wdx-chars-dlg]');
+out.picks = [];
+for (const repeated of [true, false]) {
+  mapped = repeated;
+  for (const use of [true, false]) {
+    const old = q(use ? '[data-wdx-chars-use]' : '[data-wdx-chars-unpick]');
+    old.focus();
+    reads = 0;
+    fire(root, 'click', old);
+    const now = q(use ? '[data-wdx-chars-unpick]' : '[data-wdx-chars-use]');
+    out.picks.push([dlg.open, !!now, !mapped || now === refreshed, now === globalThis.__focus, reads]);
+  }
+}
+''')
+        self.assertEqual(out['picks'], [[True, True, True, True, 1]] * 4)
 
     def test_mount_draws_every_region_and_the_bar(self):
         out = self.run_shell('''
@@ -293,6 +324,7 @@ fire(root, 'click', q('[data-wdx-tab="looks"]')); out.tab = [sh.dataset.wdxFull,
 fire(root, 'click', q('[data-wdx-grip]')); out.grip = sh.dataset.wdxSheet;
 fire(root, 'keydown', q('[data-wdx-grip]'), {key: 'ArrowDown'}); out.down = sh.dataset.wdxSheet;
 fire(root, 'keydown', q('[data-wdx-region="stage"]'), {key: 'Escape'}); out.esc = sh.dataset.wdxSheet;
+out.escaped = [sh.dataset.wdxFull, globalThis.__focus === q('[data-wdx-full-on]')];
 out.inert = [q('[data-wdx-panel-of="browse"]').inert, q('[data-wdx-panel-of="looks"]').inert];
 I.unmount();
 console.log(JSON.stringify(out));''' % json.dumps((WD / 'index.js').as_uri()))
@@ -302,7 +334,31 @@ console.log(JSON.stringify(out));''' % json.dumps((WD / 'index.js').as_uri()))
         self.assertEqual(out['grip'], 'full')
         self.assertEqual(out['down'], 'half')
         self.assertEqual(out['esc'], 'half')
+        self.assertEqual(out['escaped'], ['false', True], 'Escape returns to the page and its open button')
         self.assertEqual(out['inert'], [True, False], 'the other panel is out of the tab order')
+
+    def test_slash_opens_browse_from_looks(self):
+        out = self.run_shell('''
+// The shell fixture does not mount the catalogue. Give its region both search fields.
+const panel = q('[data-wdx-region="browse"]');
+const wardrobe = new El('input', {'data-wdx-q': ''});
+const other = new El('div', {'data-wdx-br-other-host': '', hidden: ''});
+const npc = new El('input', {'data-wdx-oc-q': ''});
+other.append(npc);
+panel.append(wardrobe, other);
+const looks = q('[data-wdx-side-tab="looks"]');
+fire(root, 'click', looks);
+const side = () => q('[data-wdx-side-tab="browse"]').attrs['aria-selected'];
+out.before = side();
+fire(root, 'keydown', q('[data-wdx-region="stage"]'), {key: '/'});
+out.browse = side();
+out.search = globalThis.__focus === wardrobe;
+other.hidden = false;
+fire(root, 'click', looks);
+fire(root, 'keydown', q('[data-wdx-region="stage"]'), {key: '/'});
+out.npc = globalThis.__focus === npc;
+''')
+        self.assertEqual([out['before'], out['browse'], out['search'], out['npc']], ['false', 'true', True, True])
 
 
 class Css(unittest.TestCase):
@@ -336,6 +392,35 @@ class Css(unittest.TestCase):
 
 
 class App(unittest.TestCase):
+    @unittest.skipUnless(NODE, 'Node.js is not installed')
+    def test_character_picker_removes_a_pick_without_remounting_the_editor(self):
+        look = cut(APP, '  async function onCharLooks(', '\n  }\n') + '\n  }'
+        picker = cut(APP, '      useCharLook: (who, id) =>', '\n      //')
+        out = node('''
+%s
+const host = {%s};
+const draft = {}, events = [];
+const s = {file:'demo'}, slotOf = () => s, draftOf = () => draft;
+const S = {items:{demo:{charLooks:{characters:{lucia:{}}}}}};
+const clEdit = v => ({...v}), clCount = v => Object.keys(v).length, ahHashes = () => [], clNowOf = () => null;
+const NW3 = {root:{isConnected:true}, inst:{update:() => events.push('update')}};
+const wdRender = full => events.push(full ? 'page' : 'summary');
+const $ = () => null, CSS = {escape:k => k};
+for (const mode of ['picker','classic','detached']) {
+  draft.charLooks = {lucia:{preset:'sample', shape:{height:3}}};
+  if (mode === 'classic') await onCharLooks('cl-unpick',{dataset:{who:'lucia'}});
+  else {
+    NW3.root.isConnected = mode !== 'detached';
+    host.useCharLook('lucia', null);
+    await Promise.resolve();
+  }
+  events.push(draft.charLooks.lucia);
+}
+console.log(JSON.stringify(events));
+''' % (look, picker))
+        keep = {'shape': {'height': 3}}
+        self.assertEqual(out, ['summary', 'update', keep, 'page', keep, 'page', keep])
+
     def test_host_outfit_slots_and_reveal(self):
         body = cut(APP, '  function nw3Host() {', '\n  }\n')
         self.assertIn('outfitSlots: who => {', body)

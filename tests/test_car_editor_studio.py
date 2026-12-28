@@ -191,6 +191,23 @@ const geLoad = (_,src) => {assert.equal(src.one, 'available'); loads++};
   assert.equal(msg.textContent,loading||hq?'Looking for a 3D model…':'No 3D model yet.');
   assert(E.want);
  }
+ // A missing model must not turn a small inventory photo into the
+ // showroom background. Default still presents the original artwork.
+ car.label = 'Tipper';
+ let picture, label;
+ const thumb = {cloneNode:() => ({dataset:{},addEventListener(){}})};
+ const lookup = main.querySelector;
+ main.querySelector = s => s==='.st-car.is-on' ? {dataset:{car:car.id},querySelector:()=>thumb} : lookup(s);
+ Object.assign(host,{querySelector:()=>picture,append:image=>{picture=image},setAttribute:(k,v)=>{if(k==='aria-label')label=v}});
+ document.documentElement = {dataset:{design:'zema'}};
+ await geMount();
+ assert.equal(picture,undefined);
+ assert.match(label,/Tipper/);
+ assert.match(label,/No 3D model yet/);
+ document.documentElement.dataset.design = 'default';
+ await geMount();
+ assert.equal(picture.dataset.geArt,'');
+ assert.equal(label,'Vehicle artwork · Tipper');
  assert.equal(loads,0);
  S.models3d={manifest:{vehicles:{[car.model]:{src:'available'}}}};
  await geMount();
@@ -246,6 +263,60 @@ class StudioModelEffects(unittest.TestCase):
         run = subprocess.run([NODE, '-e', "const assert = require('node:assert/strict');\n" + source + check],
                              text=True, capture_output=True, timeout=15)
         self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_resumed_model_import_failure_leaves_folder_picker_ready(self):
+        src = cut('  async function stImpPoll()', '  async function stImpRun()')
+        self.exercise(src, """
+const ST = {}, ST_IMP_ERR = {failed: 'Import failed'};
+const geRefresh = () => {}, stImpPaint = () => {};
+const replies = [{state:'running'}, {state:'error', error:'failed', detail:'Missing folder'}];
+const fetch = async () => ({ok:true, json:async () => replies.shift()});
+(async () => {
+  await stImpOpen();
+  assert.equal(ST.imp.view, 'pick');
+  assert.equal(ST.imp.err, 'Import failed');
+  assert.equal(ST.imp.detail, 'Missing folder');
+  assert.equal(ST.imp.loading, false);
+})().catch(err => { console.error(err); process.exitCode = 1; });
+""")
+
+    def test_roll_preview_rejects_stale_parts_and_retries_the_current_roll(self):
+        src = cut('  const rzDrop =', '  let hqStudioPresets')
+        self.exercise(src, """
+const RZ = {key:'',fail:''}, S={slot:1}, ST={rz:{words:[1],car:'test'}};
+const slotOf=()=>({file:1}), geCar=()=>({model:'test'}), stRzCar=()=>null;
+let sig='first', release;
+const mmHqSpec=()=>({sig}), loads=[], m3dQuality=()=>'web', requestAnimationFrame=f=>f();
+const T=s=>s, M3D_ERR={none:'none',lost:'lost'}, status={},retry={},host={
+  setAttribute(k,v){this[k]=v},append(n){n.parentNode=this},focus(){},dataset:{},
+  parentNode:{querySelector:s=>s==='[data-rz-retry]'?retry:status}
+};
+const main={querySelector:()=>host},document={createElement:()=>({remove(){},addEventListener(){}})};
+const m3dModule=async()=>({Showroom: class {
+  async loadHQ(hq){
+    loads.push(hq.sig);
+    if(loads.length===1)await new Promise(r=>release=r);
+    if(loads.length<=2)throw Error('offline');
+  }
+  dispose(){} resize(){}
+}});
+(async()=>{
+  const load=rzMount();
+  await new Promise(setImmediate);
+  sig='new';ST.rz.words=[2];await rzMount();release();await load;await new Promise(setImmediate);
+  assert.deepEqual(loads,['first','new']);
+  assert.equal(host['aria-busy'],'false');
+  assert.equal(retry.hidden,false);
+  assert.equal(RZ.key,'');
+  sig='new-after-prints';await rzMount();
+  assert.equal(loads.length,2,'a redraw must not retry a refused file');
+  RZ.fail='';await rzMount();
+  assert.equal(retry.hidden,true);
+  assert.equal(host['aria-busy'],'false');
+  assert.deepEqual(loads,['first','new','new-after-prints']);
+  assert(RZ.key.includes('new'));
+})().catch(e=>{console.error(e);process.exitCode=1});
+""")
 
     def test_only_the_visible_panel_is_built_in_both_studio_layouts(self):
         # No paint, car, light or wheel data should be needed to draw Presets.

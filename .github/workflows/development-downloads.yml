@@ -5,7 +5,16 @@ on:
       version:
         description: Unofficial build version (upstream version followed by -dev.N)
         required: true
-        default: 1.64.0-dev.1
+      platform:
+        description: Run all platforms or recover just one from the same commit
+        type: choice
+        options: [all, windows-x64, linux-x64, macos-x64, macos-arm64]
+        default: all
+      intel_runner:
+        description: Intel source checks
+        type: choice
+        options: [macos-15-intel, macos-26-intel]
+        default: macos-15-intel
       live_models:
         description: Verify the full model download when the publisher archive is available
         type: boolean
@@ -13,33 +22,82 @@ on:
       test_upgrades:
         description: Test signed upgrades and rollback with two disposable builds per platform
         type: boolean
-        default: false
+        default: true
       compatibility_only:
-        description: Run the source checks on all platforms and skip native builds
+        description: Check selected sources without producing release packages
         type: boolean
         default: false
 permissions:
   contents: read
 concurrency:
-  group: development-downloads-${{ github.ref }}
+  group: development-downloads-${{ github.sha }}-${{ inputs.platform }}
   cancel-in-progress: false
 jobs:
+  # Run both interfaces independently of any OS suite. A browser retry
+  # must not repeat thousands of passing source tests.
   compatibility:
     if: github.repository == 'zemabinks/save-garage'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-26-intel, windows-2022]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     env:
       PYTHONUTF8: '1'
-    # Intel runners can take close to an hour for pytest alone.
-    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 90 || 60 }}
+      FORK_RELEASE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
+      - name: Prepare paired editor checks
+        run: |
+          git remote add upstream https://github.com/NotHGM/save-garage.git
+          git fetch --no-tags upstream refs/heads/main:refs/remotes/upstream/main
+          python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
+          npm ci --ignore-scripts --no-audit --no-fund --prefix fork/desktop/gui
+          google-chrome --version
+          mkdir -p "$RUNNER_TEMP/paired-editor"
+          echo "FORK_SYNC_OUTPUT=$RUNNER_TEMP/paired-editor" >> "$GITHUB_ENV"
+      - name: Check Default and Zema on source and packaged overlay
+        run: |
+          python -m pytest -q -s fork/tests/test_zema_design.py::ZemaDesign::test_browser
+          python tools/ui_compatibility.py --release --output "$FORK_SYNC_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: paired-editor
+          path: ${{ runner.temp }}/paired-editor/*.json
+          if-no-files-found: error
+          overwrite: true
+
+  source_windows:
+    name: Source (windows-x64)
+    if: github.repository == 'zemabinks/save-garage' && (inputs.platform == 'all' || inputs.platform == 'windows-x64')
+    runs-on: windows-2022
+    timeout-minutes: 80
+    env:
+      TARGET: windows-x64
+      PYTHONUTF8: '1'
+    steps: &source_steps
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Check Intel Mac hardware and native Python
+        if: env.TARGET == 'macos-x64'
+        shell: bash
+        run: |
+          test "$(uname -m)" = x86_64
+          python -c "import platform, sys; sys.exit(platform.machine() != 'x86_64')"
+      - name: Check Apple Silicon hardware and native Python
+        if: env.TARGET == 'macos-arm64'
+        shell: bash
+        run: |
+          test "$(uname -m)" = arm64
+          python -c "import platform, sys; sys.exit(platform.machine() != 'arm64')"
       - run: python -m pip install -r requirements.txt pytest numpy Pillow==13.0.0
       - name: Complete source and fork checks
         shell: bash
@@ -51,67 +109,66 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
-          name: development-compatibility-${{ matrix.os }}
+          name: development-compatibility-${{ env.TARGET }}
+          overwrite: true
           path: |
             compatibility-tests.txt
             fork-tests.txt
-  upgrade:
-    if: github.repository == 'zemabinks/save-garage' && inputs.test_upgrades
-    strategy:
-      fail-fast: false
-      matrix:
-        # With packaging enabled, run the ARM upgrade on the same Mac as the build.
-        os: ${{ fromJSON(inputs.compatibility_only && '["windows-2022","macos-26-intel","macos-15","ubuntu-22.04"]' || '["windows-2022","macos-26-intel","ubuntu-22.04"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      PYTHONUTF8: '1'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - run: python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt
-      - run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
-      - name: Verify the packaged update, restart and failed first launch
-        run: python -u fork/desktop/check-upgrade.py
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: upgrade-ui-${{ matrix.os }}
-          path: build_out/fork/upgrade-check/*.png
-          retention-days: 7
 
-  native:
-    needs: compatibility
-    if: github.repository == 'zemabinks/save-garage' && !inputs.compatibility_only
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2022
-            name: windows-x64
-          # Chrome on hosted macOS 26 Intel can start a download but never finish it.
-          # Keep source and upgrade checks on 26 and use 15 for the Intel export and package checks.
-          - os: macos-15-intel
-            name: macos-x64
-          - os: macos-15
-            name: macos-arm64
-          - os: ubuntu-22.04
-            name: linux-x64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
-    steps:
+  source_linux:
+    name: Source (linux-x64)
+    if: github.repository == 'zemabinks/save-garage' && (inputs.platform == 'all' || inputs.platform == 'linux-x64')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env:
+      TARGET: linux-x64
+      PYTHONUTF8: '1'
+    steps: *source_steps
+
+  source_intel:
+    name: Source (macos-x64)
+    if: github.repository == 'zemabinks/save-garage' && (inputs.platform == 'all' || inputs.platform == 'macos-x64')
+    runs-on: ${{ inputs.intel_runner == 'macos-26-intel' && 'macos-26-intel' || 'macos-15-intel' }}
+    timeout-minutes: 100
+    env:
+      TARGET: macos-x64
+      PYTHONUTF8: '1'
+    steps: *source_steps
+
+  source_arm:
+    name: Source (macos-arm64)
+    if: github.repository == 'zemabinks/save-garage' && (inputs.platform == 'all' || inputs.platform == 'macos-arm64')
+    runs-on: macos-15
+    timeout-minutes: 80
+    env:
+      TARGET: macos-arm64
+      PYTHONUTF8: '1'
+    steps: *source_steps
+
+  native_windows:
+    name: Native (windows-x64)
+    needs: [compatibility, source_windows]
+    if: github.repository == 'zemabinks/save-garage' && (!inputs.compatibility_only || inputs.test_upgrades)
+    runs-on: windows-2022
+    timeout-minutes: 180
+    env:
+      TARGET: windows-x64
+      PYTHONUTF8: '1'
+    steps: &native_steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
+      - name: Check Intel Mac hardware and native Python
+        if: env.TARGET == 'macos-x64'
+        shell: bash
+        run: |
+          test "$(uname -m)" = x86_64
+          python -c "import platform, sys; sys.exit(platform.machine() != 'x86_64')"
       - name: Check Apple Silicon hardware and native Python
-        if: matrix.name == 'macos-arm64'
+        if: env.TARGET == 'macos-arm64'
         shell: bash
         run: |
           test "$(uname -m)" = arm64
@@ -120,23 +177,27 @@ jobs:
         run: python -m pip install -r requirements.txt -r fork/desktop/requirements-build.txt pytest
       - name: Install browser test driver for the image's existing Chrome
         run: npm ci --prefix fork/desktop/gui --ignore-scripts --no-audit --no-fund
-      - name: Verify the Apple Silicon update, restart and failed first launch
-        if: matrix.name == 'macos-arm64' && inputs.test_upgrades
+      - name: Verify the packaged update, restart and failed first launch
+        if: inputs.test_upgrades
         run: python -u fork/desktop/check-upgrade.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always() && matrix.name == 'macos-arm64' && inputs.test_upgrades
+        if: always() && inputs.test_upgrades
         with:
-          name: upgrade-ui-${{ matrix.os }}
+          overwrite: true
+          name: upgrade-ui-${{ env.TARGET }}
           path: build_out/fork/upgrade-check/*.png
           retention-days: 7
       - name: Verify raw save downloads and reimport with synthetic slots in Chrome
+        if: ${{ !inputs.compatibility_only }}
         run: python fork/desktop/export-gui.py
       - name: Check Windows PS5 setup and Xbox preview navigation with simulated accounts
-        if: runner.os == 'Windows'
+        if: ${{ !inputs.compatibility_only && runner.os == 'Windows' }}
         run: python fork/desktop/windows-setup-gui.py
       - name: Native model download and import regressions
+        if: ${{ !inputs.compatibility_only }}
         run: python -m pytest tests/test_folder_picker.py tests/test_model_download.py tests/test_car_models.py -q
       - name: Count published fork releases for temporary update cleanup
+        if: ${{ !inputs.compatibility_only }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,29 +208,32 @@ jobs:
         env:
           BUILD_VERSION: ${{ inputs.version }}
         run: python fork/desktop/build.py ${{ inputs.live_models && '--model-gui' || '' }} --version "$env:BUILD_VERSION"
-        if: runner.os == 'Windows'
+        if: ${{ !inputs.compatibility_only && runner.os == 'Windows' }}
       - name: Build and test native downloads
         env:
           BUILD_VERSION: ${{ inputs.version }}
         run: python fork/desktop/build.py ${{ inputs.live_models && '--model-gui' || '' }} --version "$BUILD_VERSION"
-        if: runner.os != 'Windows'
+        if: ${{ !inputs.compatibility_only && runner.os != 'Windows' }}
       # --model-gui already performs separate full installs through the actual
       # Windows portable and installed GUI buttons. Do not fetch a third copy
       # through a backend-only smoke test; the mirror has a bandwidth allowance.
       - name: Verify the packaged destination chooser and local import during publisher outage
-        if: ${{ !inputs.live_models }}
+        if: ${{ !inputs.compatibility_only && !inputs.live_models }}
         shell: bash
         run: |
           python fork/desktop/check-existing-package.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ !inputs.compatibility_only }}
         with:
-          name: development-${{ matrix.name }}
+          overwrite: true
+          name: development-${{ env.TARGET }}
           path: build_out/fork/release/*
           if-no-files-found: error
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
+        if: always() && !inputs.compatibility_only
         with:
-          name: native-check-${{ matrix.name }}
+          overwrite: true
+          name: native-check-${{ env.TARGET }}
           path: |
             build_out/fork/existing-model-*.json
             build_out/fork/model-gui-*.json
@@ -179,3 +243,36 @@ jobs:
             build_out/fork/native-installed-check/*.json
             build_out/fork/native-installed-check/*.log
             build_out/fork/stage/fork-build.json
+
+  native_linux:
+    name: Native (linux-x64)
+    needs: [compatibility, source_linux]
+    if: github.repository == 'zemabinks/save-garage' && (!inputs.compatibility_only || inputs.test_upgrades)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    env:
+      TARGET: linux-x64
+      PYTHONUTF8: '1'
+    steps: *native_steps
+
+  native_intel:
+    name: Native (macos-x64)
+    needs: [compatibility, source_intel]
+    if: github.repository == 'zemabinks/save-garage' && (!inputs.compatibility_only || inputs.test_upgrades)
+    runs-on: macos-15-intel
+    timeout-minutes: 180
+    env:
+      TARGET: macos-x64
+      PYTHONUTF8: '1'
+    steps: *native_steps
+
+  native_arm:
+    name: Native (macos-arm64)
+    needs: [compatibility, source_arm]
+    if: github.repository == 'zemabinks/save-garage' && (!inputs.compatibility_only || inputs.test_upgrades)
+    runs-on: macos-15
+    timeout-minutes: 180
+    env:
+      TARGET: macos-arm64
+      PYTHONUTF8: '1'
+    steps: *native_steps

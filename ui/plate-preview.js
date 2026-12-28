@@ -123,7 +123,9 @@ window.PlateGallery = (() => {
     });
   }
   function render(root, text, mm) {
-    const lib = library(mm);
+    // Canvas text inherits document styles. Finish all visibility changes
+    // first so drawing doesn't flush the whole Garage once per design.
+    const lib = library(mm), dirty = [];
     for (const box of root.querySelectorAll('[data-gb-art]')) {
       const id = box.dataset.gbArt;
       if (!supports(id)) continue;
@@ -131,8 +133,9 @@ window.PlateGallery = (() => {
       if (!text) { delete box.dataset.text; continue; }
       if (box.dataset.text === text) continue;
       box.dataset.text = text;
-      paint(box);
+      dirty.push(box);
     }
+    for (const box of dirty) paint(box);
   }
   return {supports, render};
 })();

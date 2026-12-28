@@ -1,0 +1,313 @@
+"""Fork-only design. Keep the existing colour-vision choices and the real editor."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+UI = ROOT / 'ui'
+
+
+def clean_revision():
+    if subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=ROOT).strip():
+        raise AssertionError('Use a clean committed candidate for compatibility evidence')
+    if subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard', '--',
+                                'ui', 'engine', 'vendor', 'fork/desktop/gui'], cwd=ROOT).strip():
+        raise AssertionError('Untracked sources are not included in the release build')
+    return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+
+
+class ZemaDesign(unittest.TestCase):
+    def test_opt_in_and_preview(self):
+        index = (UI / 'index.html').read_text(encoding='utf-8')
+        cv = (UI / 'colour-vision.js').read_text(encoding='utf-8')
+        preview = (UI / 'editor-example-runtime.js').read_text(encoding='utf-8')
+        self.assertIn('Zema Design', cv)
+        self.assertIn('save-garage-design', cv)
+        self.assertIn('save-garage-design', preview)
+        self.assertLess(index.index('src="zema-design.js"'), index.index('src="app.js"'))
+        self.assertNotIn('data-design=', index)
+        for file in ('zema-design.js', 'zema-panels.js', 'zema-vehicle.js', 'zema-settings.js', 'zema-studio.js'):
+            self.assertIn(f'src="{file}"', index)
+            code = (UI / file).read_text(encoding='utf-8')
+            self.assertNotRegex(code, r'\b(?:fetch|XMLHttpRequest|sendBeacon|eval|new Function)\s*\(')
+            self.assertNotRegex(code, r'\b(?:location|history)\s*\.')
+            self.assertNotRegex(code, r'\b(?:main|panel)\.innerHTML\s*=')
+        sheets = ('zema-design.css', 'zema-panels.css', 'zema-sections.css',
+                  'zema-outfit.css', 'zema-menu.css', 'zema-settings.css', 'zema-studio.css')
+        for sheet in sheets:
+            self.assertIn(f'href="{sheet}"', index)
+        css = '\n'.join((UI / name).read_text(encoding='utf-8') for name in sheets)
+        self.assertIn('prefers-reduced-motion', css)
+        self.assertNotRegex(css, r'url\([\'"]?(https?:|data:)')
+        for path in re.findall(r'url\(["\']?([^)"\']+)', css):
+            self.assertTrue((UI / path).is_file(), path)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_garage_refresh_keeps_only_the_same_live_strip(self):
+        source = (UI / 'app.js').read_text(encoding='utf-8')
+        strip = source[source.index('  const garageStrips ='):source.index('  function renderMain()')]
+        subprocess.run(['node', '-e', strip + r"""
+const assert = require('node:assert/strict');
+const S = {garage:{one:{}, two:{}}, models3d:{loading:true}};
+const document = {activeElement:{}};
+let live;
+const main = {querySelector:() => live};
+function render(file, markup, change) {
+  const old = live, restore = keepGarageStrip({file});
+  live = {outerHTML:markup, contains:x=>x===document.activeElement, replaceWith(el){ live=el; }};
+  assert.equal(restore(),change ? document.activeElement : undefined);
+  assert.equal(live===old,change);
+}
+render('one','A',false);
+live.outerHTML='A with unsaved interaction';
+S.models3d.manifest={};
+render('one','A',true);
+render('one','A',false);
+S.models3d={failed:true};
+render('one','B',false);   // changed conditional controls
+S.models3d={};
+render('two','B',false);   // same labels, different save
+S.garage.two={};
+S.models3d={};
+render('two','B',false);   // same file, new garage records
+"""], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_late_handling_data_only_updates_the_current_preview(self):
+        source = (UI / 'app.js').read_text(encoding='utf-8')
+        read = source[source.index('  const SD ='):source.index('  const stCarData =')]
+        preview = source[source.index('  function selectedWorkshop('):source.index('  // ---- after the edit view renders')]
+        subprocess.run(['node', '--input-type=module', '-e', r"""
+import assert from 'node:assert/strict';
+for (const mode of ['parked','detached','replaced','normal','studio','failed']) {
+""" + read + preview + r"""
+  const S={garage:{f:{}},slot:'f',tab:'garage',ga:{open:{}}}, ST={on:false};
+  const gaPlan=()=>({spots:new Map([['a',{car:{v:{model:'car',perf:{}}}}]])});
+  const gaDraft=()=>({remove:{a:true}}), gaUpgradeCtl=()=>'controls', gaStatsCtl=()=>'stats';
+  const calls=[], gaRender=()=>calls.push('normal'),geRefresh=()=>calls.push('studio');
+  let requests=0;
+  const fetch=async()=>{requests++;return {ok:mode!=='failed',json:()=>({format:SD_FORMAT,cars:{},names:{},fit:{},slots:{}})}};
+  const first=selectedWorkshop('a','1');
+  assert.equal(first.html,'controls');
+  const host={isConnected:true,insertAdjacentHTML:(where,stats)=>calls.push(where+':'+stats)};
+  const late=first.addStats(host);
+  if(mode==='detached') host.isConnected=false;
+  if(mode==='replaced') S.garage.f={};
+  if(mode==='normal'||mode==='studio') {
+    host.isConnected=false;
+    ST.on=mode==='studio';
+    stData();
+  }
+  await late;
+  assert.equal(requests,1);
+  assert.deepEqual(calls,mode==='parked'?['beforeend:stats']:['normal','studio'].includes(mode)?[mode]:[]);
+  if(mode==='parked')assert.equal(selectedWorkshop('a','1').html,'controlsstats');
+}
+"""], check=True, timeout=30)
+
+    def test_save_data_only_paints_the_current_read(self):
+        source = (UI / 'app.js').read_text(encoding='utf-8')
+        start = source.index('  async function sdOpen(')
+        read = source[start:source.index('  function onRaw(', start)]
+        subprocess.run(['node', '--input-type=module', '-e', read + r"""
+import assert from 'node:assert/strict';
+const S = {sd: {file: {}}}, sd = S.sd.file;
+const document = {documentElement: {dataset: {design: 'zema'}}};
+const queue = [], errors = [], renders = [];
+const api = url => new Promise((resolve, reject) => queue.push({url, resolve, reject}));
+const problemToast = error => errors.push(error);
+const renderMain = () => renders.push(sd.cur);
+const open = (id, append = false) => sdOpen('file', 'items', [id], id, append);
+const a = open('a'), b = open('b');
+const fail = new Error('test failure');
+queue[1].reject(fail);
+await b;
+assert.equal(sd.cur.problem, fail);
+assert.deepEqual(errors, []);
+const retry = open('b');
+queue[2].resolve({items: ['item'], offset: 0});
+await retry;
+assert.equal(sd.cur.problem, undefined);
+const before = renders.length;
+queue[0].resolve({items: ['stale']});
+await a;
+assert.equal(renders.length, before);
+assert.deepEqual(sd.node.items, ['item']);
+const first = open('b', true), second = open('b', true);
+assert.match(queue[3].url, /&offset=1$/);
+queue[4].resolve({items: ['next'], offset: 1});
+await second;
+queue[3].resolve({items: ['next'], offset: 1});
+await first;
+assert.deepEqual(sd.node, {items: ['item', 'next'], offset: 0});
+assert.equal(renders.length, before + 1);
+const late = open('c');
+S.sd.file = {};
+queue[5].reject(fail);
+await late;
+assert.deepEqual(errors, []);
+document.documentElement.dataset.design = undefined;
+const original = open('a');
+queue[6].reject(fail);
+await original;
+assert.deepEqual(errors, [fail]);
+assert.equal(S.sd.file.cur.problem, undefined);
+"""], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_outfit_check_reattaches_focused_undo_only_in_the_current_slot(self):
+        source = (UI / 'zema-design.js').read_text(encoding='utf-8')
+        helper = source[source.index('  function keepOutfitNotice('):source.index('  function returnToOutfit(')]
+        subprocess.run(['node', '-e', helper + r"""
+const assert = require('node:assert/strict');
+const calls = [];
+const undo = {focus() { calls.push('focus'); }, scrollIntoView() { calls.push('reveal undo'); }};
+const note = {contains: el => el === undo, scrollIntoView() { calls.push('reveal notice'); }};
+const document = {activeElement: undo}, main = {};
+let available = true;
+const enabled = () => true, $ = () => note;
+function placeOutfitNotice(n) { assert.equal(n, note); return available && undo; }
+const restore = keepOutfitNotice();
+document.activeElement = {};  // the transient fallback while replacing the previous controls
+restore();
+assert.deepEqual(calls, ['focus', 'reveal undo', 'reveal notice']);
+calls.length = 0;
+keepOutfitNotice()();  // the user already tabbed out of the notice
+document.activeElement = undo;
+available = false;
+keepOutfitNotice()();  // the edited slot is no longer visible
+assert.deepEqual(calls, []);
+"""], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_share_feedback_stays_with_latest_copy(self):
+        source = (UI / 'wardrobe/share.js').read_text(encoding='utf-8')
+        helper = source[source.index('  function say('):source.index('  // a fresh picture for the card')]
+        subprocess.run(['node', '-e', helper + r"""
+const assert = require('node:assert/strict');
+const status = {}, notes = [];
+const document = {createElement() {
+  return {setAttribute(k, v) { this[k] = v; }, scrollIntoView() { this.revealed = true; }};
+}};
+const group = {append(x) { notes.push(x); }};
+const button = {closest() { return group; }};
+const dlg = {open: true, querySelector(q) {
+  if (q === '[data-wdx-share-live]') return status;
+  if (q === '[data-wdx-share-act="copy-code"]') return button;
+}};
+let live = '', notice = null;
+say('Default', null);
+assert.equal(status.textContent, 'Default');
+assert.equal(notes.length, 0);
+document.activeElement = button;
+const earlier = {name: 'copy-pic'};
+notice = {name: 'copy-code'};
+say('Try again', notice);
+assert.equal(notes.length, 1);
+assert.equal(notes[0].textContent, 'Try again');
+assert.equal(notes[0]['aria-hidden'], 'true');
+assert.equal(notes[0].revealed, true);
+say('Old result', earlier);
+assert.equal(status.textContent, 'Try again');
+assert.equal(notes.length, 1);
+document.activeElement = {};
+showNotice();  // card completed, so the sheet was rebuilt
+assert.equal(notes[1].textContent, 'Try again');
+assert.equal(notes[1].revealed, undefined);
+dlg.open = false;
+say('Closed', notice);
+assert.equal(status.textContent, 'Try again');
+assert.equal(notes.length, 2);
+"""], check=True, timeout=30)
+
+    def test_browser(self):
+        destination = os.environ.get('FORK_SYNC_OUTPUT')
+        evidence = Path(destination) / 'paired-ui.json' if destination else None
+        if evidence:
+            evidence.unlink(missing_ok=True)
+            candidate = clean_revision()
+        node = shutil.which('node')
+        test = ROOT / 'fork' / 'desktop' / 'gui' / 'zema-design.cjs'
+        if not node or subprocess.run([node, '-e', "require('playwright-core')"], cwd=test.parent,
+                                      capture_output=True, timeout=30).returncode:
+            if evidence:
+                self.fail('Compatibility requires Node and the locked Playwright Core')
+            self.skipTest('Playwright Core not installed')
+        report = self.exercise(node, test, ROOT)
+        if evidence:
+            # Packaging rewrites the update handlers and replaces the engine's
+            # updater. Test the actual overlay in a separate disposable profile.
+            with tempfile.TemporaryDirectory() as work:
+                spec = importlib.util.spec_from_file_location('paired_build', ROOT / 'fork/desktop/build.py')
+                build = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(build)
+                build.BUILD = Path(work)
+                engine = (ROOT / 'engine/app.py').read_text(encoding='utf-8')
+                upstream = re.search(r"^VERSION = '([^']+)'", engine, re.M).group(1)
+                version = os.environ.get('FORK_RELEASE_VERSION') or upstream + '-dev.1'
+                staged = build.stage(version)
+                metadata = json.loads((staged / 'fork-build.json').read_text(encoding='utf-8'))
+                self.assertEqual(metadata['sourceCommit'], candidate)
+                self.assertEqual(metadata['version'], version)
+                self.assertEqual(self.exercise(node, test, staged), report)
+            self.assertEqual(clean_revision(), candidate)
+            report.update(candidate=candidate, stagedCandidate=metadata['sourceCommit'], stagedVersion=version)
+            evidence.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+
+    def exercise(self, node, test, source):
+        with tempfile.TemporaryDirectory() as tmp:
+            with socket.socket() as sock:
+                sock.bind(('127.0.0.1', 0))
+                port = sock.getsockname()[1]
+            env = dict(os.environ, SAVEGARAGE_DATA=tmp, GARAGEDEV_DATA_DIR=tmp,
+                       SAVEGARAGE_NO_BROWSER='1', SAVEGARAGE_ASSET_GRANT_URL='off',
+                       SAVEGARAGE_HOST='127.0.0.1', SAVEGARAGE_ALLOW='127.0.0.1/32')
+            (Path(tmp) / 'config.json').write_text('{"autoUpdate": false}', encoding='utf-8')
+            for key in ('SAVEGARAGE_TOKEN', 'SAVEGARAGE_DESKTOP', 'SAVEGARAGE_SHELL', 'SAVEGARAGE_DEV_PREVIEW',
+                        'SAVEGARAGE_DEV_WORKER_KEY', 'SAVEGARAGE_UPDATE_TRIAL', 'SAVEGARAGE_UPDATE_CHOSEN',
+                        'GITHUB_TOKEN', 'GH_TOKEN'):
+                env.pop(key, None)
+            app = subprocess.Popen([sys.executable, str(source / 'engine' / 'main.py'), '--port', str(port)],
+                                   cwd=source, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                for _ in range(250):
+                    if app.poll() is not None:
+                        self.fail('Disposable engine exited')
+                    try:
+                        socket.create_connection(('127.0.0.1', port), timeout=.2).close()
+                        break
+                    except OSError:
+                        time.sleep(.1)
+                # The inventory now covers both designs, all editor sections,
+                # map, sub-tabs, wardrobe and showroom in each build. Bound
+                # the full pass separately from individual interaction limits.
+                profile = 'source' if source == ROOT else 'packaged overlay'
+                try:
+                    result = subprocess.run([node, str(test), 'http://127.0.0.1:%d/' % port], cwd=ROOT, env=env,
+                                            capture_output=True, text=True, timeout=720)
+                except subprocess.TimeoutExpired as exc:
+                    trace = (exc.stderr or b'').decode('utf-8', 'replace')
+                    self.fail(f'{profile} UI timed out after {exc.timeout}s. Last steps\n{trace[-3000:]}')
+                self.assertEqual(result.returncode, 0, (profile + '\n' + result.stdout + result.stderr)[-3000:])
+                if os.environ.get('FORK_SYNC_OUTPUT'):
+                    print(profile, result.stderr, file=sys.stderr, flush=True)
+                report = json.loads(result.stdout)
+                self.assertEqual(report['status'], 'passed')
+                self.assertTrue(report['sections'])
+                return report
+            finally:
+                app.terminate()
+                try:
+                    app.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    app.kill()
+                    app.wait()

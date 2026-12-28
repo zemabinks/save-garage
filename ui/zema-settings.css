@@ -1,0 +1,230 @@
+/* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE. */
+/* Load after the existing Zema styles. These three wrappers are transparent in
+   the original layout. No original control moves when the switch changes. */
+.zsg-head, .zsg-list, .zsg-help { display: contents; }
+.zsg-prefix, .zsg-mirror { display: none; }
+.zsg-list > *, .zsg-help > *, .zsg-head > * { min-inline-size: 0; }
+
+/* Preserve the native language picker and the collapsed editor shortcut. */
+:root[data-design=zema]:is([data-z-menu], :not([data-z-view])) #mast .nav-prefs > :is(#cv-pill, #ap-pill, .lang) {
+  min-block-size: max(44px, 2.5rem); max-inline-size: 100%; min-inline-size: 0;
+  border: 1px solid var(--sg-line-2); border-radius: 0; color: var(--sg-text-1);
+}
+:root[data-design=zema] #mast .nav-prefs .lang {
+  flex-wrap: nowrap; gap: .3rem; padding: 0 .4rem; background: var(--sg-surface-1);
+}
+:root[data-design=zema] #mast .lang #lang {
+  min-block-size: max(44px, 2.5rem); min-inline-size: 0; max-inline-size: 100%;
+  font: 500 1rem/1.3 var(--sg-font-text); color: var(--sg-text-1);
+}
+:root[data-design=zema] #mast .lang #lang:focus-visible { outline: 3px solid var(--sg-focus); outline-offset: -3px; }
+:root[data-design=zema][data-privacy] #mast .nav-prefs > #ap-pill { border-color: var(--sg-text-accent); }
+
+/* The painted dialog reaches all four edges. Its padding remains a real outside
+   click target for the existing e.target === d handlers in both dialogs. */
+:root[data-design=zema] dialog.zsg {
+  --zs-dir: 90deg;
+  --zs-scale: var(--sg-text-scale, 1);
+  --zs-type: clamp(1rem, 1.37vw * var(--zs-scale), 1.65rem);
+  --zs-heading: calc(clamp(1.45rem, 1.83vw * var(--zs-scale), 2.2rem) * var(--sg-display-scale));
+  --zs-row: clamp(2.75rem, 3.55vw * var(--zs-scale), 4.25rem);
+  --zs-x: clamp(.55rem, 1.67vw, 2.5rem);
+  --zs-y: clamp(.55rem, 2.22vh, 2rem);
+  --zs-line: var(--sg-line-2);
+  --zs-tab: var(--sg-surface-2);
+  --zs-hot: var(--sg-text-1);
+  --zs-ink: var(--sg-bg);
+  --zs-mark: var(--sg-text-accent);
+  position: fixed; inset: 0; margin: 0;
+  inline-size: 100%; max-inline-size: none; block-size: 100%; block-size: 100dvh; max-block-size: none;
+  padding: var(--zs-y) var(--zs-x);
+  padding: max(env(safe-area-inset-top, 0px), var(--zs-y)) max(env(safe-area-inset-right, 0px), var(--zs-x))
+    max(env(safe-area-inset-bottom, 0px), var(--zs-y)) max(env(safe-area-inset-left, 0px), var(--zs-x));
+  container: zema-settings / size;
+  border: 0; border-radius: 0; box-shadow: none; animation: none; overflow: hidden;
+  color: var(--sg-text-1); background: var(--sg-bg); font: 430 var(--zs-type)/var(--sg-leading-body) var(--sg-font-text);
+  text-align: start; overflow-wrap: anywhere;
+}
+:root[data-design=zema][dir=rtl] dialog.zsg { --zs-dir: 270deg; }
+:root[data-design=zema]:not([data-theme=light], [data-palette], [data-cv]) dialog.zsg {
+  --zs-hot: linear-gradient(var(--zs-dir), #fff 0%, #fff 51%, rgb(255 246 255 / .65));
+  --zs-ink: #211d2b;
+  --zs-tab: rgb(255 255 255 / .095);
+  --zs-mark: #ff93bb;
+  --zs-line: rgb(255 255 255 / .22);
+  background: var(--z-settings-palms, none) right bottom / auto 50% no-repeat,
+    var(--z-settings-gradient, linear-gradient(34deg, #432e4f, #70446f 54%, #965487 90%)) var(--sg-bg);
+}
+:root[data-design=zema][dir=rtl] dialog.zsg { background-position: left bottom, center; }
+:root[data-design=zema] dialog.zsg::backdrop { animation: none; }
+:root[data-design=zema] .zsg .dialog-box {
+  grid-template-areas: "head" "jumps" "help" "list" "actions";
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto;
+  gap: 0; padding: 0; block-size: 100%; overflow: auto; overscroll-behavior: contain;
+  scroll-padding-block: .6rem; scrollbar-width: thin; border-radius: 0;
+}
+.zsg .zsg-head { grid-area: head; display: flex; flex-wrap: wrap; align-items: baseline; gap: .1em .45em; }
+:root[data-design=zema] .zsg :is(h2, h3, legend, .zsg-prefix) {
+  margin: 0; padding: 0; max-inline-size: 100%; color: inherit;
+  font: 740 var(--zs-heading)/var(--sg-leading-heading) var(--sg-font-display);
+  font-stretch: 64%; letter-spacing: var(--sg-tracking-display); text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.zsg .zsg-head .zsg-prefix { display: block; }
+:root[data-design=zema] .zsg .zsg-head h2 { border-inline-start: 2px solid var(--zs-mark); padding-inline-start: .45em; }
+.zsg .zsg-jumps {
+  grid-area: jumps; display: flex; flex-wrap: wrap; gap: .18rem .1rem;
+  margin-block: clamp(.55rem, 1.3vh, 1rem) clamp(1rem, 2.8vh, 2rem);
+}
+.zsg .zsg-jumps button {
+  position: relative; isolation: isolate; max-inline-size: 100%; min-inline-size: 0;
+  min-block-size: max(44px, 2.25rem); padding: .25em .72em;
+  font: 690 1em/max(1.18, var(--sg-leading-heading)) var(--sg-font-display);
+  font-stretch: 65%; letter-spacing: var(--sg-tracking-display);
+  color: inherit; background: transparent; border: 0; border-radius: 0; text-transform: uppercase;
+  cursor: pointer; white-space: normal; overflow-wrap: anywhere;
+}
+/* Angle only the plate. The text, focus indicator and hit area stay rectangular. */
+.zsg .zsg-jumps button::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  clip-path: polygon(.3rem 0, 100% 0, calc(100% - .3rem) 100%, 0 100%);
+  background: var(--zs-tab); border-block: 1px solid var(--zs-line);
+}
+[dir=rtl] .zsg .zsg-jumps button::before { transform: scaleX(-1); }
+.zsg .zsg-jumps [aria-current] { color: var(--zs-ink); }
+.zsg .zsg-jumps [aria-current]::before { background: var(--sg-text-1); }
+.zsg .zsg-jumps button:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
+@media (hover: hover) and (pointer: fine) {
+  .zsg .zsg-jumps button:hover { text-decoration: underline; text-underline-offset: .15em; }
+}
+
+.zsg .zsg-list { display: block; grid-area: list; }
+.zsg .zsg-help { display: block; grid-area: help; }
+.zsg .zsg-list > :is(fieldset, .ap-privacy) { padding: 0; border: 0; gap: 0; margin: 0; }
+.zsg .zsg-list > :is(fieldset, .ap-privacy):not(:first-child) { margin-block-start: clamp(1.2rem, 4.2vh, 3rem); }
+:root[data-design=zema] .zsg :is(legend, .zsg-mirror h3) { margin-block-end: .4em; }
+.zsg .zsg-list :is(.ap-size-row, .ap-custom-row, [data-privacy-options]):not([hidden]) {
+  display: block; padding: 0; font-size: inherit;
+}
+:root[data-design=zema] .zsg :is(.cv-lead, .cv-note, .cv-system, .cv-opt-desc) {
+  font: 420 max(.95rem, .92em)/var(--sg-leading-body) var(--sg-font-text);
+  color: inherit; max-inline-size: 55ch;
+}
+.zsg .zsg-help .cv-lead { margin-block-end: 1.3em; }
+.zsg .zsg-list :is(.cv-note, .cv-system) { margin-block-start: .9em; }
+.zsg .zsg-list .cv-system { padding-inline-start: .7em; border-inline-start: .16em solid var(--zs-mark); }
+:root[data-design=zema] .zsg .zsg-list label {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: .24em; min-block-size: var(--zs-row); min-inline-size: 0; padding: .34em .33em;
+  background: none; border: 0; border-block-end: 1px solid var(--zs-line); border-radius: 0; box-shadow: none;
+  font-weight: 450; line-height: max(1.23, var(--sg-leading-heading)); scroll-margin-block: .4em;
+  cursor: pointer; text-align: start;
+}
+.zsg .zsg-list label > input { grid-column: 2; grid-row: 1; justify-self: end; margin: 0; scroll-margin-block: .8em; }
+.zsg .zsg-list label > span:first-of-type { grid-column: 1; grid-row: 1; min-inline-size: 0; font-weight: inherit; }
+.zsg .zsg-list label > :is(.cv-swatch, .z-sample, .ap-preview, .ap-tag) {
+  grid-column: 1 / -1; grid-row: 2; justify-self: start; color: inherit;
+}
+.zsg .zsg-list label > .cv-opt-desc { grid-column: 1 / -1; grid-row: 3; }
+.zsg .zsg-list .cv-swatch { padding: .15em .24em; background: var(--sg-surface-sunken); }
+.zsg .zsg-list .cv-swatch i { width: .72em; height: .72em; min-width: 12px; min-height: 12px; }
+.zsg .zsg-list .ap-preview { inline-size: 2.5em; block-size: 1.15em; border-radius: 2px; }
+.zsg .zsg-list .ap-tag { font-size: .88em; }
+:root[data-design=zema] .zsg .zsg-list label[data-zsg-active] { background: var(--zs-hot); color: var(--zs-ink); }
+/* The pointer can preview another row without changing the saved choice or
+   moving the keyboard's independent, two-tone focus indicator. */
+:root[data-design=zema] .zsg .zsg-list label:has(input:focus-visible) {
+  outline: 3px solid var(--sg-focus); outline-offset: -4px; box-shadow: inset 0 0 0 6px var(--sg-bg);
+}
+.zsg .zsg-list label:has(input:focus-visible) input:focus-visible { outline: none; }
+.zsg .zsg-list label input.sg-radio, .zsg .zsg-list input.sg-radio:enabled:hover {
+  inline-size: 1.23em; block-size: 1.23em; background: var(--sg-bg);
+  border: .07em solid currentColor; transition: none;
+}
+.zsg .zsg-list input.sg-radio::before { width: .72em; height: .72em; background: var(--zs-mark); transition: none; }
+.zsg .zsg-list input[type=checkbox] { inline-size: 1.07em; block-size: 1.07em; accent-color: var(--zs-mark); cursor: pointer; }
+.zsg .zsg-list input[role=switch] {
+  appearance: none; -webkit-appearance: none; display: inline-grid; grid-template-columns: 1fr; align-items: center;
+  inline-size: 2.36em; block-size: 1.21em; padding: .12em; border: .07em solid currentColor;
+  border-radius: 2em; background: var(--sg-surface-3);
+}
+.zsg .zsg-list input[role=switch]::before {
+  content: ""; justify-self: start; inline-size: .8em; block-size: .8em;
+  border-radius: 50%; border: .07em solid var(--sg-bg); background: var(--sg-text-1);
+}
+.zsg .zsg-list input[role=switch]:checked { background: var(--zs-mark); border-color: var(--sg-bg); }
+.zsg .zsg-list input[role=switch]:checked::before { justify-self: end; }
+.zsg .zsg-list .ap-colour input[type=color] { inline-size: 2.4em; block-size: max(1.5em, 36px); border-color: currentColor; }
+:root[data-design=zema] .zsg .dialog-actions {
+  grid-area: actions; justify-content: flex-end; gap: .4rem .8rem; padding-block-start: 1rem;
+}
+:root[data-design=zema] .zsg .dialog-actions .btn {
+  min-block-size: max(44px, 2.6rem); min-inline-size: 0; max-inline-size: 100%; padding: .25em .6em;
+  font-size: 1em; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; border-color: var(--zs-line);
+}
+:root[data-design=zema] .zsg .dialog-actions .btn:focus-visible { outline: 3px solid var(--sg-focus); outline-offset: -3px; }
+
+/* The compact layout is the fallback in older WebKit. Size queries use the
+   actual dialog in rem so the app's text scale and page zoom both count. */
+@container zema-settings (min-width: 26rem) {
+  :root[data-design=zema] .zsg .zsg-list label { grid-template-columns: minmax(0, 1fr) auto auto; padding-inline: .62em; gap: .2em .56em; }
+  .zsg .zsg-list label > input { grid-column: 3; }
+  .zsg .zsg-list label > :is(.cv-swatch, .z-sample, .ap-preview, .ap-tag) {
+    grid-row: 1; grid-column: 2; justify-self: end;
+  }
+  .zsg .zsg-list label > .cv-opt-desc { grid-row: 2; }
+}
+@container zema-settings (max-width: 26rem) {
+  .zsg .zsg-jumps button { flex: 1 1 auto; }
+  .zsg .dialog-actions .btn { flex: 1 1 100%; }
+}
+@container zema-settings (min-width: 62rem) and (min-height: 34rem) {
+  :root[data-design=zema] .zsg .dialog-box {
+    grid-template-areas: "head head" "jumps jumps" "list help" "actions actions";
+    grid-template-columns: minmax(0, 51.4%) minmax(0, 1fr); column-gap: 10.5%;
+    grid-template-rows: auto auto minmax(auto, 1fr) auto;
+  }
+  :root[data-design=zema] #cv-dialog.zsg .dialog-box { grid-template-columns: minmax(0, 39%) minmax(0, 1fr); column-gap: 12.75%; }
+  .zsg .zsg-jumps { margin-block-end: clamp(2rem, 6.7vh, 5rem); }
+  .zsg .zsg-list {
+    min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding-inline-end: .38em;
+    scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--sg-line-control) transparent;
+    scroll-padding-block: .4em;
+  }
+  .zsg .zsg-help { align-self: start; }
+  .zsg .zsg-mirror { display: block; }
+  :root[data-design=zema] .zsg .zsg-mirror h3 {
+    padding-block-end: .4em; margin-block-end: .65em; border-block-end: 2px solid transparent;
+    border-image: linear-gradient(var(--zs-dir), var(--zs-mark), transparent) 1;
+  }
+  .zsg .zsg-mirror p { display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .zsg .zsg-mirror p:not(:empty) { display: block; margin-block-end: 1.35em; }
+    /* Keep the source in its label and accessible through aria-describedby. */
+    .zsg .zsg-list .cv-opt-desc {
+      position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap;
+    }
+  }
+  @media (any-pointer: coarse) {
+    .zsg .zsg-mirror p:not(:empty) { display: none; }
+    .zsg .zsg-list .cv-opt-desc { position: static; width: auto; height: auto; clip-path: none; overflow: visible; white-space: normal; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zsg *, .zsg *::before { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .zsg .dialog-actions .btn:active:not(:disabled) { transform: none; }
+}
+@media (forced-colors: active) {
+  :root[data-design=zema] dialog.zsg:is(#cv-dialog, #ap-dialog) {
+    --zs-line: CanvasText; --zs-ink: HighlightText; --zs-hot: Highlight; --zs-mark: CanvasText;
+    background: Canvas; color: CanvasText;
+  }
+  .zsg .zsg-list input:is([role=switch], .sg-radio) { appearance: auto; -webkit-appearance: auto; }
+  .zsg .zsg-list input:is([role=switch], .sg-radio)::before { display: none; }
+  .zsg .zsg-jumps button::before { display: none; }
+  .zsg .zsg-jumps button { border: 1px solid ButtonText; }
+  .zsg .zsg-jumps button[aria-current] { border-block-end: 4px solid Highlight; text-decoration: underline; }
+  :root[data-design=zema] .zsg .zsg-list label:has(input:checked) { border-inline-start: 4px solid Highlight; }
+  :root[data-design=zema] .zsg .zsg-list label:has(input:focus-visible) { outline-color: Highlight; }
+  :root[data-design=zema] .zsg .zsg-mirror h3 { border-image: none; border-color: CanvasText; }
+}
