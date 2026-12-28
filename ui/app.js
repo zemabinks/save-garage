@@ -27586,7 +27586,7 @@
         const sw = o => { const on = onW === o[0];
           return `<button type="button" class="st-swo${on ? ' is-on' : ''}" data-act="st-light-pick" data-k="${k}" data-w="${o[0]}" style="--sw:#${mmHex(o[2])}" title="${esc(title(o))}" aria-label="${esc(title(o))}" aria-pressed="${on}"${lamp?.blocked ? ' disabled' : ''}></button>`; };
         const mode = swCan ? `<div class="st-chips st-g-f"><button type="button" class="st-chip" data-act="st-swmode" title="${esc(T('Colours as a grid of swatches, or as a list of names'))}">${esc(T(ST.swList ? 'Swatches' : 'Names'))}</button></div>` : '';
-        const controls = search && mode && document.documentElement.dataset.design === 'zema'
+        const controls = search && mode && globalThis.document?.documentElement?.dataset?.design === 'zema'
           ? `<div class="st-colour-controls">${search}${mode}</div>` : search + mode;
         return `${controls}<div class="st-list ${paint || glass || grid || opts.some(o => String(o[1]).length > 26) ? 'st-wide' : 'st-down'}" style="--n:${Math.max(1, Math.ceil(list.length / 2))}" role="listbox" aria-label="${esc(T(row[1]))}">${grid
           ? `<div class="st-pvn" data-st-pvn data-no-i18n data-now="${esc(nameOf(onW))}">${esc(nameOf(onW))}</div>${list.filter(o => !o[2]).map(btn).join('')}<div class="st-swg">${list.filter(o => o[2]).map(sw).join('')}</div>`
@@ -30834,11 +30834,12 @@
   }
   function geAct(b) {
     const E = S.ga.ge, a = b.dataset.act, v = GE.viewer, s = slotOf(S.slot);
+    const zema = b.ownerDocument?.documentElement?.dataset?.design === 'zema';
     // 1.57.0 (studiomerge): in the Car Editor Studio, the Mod shop's Force and Parts from other cars are one Undo step each
     // (only when they changed something): the action runs as before, then what it changed is kept for the studio's Undo
     if (ST.on && s && !geAct.inner && ['ge-force', 'ge-ps-fit', 'ge-ps-off', 'ge-ps-stock'].includes(a)) {
       const car = geCar(), before = car && stSnap(s.file, car);
-      const removing = document.documentElement.dataset.design === 'zema' && b === document.activeElement &&
+      const removing = zema && b === document.activeElement &&
         (a === 'ge-ps-stock' || a === 'ge-ps-off');
       geAct.inner = true;
       try { geAct(b); } finally { geAct.inner = false; }
@@ -30895,7 +30896,7 @@
       const car = geCar(), g = s && gaDraft(s.file), sl = b.dataset.slot;
       if (!car || !g || !/^[a-z0-9_]{1,40}$/.test(sl || '')) return;
       const writes = geSwapWrites(s.file, car), store = writes ? (g.swaps[car.v.key] ||= {}) : ((E.psLook ||= {})[car.id] ||= {});
-      const removedPart = a === 'ge-ps-off' && document.documentElement.dataset.design === 'zema' ? store[sl]?.part : null;
+      const removedPart = a === 'ge-ps-off' && zema ? store[sl]?.part : null;
       const on = a === 'ge-ps-fit' && store[sl]?.part !== b.dataset.part && /^[0-9a-f]{8}$/.test(b.dataset.part || '');
       if (on) store[sl] = {part: b.dataset.part, from: /^[0-9a-f]{8}$/.test(b.dataset.from || '') ? b.dataset.from : ''}; else delete store[sl];
       // one part per slot: a mod picked for the slot gives way
@@ -38500,7 +38501,7 @@
     const full = S.pendingFold ? title : html + extra;
     if (pendingEl.dataset.html !== full) {
       const had = pendingEl.querySelector('.sv3-msg')?.outerHTML || '', back = keepLogs(pendingEl);
-      const zema = document.documentElement.dataset.design === 'zema';
+      const zema = pendingEl.ownerDocument?.documentElement?.dataset?.design === 'zema';
       const dismissing = zema && !S.autoHint && pendingEl.querySelector('[data-act="auto-hint-ok"]:focus');
       const copyFocus = zema && pendingEl.querySelector(':focus:is([data-act^="copy-"], [data-copy-to])');
       pendingEl.innerHTML = full; pendingEl.dataset.html = full;
