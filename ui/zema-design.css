@@ -11,6 +11,7 @@
   --z-edge: clamp(1rem, 2.78vw, 4.5rem);
   --z-gap: clamp(.85rem, 1.667vw, 2.25rem);
   --z-list: clamp(14rem, 23.89vw, 31rem);
+  --z-detail: 38.33vw;
   --z-top: 10.25rem;
   --z-footer: 3rem;
   --z-pending: var(--bar-h, 0px);
@@ -489,7 +490,7 @@
 :root[data-z-mode] #panel :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
   border-radius: 0; background-color: var(--sg-input-bg); color: var(--sg-text-1);
 }
-:root[data-z-mode] .z-rail + #panel[data-z-narrow] { width: min(100%, 38.33vw); }
+:root[data-z-mode] .z-rail + #panel[data-z-narrow] { width: min(100%, var(--z-detail)); }
 :root[data-z-mode] .z-rail + #panel[data-z-narrow] .ga-mod-sec { container-type: inline-size; }
 .z-stage { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background-color: var(--sg-bg); }
 .z-backdrop, .z-vehicle { position: absolute; inset: 0; }
@@ -511,24 +512,28 @@
 .z-stage[data-art="hills"] { --z-image: url("art/place-mount-kalaga-1600.webp"); }
 .z-stage[data-art="motel"] { --z-image: url("art/place-port-gellhorn-1600.webp"); }
 .z-stage[data-art="car"] .z-backdrop {
-  background: var(--z-spot);
+  background: radial-gradient(ellipse 42% 60% at 82% 46%, var(--z-spot), #a03e70 56%, #4b244d 84%, var(--sg-bg));
   -webkit-mask-image: linear-gradient(101deg, transparent 52%, #0003 60%, #000 70%);
   mask-image: linear-gradient(101deg, transparent 52%, #0003 60%, #000 70%);
 }
 .z-stage {
   --z-field: calc(100vh - var(--z-footer) - var(--z-pending));
+  /* Keep the fallback photo and real model clear of controls and long warnings. */
+  --z-car-room: calc(100% - var(--z-edge) - var(--z-list) - var(--z-gap) - var(--z-detail));
 }
 @supports (height: 100dvh) {
   .z-stage { --z-field: calc(100dvh - var(--z-footer) - var(--z-pending)); }
 }
 .z-vehicle {
-  inset: calc(.517 * var(--z-field)) 6.2% auto auto; width: min(39.8%, .715 * var(--z-field));
-  translate: 0 -50%; mix-blend-mode: multiply;
+  inset: calc(.49 * var(--z-field)) calc(var(--z-car-room) / 2) auto auto;
+  width: min(var(--z-car-room) - 1rem, .715 * var(--z-field));
+  translate: 50% -50%;
 }
 .z-vehicle img { display: block; width: 100%; height: auto; }
 .z-turntable {
-  position: absolute; top: calc(.45 * var(--z-field)); right: 1.5%; width: min(47vw, .792 * var(--z-field)); aspect-ratio: 1.3;
-  translate: 0 -50%; pointer-events: none; opacity: 0;
+  position: absolute; top: calc(.45 * var(--z-field)); right: calc(var(--z-car-room) / 2);
+  width: min(var(--z-car-room), .792 * var(--z-field)); aspect-ratio: 1.3;
+  translate: 50% -50%; pointer-events: none; opacity: 0;
 }
 .z-turntable canvas { display: block; width: 100%; height: 100%; }
 .z-stage[data-z-model] .z-turntable { opacity: 1; }
@@ -550,15 +555,15 @@
      after a real frame exists and settle the model on its own. */
   .z-stage[data-z-model] .z-turntable { animation: z-reveal 135ms ease-out; }
 }
-/* The library renders sit on a light studio ground. Other photos include
-   scenery, so blend their margins without erasing the bottom of the wheels. */
+/* Feather the margins instead of multiplying the vehicle's paint by the
+   stage colour. The lower edge leaves room for tyres and their shadows. */
 .z-vehicle img:not(.z-render) {
   -webkit-mask-image: radial-gradient(ellipse 55% 60% at 50% 52%, #000 70%, transparent 99%);
   mask-image: radial-gradient(ellipse 55% 60% at 50% 52%, #000 70%, transparent 99%);
 }
 .z-vehicle img.z-render {
-  -webkit-mask-image: linear-gradient(transparent, black 8% 93%, transparent);
-  mask-image: linear-gradient(transparent, black 8% 93%, transparent);
+  -webkit-mask-image: radial-gradient(ellipse 54% 60% at 50% 52%, #000 76%, transparent 100%);
+  mask-image: radial-gradient(ellipse 54% 60% at 50% 52%, #000 76%, transparent 100%);
 }
 /* The bundled four-door pickup photo includes asphalt all the way around
    the truck. This outline belongs to that exact image, never to other cars,
@@ -655,6 +660,7 @@
 :root[data-z-medium] .z-title { font-size: 1.67rem; }
 :root[data-z-medium] .z-balances b { font-size: 1.15rem; }
 :root[data-z-medium] { --z-hud: 10.5rem; }
+:root[data-z-medium] .z-stage { --z-car-room: 100%; }
 :root[data-z-medium] .z-rail + #panel[data-z-narrow] { width: 100%; max-width: none; }
 :root[data-z-medium] .z-backdrop, :root[data-z-medium] .z-vehicle { opacity: .14; }
 :root[data-z-medium] .z-call { display: none; }

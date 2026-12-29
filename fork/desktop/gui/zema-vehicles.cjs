@@ -8,6 +8,8 @@ module.exports = async function checkVehicles(page) {
   const view = key => page.locator('#ga-stage [data-act="ga-view"][data-value="' + key + '"]');
   const previous = page.viewportSize();
   const reduced = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  assert.equal(await page.locator('.z-stage .z-vehicle').evaluate(el => getComputedStyle(el).mixBlendMode),
+    'normal', 'The pink fallback must not tint the vehicle paint');
   // Sample the frame that handles the trusted key, independent of how fast
   // Playwright gets its next turn on a busy test worker.
   await page.evaluate(() => {

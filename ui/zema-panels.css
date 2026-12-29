@@ -257,8 +257,6 @@
 .z-workshop .vs-bar i { background: var(--sg-text-1); border-radius: 0; }
 .z-workshop .vs-bar b { background: var(--sg-text-accent); }
 .z-workshop .vs-r { gap: .8rem; min-height: 1.58rem; font-size: .94rem; }
-:root[data-z-mode="garage"] .z-vehicle img { filter: contrast(1.13); }
-:root[data-z-mode="garage"] .z-vehicle img[src="art/vehicles/sandking_4dr-320.webp"] { filter: brightness(.81) contrast(1.06); }
 :root[data-z-mode="garage"] .z-stage[data-art="car"]::after {
   background: linear-gradient(0deg, var(--sg-bg) -2%, transparent 22%, transparent 83%, var(--sg-bg) 105%);
 }
