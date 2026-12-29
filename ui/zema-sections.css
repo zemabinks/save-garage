@@ -2311,6 +2311,8 @@
   & .cl-sl-x {
     min-width: max(44px, 2.5rem); min-height: 44px; padding-inline: .4rem;
     color: var(--z-slider-text, var(--sg-text-1));
+    /* The row inverts in one frame. Keep the cross and its focus ring in sync. */
+    transition-property: background-color, border-color, box-shadow, transform;
     &:enabled {
       background: color-mix(in srgb, currentColor 9%, transparent);
       &:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
