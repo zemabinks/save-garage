@@ -842,6 +842,11 @@
     }
   }
 }
+/* The vehicle list scrolls inside the page. Zema already reserves its own
+   footer space and doesn't use the sticky section bar above these controls. */
+:root[data-z-view=garage] #ga-stage .gtr-wrap :is(button, input, select, summary, .gtr-slot-n) {
+  scroll-margin-block: .2rem;
+}
 :root[data-z-view=garage] #panel #ga-stage .gtr-main {
   background: var(--z-panel); padding: clamp(.8rem, 1.4vw, 1.3rem);
   & .gtr-grid { gap: 1.8rem 1.3rem; }
@@ -852,13 +857,55 @@
   & .gtr-slot-h {
     padding-block: .4rem; border-block: 1px solid var(--z-line);
   }
+  /* The shop list keeps names and values on the same baseline. On a
+     narrow screen the value moves below the name within the same row. */
+  & .gtr-presets { display: grid; gap: 0; grid-template-columns: minmax(0, 1fr); }
+  & .gtr-pre {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: .12rem .75rem; padding: .5rem .65rem; text-align: start;
+    font: 520 1rem/1.26 var(--sg-font-text); color: var(--sg-text-1);
+    border: 0; border-radius: 0; border-bottom: 1px solid var(--z-line); background: transparent;
+    & small { margin: 0; font-size: .95em; font-variant-numeric: tabular-nums; }
+    &:is(:hover, :focus-visible) {
+      background: var(--z-menu-hilite); color: var(--z-ink);
+      & small { color: inherit; }
+    }
+    &:focus-visible { outline-offset: -2px; }
+  }
+  & .gtr-comm { padding: .55rem 0; border: 0; border-bottom: 1px solid var(--z-line); border-radius: 0; background: none; }
+  & .gtr-addc { border-block-start: 0; }
   & .gtr-slot-n {
     font: 680 1.24rem/1.08 var(--sg-font-display); font-stretch: 66%;
     background: none; padding: 0; border: 0; color: var(--sg-text-1);
+    &:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 3px; }
   }
+  & .gtr-slot:has(.gtr-slot-n:focus-visible) .gtr-slot-h {
+    border-block-color: var(--sg-text-accent);
+  }
+  & .gtr-qbtn { min-width: 2.4rem; }
+  /* The amount and quantity still need space for all their digits when
+     text is enlarged. Let the label wrap above the field on small screens. */
+  & input:is(.gtr-val, .gtr-qty) {
+    flex: 0 1 auto; max-width: 100%; height: auto;
+    width: max(72px, 3ch + 1.85rem);
+  }
+  & input.gtr-val { width: max(92px, 7ch + 1.65rem); }
   & :is(.gtr-slot-name, .gtr-comm-name) { font-size: .98rem; }
   & .gtr-hero-pic { background: none; border: 0; border-radius: 0; }
   & .gtr-hero-pic img { mask-image: linear-gradient(var(--z-menu-axis), #000 76%, transparent); }
+}
+
+:root[data-z-small][data-z-view=garage] #panel #ga-stage .gtr-main {
+  & :is(button, input, select, summary) { min-height: max(44px, 2.25rem); }
+  & :is(.gtr-sz, .gtr-qbtn) { min-width: 44px; }
+  & .gtr-raw summary { align-content: center; }
+}
+
+:root[data-z-narrow][data-z-view=garage] #ga-stage .ga3-car {
+  & .ga-vcard-body { grid-template-columns: minmax(0, 1fr); }
+  & .ga3-acts, & .ga3-acts .btn, & .btn-lbl {
+    min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
 }
 
 /* A location is a menu choice, not another layer of vehicle controls. */

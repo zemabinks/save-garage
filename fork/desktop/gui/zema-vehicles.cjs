@@ -248,6 +248,39 @@ module.exports = async function checkVehicles(page) {
       b.bottom <= card.getBoundingClientRect().bottom + 1);
   }));
   assert(notesFit, 'Keep a property’s removal explanation below its checkbox and inside its own row');
+  await sub('trunks').press('Enter');
+  const vehicles = page.locator('.gtr-veh');
+  assert(await vehicles.count() > 1, 'Exercise a vehicle other than the first in the rail');
+  const second = vehicles.nth(1);
+  await second.press('Enter');
+  assert(await second.evaluate(el => document.activeElement === el && el.getAttribute('aria-pressed') === 'true'),
+    'Keep focus on the chosen vehicle when rebuilding its trunk');
+  const size = page.locator('.gtr-sz.is-on');
+  await size.press('Enter');
+  assert(await size.evaluate(el => document.activeElement === el && el.getAttribute('aria-pressed') === 'true'),
+    'Keep the selected size focused instead of returning to None');
+  const preset = page.locator('.gtr-slot.is-empty').last().locator('.gtr-pre').first();
+  const slot = await preset.getAttribute('data-slot');
+  await preset.press('Enter');
+  const row = page.locator('.gtr-slot').nth(Number(slot));
+  assert(await row.locator('.gtr-slot-n:focus').count(), 'Keep the updated slot in focus');
+  await shortPhone(async () => {
+    const value = row.locator('[data-ga-tr-cval]').first();
+    assert(await value.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+      'Display the full amount at twice the normal text size');
+    await row.locator('[data-act="ga-tr-addc"]').press('Enter');
+    const remove = row.locator('[data-act="ga-tr-rmc"]');
+    assert.equal(await remove.count(), 2);
+    await remove.first().press('Enter');
+    await page.keyboard.press('Enter');
+    assert.equal(await remove.count(), 1, 'A repeated Enter must not delete the next item');
+    assert(await row.locator('.gtr-slot-n:focus').count());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  });
+  await row.locator('[data-act="ga-tr-rmslot"]').press('Enter');
+  assert(await row.locator('.gtr-slot-n:focus').count(), 'Keep the cleared slot in focus');
+  const reset = page.locator('[data-act="ga-tr-reset"]');
+  if (await reset.isVisible()) await reset.press('Enter');
   await page.setViewportSize(previous);
   await sub('mine').press('Enter');
   await page.waitForSelector('#ga-stage[aria-labelledby="ga-tab-mine"]', {state:'attached'});

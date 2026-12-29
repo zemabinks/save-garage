@@ -1957,7 +1957,7 @@
       // must expose both, even when a pending bar sits over the list.
       const picture = target.matches('.vehicles li > .pic-btn:focus-visible, .weapons:not(.guns) li > .pic-btn:focus-visible');
       const delivery = target.matches('.ga-eds [data-act="ga-ed"], .ga-eds [data-act="ga-ed-undo"]');
-      if (picture || delivery || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
+      if (picture || delivery || target.closest('.gtr-wrap') || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
         requestAnimationFrame(() => {
           if (document.activeElement !== target) return;
           const item = picture ? target.parentElement : target;
@@ -2026,6 +2026,11 @@
       selector = attr('act', act === 'world-fill' ? 'world-undo' : 'world-fill') + '[data-what="armour"]';
     } else if (act === 'eq-none') {
       selector = '#eq-hash';
+    } else if (act === 'ga-tr-reset') {
+      selector = $('.gtr-sz.is-on' + attr('guid', previous.dataset.guid), main) ||
+        $('.gtr-veh.is-on' + attr('guid', previous.dataset.guid), main);
+    } else if (act?.startsWith('ga-tr-') && previous.dataset.slot != null) {
+      selector = document.getElementById('tr-slot-' + previous.dataset.guid + '-' + previous.dataset.slot);
     } else if (act === 'ga-remove') {
       const spot = previous.closest('[id^="ga-s-"]');
       const free = spot && document.getElementById(spot.id)?.querySelector('[data-act="ga-here"]');

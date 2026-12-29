@@ -3081,6 +3081,12 @@
       if (el.dataset.act === 'sd-open') keys.push('section', 'path');
       if (el.dataset.act === 'rc-pick') keys.push('item');
       if (el.dataset.act === 'ga-pfilter' || el.dataset.act === 'ga-lfilter') keys.push('filter');
+      if (el.closest('.gtr-wrap')) {
+        // A removed commodity's index may now refer to the next item.
+        // Land on the slot label so another Enter cannot remove that item.
+        if (el.dataset.act === 'ga-tr-rmc') return '#' + CSS.escape('tr-slot-' + el.dataset.guid + '-' + el.dataset.slot);
+        keys.push('guid', 'slot', 'ci', 'size', 'preset', 'gaTrCqty', 'gaTrCval', 'gaTrSqty');
+      }
       if (el.dataset.act === 'mc-alltat') keys.push('set');
       if (['st-open', 'ge-ps-stock', 'ge-ps-off'].includes(el.dataset.act)) keys.push('slot');
       if (el.dataset.act === 'pm-del') keys.push('k');
@@ -18223,7 +18229,7 @@
     const whereLbl = w => w === 'garage' ? 'Garage' : w === 'storage' ? 'Storage' : w === 'exclusive' ? 'Exclusive' : w === 'impound' ? 'Impound' : w === 'new' ? 'Being added' : (w || 'Vehicle');
     const railItems = vehs.map(v => {
       const st = gaTrunkState(s.file, v), val = gaTrunkVal(G, st.slots), on = v.guid === sel.guid;
-      return `<button type="button" class="gtr-veh${on ? ' is-on' : ''}${st.dirty ? ' is-dirty' : ''}" data-act="ga-tr-sel" data-guid="${esc(v.guid)}">
+      return `<button type="button" class="gtr-veh${on ? ' is-on' : ''}${st.dirty ? ' is-dirty' : ''}" aria-pressed="${on}" data-act="ga-tr-sel" data-guid="${esc(v.guid)}">
         <span class="gtr-vpic">${picOf(v)}</span>
         <span class="gtr-vinfo">
           <span class="gtr-vtop"><span class="gtr-vname">${esc(v.label)}</span>${st.dirty ? '<span class="gtr-vdot" title="Edited"></span>' : ''}</span>
@@ -18258,7 +18264,7 @@
     // 16 slots already (written with it on), with the player's test and the loose bags limit said by the sizes
     const sizes16 = noneSizes ? [] : (cat.sizesExp || [16]).filter(n => gaExpSaved() || (sel.trunk?.size || 0) === n);
     const sizePills = [...(noneSizes ? [] : cat.sizes || [0, 2, 4, 6, 10]), ...sizes16].map(n =>
-      `<button type="button" class="gtr-sz${st.size === n ? ' is-on' : ''}" data-act="ga-tr-size" data-guid="${esc(sel.guid)}" data-size="${n}">${n === 0 ? 'None' : n === 10 ? '10 ★' : `${n}`}</button>`
+      `<button type="button" class="gtr-sz${st.size === n ? ' is-on' : ''}" aria-pressed="${st.size === n}" data-act="ga-tr-size" data-guid="${esc(sel.guid)}" data-size="${n}">${n === 0 ? 'None' : n === 10 ? '10 ★' : `${n}`}</button>`
     ).join('');
     const note16 = sizes16.length ? `<p class="note gtr-16">${riskTag('experimental')} <span>${esc(T('Experimental, tested on a PS5 by a player: up to 16 bags; only 10 loose bags stay on the ground at once.'))}</span></p>` : '';
     // a preset's worth from the catalogue's unit values (what testers were paid at a fence; none where it isn't known)
@@ -18288,6 +18294,7 @@
 
     const slotCards = [];
     for (let i = 0; i < st.size; i++) {
+      const slotLabel = `<span class="gtr-slot-n" id="tr-slot-${esc(sel.guid)}-${i}" tabindex="-1">Slot ${i + 1}</span>`;
       const sl = byIdx.get(i);
       if (sl) {
         const isBag = bagById.has(sl.item);
@@ -18317,7 +18324,7 @@
         slotCards.push(`<div class="gtr-slot">
           <div class="gtr-slot-h">
             <div class="gtr-slot-title">
-              <span class="gtr-slot-n">Slot ${i + 1}</span>
+              ${slotLabel}
               <span class="gtr-slot-name">${esc(lbl)}</span>
               <span class="gtr-slot-hex">0x${esc(sl.item)}</span>
             </div>
@@ -18332,7 +18339,7 @@
         ).join('');
         slotCards.push(`<div class="gtr-slot is-empty">
           <div class="gtr-slot-h">
-            <div class="gtr-slot-title"><span class="gtr-slot-n">Slot ${i + 1}</span><span class="note">Empty</span></div>
+            <div class="gtr-slot-title">${slotLabel}<span class="note">Empty</span></div>
           </div>
           <div class="gtr-presets">${preBtns}</div>
           ${itemOpts ? `<div class="gtr-item-row">
