@@ -53,6 +53,47 @@ async function checkDraftLayout(page) {
   await page.waitForSelector('html:not([data-z-tiny])');
 }
 
+async function checkCompactFind(page) {
+  const previous = page.viewportSize();
+  const size = await page.getAttribute('html', 'data-text-size');
+  try {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.waitForSelector('html[data-z-small] .z-find');
+    assert(await page.locator('.z-find, .z-foot .z-menu').evaluateAll(nodes =>
+      nodes.length === 2 && nodes.every(n => n.offsetWidth >= 44 && n.offsetHeight >= 44)));
+    await page.setViewportSize({width: 320, height: 488});
+    await page.evaluate(() => document.documentElement.dataset.textSize = '200');
+    await page.locator('.z-find').press('Enter');
+    await page.waitForSelector('#find-q:focus');
+    const guide = page.locator('#find-dialog .find-guide');
+    await guide.waitFor();
+    await page.locator('#find-dialog').evaluate(dialog =>
+      Promise.allSettled(dialog.getAnimations().map(anim => anim.finished)));
+    assert(await page.evaluate(() => {
+      const rect = q => document.querySelector(q).getBoundingClientRect();
+      const input = rect('#find-q'), close = rect('.find-x'), list = rect('#find-list');
+      return input.width >= innerWidth * .7 && close.top >= input.bottom && list.height >= 100 &&
+        list.bottom <= innerHeight + 1;
+    }), 'Large text leaves the search field and results visible');
+    await guide.press('Enter');
+    await page.waitForSelector('#find-hint');
+    await page.keyboard.press('Tab');
+    await page.waitForSelector('.find-x:focus');
+    await page.keyboard.press('Tab');
+    await page.waitForSelector('#find-hint:focus');
+    await guide.press('Space');
+    await page.locator('#find-hint').waitFor({state: 'hidden'});
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.z-find:focus');
+  } finally {
+    await page.evaluate(v => {
+      if (v === null) document.documentElement.removeAttribute('data-text-size');
+      else document.documentElement.dataset.textSize = v;
+    }, size);
+    await page.setViewportSize(previous);
+  }
+}
+
 async function run(base) {
   const local = new URL(base);
   assert.equal(local.hostname, '127.0.0.1');
@@ -107,6 +148,7 @@ async function run(base) {
     assert.equal(await page.locator('.z-deck').count(), 0);
     await toggle(true);
     assert.equal(await on(), 'overview');
+    await checkCompactFind(page);
     // Help and the connection pages keep the live mast. Its drawer must
     // also work outside the editor and release focus on a design switch.
     await page.click('.z-foot .z-menu');
