@@ -814,9 +814,14 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & #m3d-title { font: 690 var(--z-menu-title)/1.08 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase; }
   & .m3d-stage { max-height: 55dvh; border: 0; border-radius: 0; outline-offset: -3px; }
   & :is(.m3d-foot, .m3d-msg):empty { display: none; }
-  & .m3d-tools { gap: .35rem; }
-  & .m3d-tools .btn { flex: 1 1 7.5rem; min-width: 0; justify-content: center; }
-  & .btn { min-height: 2.6rem; height: auto; white-space: normal; border-radius: 0; }
+  & .m3d-tools { gap: .16rem .35rem; }
+  & .m3d-tools .btn {
+    flex: 1 1 7.5rem; min-width: 0; justify-content: center; padding-inline: .35rem;
+    border-block-end: 1px solid var(--z-line);
+  }
+  & .m3d-tools .btn[aria-pressed=true] { color: var(--sg-text-accent); border-color: currentColor; }
+  & .btn { min-height: max(44px, 2.6rem); height: auto; white-space: normal; border-radius: 0; }
+  & :is(.toggle, .m3d-opt select) { min-height: 44px; }
   & .m3d-opt { width: 100%; flex-wrap: wrap; min-width: 0; gap: .4rem; font-size: 1rem; }
   & .m3d-opt :is(input, select) { margin-inline-start: auto; max-width: 100%; min-width: 0; border-radius: 0; }
   & :is(.note, .m3d-msg, .lightbox-sub) { color: inherit; font-size: .96rem; line-height: 1.4; }
@@ -830,6 +835,38 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
     & .m3d-stage { height: 100%; min-height: 7rem; max-height: none; aspect-ratio: auto; cursor: default; }
     & .m3d-msg { align-self: center; z-index: 1; text-align: center; padding-block: 1.4rem; pointer-events: none; }
     & .m3d-foot { grid-row: 3; justify-content: center; }
+  }
+  /* Keep the item visible when the last row of controls needs scrolling. */
+  @media (max-width: 679px) and (max-height: 730px) and (orientation: portrait),
+         (max-width: 479px) and (max-height: 559px) and (orientation: landscape) {
+    & .m3d-box:not(:has(.m3d-msg.is-err)) {
+      --preview-height: min(36dvh, 68vw);
+      row-gap: .3rem;
+      & .lightbox-head { padding-block: .4rem; }
+      & .m3d-stage {
+        position: sticky; inset-block-start: 0; z-index: 2;
+        height: var(--preview-height); aspect-ratio: auto;
+      }
+      & :is(.m3d-tools, .m3d-opts, .m3d-foot) :is(button, input, select, label) {
+        scroll-margin-block-start: calc(var(--preview-height) + .5rem);
+      }
+    }
+  }
+  /* In landscape, keep the orbit target beside the controls even as the
+     user scrolls through longer paint, wearable and quality options. */
+  @media (min-width: 480px) and (orientation: landscape) and (max-height: 559px),
+         (min-width: 680px) and (max-width: 879px) and (min-height: 560px) {
+    & .m3d-box:not(:has(.m3d-msg.is-err)) {
+      grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+      row-gap: .4rem;
+      & > :not(.lightbox-head, .m3d-stage, .vh) { grid-column: 1; padding-inline: .6rem; }
+      & .lightbox-head { padding-block: .4rem; }
+      & .m3d-stage {
+        grid-area: 2 / 2 / span 12; position: sticky; inset-block-start: 0; align-self: start;
+        height: clamp(9rem, 100dvh - 2 * var(--z-menu-inset) - 6.5rem, 24rem);
+        aspect-ratio: auto; max-height: 80dvh;
+      }
+    }
   }
   @media (min-width: 880px) and (min-height: 560px) {
     & .m3d-box { grid-template-columns: minmax(19rem, 33%) minmax(0, 1fr); }

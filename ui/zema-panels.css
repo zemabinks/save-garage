@@ -362,6 +362,12 @@
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-sw { min-height: 2rem; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-chip { border-radius: 50%; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-wsws { gap: .42rem; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-acts > .wd-3d-link {
+  min-width: 44px; min-height: 44px; justify-content: center; border-radius: 0;
+  font: 690 1rem/1.1 var(--sg-font-display); font-stretch: 67%;
+  color: var(--sg-text-1); background: var(--z-panel); border: 1px solid var(--z-line);
+  &:is(:hover, :focus-visible) { color: var(--sg-text-accent); border-color: currentColor; }
+}
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile:is(:focus-within, :has(.gg3-sw:hover)) .gg3-cur:not(:empty) {
   position: absolute; inset: .15rem .15rem auto; display: block; padding: .18rem .3rem;
   background-color: #110c1eeb; color: white; font: 520 .81rem/1.26 var(--sg-font-text);
