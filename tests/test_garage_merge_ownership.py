@@ -309,6 +309,31 @@ for (const hq of [true,false]) {
   pick(free,!hq,wearList,otherKit);
   assert.deepEqual(mmFlat(store),{put:[otherKit],drop:[]});
   store = {};
+  // A click in the other viewer must toggle the same pending merge, even
+  // if the recipient has no matching shop slot. Keep previous saved stacks.
+  const sticker = 'badges_sticker', a = '31790edf', b = 'b1887520';
+  for (const [slot,word] of [[FX,coal],[sticker,a],['794fffd3',b]]) {
+    store = {};
+    pick(free,hq,slot,word);
+    assert.deepEqual(mmFlat(store),{put:[word],drop:[]});
+    pick(free,!hq,slot,word);
+    assert.deepEqual(mmFlat(store),empty);
+  }
+  store = {existing:{saved:true,mg:true,slot:sticker,part:red,put:[red,pink]}};
+  pick(free,hq,sticker,a);
+  pick(free,!hq,sticker,b);
+  assert.deepEqual(mmFlat(store),{put:[red,pink,b],drop:[]});
+  pick(free,hq,sticker,a);
+  assert.deepEqual(mmFlat(store),{put:[red,pink,a],drop:[]});
+  // A part can appear in more than one list. A different list isn't a second click.
+  store = {};
+  pick(free,hq,sticker,a);
+  pick(free,!hq,'other_list',a);
+  assert.equal(Object.keys(store).length,2);
+  pick(free,hq,'other_list',a);
+  assert.equal(Object.keys(store).length,1);
+  assert.deepEqual(mmFlat(store),{put:[a],drop:[]});
+  store = {};
   const borrowed = {kind:'car',v:{mods:{words:[pink],slots:{}}}};
   pick(borrowed,hq,FX,coal);
   assert.deepEqual(mmFlat(store),{put:[coal],drop:[pink]});

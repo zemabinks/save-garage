@@ -24232,23 +24232,29 @@
       || pending.put.some(x => wear.states.includes(x));
   }
   const stMgWearNote = () => T('Engine wear') + ' · ' + T(ERR.save_mod_slot_locked);
-  function stMgReplaced(s, car, store, cat, drop, picked) {
+  // The viewers use different draft keys for the same list. Reconcile
+  // only pending single picks. A saved stack or a kit is not a switch.
+  const stMgSingle = e => e?.mg && !e.saved && !e.gone && !e.hidden && e.slot && e.put?.length === 1 && e.put[0] === e.part;
+  function stMgRepeat(store, cat, from, w, keys) {
+    return Object.keys(store).filter(k => {
+      const e = store[k];
+      return e?.part === w && e.from === from && (keys.includes(k) || (stMgSingle(e) && stMgId(e.slot) === cat));
+    });
+  }
+  function stMgReplaced(s, car, store, cat, drop) {
     const fx = cat === ST_MG_EXHAUST, added = car.kind === 'add' && pmWrites(s.file, car);
     const slots = added ? gaBuild(car)?.slots : car.v?.mods?.slots;
     const sl = fx ? 'exhaust_vfx' : Object.keys(slots || {}).find(k => stMgId(k) === cat);
-    // A pending preset can be replaced when switching viewers, which
-    // use different store keys for the same list. Keep saved words intact.
-    if (!sl && !S.garage[s.file]?.mods?.engineWear?.presets.includes(picked)) return drop;
+    for (const [k, e] of Object.entries(store)) {
+      if (stMgSingle(e) && (stMgId(e.slot) === cat || (fx && stMgEffect(s, e.part)))) delete store[k];
+    }
+    if (!sl) return drop;
     const ss = slots?.[sl], saved = stRecWords(car);
     // The target may have a shop choice missing from its viewer. Follow
     // only a single saved choice, never turn an existing stack into one.
     const choices = fx ? saved.filter(w => stMgEffect(s, w))
       : added ? ss || [] : ss?.part ? [ss.part] : [];
     if (ss?.locked || choices.length > 1) return [];
-    for (const [k, e] of Object.entries(store)) {
-      if (!e?.mg || e.saved || !e.put?.length || !e.slot) continue;
-      if (stMgId(e.slot) === cat || (fx && stMgEffect(s, e.part))) delete store[k];
-    }
     if (fx || ss) {
       stClearCategory(store, sl);
       delete store['ch:' + cat.toString(16).padStart(8, '0')];
@@ -24457,14 +24463,19 @@
     if (PM_NEVER.has(w)) return false;
     const G = pmGarage(), d = G[from], mo = d?.mods?.[w] || d?.decals?.[w], src = geSource(car), st = pmStore(s.file, car, true);
     const fit = stFitKind(slot), key = mo && src.gv ? mo.slot : 'mg:' + slot;
-    if (st[key]?.part === w && st[key].from === from) { delete st[key]; pmDropEmpty(s.file, car); return false; }
+    const cat = stMgId(slot), was = stMgRepeat(st, cat, from, w, [key]);
+    if (was.length) {
+      for (const x of was) delete st[x];
+      pmDropEmpty(s.file, car);
+      return false;
+    }
     if (stMgWearBlocked(s, car, w)) { stSay(stMgWearNote(), true); return false; }
     if ((car.v?.doorParents || car.v?.grilleParents || car.v?.steeringFinish || car.v?.wearParents || car.v?.fourthPaint || car.v?.trimMaterial || car.v?.componentFinishes) && stFinishConflict(s, car, st, slot, w)) return false;
     const old = stFitClash(s, car, slot), cd = stCarData(car.model);
     let e;
     if (mo && src.gv) { const m = {from, slot: mo.slot, part: w}; e = {...m, ...pmWords(car, src, m)}; }
     else e = {from, slot, part: w, put: [w], drop: stRecWords(car).filter(x => (cd?.o?.[slot] || []).includes(x) && x !== w), nodraw: true};
-    e.drop = [...new Set([...stMgReplaced(s, car, st, stMgId(slot), e.drop || [], w), ...old])].filter(x => x !== w);
+    e.drop = [...new Set([...stMgReplaced(s, car, st, cat, e.drop || []), ...old])].filter(x => x !== w);
     e.mg = true;
     if (fit) { e.x = true; e.fit = slot; }
     st[key] = e;
@@ -29592,7 +29603,7 @@
     // a borrowed fitment option of the same kind already in the save (a tyre width written earlier): the new pick
     // takes its place; picked again itself, it is taken off
     if (PM_NEVER.has(hex(w))) return;
-    const was = [k, 'mg:' + cat].filter(x => st[x]?.part === hex(w) && st[x].from === ST.mgFrom), same = was.length > 0;   // the one key per list of an earlier pick counts too
+    const was = stMgRepeat(st, cat, ST.mgFrom, hex(w), [k, 'mg:' + cat]), same = was.length > 0;   // the one key per list of an earlier pick counts too
     if (!same && stMgWearBlocked(s, car, hex(w))) { stSay(stMgWearNote(), true); return; }
     if (!same && (car.v?.doorParents || car.v?.grilleParents || car.v?.steeringFinish || car.v?.wearParents || car.v?.fourthPaint || car.v?.trimMaterial || car.v?.componentFinishes) && stFinishConflict(s, car, st, null, hex(w))) return;
     if (!same && car.v?.bodyFinish?.parents.includes(hex(w)) && st['ch:07fd5385']) {
@@ -29617,7 +29628,7 @@
         if (savedChoice.slot) delete st['ch:' + savedChoice.slot];
         own.splice(0, own.length, hex(savedChoice.saved));
       }
-      st[k] = {from: ST.mgFrom, slot: hex(cat), part: hex(w), put: off ? [] : [hex(w)], drop: [...new Set([...stMgReplaced(s, car, st, cat, own, hex(w)), ...(k === 'mg:' + cat ? [] : sib), ...old])].filter(x => off || x !== hex(w)), mg: true};
+      st[k] = {from: ST.mgFrom, slot: hex(cat), part: hex(w), put: off ? [] : [hex(w)], drop: [...new Set([...stMgReplaced(s, car, st, cat, own), ...(k === 'mg:' + cat ? [] : sib), ...old])].filter(x => off || x !== hex(w)), mg: true};
     }
     pmDropEmpty(s.file, car); gaTidy(s.file);
   }
