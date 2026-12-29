@@ -941,6 +941,12 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & .feedback-foot { flex-wrap: wrap; }
   & .feedback-foot a { display: inline-flex; min-height: 44px; align-items: center; }
 }
+/* Keep the version in the heading identical to the download and changelog. */
+:root[data-design=zema] #update-dlg #upd-title { text-transform: none; }
+:root[data-design=zema] #update-dlg .upd-now {
+  margin-inline: calc(-1 * var(--z-dialog-space));
+  padding-inline: var(--z-dialog-space);
+}
 :root[data-design=zema] #update-dlg .upd-all { min-height: 44px; overflow-wrap: anywhere; }
 :root[data-design=zema] dialog.cm-dialog {
   & .cm-details { border-block: 1px solid var(--z-line); padding-block: .7rem; }

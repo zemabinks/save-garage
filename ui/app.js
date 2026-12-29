@@ -41906,7 +41906,12 @@
     updateChecks: {read: checkPreferences, change: changeUpdateChecks}
   });
   document.addEventListener('click', e => {
-    if (e.target.closest('[data-editor-preview]')) setEditorPreview(true);
+    const entry = e.target.closest('[data-editor-preview]');
+    if (!entry) return;
+    // WebKit can leave focus on another control after a click. Give the
+    // dialog the right opener so leaving Preview returns to this button.
+    entry.focus({preventScroll: true});
+    setEditorPreview(true);
   });
   const openHash = () => {
     if (location.hash === '#usage') { S.manualView = 'usage'; S.mainKey = ''; renderMain(); renderStatus?.(); return; }

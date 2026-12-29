@@ -5,7 +5,7 @@
 const assert = require('node:assert/strict');
 
 module.exports = async function firstDesign(browser, base) {
-  const cases = ['new', 'returning', 'dismiss'];
+  const cases = ['preview', 'new', 'returning', 'dismiss'];
   for (const profile of cases) {
     const page = await browser.newPage({viewport: {width: 1280, height: 760}, reducedMotion: 'reduce', locale: 'en-US'});
     const errors = [], writes = [];
@@ -72,7 +72,15 @@ module.exports = async function firstDesign(browser, base) {
         for (const button of await welcome.locator('button').all()) await button.click({trial:true});
         assert(await welcome.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       }
-      if (profile === 'dismiss') {
+      if (profile === 'preview') {
+        // WebKit can activate a button without first moving focus to it.
+        await page.locator('#cv-pill').focus();
+        await enter.evaluate(button => button.click());
+        await page.frameLocator('.ep-frame iframe').locator('.z-deck').waitFor();
+        await page.click('[data-example-close]');
+        await page.locator('.ep-frame').waitFor({state:'detached'});
+        assert(await enter.evaluate(button => button === document.activeElement), 'Return to the Preview button');
+      } else if (profile === 'dismiss') {
         await welcome.locator('.z-dismiss').press('Enter');
       } else {
         await change.press('Enter');
