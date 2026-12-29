@@ -11231,5 +11231,11 @@
 "Tertiary colour": "第三種顏色",
 "Tertiary finish": "第三層漆面",
 "Tertiary highlight colour": "第三層高光色",
-"Unset values use the model defaults. Keep a backup before saving.": "未設定的項目會使用模型預設值。儲存前請先備份。"
+"Unset values use the model defaults. Keep a backup before saving.": "未設定的項目會使用模型預設值。儲存前請先備份。",
+"Leave it empty": "留空",
+"Put {0} here": "在此放入{0}",
+"Replace with {0}": "替換為{0}",
+"Remove (empty the slot)": "移除並清空欄位",
+"Selected. Add it with the button above.": "已選取。請使用上方按鈕新增。",
+"Go to Add selected outfits": "移至新增所選套裝的按鈕"
 }

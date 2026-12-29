@@ -11231,5 +11231,11 @@
 "Tertiary colour": "Trzeci kolor",
 "Tertiary finish": "Trzecie wykończenie",
 "Tertiary highlight colour": "Połysk trzeciego koloru",
-"Unset values use the model defaults. Keep a backup before saving.": "Brakujące wartości zastępują ustawienia domyślne modelu. Przed zapisaniem wykonaj kopię zapasową."
+"Unset values use the model defaults. Keep a backup before saving.": "Brakujące wartości zastępują ustawienia domyślne modelu. Przed zapisaniem wykonaj kopię zapasową.",
+"Leave it empty": "Zostaw puste",
+"Put {0} here": "Wstaw tu {0}",
+"Replace with {0}": "Zastąp strojem {0}",
+"Remove (empty the slot)": "Usuń i zwolnij miejsce",
+"Selected. Add it with the button above.": "Wybrano. Dodaj za pomocą przycisku powyżej.",
+"Go to Add selected outfits": "Przejdź do dodawania wybranych strojów"
 }

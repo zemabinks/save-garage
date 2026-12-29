@@ -11231,5 +11231,11 @@
 "Tertiary colour": "Üçüncü renk",
 "Tertiary finish": "Üçüncü kaplama",
 "Tertiary highlight colour": "Üçüncü rengin parıltısı",
-"Unset values use the model defaults. Keep a backup before saving.": "Ayarlanmayan değerler için modelin varsayılanları kullanılır. Kaydetmeden önce yedek al."
+"Unset values use the model defaults. Keep a backup before saving.": "Ayarlanmayan değerler için modelin varsayılanları kullanılır. Kaydetmeden önce yedek al.",
+"Leave it empty": "Boş bırak",
+"Put {0} here": "{0} buraya yerleştirilsin",
+"Replace with {0}": "{0} ile değiştir",
+"Remove (empty the slot)": "Kaldır ve yuvayı boşalt",
+"Selected. Add it with the button above.": "Seçildi. Yukarıdaki düğmeyle ekle.",
+"Go to Add selected outfits": "Seçilen kıyafetleri ekleme düğmesine git"
 }

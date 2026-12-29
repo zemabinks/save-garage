@@ -11231,5 +11231,11 @@
 "Tertiary colour": "Cor terciária",
 "Tertiary finish": "Acabamento terciário",
 "Tertiary highlight colour": "Reflexo da cor terciária",
-"Unset values use the model defaults. Keep a backup before saving.": "Valores não definidos usam o padrão do modelo. Faça uma cópia de segurança antes de salvar."
+"Unset values use the model defaults. Keep a backup before saving.": "Valores não definidos usam o padrão do modelo. Faça uma cópia de segurança antes de salvar.",
+"Leave it empty": "Deixar vazio",
+"Put {0} here": "Colocar {0} aqui",
+"Replace with {0}": "Substituir por {0}",
+"Remove (empty the slot)": "Remover e esvaziar o espaço",
+"Selected. Add it with the button above.": "Selecionado. Use o botão acima para adicionar.",
+"Go to Add selected outfits": "Ir para Adicionar trajes selecionados"
 }

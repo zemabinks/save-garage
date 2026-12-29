@@ -11231,5 +11231,11 @@
 "Tertiary colour": "Couleur tertiaire",
 "Tertiary finish": "Finition tertiaire",
 "Tertiary highlight colour": "Reflet de la couleur tertiaire",
-"Unset values use the model defaults. Keep a backup before saving.": "Les valeurs non définies reprennent celles du modèle. Gardez une copie de secours avant d’enregistrer."
+"Unset values use the model defaults. Keep a backup before saving.": "Les valeurs non définies reprennent celles du modèle. Gardez une copie de secours avant d’enregistrer.",
+"Leave it empty": "Laisser vide",
+"Put {0} here": "Placer {0} ici",
+"Replace with {0}": "Remplacer par {0}",
+"Remove (empty the slot)": "Retirer et vider l’emplacement",
+"Selected. Add it with the button above.": "Tenue sélectionnée. Utilise le bouton ci-dessus pour l’ajouter.",
+"Go to Add selected outfits": "Aller au bouton d’ajout des tenues sélectionnées"
 }

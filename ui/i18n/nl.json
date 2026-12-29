@@ -11231,5 +11231,11 @@
 "Tertiary colour": "Tertiaire kleur",
 "Tertiary finish": "Tertiaire afwerking",
 "Tertiary highlight colour": "Glans van de tertiaire kleur",
-"Unset values use the model defaults. Keep a backup before saving.": "Niet-ingestelde waarden volgen de standaard van het model. Maak een reservekopie voordat je opslaat."
+"Unset values use the model defaults. Keep a backup before saving.": "Niet-ingestelde waarden volgen de standaard van het model. Maak een reservekopie voordat je opslaat.",
+"Leave it empty": "Leeg laten",
+"Put {0} here": "{0} hier plaatsen",
+"Replace with {0}": "Vervangen door {0}",
+"Remove (empty the slot)": "Verwijderen en plek leegmaken",
+"Selected. Add it with the button above.": "Geselecteerd. Voeg de outfit toe met de knop hierboven.",
+"Go to Add selected outfits": "Ga naar Geselecteerde outfits toevoegen"
 }

@@ -11231,5 +11231,11 @@
 "Tertiary colour": "Màu thứ ba",
 "Tertiary finish": "Bề mặt lớp thứ ba",
 "Tertiary highlight colour": "Ánh màu lớp thứ ba",
-"Unset values use the model defaults. Keep a backup before saving.": "Giá trị chưa đặt sẽ dùng mặc định của mẫu xe. Hãy sao lưu trước khi lưu."
+"Unset values use the model defaults. Keep a backup before saving.": "Giá trị chưa đặt sẽ dùng mặc định của mẫu xe. Hãy sao lưu trước khi lưu.",
+"Leave it empty": "Để trống",
+"Put {0} here": "Đặt {0} vào đây",
+"Replace with {0}": "Thay bằng {0}",
+"Remove (empty the slot)": "Gỡ và để trống ô",
+"Selected. Add it with the button above.": "Đã chọn. Dùng nút bên trên để thêm.",
+"Go to Add selected outfits": "Đến nút thêm trang phục đã chọn"
 }

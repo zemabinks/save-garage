@@ -63,6 +63,22 @@ async function checkOutfits(page) {
   assert.equal(await page.locator('#of-ready [data-of]:checked:enabled').count(), 1);
   await page.locator('[data-act=of-none]').press('Enter');
   await page.waitForSelector('.of-jump', {state: 'detached'});
+
+  // Changing the interface language preserves the slot, the original outfit name and the chosen action.
+  await page.locator('[data-act=wd-ofview][data-v=slots]').press('Enter');
+  const slot = page.locator('select[data-of-slot]').filter({has: page.locator('option[value^="replace:"]')}).first();
+  await slot.waitFor();
+  const labels = () => slot.evaluate(el => [el.value, ...Array.from(el.options, o => [o.value, o.label])]);
+  const [selected, keep, ...choices] = await labels();
+  const [value, title] = choices.find(([id]) => id.startsWith('replace:'));
+  await page.evaluate(() => window.SGI18N.setLang('de', false));
+  const [current, first, ...translated] = await labels();
+  assert.equal(current, selected);
+  assert.deepEqual(first, [keep[0], keep[1] === 'Keep it' ? 'Behalten' : 'Leer lassen']);
+  const expected = title.startsWith('Put ') ? title.slice(4, -5) + ' einfügen' : 'Durch ' + title.slice(13) + ' ersetzen';
+  assert.deepEqual(translated.find(([id]) => id === value), [value, expected]);
+  await page.evaluate(() => window.SGI18N.setLang('en', false));
+  assert.deepEqual(await labels(), [selected, keep, ...choices]);
   await page.locator('#z-wd-tab-clothing').press('Enter');
   await page.setViewportSize(size);
   await page.locator('#z-pick-cat-tops').waitFor();

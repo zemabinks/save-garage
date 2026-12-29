@@ -11231,5 +11231,11 @@
 "Tertiary colour": "اللون الثالث",
 "Tertiary finish": "تشطيب الطبقة الثالثة",
 "Tertiary highlight colour": "لون لمعة الطبقة الثالثة",
-"Unset values use the model defaults. Keep a backup before saving.": "تُستخدم القيم الافتراضية للطراز عند ترك الحقول دون تحديد. احتفظ بنسخة احتياطية قبل الحفظ."
+"Unset values use the model defaults. Keep a backup before saving.": "تُستخدم القيم الافتراضية للطراز عند ترك الحقول دون تحديد. احتفظ بنسخة احتياطية قبل الحفظ.",
+"Leave it empty": "اتركها فارغة",
+"Put {0} here": "ضع {0} هنا",
+"Replace with {0}": "استبدله بـ{0}",
+"Remove (empty the slot)": "إزالة وإفراغ الخانة",
+"Selected. Add it with the button above.": "تم التحديد. استخدم الزر أعلاه للإضافة.",
+"Go to Add selected outfits": "انتقل إلى زر إضافة الأزياء المحددة"
 }

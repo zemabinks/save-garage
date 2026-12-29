@@ -11231,5 +11231,11 @@
 "Tertiary colour": "Третий цвет",
 "Tertiary finish": "Третья отделка",
 "Tertiary highlight colour": "Блик третьего цвета",
-"Unset values use the model defaults. Keep a backup before saving.": "Если значение не задано, используется стандартное значение модели. Перед сохранением сделайте резервную копию."
+"Unset values use the model defaults. Keep a backup before saving.": "Если значение не задано, используется стандартное значение модели. Перед сохранением сделайте резервную копию.",
+"Leave it empty": "Оставить пустым",
+"Put {0} here": "Поместить сюда «{0}»",
+"Replace with {0}": "Заменить на «{0}»",
+"Remove (empty the slot)": "Убрать и освободить ячейку",
+"Selected. Add it with the button above.": "Выбрано. Нажмите кнопку выше, чтобы добавить.",
+"Go to Add selected outfits": "К кнопке добавления выбранных нарядов"
 }

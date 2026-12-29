@@ -74,7 +74,8 @@
     exact = new Map(); tpls = []; seenOne.clear();
     for (const [src, dst] of Object.entries(dict || {})) {
       if (!dst) continue;
-      if (!/\{\d+\}/.test(src)) { exact.set(src, dst); continue; }
+      exact.set(src, dst);
+      if (!/\{\d+\}/.test(src)) continue;
       const letters = src.replace(/\{\d+\}/g, '').replace(/[^A-Za-z]/g, '').length;
       const ph = letters < 8 ? '([-+]?\\$?\\d[\\d,]*(?:\\.\\d+)?%?)' : '((?:(?![.!?…:]\\s+[A-Z0-9"“\'‘$(¡¿]).)+?)';
       const order = [];
@@ -119,7 +120,22 @@
   const seenAttr = new WeakMap();                      // element -> {attr: {en, out}}
   const skipped = el => !!(el && el.closest && el.closest(SKIP));
   const skippedAttrs = el => !!(el && el.closest && el.closest(SKIP_ATTRS));
-  const FIELDS = 'input[placeholder], input[aria-label], textarea[placeholder], textarea[aria-label]';
+  const FIELDS = 'input[placeholder], input[aria-label], textarea[placeholder], textarea[aria-label], select[data-i18n-options]';
+  // Only opt-in selects contain actions. Use the native label so values, selection and
+  // original game names survive a language change, even when a name is a dictionary key.
+  function optionLabels(el) {
+    const pattern = el.dataset.i18nOptions;
+    const [start, end] = pattern.split('{0}');
+    const translated = exact.get(pattern);
+    for (const opt of el.options) {
+      const en = opt.text;
+      const label = end != null && en.startsWith(start) && en.endsWith(end)
+        ? translated?.replace('{0}', () => en.slice(start.length, en.length - end.length))
+        : exact.get(en);
+      if (label) opt.label = label;
+      else opt.removeAttribute('label');
+    }
+  }
   function doText(node) {
     const rec = seen.get(node);
     let en = node.data;
@@ -149,7 +165,10 @@
     if (root.nodeType === 3) { if (!skipped(root.parentElement)) doText(root); return; }
     if (root.nodeType !== 1) return;
     if (root.querySelectorAll) {                       // text boxes, which the walk below leaves out: their placeholder and aria-label
-      for (const el of [root, ...root.querySelectorAll(FIELDS)]) if (el.matches?.(FIELDS) && !skippedAttrs(el)) doAttrs(el);
+      for (const el of [root, ...root.querySelectorAll(FIELDS)]) {
+        if (el.matches?.('select[data-i18n-options]') && !el.closest('[data-no-i18n]')) optionLabels(el);
+        else if (el.matches?.(FIELDS) && !skippedAttrs(el)) doAttrs(el);
+      }
     }
     if (skipped(root)) return;
     doAttrs(root);

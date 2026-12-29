@@ -11231,5 +11231,11 @@
 "Tertiary colour": "Tertiärfarbe",
 "Tertiary finish": "Tertiäres Finish",
 "Tertiary highlight colour": "Glanzlicht der Tertiärfarbe",
-"Unset values use the model defaults. Keep a backup before saving.": "Ohne eigene Einstellung gelten die Modellvorgaben. Erstelle vor dem Speichern eine Sicherungskopie."
+"Unset values use the model defaults. Keep a backup before saving.": "Ohne eigene Einstellung gelten die Modellvorgaben. Erstelle vor dem Speichern eine Sicherungskopie.",
+"Leave it empty": "Leer lassen",
+"Put {0} here": "{0} einfügen",
+"Replace with {0}": "Durch {0} ersetzen",
+"Remove (empty the slot)": "Entfernen und Platz leeren",
+"Selected. Add it with the button above.": "Ausgewählt. Über die Schaltfläche oben hinzufügen.",
+"Go to Add selected outfits": "Zu „Ausgewählte Outfits hinzufügen“"
 }

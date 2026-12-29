@@ -11231,5 +11231,11 @@
 "Tertiary colour": "세 번째 색상",
 "Tertiary finish": "세 번째 마감",
 "Tertiary highlight colour": "세 번째 광택색",
-"Unset values use the model defaults. Keep a backup before saving.": "설정하지 않은 값에는 모델 기본값이 적용됩니다. 저장하기 전에 백업하세요."
+"Unset values use the model defaults. Keep a backup before saving.": "설정하지 않은 값에는 모델 기본값이 적용됩니다. 저장하기 전에 백업하세요.",
+"Leave it empty": "비워 두기",
+"Put {0} here": "여기에 {0} 넣기",
+"Replace with {0}": "{0}(으)로 교체",
+"Remove (empty the slot)": "제거하고 슬롯 비우기",
+"Selected. Add it with the button above.": "선택했습니다. 위 버튼을 눌러 추가하세요.",
+"Go to Add selected outfits": "선택한 복장 추가 버튼으로 이동"
 }

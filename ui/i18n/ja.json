@@ -11231,5 +11231,11 @@
 "Tertiary colour": "3番目の色",
 "Tertiary finish": "3番目の仕上げ",
 "Tertiary highlight colour": "3番目の光沢色",
-"Unset values use the model defaults. Keep a backup before saving.": "未設定の項目にはモデルの初期値を使います。保存前にバックアップを取ってください。"
+"Unset values use the model defaults. Keep a backup before saving.": "未設定の項目にはモデルの初期値を使います。保存前にバックアップを取ってください。",
+"Leave it empty": "空のままにする",
+"Put {0} here": "ここに{0}を入れる",
+"Replace with {0}": "{0}に置き換える",
+"Remove (empty the slot)": "削除してスロットを空にする",
+"Selected. Add it with the button above.": "選択済みです。上のボタンで追加してください。",
+"Go to Add selected outfits": "選択したコスチュームの追加ボタンへ"
 }
