@@ -382,7 +382,11 @@ async function run(base) {
     });
     assert(contrast >= 4.5, 'Light menu contrast after closing Display: ' + contrast);
     await page.click('#ap-pill');
-    await page.click('#ap-reset');
+    await page.locator('#ap-palette-ocean').press('Space');
+    await page.waitForSelector('[data-zsg-active] #ap-palette-ocean:checked');
+    await page.locator('#ap-reset').press('Enter');
+    await page.waitForSelector('[data-zsg-active] #ap-palette-original:checked');
+    assert(await page.locator('#ap-reset').evaluate(b => b === document.activeElement));
     await page.click('#ap-close');
     await page.keyboard.press('Escape');
     await page.click('.z-find');
