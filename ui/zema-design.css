@@ -677,7 +677,8 @@
 :root[data-z-medium] { --z-hud: 10.5rem; }
 :root[data-z-medium] .z-stage { --z-car-room: 100%; }
 :root[data-z-medium] .z-rail + #panel[data-z-narrow] { width: 100%; max-width: none; }
-:root[data-z-medium] .z-backdrop, :root[data-z-medium] .z-vehicle { opacity: .14; }
+:root[data-z-medium] .z-backdrop { opacity: .14; }
+:root[data-z-medium] .z-vehicle { display: none; }
 :root[data-z-medium] .z-call { display: none; }
 :root[data-z-medium] #panel :is(.pp3-ctl, .ga-stage, .wd-stage, .wd-main, .mg3-card, .section-head) { min-width: 0; }
 :root[data-z-small] { --z-edge: clamp(.65rem, 3.5vw, 1.6rem); --z-gap: .85rem; --z-hud: 0px; }

@@ -207,8 +207,38 @@
   background: transparent;
   & img { mask-image: radial-gradient(ellipse 66% 63% at center, #000 55%, transparent 100%); }
 }
-:root[data-z-mode="garage"][data-z-medium] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-pic {
-  width: min(52%, 17rem);
+:root[data-z-mode="garage"][data-z-medium] #panel[data-z-narrow] .ga3-car:not(.is-open) {
+  /* The selected car replaces the wide stage. Keep the paint unobstructed
+     and put the spot and pending changes in a caption below it. */
+  & .ga-vcard-top {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: .75rem 1rem; align-items: start;
+  }
+  & .ga-vcard-media {
+    min-width: 0; gap: .24rem .6rem; margin: 0; padding-block-end: .25rem;
+    background: linear-gradient(var(--z-menu-axis), var(--z-panel), transparent);
+  }
+  & .ga-vcard-pic {
+    width: 100%; max-height: none; overflow: clip;
+    & img { mask-image: linear-gradient(var(--z-menu-axis), #000 78%, transparent); }
+  }
+  & :is(.ga-spot-badge, .ga-vcard-badges) {
+    max-width: 100%; padding: .2rem .55rem; background: none; backdrop-filter: none;
+    border: 0; white-space: normal; overflow-wrap: anywhere;
+    font: 645 1rem/1.2 var(--sg-font-display); font-stretch: 68%; text-transform: uppercase;
+  }
+  & .ga-vcard-badges { padding-inline: 0; }
+  & .ga-vcard-badges .ga-flag {
+    border: 0; background: none; backdrop-filter: none; border-radius: 0; white-space: normal; font: inherit;
+  }
+  & .ga-vcard-body { min-width: 0; }
+  & .ga-vcard-title > .wd-3d-link { min-width: 44px; min-height: 44px; margin-inline-start: auto; }
+  & .ga3-acts .ga-cust-btn {
+    flex: 1 1 12rem; min-height: 44px; text-align: start; justify-content: flex-start;
+    background: var(--z-panel); border: 0; border-radius: 0; padding-inline: .8rem;
+    font: 660 1.12rem/1.2 var(--sg-font-display); font-stretch: 68%;
+    &:is(:hover, :focus-visible) { color: var(--z-ink); background: var(--z-menu-hilite); }
+  }
 }
 :root[data-z-mode=garage]:not([data-z-medium]) #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-pic[data-z-photo] {
   display: inline-flex; align-items: center; gap: .55rem;

@@ -484,13 +484,96 @@
   }
   & :is(.ga-mod-tile, .ga-mod-panel, .ga-level) { min-width: 0; overflow-wrap: anywhere; }
   & .ga-mod-panel { background: transparent; padding: .5rem 0; border: 0; }
+  /* A single long part, select or slider must not widen every section. */
+  & :is(.ga-mod-panel, .ga-mod-sec, .ga-fuel, .ga-drive, .ga-level) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  & .ga-mod-panel :is(.ga-part-pill, .ga-mod-sec, .ga-drive-slide, .ga-drive input, .ga-owner-row) {
+    min-width: 0; max-width: 100%;
+  }
+  & .ga-mod-panel :is(.ga-part-pill, .ga-mod-sec-head .btn, .ga-level-head .btn) {
+    white-space: normal; overflow-wrap: anywhere;
+  }
+  & .ga-mod-panel .ga-condition-facts {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 0 1rem;
+    & .ga-part-pill {
+      justify-content: space-between; gap: .45em; flex-wrap: wrap;
+      font-size: .94rem; min-height: 2rem; padding: .35rem 0;
+      border: 0; border-radius: 0; background: none; border-block-end: 1px solid var(--z-line);
+    }
+    & [data-no-i18n] { font-weight: 650; color: var(--sg-text-1); font-variant-numeric: tabular-nums; }
+  }
+  & .ga-fuel-row { flex-wrap: wrap; }
+  & .ga-fuel-row input[type=range] { flex: 1 1 6rem; width: 100%; min-height: 44px; }
+  & .ga-fuel-row .btn { min-height: 44px; }
+  & .ga-drive-slide { margin-inline: .85rem; }
+  & .ga-drive-slide input { min-height: 44px; }
+  & .ga-drive-slide input::-webkit-slider-thumb { margin-top: calc(3px - .6875rem); }
+  & .ga-drive-stops li { padding-block-start: max(44px, 1.75rem); }
+  & .ga-drive-stops li::before { top: max(22px, .875rem); }
+  & .ga-vcard:hover .ga-vcard-pic img { transform: none; }
+  /* Match the shop readout. The bar has its own line, so the numbers
+     never take its space, even with large text in a narrow car panel. */
+  & .vs-card {
+    display: grid; grid-template-columns: minmax(0, 1fr);
+    gap: .7rem; min-width: 0; overflow-wrap: anywhere;
+    background: var(--z-panel); padding: .8rem clamp(8px, 2vw, 1rem);
+    & .st-card-k {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem .6rem;
+      font: 680 1.24rem/1.1 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase;
+      border-block-end: 1px solid var(--z-line); padding-block-end: .38rem;
+    }
+    & .st-only { color: var(--sg-text-2); font-size: .96rem; align-self: end; }
+    & .vs-r {
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: .16rem .6rem;
+      font: 630 1.06rem/1.13 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase;
+    }
+    & :is(.vs-k, .vs-v, .vs-d) { color: var(--sg-text-1); }
+    & :is(.vs-v, .vs-d) { margin-inline-start: auto; }
+    & .vs-v small { font-size: .9em; color: var(--sg-text-accent); }
+    & .vs-bar {
+      order: 1; flex: 0 0 100%; height: .49rem;
+      background: color-mix(in srgb, currentColor 28%, transparent); border-radius: 0;
+      & i { background: var(--sg-text-1); border-radius: 0; }
+      & b { background: var(--sg-text-accent); }
+    }
+    & .ga-mod-chip { white-space: normal; font-size: .86rem; }
+    & :is(.vs-fit, .st-card-s) { margin: 0; font-size: .88rem; line-height: 1.4; color: var(--sg-text-2); }
+  }
   & .ga-mod-panel .ga-mod-sec { border-block-start: 1px solid var(--z-line); padding-block-start: .9rem; }
   & .ga-mod-panel .ga-mod-tile { padding: .6rem; }
   & .ga-mod-tile:has(input:checked) { border-color: var(--sg-text-1); }
   & .ga-mod-tile:has(input:focus-visible) { outline: 2px solid var(--sg-focus); outline-offset: 2px; }
   & :is(.ga-mod-tile-top, .ga-level-head) { flex-wrap: wrap; font-size: .94rem; }
   & .ga-mod-panel .ga-mod-note { font-size: .9rem; line-height: 1.5; }
+  & .ga-mod-panel :is(.ga-level, .ga-siren-field) {
+    max-width: 100%; min-width: 0; font-size: 1rem; color: var(--sg-text-1);
+    & :is(select, input[type=number]) { min-height: 44px; font-size: 1rem; }
+  }
+  & .ga-mod-panel .ga-level {
+    padding: .55rem .65rem; background: var(--z-panel); border: 0; border-block-end: 1px solid var(--z-line);
+    & .ga-level-row { flex-wrap: wrap; }
+    & input[type=range] { height: 44px; min-width: min(100%, 5rem); accent-color: var(--sg-text-accent); }
+    & input[type=number] { width: 5.5rem; }
+  }
+  & .ga-mod-panel :is(.ga-mod-sec-head, .ga-level-head) .btn { min-height: 44px; }
+  & .ga-mod-panel :is(.ga-mod-sec-title, .ga-mod-note, .ga-level-head) { overflow-wrap: anywhere; }
+  & .ga-mod-panel :is(.ga-mod-sec-head, .ga-owner-row, .ga-level-row) > * { min-width: 0; }
+  & .ga-mod-panel .ga-plate :is(input, button) { min-height: 44px; }
   & .ga-bulk-bar { gap: .75rem; min-width: 0; }
+  /* The Garage header scrolls with the editor. Reserving the default
+     sticky header's 8.5rem here can push focus behind the draft bar. */
+  & :is(#ga-mine-body, .ga-bulk-d) :is(button, summary, label) { scroll-margin-block: .22rem; }
+  & .ga-bulk-d :is(.btn, .ga-sel, .in) { min-width: 0; max-width: 100%; }
+  & .ga-bulk-d .btn { white-space: normal; overflow-wrap: anywhere; }
+  & .ga-bulk-d .ga-bulk-bar > * { min-width: 0; overflow-wrap: anywhere; }
+  /* The unsaved notice and user-named presets can each span several lines. */
+  & .ga-bulk-d .ga-flag.new {
+    display: block; max-width: 100%; padding: .32rem .5rem; border-radius: 0;
+    font-size: .88rem; line-height: 1.3; white-space: normal; overflow-wrap: anywhere;
+    border: 0; border-inline-start: .13rem solid currentColor; background: var(--z-panel);
+  }
   & fieldset.ga-bulk-bar { border: 0; margin: 0; padding: .7rem 0; border-block: 1px solid var(--z-line); }
   & .ga-bulk-cars {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0 1.25rem;
@@ -503,6 +586,15 @@
       &:has(input:focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); outline: 2px solid var(--sg-focus); }
       & input { width: 1.1rem; height: 1.1rem; }
       & .ga-mini-plate { margin-inline-start: auto; }
+    }
+  }
+  & .bp-list {
+    & li { gap: .22rem; }
+    & li > label { flex: 1; min-width: 0; padding-inline: .3rem; gap: .3rem; }
+    & li > label > span { flex: 1 1 7rem; min-width: 0; }
+    & li > label:has(:focus-visible) .ge-fine { color: inherit; }
+    & li > .btn[data-bp="del"] {
+      flex: 0 0 max(44px, 1.65rem); min-height: max(44px, 1.65rem); padding: 0;
     }
   }
   & .ga-vcard.is-loose:has(.ga-lmore-panel) {
@@ -792,13 +884,13 @@
   }
 }
 
-/* Both staged and delivered cars have an eight-position plate field. Keep
+/* Parked, staged and delivered cars have an eight-position plate field. Keep
    the halves together when its label needs a line of its own. */
-:root[data-z-view=garage] #panel #ga-stage :is(.ga-ed-act, .ga-pick-ctl) .ga-pplate {
+:root[data-z-view=garage] #panel #ga-stage :is(.ga-ed-act .ga-pplate, .ga-pick-ctl .ga-pplate, .ga-mod-panel .ga-plate) {
   container: z-plate / inline-size;
   grid-template-columns: minmax(0, 1fr); width: 100%;
-  & .ga-plate-x { flex-wrap: wrap; }
-  & .ga-plate-x input { max-width: 100%; }
+  & .ga-plate-x { flex-wrap: wrap; min-width: 0; }
+  & .ga-plate-x input { min-width: 0; max-width: 100%; }
   @container z-plate (max-width: 11rem) {
     & .ga-plate-in { gap: .12rem; }
     & .ga-plate-in input { width: 3rem; padding-inline: .18rem; }
@@ -919,6 +1011,16 @@
   & .ga-vcard-body { grid-template-columns: minmax(0, 1fr); }
   & .ga3-acts, & .ga3-acts .btn, & .btn-lbl {
     min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
+}
+:root[data-z-narrow][data-z-view=garage] #panel #ga-stage:not([aria-labelledby=ga-tab-merge]) {
+  & .ga-vcard.is-loose:has(.ga-lmore-panel) { padding-inline: 3vw; }
+  & .ga-vcard.is-loose:not(:has(.ga-lmore-panel)) .ga-vcard-body { padding-inline: .33rem; }
+  & .ga-up-bar-acts { width: 100%; }
+  & :is(.ga-lmore, .ga-up-bar-acts .btn) {
+    font-size: .9rem; padding-inline: .15em; min-width: 0; width: 100%;
+    min-height: 44px; gap: .28em; white-space: normal; overflow-wrap: anywhere;
+    text-wrap: balance;
   }
 }
 

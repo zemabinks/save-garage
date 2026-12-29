@@ -3072,6 +3072,23 @@
     // Switching a Clothing category rebuilds the page. Follow the selected
     // row so a repeated arrow key continues from the new category.
     if (el.hasAttribute('data-z-pick')) return '.z-pick[aria-pressed=true]';
+    // A reset can remove or hide its own button. Anchor both focus and
+    // scroll to the corresponding field in the same car instead.
+    if (document.documentElement.dataset.design === 'zema' && el.closest('#ga-mine-body')) {
+      const {act, key, field, gaCond, gaCondF} = el.dataset;
+      if (act === 'ga-owner-reset') return '[data-ga-owner="' + CSS.escape(key) + '"]';
+      if (act === 'ga-drive-reset') return '[data-ga-drive="' + CSS.escape(key) + '"]';
+      if (act === 'ga-plate-reset' || act === 'ga-plate-blank') return '#' + CSS.escape('ga-plate-' + key + '-l');
+      if (act === 'ga-siren-reset') {
+        const control = el.closest('.ga-siren-sec')?.querySelector('select:enabled, input:enabled');
+        if (control?.id) return '#' + CSS.escape(control.id);
+      }
+      if (gaCond != null || act === 'ga-level-reset') {
+        const type = gaCond != null ? el.type : 'number';
+        return 'input[type="' + type + '"][data-ga-cond="' + CSS.escape(gaCond ?? key) +
+          '"][data-ga-cond-f="' + CSS.escape(gaCondF ?? field) + '"]';
+      }
+    }
     if (el.id && !/^f[a-z0-9]{7}$/.test(el.id)) return '#' + CSS.escape(el.id);
     const keys = ['localSlot', 'localCar', 'evidenceQuery', 'evidenceClear', 'evidenceBundled', 'act', 'tab', 'view', 'what', 'who', 'file', 'key', 'world', 'edit', 'feature', 'value', 'line', 'group', 'gun', 'id', 'cat', 'wdItem', 'wdGun', 'car'];
     // A Studio category can hold hundreds of parts. Restore the exact
@@ -20394,6 +20411,11 @@
     else if (k === 'undo') bpUndo(file);
     if (file !== S.slot || P !== BPS()) return;
     gaRender();
+    if (k === 'del' && document.documentElement.dataset.design === 'zema') {
+      // Repeating Enter must never delete the next preset.
+      if (document.activeElement === document.body) main.querySelector('[data-bp-d] > summary')?.focus();
+      return;
+    }
     main.querySelector(`[data-bp="${k === 'apply' ? 'undo' : k === 'undo' ? 'apply' : k}"]`)?.focus({preventScroll: true});
   }
   document.addEventListener('click', e => {
@@ -23755,7 +23777,7 @@
         <div class="ga-fuel-row"><input type="range" min="0" max="100" step="1" value="${fuelPct}" data-ga-fuel="${k}" aria-label="${esc(T('Fuel level'))}" aria-valuetext="${fuelPct}%" ${can ? '' : 'disabled'}>
           <button type="button" class="btn small quiet" data-act="ga-fuel-fill" data-key="${k}" ${can ? '' : 'disabled'}>${esc(T('Fill up'))}</button></div></div>` : '';
     return `<div class="ga-mod-sec"><div class="ga-mod-sec-head"><span class="ga-mod-sec-title">${esc(T('Condition'))} ${riskTag('experimental')}</span></div>
-      <div class="ga-parts-list">${facts}</div>
+      <div class="ga-parts-list ga-condition-facts">${facts}</div>
       <div class="ga-mod-grid" role="group" aria-label="${esc(T('Condition'))}">${box('repair', 'Repair', c.damaged || !!v.repairCost)}${v.conditionLevels?.fuelLevel ? box('refuel', 'Refuel', want.fuelLevel != null || v.conditionLevels.fuelLevel.value < 1) : ''}${box('clean', 'Clean', want.dirtLevel != null || (c.dirt != null && c.dirt > 0))}</div>
       ${v.conditionLevels?.fuelLevel ? gaLevelCtl(v, want, can, 'fuelLevel') : fuelCtl}
       ${gaLevelCtl(v, want, can, 'dirtLevel')}
@@ -31940,6 +31962,24 @@
     live.setAttribute('aria-live', 'polite');
     live.innerHTML = [...($('#ga-sum .wd-stats')?.children || [])].slice(0, 3).map(x => x.innerHTML).join(', ');   // translated as the page is
   }
+  // A number field can commit when another control is pressed. Keep the
+  // pressed control mounted until its click has run, including long taps.
+  let gaLevelPress;
+  document.addEventListener('pointerdown', e => {
+    const field = document.activeElement;
+    if (field?.dataset?.gaCond == null || field.type !== 'number' ||
+        document.documentElement.dataset.design !== 'zema' || !e.isPrimary || e.button !== 0) return;
+    const ctl = new AbortController(), press = gaLevelPress = {field};
+    const release = event => {
+      if (event.pointerId != null && event.pointerId !== e.pointerId) return;
+      ctl.abort();
+      if (gaLevelPress === press) gaLevelPress = null;
+      if (press.draw) requestAnimationFrame(press.draw);
+    };
+    for (const type of ['pointerup', 'pointercancel', 'blur']) {
+      window.addEventListener(type, release, {capture: type !== 'blur', signal: ctl.signal});
+    }
+  }, true);
   // a pick's spot or record, a property given or taken back, Experimental on or off, the game-garage filter
   function onGarage(el) {
     const s = slotOf(S.slot), G = s && S.garage[s.file];
@@ -32071,6 +32111,18 @@
       gaCondFuelSet(s.file, k, Number(el.value) / 100);
     }
     gaTidy(s.file);
+    // Number inputs commit on blur. Let the browser move focus first,
+    // then redraw around that control. A later edit can already have
+    // rendered this draft and disconnected the old field.
+    if (d.gaCond !== undefined && el.type === 'number' && document.documentElement.dataset.design === 'zema') {
+      const draw = () => {
+        if (!el.isConnected || S.slot !== s.file) return;
+        gaRender(el);
+      };
+      if (gaLevelPress?.field === el) gaLevelPress.draw = draw;
+      else requestAnimationFrame(draw);
+      return;
+    }
     // a box or list stays where it is on the screen as the page is drawn again, focused or not (Safari and Firefox on a
     // Mac don't focus a box that is clicked): 1.60.0, _sandyyshores_ ("the garages list jumps while ticking boxes")
     gaRender(el);

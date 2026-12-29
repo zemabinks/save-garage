@@ -117,7 +117,11 @@
     // At 1024px the outfit editor swaps its drawer for a permanent sidebar.
     // Its two rails and centre preview need 62rem, including gutters.
     const studio = root.dataset.zOutfit === 'studio' && innerWidth >= 1024;
-    root.toggleAttribute('data-z-medium', innerWidth / em < (studio ? 62 : 67));
+    const medium = innerWidth / em < (studio ? 62 : 67);
+    if (medium !== root.hasAttribute('data-z-medium')) {
+      root.toggleAttribute('data-z-medium', medium);
+      board?.resizePhoto();
+    }
     header?.placeStandouts?.();
   }
   function adapt() {
@@ -1984,10 +1988,12 @@
       // must expose both, even when a pending bar sits over the list.
       const picture = target.matches('.vehicles li > .pic-btn:focus-visible, .weapons:not(.guns) li > .pic-btn:focus-visible');
       const vehicle = target.matches('.ga-eds [data-act="ga-ed"], .ga-eds [data-act="ga-ed-undo"], .ga-vcard-pic:focus-visible, .ga3-gcard:focus-visible, .ga-loose-filters .ga-pill:focus-visible');
-      if (picture || vehicle || target.closest('.gtr-wrap') || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
+      const carEdit = target.closest('#ga-mine-body :is(.ga-mod-panel, .ga-up-bar, .ga-lmore), .ga-bulk-d, .gtr-wrap');
+      if (picture || vehicle || carEdit || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
         requestAnimationFrame(() => {
           if (document.activeElement !== target) return;
-          const item = picture ? target.parentElement : target;
+          // A preset radio is only the first line of a labelled choice.
+          const item = picture ? target.parentElement : target.closest('.ga-bulk-cars label') || target;
           const box = item.getBoundingClientRect();
           const x = box.left + box.width / 2;
           if (![box.top + 2, box.bottom - 2].every(y => item.contains(document.elementFromPoint(x, y)))) {

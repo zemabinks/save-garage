@@ -25,6 +25,17 @@ module.exports = async function checkVehicles(page) {
   const reduced = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   assert.equal(await page.locator('.z-stage .z-vehicle').evaluate(el => getComputedStyle(el).mixBlendMode),
     'normal', 'The pink fallback must not tint the vehicle paint');
+  const stagePhoto = page.locator('.z-stage .z-vehicle img');
+  const selectedPhoto = page.locator('#panel[data-z-narrow] .ga3-car:not([data-z-off]) .ga-vcard-pic img').first();
+  if (await stagePhoto.count()) {
+    await shortPhone(async () => {
+      await selectedPhoto.waitFor({state:'visible'});
+      assert.equal(await stagePhoto.count(), 0, 'No duplicate vehicle underneath the phone controls');
+      assert(await selectedPhoto.evaluate(el => el.clientWidth > el.closest('.ga-vcard-media').clientWidth * .9));
+    });
+    await stagePhoto.waitFor({state:'attached'});
+    assert(!await selectedPhoto.isVisible(), 'The wide stage replaces the inline photo on resize');
+  }
   // Sample the frame that handles the trusted key, independent of how fast
   // Playwright gets its next turn on a busy test worker.
   await page.evaluate(() => {
@@ -308,6 +319,27 @@ module.exports = async function checkVehicles(page) {
   await page.waitForSelector('#ga-stage[aria-labelledby="ga-tab-mine"]', {state:'attached'});
   assert.equal(await links.count(), 0, 'Shortcuts leave with the catalogue');
   assert.equal(await page.locator('.z-standout-nav').count(), 0);
+  const customize = page.locator('#ga-mine-body .ga3-car:visible [data-act="ga-customize"]').first();
+  if (await customize.isVisible()) {
+    await customize.press('Enter');
+    const plate = page.locator('.ga-mod-panel:visible input[data-ga-plate][data-half=l]').first();
+    if (await plate.isVisible() && await plate.isEnabled()) {
+      const key = await plate.getAttribute('data-ga-plate');
+      await plate.fill('X7');
+      await page.locator('#ga-plate-reset-' + key).press('Enter');
+      assert(await plate.evaluate(el => el === document.activeElement), 'Reset keeps this plate focused');
+      await shortPhone(async () => {
+        const editor = page.locator('#ga-mine-body .ga-mod-panel:visible').first();
+        await editor.locator('input[data-exact]').first().waitFor({state:'visible'});
+        assert(await editor.evaluate(el => {
+          const fits = node => node.scrollWidth <= node.clientWidth + 3;
+          return fits(el) && [...el.querySelectorAll('.ga-plate-x, .vs-r')].every(fits) &&
+            [...el.querySelectorAll('.vs-bar')].every(bar => bar.offsetWidth > 100);
+        }), 'The performance bars and eight-position plate fit at 200% text');
+      });
+    }
+    if (await customize.getAttribute('aria-expanded') === 'true') await customize.press('Enter');
+  }
   await shortPhone(async () => {
     const free = page.locator('#ga-mine-body .ga3-free-btn:enabled').first();
     if (!await free.count()) return;

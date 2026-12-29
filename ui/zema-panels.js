@@ -391,7 +391,13 @@
       const longest = Math.max(1, ...big.textContent.split(/\s+/).map(w =>
         Array.from(w).reduce((n, ch) => n + (/[^\u0000-\u024f]/.test(ch) ? 1.8 : 1), 0)));
       big.style.setProperty('--z-fit', Math.max(1.7, 53 / longest) + 'vw');
-      const src = row.narrow && row.image?.getAttribute('src');
+      vehiclePhoto(row);
+    }
+
+    // At compact widths the real photo button is inline. Avoid fetching
+    // and painting a second copy underneath the controls.
+    function vehiclePhoto(row) {
+      const src = row.narrow && !root.hasAttribute('data-z-medium') && row.image?.getAttribute('src');
       const preview = src && row.image.closest('[data-kind=vehicle][data-src]');
       // The stage already shows the selected car. Keep the original photo
       // button, keyboard target and accessible name without a second tile.
@@ -546,6 +552,7 @@
     }
     return {
       rememberScroll,
+      resizePhoto() { if (current?.image) vehiclePhoto(current); },
       who(k) { select(rows.find(r => r.person === k)); },
       locate(node) {
         const owns = row => row.parts.some(part => part.contains(node));
