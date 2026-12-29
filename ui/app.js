@@ -2942,7 +2942,7 @@
       document.activeElement.closest('[data-gun-scope]');
     // A Tools & hair search can land before the gallery above it is ready.
     const repairHeading = previous?.matches('.sh-fix-h, .wd-rmclothes > h3, .mc.is-standalone > .section-head > h3');
-    const hairChoice = previous?.matches('input[data-sh-style], input[data-sh-colour]');
+    const hairChoice = previous?.matches('input[data-sh-style], input[data-sh-colour], input[data-bb-id], input[data-nl-id], input[data-eye-kit]');
     const cardFocus = had && !newView && (gunFocus || repairHeading || hairChoice || document.activeElement.closest('[data-ga-standout-card]'))
       ? document.activeElement.getBoundingClientRect() : null;
     // a text box with focus gets its caret (or selection) back on the new drawing (sendv4-161: the PS5's IP address field)
@@ -3111,7 +3111,8 @@
       if (el.matches('.sh-fix-h')) return '#wd-stage .sh-fix-h';
       if (el.matches('.wd-rmclothes > h3')) return '#wd-stage .wd-rmclothes > h3';
       if (el.matches('.mc.is-standalone > .section-head > h3')) return '#wd-stage .mc.is-standalone > .section-head > h3';
-      keys.push('slot', 'oe', 'w3e', 'ndModel', 'w3dLights', 'shStyle', 'shColour');
+      keys.push('slot', 'oe', 'w3e', 'ndModel', 'w3dLights', 'shStyle', 'shColour',
+        'bb', 'bbWho', 'bbId', 'nl', 'nlWho', 'nlId', 'eyeWho', 'eyeKit');
     }
     const attrs = keys.filter(k => el.dataset[k] != null).map(k => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(el.dataset[k])}"]`);
     // Discover can show one part both in Favourites and in this roll.
@@ -11528,6 +11529,24 @@
     return intro + how + head + NL_KINDS.map(k => nlSection(s, who, k, R, c, on)).join('')
       + `<p class="note">${esc('After loading the save, check the nails, save in the game, load again, and visit the salon once to check it still works.')}</p>`;
   }
+  // An ordinary radio change only moves the highlight and updates the
+  // draft counters. Keep the grid, scroll position and native radio group
+  // intact while the user moves through choices with the arrow keys.
+  function salonSelection(el) {
+    if (document.documentElement.dataset.zClosetPage !== 'barber' || !wdExp() || !el.checked) return false;
+    const list = el.closest('.bb-cols, .sh-grid'), row = el.closest('.bb-col, .sh-card');
+    if (!list || !row) return false;
+    const at = el.getBoundingClientRect().top;
+    list.querySelector('.bb-col.on, .sh-card.on')?.classList.remove('on');
+    row.classList.add('on');
+    wdRender(false);
+    el.focus({preventScroll: true});
+    if (at >= 0 && at < innerHeight) {
+      const shift = el.getBoundingClientRect().top - at;
+      if (Math.abs(shift) > 1) window.scrollBy(0, shift);
+    }
+    return true;
+  }
   function onNails(a, el) {
     const s = slotOf(S.slot);
     if (!s) return;
@@ -11546,6 +11565,7 @@
       if (!Object.keys(d.nails[who]).length) delete d.nails[who];
       if (!nlCount(d.nails)) delete d.nails;
     }
+    if (salonSelection(el)) return;
     wdRender(true);
     $(`[data-nl="${CSS.escape(kind)}"][data-nl-who="${CSS.escape(who)}"][data-nl-id="${CSS.escape(id || '')}"]`)?.focus({preventScroll: true});
   }
@@ -11563,12 +11583,17 @@
     if (!s) return;
     const d = draftOf(s.file), who = el.dataset.bbWho, kind = el.dataset.bb, id = el.dataset.bbId;
     if (!BB_KINDS[who]?.includes(kind)) return;
+    // Choosing a barber style can unlock colour for a character look or
+    // replace a story hairstyle. Redraw the dependent controls in full.
+    const updatesHair = (kind === 'style' && S.items[s.file]?.barber?.characters?.find(c => c.key === who)?.lookHair) ||
+      (who === 'lucia' && (kind === 'style' || kind === 'colour') && d.storyHair?.lucia?.style);
     if (id) bbSetPick(s.file, who, kind, id);
     else if (d.barber?.[who]) {
       delete d.barber[who][kind];
       if (!Object.keys(d.barber[who]).length) delete d.barber[who];
       if (!bbCount(d.barber)) delete d.barber;
     }
+    if (!updatesHair && salonSelection(el)) return;
     wdRender(true);
     $(`[data-bb="${CSS.escape(kind)}"][data-bb-who="${CSS.escape(who)}"][data-bb-id="${CSS.escape(id || '')}"]`)?.focus({preventScroll: true});
   }
@@ -11620,6 +11645,7 @@
       delete d.eyeColour[who];
       if (!eyeCount(d.eyeColour)) delete d.eyeColour;
     }
+    if (salonSelection(el)) return;
     wdRender(true);
     $(`[data-eye-who="${CSS.escape(who)}"][data-eye-kit="${CSS.escape(kit || '')}"]`)?.focus({preventScroll: true});
   }

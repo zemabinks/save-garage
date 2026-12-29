@@ -910,6 +910,28 @@
       groups = all('.wd-tools-grid > .wd-tool-sec, .wd-fixes-wrap > .wd-foot', stage);
     } else return;
     sectionIndex(groups, main, panel, 'closet', $('#z-section-title')?.textContent || tr('Wardrobe and gear'));
+    // A section link can land well below the safety switch. Take the
+    // reader to the setting and its warning without changing the setting.
+    const experimental = $('input[data-wd-exp]:not(:checked)', panel);
+    if (part !== 'wd-tab-barber' || !experimental) return;
+    const links = [];
+    for (const section of all('.bb-sec', stage)) {
+      const heading = $('.section-head', section);
+      if (!heading || !$('input.sg-radio:disabled', section) || $('input.sg-radio:enabled', section)) continue;
+      const link = action(tr('Experimental options'), 'link z-salon-options');
+      link.setAttribute('aria-describedby', 'wd-exp-help');
+      link.addEventListener('click', () => {
+        experimental.focus({preventScroll: true});
+        experimental.closest('.wd-exp-top')?.scrollIntoView({block: 'center', behavior: 'instant'});
+      });
+      heading.append(link);
+      links.push(link);
+    }
+    const removeIndex = header.clearIndex;
+    header.clearIndex = () => {
+      removeIndex?.();
+      for (const link of links) link.remove();
+    };
   }
 
   function sectionIndex(groups, parent, before, key, title) {
@@ -1077,10 +1099,12 @@
     deck = header = null;
     root.dataset.zView = c.tab;
     root.removeAttribute('data-z-mode');
-    root.toggleAttribute('data-z-closet-page', c.tab === 'wardrobe' && !!$(
-      '#panel > #wd-stage:is([aria-labelledby=wd-tab-weapons], [aria-labelledby=wd-tab-outfits], ' +
-      '[aria-labelledby=wd-tab-fursuit], [aria-labelledby=wd-tab-barber], [aria-labelledby=wd-tab-tools]), ' +
-      '#panel > #wd-stage[aria-labelledby=wd-tab-editor] > .wd-stage-card > .oe-head', panel));
+    const closet = c.tab === 'wardrobe' && $('#panel > #wd-stage', panel);
+    const part = closet && closet.getAttribute('aria-labelledby')?.replace(/^wd-tab-/, '');
+    if (['weapons', 'outfits', 'fursuit', 'barber', 'tools'].includes(part) ||
+        (part === 'editor' && $(':scope > .wd-stage-card > .oe-head', closet))) {
+      root.dataset.zClosetPage = part;
+    } else root.removeAttribute('data-z-closet-page');
     const outfit = c.tab === 'wardrobe' && !!$('[data-wdx-host]', panel);
     if (outfit) root.dataset.zOutfit = fullTab === c.tab ? 'full' : 'studio';
     else root.removeAttribute('data-z-outfit');

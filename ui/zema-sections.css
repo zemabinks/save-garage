@@ -1228,8 +1228,8 @@
     -webkit-mask-image: linear-gradient(105deg, #0002, #0006 38%, #000);
     mask-image: linear-gradient(105deg, #0002, #0006 38%, #000);
   }
-  &:not([data-cv],[data-theme=light],[data-palette],[data-privacy~=characters]):has(
-    #wd-stage:is([aria-labelledby=wd-tab-editor],[aria-labelledby=wd-tab-outfits],[aria-labelledby=wd-tab-fursuit]))
+  &:not([data-cv],[data-theme=light],[data-palette],[data-privacy~=characters]):is(
+    [data-z-closet-page=editor],[data-z-closet-page=outfits],[data-z-closet-page=fursuit])
     .z-stage[data-wide] { --z-image: url("art/zema-wardrobe.jpg"); }
 
   /* The rail shares document scrolling. Help and the experimental list may grow to any height. */
@@ -1566,22 +1566,67 @@
   }
 
   & #wd-stage[aria-labelledby=wd-tab-barber] {
-    & .cl-promo { gap: .55rem; padding: .85rem; background: var(--z-panel); box-shadow: none; }
-    & .cl-promo-who { border-radius: .1rem; max-width: 100%; }
+    & .cl-promo {
+      gap: .55rem; padding: .75rem 0; background: none;
+      border: 0; border-block: 1px solid var(--z-line); box-shadow: none;
+    }
+    & .cl-promo-who { border-radius: 0; max-width: 100%; min-height: var(--z-action-h); }
     & :is(.wd-barber, .bb-sec, .wd-eyes, .nl-stage, .cl-stage) { min-width: 0; }
     & .bb-sec { margin: 0; padding: .9rem 0 0; border: 0; border-top: 1px solid var(--z-line); background: none; box-shadow: none; }
     & .bb-sec > .section-head { margin: 0; }
-    & .bb-cols { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.75rem), 1fr)); gap: .5rem; }
-    & :is(.bb-col, .sh-card, .ga-pill) { border-radius: .1rem; }
-    & :is(.sh-card, .bb-col).on { border-color: var(--sg-text-accent); }
+    & .bb-sec > .section-head:has(.z-salon-options) {
+      flex-wrap: wrap; align-items: center; gap: .15rem 1rem;
+    }
+    & .z-salon-options {
+      display: inline-flex; justify-self: start; gap: .55rem; align-items: center;
+      padding: .5rem .7rem; min-height: var(--z-action-h); max-width: 100%;
+      font: 645 1rem/1.2 var(--sg-font-display); font-stretch: 67%;
+      text-transform: uppercase; text-align: start; overflow-wrap: anywhere;
+      text-decoration: none; background: var(--z-panel); color: var(--sg-text-1);
+      &::before {
+        content: ""; flex: none; width: .56rem; height: .56rem;
+        transform: translateY(.13rem) rotate(45deg);
+        border-top: 2px solid; border-left: 2px solid;
+      }
+      &:hover, &:focus-visible { background: var(--z-menu-hilite); color: var(--z-ink); }
+    }
+    & .bb-cols {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+      gap: 0 1.15rem;
+    }
+    & .bb-col {
+      grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n r";
+      gap: .15rem .74rem; height: 100%; padding: .55rem .68rem;
+      background: none; border: 0; border-radius: 0; border-block-end: 1px solid var(--z-line);
+    }
+    & .bb-col:has(.bb-sw) {
+      grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "s n r";
+      &:has(.sub,.bb-src) { grid-template-areas: "s n r" "s t r"; }
+    }
+    & .bb-col > .bb-col-nm { font-weight: 500; font-size: var(--z-action-type); }
+    & .bb-col:is(.on,:focus-within) {
+      color: var(--z-ink); background: var(--z-menu-hilite);
+      & :is(.bb-col-nm,.sub,.bb-src) { color: inherit; }
+    }
+    & .bb-col:has(input:disabled) { opacity: .88; }
+    & .bb-col:not(.on):has(input:disabled):hover { background: none; }
+    & .bb-col:has(input:focus-visible) { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+    & .bb-col .bb-sw { box-shadow: none; border-color: var(--sg-line-control); }
+    & .bb-col .bb-sw:is(.is-keep,.is-none) { background: none; color: inherit; }
+    & .bb-src { padding: 0; color: inherit; background: none; border: 0; }
   }
 
   & #wd-stage[aria-labelledby=wd-tab-tools] {
     & :is(.wd-tools-grid, .wd-fixes-wrap) { gap: 1rem; grid-template-columns: minmax(0, 1fr); }
     & :is(.wd-tool-sec, .wd-fixes-wrap > .wd-foot) {
-      min-width: 0; margin: 0; padding: .9rem; border: 1px solid var(--z-line); box-shadow: none; background: var(--z-panel);
+      min-width: 0; margin: 0; padding: .9rem 0 0; border: 0; border-top: 1px solid var(--z-line);
+      box-shadow: none; background: none;
     }
-    & .wd-fixes-wrap { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: start; }
+    & .wd-fixes-wrap { align-items: start; gap: 1.75rem; }
+    & .wd-rmclothes .rc-list .check {
+      background: none;
+      & small { display: block; font-size: .88rem; line-height: 1.45; }
+    }
     & :is(.mc-find, .wd-slots-list, .wd-storyhair, .sh-colour) { min-width: 0; max-width: 100%; }
     & :is(.mc-find, [data-ic-form]) input { background-color: var(--sg-input-bg); color: var(--sg-text-1); }
   }
@@ -2582,6 +2627,35 @@
   & a[aria-current] { color: var(--z-ink); background: var(--z-selected); }
   & a:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 1px; }
 }
+:root:is([data-z-closet-page=barber],[data-z-closet-page=tools]) {
+  & #main > .z-closet-index {
+    flex-wrap: wrap; gap: .2rem;
+    & a {
+      min-width: 0; max-width: 100%; flex: 1 1 auto;
+      min-height: var(--z-action-h); padding: .35rem .58rem;
+      justify-content: center; text-align: center; overflow-wrap: anywhere;
+    }
+  }
+  & #wd-stage .cl-promo-head .cl-promo-ic { display: none; }
+  & #wd-stage .ga-pill {
+    background: var(--z-panel); border: 1px solid var(--z-line);
+    &:is(.is-on,:focus-visible) {
+      color: var(--z-ink); background: var(--z-menu-hilite);
+      & :is(b,small,span) { color: inherit; }
+    }
+  }
+  & #wd-stage .sg-radio {
+    background: transparent; opacity: 1; border: 1px solid currentColor;
+    width: 1.28rem; height: 1.28rem; color: inherit;
+    &:checked::before { background: var(--sg-coral); width: .86rem; height: .86rem; }
+  }
+  &:not([data-cv],[data-theme=light],[data-palette]) #wd-stage .sg-radio {
+    background: #23162c53; border: 1px solid #fff8;
+    box-shadow: inset 0 0 0 .14rem #30203699;
+    &:checked { border-color: #43274a; background: #fff; }
+    &:checked::before { background: #f885b4; }
+  }
+}
 /* The standout list can span hundreds of cars. Keep all three destinations
    close at hand, with room for a focused heading below the strip. */
 :root[data-z-view=garage] #ga-stage[aria-labelledby=ga-tab-special] {
@@ -2606,6 +2680,10 @@
   scroll-margin-block: .85rem;
   &:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: .26rem; }
 }
+:root[data-z-view="wardrobe"] #wd-stage [tabindex="-1"]:is(.bb-sec,.wd-tool-sec,.wd-foot,.cl-promo,.wd-eyes,.cl-stage):focus-visible {
+  outline: none;
+  & h3:first-of-type { text-decoration: underline; text-underline-offset: .22em; }
+}
 
 :root[data-z-view] #panel .lm3 .lm3-wait {
   background: linear-gradient(34deg, #332440, #784774 66%, #96578e);
@@ -2629,10 +2707,9 @@
   & .of-list > .of-card { contain-intrinsic-block-size: auto 25rem; }
   /* The salon and repair shortcuts jump to headings outside the lists.
      Lay out the nearby rows first, including any focused choice. */
-  & #wd-stage :is(.cl-list,.bb-cols,.rc-list) {
+  & #wd-stage :is(.cl-list,.rc-list) {
     content-visibility: auto; contain-intrinsic-block-size: auto 78rem; overflow-clip-margin: 8px;
   }
-  & #wd-stage .bb-cols { contain-intrinsic-block-size: auto 19rem; }
   & #wd-stage .sh-grid { gap: 1.25rem 1rem; grid-auto-rows: auto; }
   & #wd-stage .sh-card {
     background: transparent; border: 0; border-radius: 0; overflow: visible;
@@ -2651,13 +2728,22 @@
   & #wd-stage .sh-grid:not(:has(.sh-media img)) {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
     gap: 0 1.2rem;
-    & .sh-card { contain-intrinsic-block-size: auto 5.4rem; border-bottom: 1px solid var(--z-line); }
-    & .sh-pick { grid-template-rows: 1fr auto; gap: .15rem; padding-block: .22rem; }
+    & .sh-card { contain-intrinsic-block-size: auto 4.5rem; border-bottom: 1px solid var(--z-line); outline: none; }
+    & .sh-card:has(input:focus-visible) { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+    & .sh-pick {
+      padding: .6rem .65rem; min-height: var(--z-menu-row);
+      align-content: center; grid-template-rows: auto; gap: 0;
+    }
     & .sh-media { display: none; }
-    & .sh-line { margin: 0; min-height: 3.15rem; }
-    & .sh-card:not(:is(.on, :focus-within)) .sh-line { background: transparent; }
-    & .sh-card:not(.on, :focus-within):hover .sh-line { background: var(--sg-surface-2); }
-    & .sh-pick > .tags { padding-inline: .7rem; }
+    & .sh-line { margin: 0; padding: 0; gap: .7rem; grid-template-columns: minmax(0,1fr) auto; }
+    & .sh-line > input { grid-column: 2; grid-row: 1; }
+    & .sh-line > .wd-ic-badge { display: none; }
+    & .sh-line > .txt { grid-column: 1; grid-row: 1; }
+    & .sh-line .nm { font-weight: 500; }
+    & .sh-pick > .tags { padding: 0; align-items: center; gap: .2rem .55rem; }
+    & .sh-card:is(.on,:focus-within) .sh-pick { background: var(--z-menu-hilite); color: var(--z-ink); }
+    & .sh-card .sh-line { background: none; color: inherit; }
+    & .sh-card:not(.on,:focus-within):hover .sh-pick { background: var(--z-panel); }
   }
   & :is(.cl-promo, .cl-promo-who, .wd-cat, .wd-exp-top, .wd-who-card, .wd3-fold, .wd-tool-sec,
          .wd-foot, .gg-gun, .gg-kit, .gg-part, .tt-row, .ga-pill, .bb-col, .sh-card, .mc-ntile,

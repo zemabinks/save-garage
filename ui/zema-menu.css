@@ -171,6 +171,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 /* The long Crew and equipment forms use the Settings layout. Keep the
    illustrated character on the focused, single-item editor. */
 :root:is([data-z-view=body], [data-z-view=npcswap], [data-z-view=teleport],
+    [data-z-closet-page=barber], [data-z-closet-page=tools],
     [data-z-view=garage]:not([data-z-mode]),
     :is([data-z-view=world], [data-z-view=ammo], [data-z-view=consumables]):not([data-z-mode])) .z-stage,
 :root[data-z-mode=ammo] .z-stage:is([data-z-scene^=weapons], [data-z-scene=missing], [data-z-scene=add]) {

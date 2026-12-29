@@ -208,6 +208,33 @@ async function salonShortcuts(page) {
       });
       assert(visible, 'Offscreen salon heading after shortcut to ' + kind);
     }
+    const options = page.locator('#panel input[data-wd-exp]');
+    const colour = page.locator('.bb-sec[aria-labelledby=bb-h-colour]');
+    const toggle = colour.locator('.z-salon-options');
+    const keep = colour.locator('input[data-bb-id=""]');
+    const pick = colour.locator('input[data-bb-id]').nth(1);
+    assert(!await options.isChecked());
+    assert(await pick.isDisabled());
+    await toggle.press('Enter');
+    await focused(options);
+    assert(!await options.isChecked(), 'A shortcut cannot opt in for the user');
+    await options.press('Space');
+    await pick.waitFor({state:'visible'});
+    assert(await pick.isEnabled());
+    assert.equal(await toggle.count(), 0);
+    const list = await colour.elementHandle();
+    await keep.press('ArrowDown');
+    await focused(pick);
+    assert(await pick.isChecked());
+    await page.locator('#z-wd-tab-barber .z-count').waitFor();
+    assert(await pick.evaluate(el => el.closest('.bb-col').classList.contains('on')));
+    await page.keyboard.press('ArrowUp');
+    await focused(keep);
+    assert(await keep.isChecked());
+    await page.locator('#z-wd-tab-barber .z-count').waitFor({state:'detached'});
+    assert(await list.evaluate(el => el.isConnected), 'Changing a swatch rebuilt the entire list');
+    await options.press('Space');
+    assert(await pick.isDisabled());
   } finally {
     await page.setViewportSize(size);
   }
