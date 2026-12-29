@@ -112,7 +112,9 @@
     // Some choices reveal more rows after the page handles the change.
     list.addEventListener('change', () => requestAnimationFrame(countRows));
     for (const event of ['focusin', 'change']) list.addEventListener(event, e => show(e.target));
-    list.addEventListener('pointerover', e => {
+    // Scrolling a keyboard selection into view can move another row under
+    // a stationary mouse. Only real pointer movement should preview it.
+    list.addEventListener('pointermove', e => {
       if (e.pointerType === 'mouse' && !e.buttons && !active?.contains(e.target)) show(e.target);
     });
     list.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') show(focused()); });

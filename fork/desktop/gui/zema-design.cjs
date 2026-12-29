@@ -387,6 +387,11 @@ async function run(base) {
     await page.locator('#ap-reset').press('Enter');
     await page.waitForSelector('[data-zsg-active] #ap-palette-original:checked');
     assert(await page.locator('#ap-reset').evaluate(b => b === document.activeElement));
+    await page.locator('#ap-palette-custom').press('Space');
+    await page.waitForSelector('#ap-custom');
+    await page.locator('#ap-reset').press('Enter');
+    await page.waitForSelector('#ap-custom', {state:'hidden'});
+    await page.waitForSelector('[data-zsg-active] #ap-palette-original:checked');
     await page.click('#ap-close');
     await page.keyboard.press('Escape');
     await page.click('.z-find');
