@@ -2600,7 +2600,7 @@
     // cards and closed disclosure bodies. Keep the lists themselves, open
     // panes and summaries, including the horizontal wardrobe strips.
     const panes = document.documentElement.dataset.design === 'zema'
-      ? ':not(.so-grid *, .ga-grid > .ga-card *, #ga-models .ga-list > li *, details:not([open]) > :not(summary), details:not([open]) > :not(summary) *)'
+      ? ':not(.so-grid *, .ga-grid > .ga-card *, #ga-models .ga-list > li *, #wd-stage :is(.cl-list,.sh-grid,.bb-cols,.rc-list) *, details:not([open]) > :not(summary), details:not([open]) > :not(summary) *)'
       : main.querySelector('.so-grid') ? ':not(.so-grid *)' : '*';
     for (const el of main.querySelectorAll(panes)) {
       if (!el.scrollTop && !el.scrollLeft) continue;

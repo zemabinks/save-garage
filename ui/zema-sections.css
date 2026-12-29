@@ -2627,6 +2627,12 @@
     content-visibility: auto; contain-intrinsic-block-size: auto 18rem; overflow-clip-margin: 5px;
   }
   & .of-list > .of-card { contain-intrinsic-block-size: auto 25rem; }
+  /* The salon and repair shortcuts jump to headings outside the lists.
+     Lay out the nearby rows first, including any focused choice. */
+  & #wd-stage :is(.cl-list,.bb-cols,.rc-list) {
+    content-visibility: auto; contain-intrinsic-block-size: auto 78rem; overflow-clip-margin: 8px;
+  }
+  & #wd-stage .bb-cols { contain-intrinsic-block-size: auto 19rem; }
   & #wd-stage .sh-grid { gap: 1.25rem 1rem; grid-auto-rows: auto; }
   & #wd-stage .sh-card {
     background: transparent; border: 0; border-radius: 0; overflow: visible;

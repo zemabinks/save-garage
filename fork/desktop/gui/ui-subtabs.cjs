@@ -169,6 +169,11 @@ async function walk(page, section, zema, release) {
         await actionable(back.stage.locator(parked).first());
       } else {
         await focused(button);
+        if (zema && sub === 'barber') {
+          await salonShortcuts(page);
+          await button.focus();
+          await focused(button);
+        }
         if (sub === 'special') {
           await delayedCatalogue(stage, release);
           await button.focus();
@@ -181,6 +186,31 @@ async function walk(page, section, zema, release) {
     }
   }
   return visited;
+}
+
+// Offscreen collections can change the height above a shortcut. Exercise
+// both directions in landscape and check the heading after layout settles.
+async function salonShortcuts(page) {
+  const size = page.viewportSize();
+  try {
+    await page.setViewportSize({width:740, height:390});
+    for (const kind of ['colour', 'style', 'colour']) {
+      const section = page.locator('.bb-sec[aria-labelledby="bb-h-' + kind + '"]');
+      const id = await section.getAttribute('id');
+      assert(id);
+      await page.locator('.z-closet-index a[href="#' + id + '"]').press('Enter');
+      await focused(section);
+      const visible = await section.evaluate(async el => {
+        for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+        const heading = el.querySelector('h3'), r = heading.getBoundingClientRect();
+        return document.activeElement === el && r.top >= 0 && r.bottom <= innerHeight &&
+          heading.contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2));
+      });
+      assert(visible, 'Offscreen salon heading after shortcut to ' + kind);
+    }
+  } finally {
+    await page.setViewportSize(size);
+  }
 }
 
 // Selecting a subcategory should leave focus on the filter and the first
@@ -265,6 +295,7 @@ async function phoneEditor(page, zema) {
   await actionable(back);
   assert(!await tab.isVisible(), 'A Wardrobe tab is visible behind the phone editor');
   assert(!await preview.isVisible(), 'The preview switch is visible behind the phone editor');
+  assert.equal(await page.locator('[data-z-reading]').count(), 0, 'Phone editor left the background exposed');
   if (zema) await phoneActions(page, full);
   await back.click();
   await focused(reopen);

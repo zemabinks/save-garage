@@ -697,14 +697,18 @@
       cache.set(node, hidden);
       return hidden;
     }
-    const probe = strip?.isConnected && (strip.querySelector('[data-z-mirrored]') ||
-      main.querySelector('.wdx-shell[data-wdx-full="true"]'));
+    // Only the full-screen wardrobe conceals the underlying page. Do not
+    // make every descendant of main depend on a change to the tab strip.
+    const full = strip?.isConnected && main.querySelector('.wdx-shell[data-wdx-full="true"]');
+    const probe = full || (strip?.isConnected && strip.querySelector('[data-z-mirrored]'));
+    if (full) main.setAttribute('data-z-reading', '');
     if (probe) strip.setAttribute('data-z-reading', '');
     try {
       return items.map(item => ({hidden: concealed(item),
         disabled: item.matches(':disabled') || !!item.closest('[aria-disabled="true"]')}));
     } finally {
       if (probe) strip.removeAttribute('data-z-reading');
+      if (full) main.removeAttribute('data-z-reading');
     }
   }
   function headerFor(c, panel, group) {
