@@ -39104,6 +39104,7 @@
     const extra = localLine + jobLine + big + auto + trunk + (S.copyOpen ? copyPanel(st, s) : '') + review;
     const foldable = isDirty && n > 0 && !busy && !extra;
     if (S.pendingFold && (!foldable || S.pendingFold.file !== s.file || S.pendingFold.selectionId !== st.selectionId)) S.pendingFold = null;
+    if (S.pendingOpened && (S.pendingOpened.file !== s.file || S.pendingOpened.selectionId !== st.selectionId)) S.pendingOpened = null;
     const count = n === 1 ? '1 change not saved yet' : `${nf.format(n)} changes not saved yet`;
     const title = foldable
       ? `<button class="pending-fold" id="pending-title" type="button" data-act="pending-fold" aria-expanded="${!S.pendingFold}">${count}${ic('chevron-down')}</button>`
@@ -39168,6 +39169,7 @@
   // the bar leaves when everything is saved or discarded (animated), or at once when the Edit step is left
   function hideBar(animate) {
     S.pendingFold = null;
+    S.pendingOpened = null;
     if (pendingEl.hidden) return;
     if (!animate || !motionOK()) { pendingEl.hidden = true; pendingEl.classList.remove('is-leaving'); barHeight(); return; }
     if (pendingEl.classList.contains('is-leaving')) return;
@@ -39179,6 +39181,17 @@
   // the page keeps room for the bar, and toasts sit above it
   const barHeight = () => document.documentElement.style.setProperty('--bar-h', pendingEl.hidden ? '0px' : pendingEl.offsetHeight + 'px');
   new ResizeObserver(barHeight).observe(pendingEl);
+
+  // A window or text-size change can make an ordinary draft cover the
+  // editor long after it first appeared. Only a simple draft offers the
+  // fold control. Leave explicit expansions and work inside the bar alone.
+  function fitPending() {
+    if (!S.state || pendingEl.hidden || pendingEl.classList.contains('is-leaving') ||
+        S.pendingFold || S.pendingOpened || pendingEl.contains(document.activeElement) ||
+        !pendingEl.querySelector('.pending-fold[aria-expanded="true"]') || pendingEl.offsetHeight <= innerHeight / 3) return;
+    S.pendingFold = {file: S.slot, selectionId: S.state.selectionId};
+    renderPending();
+  }
 
   // ------------------------------------------------------------ input handling
   function onEdit(el) {
@@ -40861,6 +40874,7 @@
     }
     if (a === 'pending-fold') {
       S.pendingFold = S.pendingFold ? null : {file: S.slot, selectionId: S.state.selectionId};
+      S.pendingOpened = S.pendingFold ? null : {file: S.slot, selectionId: S.state.selectionId};
       renderPending();
       pendingEl.querySelector('[data-act="pending-fold"]')?.focus({preventScroll: true});
       return;
@@ -41642,7 +41656,7 @@
   };
   window.addEventListener('hashchange', openHash);
   stLookCss();                                   // EXPCODES' FORK: the studio look kept in this browser
-  window.SGZema?.connect({context: designContext, garage: garageHeadline, translate: T, workshop: selectedWorkshop});
+  window.SGZema?.connect({context: designContext, garage: garageHeadline, translate: T, workshop: selectedWorkshop, fitPending});
   takeCarry();                                   // after a reload for a new version: the edits, save, tab and PS5 it had
   if (!globalThis.SG_EDITOR_EXAMPLE) api('/api/network', {}).catch(() => {});
   poll();

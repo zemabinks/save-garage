@@ -144,8 +144,30 @@ module.exports = async function checkVehicles(page) {
     });
     assert(reached, 'Jump to the visible heading and move keyboard focus with it');
   }
+  const delivered = page.locator('.ga-eds [data-act="ga-ed"][data-value="donor"]:enabled').first();
+  if (await delivered.count() && !await page.locator('#pending').isVisible()) {
+    await page.setViewportSize({width:1440, height:900});
+    await delivered.press('Enter');
+    const fold = page.locator('#pending .pending-fold');
+    if (await fold.count()) {
+      assert.equal(await fold.getAttribute('aria-expanded'), 'true');
+      await shortPhone(async () => {
+        await page.locator('#pending > .pending-fold[aria-expanded="false"]').waitFor();
+        assert(await page.locator('.z-foot').evaluate(el => el.getBoundingClientRect().top >= innerHeight / 2),
+          'A resized draft leaves space to edit');
+        await fold.press('Enter');
+        await page.keyboard.press('Tab');
+        await page.setViewportSize({width:326, height:440});
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await fold.getAttribute('aria-expanded'), 'true');
+        assert(await page.locator('#pending [data-act="review"]:focus').count(), 'Keep focus inside an expanded draft');
+      });
+    }
+    await page.locator('.ga-eds [data-act="ga-ed-undo"]').press('Enter');
+    await page.locator('#pending').waitFor({state:'hidden'});
+    await page.setViewportSize({width:390, height:744});
+  }
   await shortPhone(async () => {
-    const delivered = page.locator('.ga-eds [data-act="ga-ed"][data-value="donor"]:enabled').first();
     if (!await delivered.count()) return;
     const model = await delivered.getAttribute('data-id');
     await delivered.press('Enter');

@@ -734,11 +734,20 @@
 :root[data-z-narrow] #panel .mg3-ammo :is(.inputs, .with-unit) { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 :root[data-z-narrow] .z-balances div { display: flex; flex-wrap: wrap; justify-content: flex-start; }
 :root[data-z-narrow] .z-balances div > b { font-size: 1rem; }
-:root[data-z-narrow][data-z-view] .z-foot { gap: .35rem; justify-content: space-between; }
+:root[data-z-narrow][data-z-view] .z-foot {
+  gap: 0 .25rem; justify-content: space-evenly; min-height: 44px;
+}
 :root[data-z-narrow][data-z-view] .z-foot .z-info {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 }
-:root[data-z-narrow][data-z-view][data-z-small] .z-foot button { font-size: .85rem; min-height: 2rem; }
+:root[data-z-narrow][data-z-view][data-z-small] .z-foot button {
+  min-width: 44px; min-height: 44px; font-size: .85rem;
+  padding-block: .14rem; overflow-wrap: anywhere;
+}
+/* Keep the two rows balanced even with enlarged labels. */
+:root[data-z-narrow][data-z-view] .z-foot:has(.z-download:not([hidden])) button {
+  flex: 1 1 calc(50% - .25rem);
+}
 :root[data-z-narrow][data-z-stack] .z-deck .z-brand {
   height: auto; min-height: 4.65rem; max-width: calc(100% - 3.8rem);
   padding-block: .6rem; overflow-wrap: anywhere;

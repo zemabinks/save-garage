@@ -579,27 +579,33 @@
 :root[data-z-view="garage"] #ga-stage:not([aria-labelledby="ga-tab-mine"]) .ga3-step-n { border-radius: 0; background: var(--sg-input-bg); }
 
 /* Angle the tab background while retaining the rectangular hit area and focus ring. */
-:root[data-z-view="garage"] #ga-stage :is(.gtr-sizes, .ga-view, .ga-prop-filters, .mm-tabs) {
+:root[data-z-view="garage"] #ga-stage :is(.gtr-sizes, .ga-view, .ga-prop-filters, .ga-loose-filters, .mm-tabs) {
   flex-wrap: wrap; align-items: stretch; gap: .2rem; padding: 0 .22rem; margin: 0; max-width: 100%; border: 0; background: none;
 }
 :root[data-z-view="garage"] #ga-stage .gp > .section-head > p.note { grid-column: 1 / -1; }
 :root[data-z-view="garage"] #ga-stage .gtr-sizes-lbl { align-self: center; }
-:root[data-z-view="garage"] #ga-stage :is(.gtr-sz, .ga-vbtn, .ga-prop-filters .ga-pill, .mm-tab, .ge-chip) {
+:root[data-z-view="garage"] #ga-stage :is(.gtr-sz, .ga-vbtn, :is(.ga-prop-filters, .ga-loose-filters) .ga-pill, .mm-tab, .ge-chip) {
   position: relative; isolation: isolate; min-height: 2.35rem; max-width: 100%; margin: 0; padding: .38rem .85rem;
   font: 660 1rem/1.1 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; letter-spacing: .015em;
   white-space: normal; overflow-wrap: anywhere; border: 0; border-radius: 0; background: none; color: var(--sg-text-1); box-shadow: none;
 }
 :root[data-z-view="garage"] #ga-stage .mm-tab:enabled { opacity: 1; }
-:root[data-z-view="garage"] #ga-stage :is(.gtr-sz, .ga-vbtn, .ga-prop-filters .ga-pill, .mm-tab, .ge-chip)::before,
+:root[data-z-view="garage"] #ga-stage :is(.ga3-gcard, .ga3-acts .btn, .ga-vcard-pic, .ga-pill) {
+  scroll-margin-block: .22rem;
+}
+:root[data-z-small][data-z-view="garage"] #ga-stage :is(.ga-prop-filters, .ga-loose-filters) .ga-pill {
+  min-height: max(44px, 2.35rem);
+}
+:root[data-z-view="garage"] #ga-stage :is(.gtr-sz, .ga-vbtn, :is(.ga-prop-filters, .ga-loose-filters) .ga-pill, .mm-tab, .ge-chip)::before,
 :root[data-design="zema"]:not([data-st-workshop]) .st .st-rail-b::before {
   content: ""; z-index: -1; position: absolute; inset: 0; pointer-events: none; background: var(--zg-tab, var(--sg-surface-2));
   clip-path: polygon(.36rem 0, 100% 0, calc(100% - .36rem) 100%, 0 100%);
 }
-:root[data-z-view="garage"] #ga-stage :is(.gtr-sz, .ga-vbtn, .ga-prop-filters .ga-pill, .mm-tab, .ge-chip):where(:enabled:hover) { --zg-tab: var(--sg-surface-3); }
-:root[data-z-view="garage"] #ga-stage :is(.gtr-sz.is-on, .ga-vbtn[aria-pressed=true], .ga-prop-filters .ga-pill.is-on, .mm-tab.is-on, .ge-chip[aria-checked=true]) {
+:root[data-z-view="garage"] #ga-stage :is(.gtr-sz, .ga-vbtn, :is(.ga-prop-filters, .ga-loose-filters) .ga-pill, .mm-tab, .ge-chip):where(:enabled:hover) { --zg-tab: var(--sg-surface-3); }
+:root[data-z-view="garage"] #ga-stage :is(.gtr-sz.is-on, .ga-vbtn[aria-pressed=true], :is(.ga-prop-filters, .ga-loose-filters) .ga-pill.is-on, .mm-tab.is-on, .ge-chip[aria-checked=true]) {
   --zg-tab: var(--z-selected); color: var(--z-ink);
 }
-:root[data-z-view="garage"] #ga-stage :is(.ga-prop-filters .ga-pill .n, .mm-tab b) { color: inherit; font: 620 .82rem/1.15 var(--sg-font-text); }
+:root[data-z-view="garage"] #ga-stage :is(:is(.ga-prop-filters, .ga-loose-filters) .ga-pill .n, .mm-tab b) { color: inherit; font: 620 .82rem/1.15 var(--sg-font-text); }
 
 /* Vehicle and class rails use the document scroll plus their existing local scroll positions. */
 :root[data-z-view="garage"] #ga-stage :is(.gtr-wrap, .ga-layout) {
@@ -908,7 +914,16 @@
   }
 }
 
-/* A location is a menu choice, not another layer of vehicle controls. */
+/* Keep the two steps and the corresponding vehicle list together. */
+:root[data-z-view=garage] #ga-stage :is(#ga3-gpick-h, #ga3-cars-h) {
+  font: 680 1.4rem/1.1 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase;
+  letter-spacing: .01em; overflow-wrap: anywhere;
+  & .ga3-h-n {
+    font: inherit; font-stretch: inherit; border-radius: 0; border: 0; background: transparent;
+    color: var(--sg-text-accent); width: auto; height: auto;
+    padding-inline-end: .55rem; border-inline-end: 1px solid var(--z-line);
+  }
+}
 :root[data-z-view=garage] #panel #ga-stage .ga3-gpick {
   gap: 0 1.5rem;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
@@ -954,14 +969,32 @@
     display: flex; flex-wrap: wrap; align-items: center; gap: 0;
   }
   & .ga-vcard-media {
-    flex: 1 1 42%; min-width: min(100%, 10rem); aspect-ratio: 16 / 9; overflow: visible;
+    flex: 1 1 42%; min-width: min(100%, 10rem); overflow: visible;
+    display: flex; flex-wrap: wrap; align-items: stretch; aspect-ratio: auto;
     background: transparent; align-self: center;
     &::after { display: none; }
-    & .ga-vcard-pic { background: transparent; overflow: clip; }
+    & .ga-vcard-pic {
+      flex: 0 0 100%; min-width: 0; height: auto; aspect-ratio: 16 / 9; background: transparent; overflow: clip;
+    }
     & img { mask-image: linear-gradient(var(--z-menu-axis), #000 70%, transparent); }
+    /* A long location and a status can each use a full line. Neither sits on the paint. */
+    & :is(.ga-spot-badge, .ga-vcard-badges) {
+      position: static; flex: auto; max-width: 100%; overflow-wrap: anywhere;
+      background: var(--z-panel); border: 0; border-radius: 0; padding: .3rem .6rem;
+      backdrop-filter: none; font: 620 .9rem/1.2 var(--sg-font-display); font-stretch: 70%;
+      text-transform: uppercase; letter-spacing: .02em;
+    }
+    & .ga-vcard-badges .ga-flag {
+      max-width: 100%; white-space: normal; border-radius: 0; background: transparent; backdrop-filter: none;
+    }
   }
   & .ga-vcard-body {
     flex: 1 1 13rem; min-width: min(100%, 12rem); padding: .75rem; gap: .5rem;
+    & .wd-3d-link {
+      min-width: 44px; min-height: 44px; border-radius: 0; color: var(--sg-text-1); border-color: var(--z-line);
+      background: var(--sg-surface-2);
+      &:is(:hover, :focus-visible) { color: var(--z-ink); background: var(--z-selected); }
+    }
     & .ga-cust-btn:not(.is-open):enabled {
       justify-content: flex-start; background: transparent; border-color: transparent; box-shadow: none;
       &:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
@@ -1096,7 +1129,7 @@
 :root[data-z-view="garage"] #ga-stage :is(.ge-main.gp-editor, .mm-pane) { grid-template-columns: minmax(0, 1fr); }
 :root[data-z-view="garage"] #ga-stage .gp-opts .m3d-opt { flex-wrap: wrap; }
 :root[data-z-view="garage"] #ga-stage .gp-opts select { min-width: 0; max-width: 100%; }
-:root[data-z-view="garage"] #ga-stage :is(.gtr-veh, .ga-layout .wd-cat, .ge-card, .mm-tab, .ge-chip, .gtr-sz, .ga-vbtn, .ga-prop-filters .ga-pill):focus-visible {
+:root[data-z-view="garage"] #ga-stage :is(.gtr-veh, .ga-layout .wd-cat, .ge-card, .mm-tab, .ge-chip, .gtr-sz, .ga-vbtn, :is(.ga-prop-filters, .ga-loose-filters) .ga-pill):focus-visible {
   outline: 2px solid currentColor; outline-offset: -4px;
 }
 :root[data-z-view="garage"][data-z-small] #ga-stage :is(.ga-layout, .gtr-wrap, .ge-grid, .vsh-card .ga-vcard-top) { grid-template-columns: minmax(0, 1fr); }
@@ -1285,7 +1318,7 @@
   :root[data-design="zema"] .st[data-st] .st-top .st-count { order: 1; flex-basis: auto; }
 }
 @media (forced-colors: active) {
-  :root[data-z-view="garage"] #ga-stage :is(.gtr-veh.is-on, .gtr-sz.is-on, .ga-layout .wd-cat[aria-pressed=true], .ga-prop-filters .ga-pill.is-on, .ga-vbtn[aria-pressed=true], .mm-tab.is-on, .ge-chip[aria-checked=true], .ge-card.is-on),
+  :root[data-z-view="garage"] #ga-stage :is(.gtr-veh.is-on, .gtr-sz.is-on, .ga-layout .wd-cat[aria-pressed=true], :is(.ga-prop-filters, .ga-loose-filters) .ga-pill.is-on, .ga-vbtn[aria-pressed=true], .mm-tab.is-on, .ge-chip[aria-checked=true], .ge-card.is-on),
   :root[data-design="zema"] .st :is(.st-car, .st-rail-b).is-on { text-decoration: underline; text-underline-offset: .16em; }
 }
 
