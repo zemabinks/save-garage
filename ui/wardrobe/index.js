@@ -818,7 +818,7 @@ function drawChars(ctx) {
   };
   const warn = `<div class="wdx-ch-warn" role="note">${icon('sign-caution')}<p><strong>Experimental, not tested on a PS5.</strong> <span>The game may not show the new look, or may show it broken (no face, or the wrong skin). Keep a backup of your save.</span></p></div>`;
   const off = exp ? '' : `<div class="wdx-ch-off"><p>Turn on Experimental options at the top of Wardrobe and gear to use it.</p><button type="button" class="btn small" data-wdx-chars-go="experimental">${icon('flask')}<span>Experimental options</span></button></div>`;
-  const more = `<div class="wdx-ch-more"><p class="wdx-fine">${icon('cube')}<span>The 3D view shows the character’s own look. A character look shows in the game once you save your edits and load the save.</span></p>
+  const more = `<div class="wdx-ch-more"><p class="wdx-fine">${icon('cube')}<span>You can preview a look if its 3D model is available. To try it in the game, save your edits and load the save.</span></p>
       <p class="wdx-fine">${icon('user')}<span>Which parts change, putting the own look back and the player model swap are in NPC swap, with every look swap.</span></p>
       <div class="wdx-ch-links"><button type="button" class="btn small quiet" data-wdx-chars-go="charlooks">${icon('user')}<span>Open NPC swap</span></button><button type="button" class="btn small quiet" data-wdx-chars-go="modelswap">${icon('wrench')}<span>Player model swap</span></button></div></div>`;
   const order = now === 'jason' ? ['jason', 'lucia'] : ['lucia', 'jason'];

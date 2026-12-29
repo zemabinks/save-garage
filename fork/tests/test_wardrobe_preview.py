@@ -7,6 +7,7 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parents[2] / 'tests'
 sys.path.insert(0, str(TESTS))
 try:
+    import test_wardrobe3d_shell as shell
     from test_wardrobe3d_viewer import NODE, WD, Sandbox, node
 finally:
     sys.path.pop(0)
@@ -148,6 +149,33 @@ const current = async () => (await looks.list('save'))[0];
 
 @unittest.skipUnless(NODE, 'Node.js is not installed')
 class WardrobeShelf(unittest.TestCase):
+    def test_character_picker_tracks_the_displayed_model_without_losing_focus(self):
+        result = shell.Shell().run_shell("""
+const preset = {id: 'sample', name: 'Sample'};
+host.charLooks = () => ({experimental: true, who: {lucia: {presets: [preset]}}});
+host.npcLook = () => ({id: preset.id, label: preset.name});
+const stats = ctx.viewer.stats;
+let model = '', modelNote = 'Showing Lucia.';
+ctx.viewer.stats = () => ({...stats(), model, modelNote});
+fire(root, 'click', q('.wdx-chars-b'));
+const select = q('[data-wdx-model]');
+select.focus();
+out.first = q('[data-wdx-model-note]').textContent;
+model = preset.id;
+modelNote = '';
+ctx.bus.emit('viewer:ready', {who: 'lucia'});
+out.second = q('[data-wdx-model-note]').textContent;
+out.focus = q('[data-wdx-model]') === select && globalThis.__focus === select;
+out.hint = q('.wdx-ch-more').textContent;
+out.staged = staged;
+""")
+        self.assertEqual((result['first'], result['second']), ('Showing Lucia.', ''))
+        self.assertTrue(result['focus'])
+        self.assertIn('3D model is available', result['hint'])
+        self.assertIn('save your edits and load the save', result['hint'])
+        self.assertNotIn('shows the character’s own look', result['hint'])
+        self.assertEqual(result['staged'], [])
+
     def test_downplay_search_finds_the_existing_jason_look(self):
         sys.path.insert(0, str(TESTS.parent / 'engine'))
         try:

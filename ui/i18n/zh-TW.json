@@ -8620,7 +8620,7 @@
 "Dress Jason": "為 Jason 換裝",
 "Looks for Lucia": "Lucia 的造型",
 "Looks for Jason": "Jason 的造型",
-"The 3D view shows the character’s own look. A character look shows in the game once you save your edits and load the save.": "3D 檢視顯示的是角色本身的造型。儲存修改並載入存檔後，角色造型才會在遊戲中顯示。",
+"You can preview a look if its 3D model is available. To try it in the game, save your edits and load the save.": "如果有對應的 3D 模型，就可以預覽造型。若要在遊戲中試用，請儲存變更並載入存檔。",
 "Which parts change, and putting the own look back, are in Character looks. The player model swap is in Tools & hair.": "要更改哪些部分，以及換回原本的造型，都在「角色造型」中。玩家模型替換在「工具與髮型」中。",
 "Open Character looks": "開啟「角色造型」",
 "Character looks need the Save Garage app.": "角色造型需要 Save Garage 應用程式。",

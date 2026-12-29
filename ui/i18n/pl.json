@@ -8620,7 +8620,7 @@
 "Dress Jason": "Ubierz Jasona",
 "Looks for Lucia": "Wygląd dla Lucii",
 "Looks for Jason": "Wygląd dla Jasona",
-"The 3D view shows the character’s own look. A character look shows in the game once you save your edits and load the save.": "Widok 3D pokazuje własny wygląd postaci. Wygląd postaci pojawi się w grze, gdy zapiszesz zmiany i wczytasz zapis.",
+"You can preview a look if its 3D model is available. To try it in the game, save your edits and load the save.": "Możesz zobaczyć podgląd wyglądu, jeśli dostępny jest jego model 3D. Aby wypróbować go w grze, zapisz zmiany i wczytaj zapis gry.",
 "Which parts change, and putting the own look back, are in Character looks. The player model swap is in Tools & hair.": "Wybór zmienianych części i przywrócenie własnego wyglądu są w sekcji Wygląd postaci. Zamiana modelu gracza jest w sekcji Narzędzia i fryzury.",
 "Open Character looks": "Otwórz Wygląd postaci",
 "Character looks need the Save Garage app.": "Wygląd postaci wymaga aplikacji Save Garage.",
