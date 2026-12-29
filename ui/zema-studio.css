@@ -6,6 +6,7 @@
    would push focused controls below the bottom of short parts lists. */
 :root[data-design="zema"] #main .st .st-panel :is(button, input, label, summary) { scroll-margin-block: .2rem; }
 :root[data-design="zema"] .st-colour-controls { display: contents; }
+:root[data-design=zema] .st :is(.z-st-heading, .z-st-keys) { display: none; }
 :root[data-design=zema] .st[data-st] .st-strip {
   & .st-car-pic {
     border: 0; background: transparent;
@@ -80,12 +81,12 @@
   :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette], [data-text-size]):not([data-st-workshop]) .st[data-st] {
     --z-showroom: wide;
     --shop-gap: clamp(.85rem, 1.7vw, 2.4rem);
-    --shop-rail: clamp(22rem, 26.1vw, 38rem);
-    --shop-stats: clamp(14.5rem, 21.8vw, 30rem);
+    --shop-rail: clamp(22rem, 24vw, 38rem);
+    --shop-stats: clamp(14.5rem, 21vw, 30rem);
     --shop-width: calc(100vw - 2 * var(--shop-gap));
     --shop-base: rgb(30 30 43 / 92%);
     --shop-ink: #232331;
-    --st-row-h: clamp(2.6rem, 5.85vh, 4.5rem);
+    --st-row-h: clamp(2.75rem, 4.9vh, 4rem);
     grid-template-columns: var(--shop-rail) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     padding: calc(var(--shop-gap) * .55) var(--shop-gap) calc(var(--shop-gap) * .53) !important;
@@ -106,7 +107,7 @@
       align-items: center; flex-wrap: wrap; gap: .45rem;
       background: none; border: 0; padding: 0;
     }
-    & .st-top .st-brand { order: -1; font-size: clamp(1.46rem, 1.98vw, 2.7rem); letter-spacing: .03em; }
+    & .st-top .st-brand { order: -1; font-size: clamp(1.3rem, 1.38vw, 2rem); letter-spacing: .03em; }
     & .st-top :is(.st-save, .st-icon, .st-impb) { background-color: var(--shop-base); border-radius: 0; }
     & .st-top .st-title {
       order: 0; min-width: 0; flex: 0 1 auto; flex-wrap: wrap; margin: 0; padding: 0;
@@ -182,7 +183,11 @@
     & .st-rail .st-rail-b:is(:focus-visible, .is-on) { color: #1b1b24; --zg-tab: #fff; }
     & .st-rail .st-rail-b::before { border: 1px solid #fff4; }
     & .st-rail .st-rail-ic { display: none; }
-    & .st-rail .st-rail-t { white-space: nowrap; font-size: clamp(1.06rem, 1.35vw, 1.82rem); }
+    & .st-rail .st-rail-t { white-space: nowrap; font-size: clamp(1.06rem, 1.18vw, 1.7rem); }
+    & .st-rail .st-dot {
+      padding: 0; min-width: .8rem; font: 700 .88rem/1 var(--sg-font-text);
+      border: 0; background: none; color: #ffda65;
+    }
     & .st-gbar { padding: .1rem 0 .45rem; margin: 0; background: none; }
     & .st-ph { padding-inline: .5rem; }
     & .st-panel .st-list {
@@ -206,8 +211,14 @@
       background: var(--z-menu-hilite); color: var(--shop-ink);
       & :is(.st-row-v, .st-opt-n, .st-opt-sub, .icon, .st-tag, .st-row-n, .st-row-t, .st-check, .st-no3d, .st-only) { color: inherit; }
     }
-    & .st-row-n, & .st-opt-n { font-size: clamp(.99rem, 1.25vw, 1.68rem); font-weight: 500; line-height: 1.26; }
-    & .st-row-v { font-weight: 500; font-size: clamp(.83rem, .96vw, 1.15rem); color: #ddd6e2; }
+    & .st-row-n, & .st-opt-n { font-size: clamp(.99rem, 1.03vw, 1.55rem); font-weight: 570; line-height: 1.26; }
+    & .st-row-v { font-weight: 480; font-size: clamp(.89rem, .96vw, 1.22rem); color: #ddd6e2; }
+    & .st-list > .st-gh {
+      padding-inline: .12rem; margin-block: 1em .33em; color: #c9c4d2;
+      font: 680 clamp(.9rem, .97vw, 1.28rem)/1.22 var(--sg-font-text);
+      text-transform: uppercase; letter-spacing: .055em;
+    }
+    & .st-list > .st-gh:first-child { margin-block-start: .2em; }
     & .st-list .st-row:is([data-act=st-chopen], [data-act=st-open]):has(> .st-row-v) {
       grid-template-columns: minmax(0, 1fr) auto auto;
       & > .st-row-n { white-space: normal; overflow-wrap: anywhere; }
@@ -365,6 +376,81 @@
     & .z-st-facts .vs-bar { grid-column: 1/-1; grid-row: 2; width: auto; height: clamp(.42rem, .92vh, .7rem); background: #ffffff40; border-radius: 0; }
     & .z-st-facts .vs-bar i { background: #fff; border-radius: 0; }
     & .z-st-facts .vs-bar b { background: #ff94c3; }
+    /* With room for the category name, promote it above the grouped rows.
+       Keep the actual input in the bar so search and paste work immediately. */
+    @media (min-width: 70rem) and (min-height: 43rem) {
+      & .st-gbar {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+        margin-block: 0 clamp(.55rem, 1.45vh, 1.3rem); gap: .34rem;
+      }
+      & .st-gbar > .z-st-heading {
+        grid-column: 1 / -1; display: block; margin: 0 0 .24em; overflow-wrap: anywhere;
+        font: 780 clamp(2.25rem, 2.95vw, 4.1rem)/1 var(--sg-font-display);
+        font-stretch: 72%; text-transform: uppercase; color: white; letter-spacing: .015em;
+      }
+      & .st-gbar > :is(.st-gsearch, .st-helpb) {
+        border-radius: 0; height: auto; min-height: 44px; margin: 0;
+        background: rgb(16 15 26 / 60%); border: 1px solid #fff4;
+      }
+      & .st-gbar .st-helpb { width: 44px; }
+      & .st-gbar .st-helpb:is(:hover, :focus-visible, .is-on) { background: var(--z-menu-hilite); color: var(--shop-ink); }
+      & .st-gbar .st-search:focus-within { border-color: var(--sg-text-accent); }
+      & .st-top > .st-icon[data-act="st-exit"] { order: -2; }
+      & .st-top :is(.st-save, .st-done, .st-impb, .st-icon) { min-height: 44px; min-width: 44px; }
+      & .st-rail .st-rail-b { min-height: max(44px, 3.9vh); }
+      & .st-panel .st-rail { margin-block-end: clamp(.6rem, 1.32vh, 1.1rem); }
+    }
+    /* A second toolbar at the upper right keeps the lower edge of the
+       model clear. Reserve its full width even when the labels wrap. */
+    @media (min-width: 78rem) and (min-height: 43rem) {
+      --shop-tools: clamp(29.5rem, 29vw, 34rem);
+      & .st-panel .st-rail { width: calc(var(--shop-width) - var(--shop-tools) - 1rem); }
+      & .st-view .st-cams {
+        inset-block: 1px auto; inset-inline: auto 0; width: var(--shop-tools);
+        justify-content: safe end; gap: .16rem; scrollbar-width: thin;
+        & button { min-width: 44px; min-height: 44px; padding-inline: .5rem; border: 0; }
+        & button:enabled:not([aria-pressed=true]) { background-color: var(--shop-base); color: #fff; }
+        & button:enabled:is(:hover, :focus-visible) { background: white; color: var(--shop-ink); }
+      }
+      & .st-view > .st-toast { top: max(4.5rem, 7.7vh); }
+      & .z-st-facts {
+        bottom: 3.2rem; background: rgb(27 25 40 / 88%);
+        border-block-end: 1px solid #fff3;
+      }
+      & .z-st-facts > header {
+        gap: .18rem; padding: .8rem .9rem .62rem;
+        & b { font-size: clamp(1.5rem, 1.72vw, 2.4rem); }
+        & span { font-size: clamp(.83rem, .77vw, 1.03rem); letter-spacing: .05em; }
+      }
+      & .z-st-facts .vs-card { padding: .55rem .9rem .75rem; }
+      & .z-st-facts .st-card-k { font-size: clamp(1.05rem, 1.07vw, 1.4rem); }
+      & .z-st-facts .vs-r {
+        align-items: center; grid-template-columns: minmax(0, 39fr) minmax(0, 48fr) auto;
+        gap: .42rem; padding-block: .32rem;
+        font: 510 clamp(.88rem, .88vw, 1.13rem)/1.18 var(--sg-font-text);
+        letter-spacing: normal; text-transform: none; overflow-wrap: anywhere;
+      }
+      & .z-st-facts .vs-k { text-align: start; }
+      & .z-st-facts .vs-v { min-width: 2em; text-align: end; font-weight: 680; font-variant-numeric: tabular-nums; }
+      & .z-st-facts .vs-d { grid-column: 2 / -1; text-align: end; }
+      & .z-st-facts .vs-bar { grid-column: 2; grid-row: 1; height: clamp(.36rem, .8vh, .66rem); }
+      & .st-view > .z-st-keys {
+        display: flex; position: absolute; inset-inline-end: 0; bottom: .28rem;
+        gap: 1em; justify-content: end; pointer-events: none; z-index: 2;
+        flex-wrap: wrap; max-width: 100%;
+        font: 580 clamp(.82rem, .8vw, 1.1rem)/1.16 var(--sg-font-text);
+        color: white; text-shadow: 0 1px 3px #100f17;
+        & span { display: inline-flex; gap: .28rem; align-items: center; }
+        & kbd {
+          background: #fff; color: var(--shop-ink); text-shadow: none; font: 740 .9em/1.53 var(--sg-font-text);
+          text-align: center; min-width: 1.56em;
+        }
+      }
+      @media (pointer: coarse) {
+        & .st-view > .z-st-keys { display: none; }
+        & .z-st-facts { bottom: .36rem; }
+      }
+    }
   }
 }
 

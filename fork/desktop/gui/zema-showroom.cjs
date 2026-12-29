@@ -123,6 +123,30 @@ module.exports = async function check(start, browser, base) {
       && document.querySelectorAll('.st .z-st-facts').length === 1;
   });
   assert.equal((await camera(1440,900)).lens,stage.lens, 'A settled frame keeps its lens shift');
+  // Browse and search the live parts catalogue without changing the model.
+  const activeCategory = page.locator('.st .st-rail-b.is-on');
+  const originalCategory = await activeCategory.getAttribute('data-cat');
+  await page.locator('.st .st-rail-b[data-cat=body]').press('Enter');
+  assert.equal(await page.locator('.st .z-st-heading').innerText().then(s => s.toLowerCase()), 'body');
+  assert(await activeCategory.evaluate(tab => {
+    const rail = tab.closest('.st-rail').getBoundingClientRect();
+    const tools = document.querySelector('.st .st-cams').getBoundingClientRect();
+    return rail.right <= tools.left && tools.top < rail.bottom;
+  }), 'Keep the workshop camera beside the category strip');
+  await activeCategory.press('ArrowDown');
+  assert(await page.locator('.st-list .st-row:focus').count(), 'Down should focus a part');
+  await page.keyboard.press('ArrowUp');
+  assert(await activeCategory.evaluate(b => b === document.activeElement));
+  await page.keyboard.press('e');
+  assert.equal(await activeCategory.getAttribute('data-cat'), 'lights');
+  await page.keyboard.press('q');
+  assert.equal(await activeCategory.getAttribute('data-cat'), 'body');
+  await page.keyboard.press('f');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'st-gq');
+  await page.keyboard.press('q');
+  assert.equal(await page.locator('#st-gq').inputValue(), 'q', 'Typing must never switch tabs');
+  await page.locator('#st-gq').fill('');
+  await page.locator(`.st .st-rail-b[data-cat="${originalCategory}"]`).click();
   await camera(1040,940);
   await page.click('.st-cams [data-do=left]');
   await page.click('.st-cams [data-do=in]');

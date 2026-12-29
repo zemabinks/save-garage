@@ -189,7 +189,9 @@
           return;
         }
       } else if (button.isConnected || (!back && !$('.st-ph .st-back', panel))) return;
-      const target = $('.st-ph h3, .st-row:focus .st-row-n', panel) ||
+      const heading = tabs && $('.z-st-heading', panel);
+      const target = (heading?.offsetWidth && heading) ||
+        $('.st-ph h3, .st-row:focus .st-row-n', panel) ||
         $('.st-list .st-gh, .st-row-n, .st-list .st-note', panel);
       arrive(target, 12 * direction, 0, 150);
     });
@@ -1849,9 +1851,57 @@
       }
     }
   }
+  // Keep the 3D stage, input fields, import windows and the original editor's
+  // own controls in charge of their keys. Navigation never selects a part.
+  function shopKeys(e) {
+    const studio = e.target?.closest?.('.st[data-st]');
+    if (!studio || e.shiftKey || e.target.closest('[data-st-imp], [data-st-ask]') ||
+        studio.querySelector('[data-st-imp], [data-st-ask]')) return;
+    const key = e.key?.toLowerCase();
+    if (key === 'f') {
+      const field = $('#st-gq:enabled', studio);
+      if (!field?.getClientRects().length) return;
+      e.preventDefault();
+      field.focus({preventScroll: true});
+      field.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      field.select();
+      return;
+    }
+    if (key === 'q' || key === 'e') {
+      if (e.repeat) return;
+      const tabs = all('.st-rail .st-rail-b:enabled', studio).filter(el => el.getClientRects().length);
+      const at = tabs.findIndex(el => el.classList.contains('is-on'));
+      if (at < 0 || tabs.length < 2) return;
+      e.preventDefault();
+      const next = tabs[(at + tabs.length + (key === 'e' ? 1 : -1)) % tabs.length];
+      next.click();
+      const selected = $('.st .st-rail-b.is-on', main);
+      if (selected?.dataset.cat === next.dataset.cat) {
+        selected.focus({preventScroll: true});
+        revealStudioTab();
+      }
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    const panel = e.target.closest('.st-panel');
+    if (!panel) return;
+    const row = '.st-list > .st-row, .st-list > .st-opt, .st-list > .st-choice > .st-opt';
+    const onTab = e.target.matches('.st-rail-b');
+    if (!onTab && !e.target.matches(row)) return;
+    const rows = all(row, panel).filter(el => !el.disabled && el.getClientRects().length);
+    if (!rows.length) return;
+    e.preventDefault();
+    const i = rows.indexOf(e.target);
+    const target = onTab ? (e.key === 'ArrowUp' ? rows.at(-1) : rows[0]) :
+      e.key === 'ArrowUp' && i === 0 ? $('.st-rail-b.is-on', panel) :
+      rows[i + (e.key === 'ArrowUp' ? -1 : 1)];
+    target?.focus({preventScroll: true});
+    target?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+  }
   function keys(e) {
     if ((!active && !outerMenu) || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey ||
-        isTyping(e) || $('dialog[open]') || document.fullscreenElement || body.classList.contains('st-open')) return;
+        isTyping(e) || $('dialog[open]') || document.fullscreenElement) return;
+    if (body.classList.contains('st-open')) return shopKeys(e);
     if (drawer && mast.contains(e.target) && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
       const entries = all(controls, mast).filter(el => el.tabIndex >= 0 && el.getClientRects().length && !el.closest('[inert]'));
       if (!entries.length) return;

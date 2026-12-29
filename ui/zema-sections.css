@@ -1454,9 +1454,35 @@
     & .st-top > .st-icon { order: -4; }
     & .st-top .st-brand { order: -3; flex: 1 1 9rem; }
     & .st-top .st-done { order: -2; margin-inline-start: auto; }
+    @media (max-width: 380px) {
+      /* Give Done its own space beside the title, even on a short phone. */
+      & .st-top .st-brand {
+        flex-basis: 5.2rem; font-size: 1.05rem; line-height: 1.1;
+        white-space: normal; overflow-wrap: anywhere;
+      }
+      & .st-top .st-done { padding-inline: .5rem; }
+    }
     & .st-top .st-count { flex: 1 1 5.25rem; overflow-wrap: normal; min-width: min-content; }
     @media (min-width: 445px) {
       & .st-top .st-count { order: -3; flex: 0 1 auto; }
+    }
+    /* A phone has room for five camera buttons. Put photo, spin, lights
+       and the parts switch underneath instead of hiding them off the edge.
+       Keep the scrolling strip when it needs to share space with Undo. */
+    @media (max-width: 500px) and (min-height: 520px) {
+      &:where(:not([data-text-size] *)):has(.st-view > .st-cams) {
+        grid-template-rows: max-content max-content minmax(13.5rem, .95fr) minmax(18.5rem, 1.05fr);
+        & .st-view:not(:has(> .st-toast)) {
+          & .st-stage { bottom: 6.65rem; }
+          & .st-cams {
+            display: grid; grid-template-columns: repeat(5, minmax(2.75rem, 1fr));
+            gap: .21rem; justify-content: safe center; align-items: stretch;
+            & button { min-width: 0; min-height: 2.75rem; padding: 0 .24rem; }
+            & .st-solo { grid-column: 3 / -1; white-space: normal; overflow-wrap: anywhere; line-height: 1.03; }
+            &:has([data-act=ge-lights]) .st-solo { grid-column-start: 4; }
+          }
+        }
+      }
     }
     /* Share the camera strip with Undo. A floating notice can cover the
        entire vehicle when a parts list leaves a short preview. */
