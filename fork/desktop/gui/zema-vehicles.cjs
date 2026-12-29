@@ -288,7 +288,9 @@ module.exports = async function checkVehicles(page) {
   await second.press('Enter');
   assert(await second.evaluate(el => document.activeElement === el && el.getAttribute('aria-pressed') === 'true'),
     'Keep focus on the chosen vehicle when rebuilding its trunk');
-  const size = page.locator('.gtr-sz.is-on');
+  // Both cars in the built-in example start without a trunk.
+  const size = await page.locator('.gtr-slot.is-empty').count()
+    ? page.locator('.gtr-sz.is-on') : page.locator('.gtr-sz[data-size="2"]');
   await size.press('Enter');
   assert(await size.evaluate(el => document.activeElement === el && el.getAttribute('aria-pressed') === 'true'),
     'Keep the selected size focused instead of returning to None');
