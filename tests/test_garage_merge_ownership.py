@@ -257,7 +257,9 @@ const stSay = () => {}, ERR = {save_mod_slot_locked:'locked'}, T = text => text;
 const pmStore = () => store, pmDropEmpty = () => {}, pmGarage = () => ({}), geSource = () => ({});
 const gaBuild = c => c.build, gePicks = () => picks, pmWrites = () => true, gaTidy = () => {};
 const stRecWords = c => c.v?.mods.words || c.build.words, stCarData = () => ({o:{}});
-const stWordSlot = () => new Map([['754630e6',FX]]);
+const stWordSlot = () => new Map([['754630e6',FX], ['31790edf','badges_sticker'],
+                                  ['b1887520','badges_sticker'], ['5f178d8a','bb36e0ee']]);
+const STS = {state:'idle'}, MMHQ = {data:{}};
 const stFitKind = () => false, stFitClash = () => [], stFitClashHq = () => [];
 const stMgKey = (m,k) => 'mg:' + k, stChModel = () => null;
 const pick = (c,hq,k,w) => hq ? stMgPickHq(s,c,stMgId(k),parseInt(w,16)) : stMgPick(s,c,from,k,w);
@@ -333,6 +335,39 @@ for (const hq of [true,false]) {
   pick(free,hq,'other_list',a);
   assert.equal(Object.keys(store).length,1);
   assert.deepEqual(mmFlat(store),{put:[a],drop:[]});
+  store = {};
+  // gaMerge and gaMmIn restore just a clean put/drop payload, with no donor.
+  // A new explicit selection must take precedence, without editing that original.
+  const prior = (put,drop=[],rows=[]) => ({clean:true,saved:true,from:'',put,drop,rows});
+  for (const [c,sl,first,next] of [[free,FX,coal,red],[added,FX,red,coal],
+                               [free,sticker,a,b],[car,FX,pink,coal]]) {
+    const source = prior([first,'01111111'],['02222222'],[{slot:'engine',item:'e0111111'}]);
+    const snapshot = JSON.stringify(source);
+    store = {saved:source};
+    const original = mmFlat(store);
+    pick(c,hq,sl,next);
+    const changed = mmFlat(store);
+    assert.deepEqual(changed.put,['01111111',next]);
+    assert(changed.drop.includes('02222222'));
+    assert.deepEqual(changed.rows,source.rows);
+    assert.equal(JSON.stringify(source),snapshot);
+    const active = Object.values(store).find(x=>x.mg);
+    active.hidden=true; assert.deepEqual(mmFlat(store),original); delete active.hidden;
+    pick(c,!hq,sl,next);
+    assert.deepEqual(mmFlat(store),original);
+  }
+  store = {saved:prior([red,pink])};
+  pick(free,hq,FX,coal);
+  assert.deepEqual(mmFlat(store),{put:[red,pink,coal],drop:[]});
+  store = {saved:prior(['5f178d8a'])};
+  pick(free,hq,'bb36e0ee','70000001');
+  assert.deepEqual(mmFlat(store).put,['5f178d8a','70000001']);
+  store = {saved:prior([a],[],[{slot:sticker,item:'12345678'}])};
+  pick(free,hq,sticker,b);
+  assert.deepEqual(mmFlat(store).put,[a,b]);
+  store = {saved:prior(['11000011'])};
+  pick(free,hq,sticker,b);
+  assert.deepEqual(mmFlat(store).put,['11000011',b]);
   store = {};
   const borrowed = {kind:'car',v:{mods:{words:[pink],slots:{}}}};
   pick(borrowed,hq,FX,coal);

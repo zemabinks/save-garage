@@ -17171,9 +17171,28 @@
   // EXPCODES' FORK: one car's studio edits as one put/drop swap (with the performance rows they name)
   function mmFlat(set) {
     const put = [], drop = [], rows = {};
-    for (const m of Object.values(set || {})) { if (!m || m.hidden || m.gone) continue; const off = new Set([...(m.offW || []), ...(m.goneW || [])]); put.push(...(m.put || []).filter(w => !off.has(w))); drop.push(...(m.drop || [])); for (const r of m.rows || []) rows[r.slot] = r; }
+    for (const m of mmActiveEdits(set)) {
+      if (!m || m.hidden || m.gone) continue;
+      const off = new Set([...(m.offW || []), ...(m.goneW || [])]);
+      put.push(...(m.put || []).filter(w => !off.has(w)));
+      drop.push(...(m.drop || []));
+      for (const r of m.rows || []) rows[r.slot] = r;
+    }
     const P = [...new Set(put)].filter(w => /^[0-9a-f]{8}$/.test(w)), R = Object.values(rows);
     return {put: P, drop: [...new Set(drop)].filter(w => /^[0-9a-f]{8}$/.test(w) && !P.includes(w)), ...(R.length ? {rows: R} : {})};
+  }
+  // A reopened draft groups its earlier edits into one entry. Hide the
+  // replaced word only while its new pick is active, in both preview and save.
+  function mmActiveEdits(set) {
+    const edits = Object.values(set || {}), base = set?.saved;
+    if (!base?.saved || !base.clean || !base.put?.length) return edits;
+    const replaced = new Set();
+    for (const m of edits) {
+      if (m?.mg && m.replacesSaved && !m.hidden && !m.gone && m.put?.includes(m.part)
+          && !m.goneW?.includes(m.part) && !m.offW?.includes(m.part)) replaced.add(m.replacesSaved);
+    }
+    if (!replaced.size) return edits;
+    return edits.map(m => m === base ? {...m, put: m.put.filter(w => !replaced.has(w))} : m);
   }
   // EXPCODES' FORK: an added car's Mod-shop picks, less the slots its studio edits cover (those write the list themselves)
   // EXPCODES' FORK: an add's mmswap as kept in an edit, back as its studio edits (as the parked cars' mmSwaps come back)
@@ -24241,6 +24260,44 @@
       return e?.part === w && e.from === from && (keys.includes(k) || (stMgSingle(e) && stMgId(e.slot) === cat));
     });
   }
+  function stMgWordIndexes() {
+    if (!STS.byWord) {
+      STS.byWord = new Map();
+      STS.words.forEach((x, i) => {
+        if (!STS.byWord.has(x.w)) STS.byWord.set(x.w, []);
+        STS.byWord.get(x.w).push(i);
+      });
+    }
+    return STS.byWord;
+  }
+  // gaMerge and gaMmIn restore words without their original donor. Only
+  // supersede a single known member. Keep stacks, explicit rows and unknowns.
+  function stMgRestorePick(s, store, cat, edit) {
+    const base = store.saved;
+    if (!base?.saved || !base.clean || !base.put?.length || !stMgSingle(edit)
+        || base.rows?.some(r => stMgId(r.slot) === cat)) return;
+    const previous = base.put.filter(w => {
+      // This word is both Front rims and Rims. A flattened edit cannot tell which.
+      if (w === '5f178d8a' || PM_NEVER.has(w)) return false;
+      if (cat === ST_MG_EXHAUST) return stMgEffect(s, w);
+      const slot = stWordSlot().get(w);
+      if (slot) return stMgId(slot) === cat;
+      const id = parseInt(w, 16) >>> 0;
+      if (STS.state === 'ok') {
+        const indexes = stMgWordIndexes().get(id);
+        if (indexes?.length) return indexes.every(i => STS.cats[STS.words[i].c].id === cat);
+      }
+      // Older libraries may have no search index. Use loaded vehicle
+      // metadata only when the available lists agree on this part.
+      const found = new Set();
+      for (const data of Object.values(MMHQ.data)) {
+        const list = data?.optCat?.get(id);
+        if (list != null) found.add(list);
+      }
+      return found.size === 1 && found.has(cat);
+    });
+    if (previous.length === 1 && previous[0] !== edit.part) edit.replacesSaved = previous[0];
+  }
   function stMgReplaced(s, car, store, cat, drop) {
     const fx = cat === ST_MG_EXHAUST, added = car.kind === 'add' && pmWrites(s.file, car);
     const slots = added ? gaBuild(car)?.slots : car.v?.mods?.slots;
@@ -24478,6 +24535,7 @@
     e.drop = [...new Set([...stMgReplaced(s, car, st, cat, e.drop || []), ...old])].filter(x => x !== w);
     e.mg = true;
     if (fit) { e.x = true; e.fit = slot; }
+    stMgRestorePick(s, st, cat, e);
     st[key] = e;
     return true;
   }
@@ -26145,8 +26203,7 @@
   // (mm-hq/search.json, the studio's search index). null while the index loads (stsLoad draws again when it is there)
   function mmHqOwner(car, w) {
     if (!stsLoad()) return null;
-    if (!STS.byWord) { STS.byWord = new Map(); STS.words.forEach((x, wi) => { if (!STS.byWord.has(x.w)) STS.byWord.set(x.w, []); STS.byWord.get(x.w).push(wi); }); }
-    for (const wi of STS.byWord.get(w) || []) for (const li of STS.inLists[wi]) for (const ci of STS.listCars[li]) if (STS.cars[ci] !== car.model && mmHqCar(STS.cars[ci])) return STS.cars[ci];
+    for (const wi of stMgWordIndexes().get(w) || []) for (const li of STS.inLists[wi]) for (const ci of STS.listCars[li]) if (STS.cars[ci] !== car.model && mmHqCar(STS.cars[ci])) return STS.cars[ci];
     return null;
   }
 
@@ -29629,6 +29686,7 @@
         own.splice(0, own.length, hex(savedChoice.saved));
       }
       st[k] = {from: ST.mgFrom, slot: hex(cat), part: hex(w), put: off ? [] : [hex(w)], drop: [...new Set([...stMgReplaced(s, car, st, cat, own), ...(k === 'mg:' + cat ? [] : sib), ...old])].filter(x => off || x !== hex(w)), mg: true};
+      stMgRestorePick(s, st, cat, st[k]);
     }
     pmDropEmpty(s.file, car); gaTidy(s.file);
   }
@@ -30395,7 +30453,7 @@
     if (!file || !car) return [];
     const mine = Object.values(pmStore(file, car)).filter(m => !m.clean && !m.perf && !m.test && !m.hidden && !m.gone && !m.nodraw);
     const off = new Set(Object.values(pmStore(file, car)).flatMap(m => [...(m.put || []), ...(m.drop || []), ...(m.goneW || []), ...(m.offW || [])]));
-    const kept = car.kind === 'car' && pmGarage() ? Object.values(pmStore(file, car)).filter(m => m.saved && !m.hidden && !m.gone).flatMap(m => (m.put || []).map(w => mmFind(car, w)).filter(Boolean)) : [];
+    const kept = car.kind === 'car' && pmGarage() ? mmActiveEdits(pmStore(file, car)).filter(m => m.saved && !m.hidden && !m.gone).flatMap(m => (m.put || []).map(w => mmFind(car, w)).filter(Boolean)) : [];
     return [...mine, ...kept, ...mmSaved(car, file).filter(m => !off.has(m.part))];
   };
   // foreign: the Mod shop's Parts from other cars to draw too (the Car Editor Studio, 1.57.0), through geAsm as it does
