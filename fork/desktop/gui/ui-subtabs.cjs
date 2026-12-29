@@ -174,6 +174,11 @@ async function walk(page, section, zema, release) {
         await actionable(back.stage.locator(parked).first());
       } else {
         await focused(button);
+        if (zema && sub === 'police') {
+          await policeShortcuts(page);
+          await button.focus();
+          await focused(button);
+        }
         if (zema && sub === 'barber') {
           await salonShortcuts(page);
           await button.focus();
@@ -196,6 +201,38 @@ async function walk(page, section, zema, release) {
     }
   }
   return visited;
+}
+
+async function policeShortcuts(page) {
+  const guide = page.locator('.z-head .z-guide');
+  const notes = page.locator('#ga-stage .gp > .section-head > p');
+  assert.equal(await guide.getAttribute('aria-expanded'), 'false');
+  assert.equal(await notes.first().isVisible(), false);
+  assert(await page.locator('#ga-stage .gp > .section-head .risk').isVisible());
+  await guide.press('Enter');
+  assert(await notes.first().isVisible() && await notes.last().isVisible());
+  // Reapplying the same filter refreshes the header without adding cars.
+  await page.locator('.gp-groups [aria-pressed=true]').press('Enter');
+  assert.equal(await guide.getAttribute('aria-expanded'), 'true');
+  await guide.press('Enter');
+  assert.equal(await guide.getAttribute('aria-expanded'), 'false');
+  const group = page.locator('.gp-groups [aria-pressed=true]');
+  const before = await group.getAttribute('data-group');
+  for (const [key, dest] of [
+    ['preview', '#gp-editor :is([data-act=ga-pol-load], .gp-poster .note, [data-gp3d-host])'],
+    ['pick', '.gp-groups [aria-pressed=true]']
+  ]) {
+    const jump = page.locator('.z-head .z-police-' + key);
+    await actionable(jump);
+    await jump.press('Enter');
+    await page.waitForFunction(selector => {
+      const el = document.activeElement;
+      if (!el.matches(selector)) return false;
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }, dest);
+  }
+  assert.equal(await group.getAttribute('data-group'), before);
 }
 
 // The example has a local, read-only catalogue. Exercise an empty search

@@ -771,7 +771,7 @@
       if (full) main.removeAttribute('data-z-reading');
     }
   }
-  function headerFor(c, panel, group) {
+  function headerFor(c, panel, group, policeGuideOpen) {
     const head = make('header', 'z-head');
     const prev = changePage(action(group[2].length === 1 && group[0] === 'money' ? 'Home' : group[1], 'z-parent'), 'overview');
     prev.prepend(make('span', 'z-chevron', '‹'));
@@ -935,18 +935,45 @@
       });
       tools.append(jump);
     }
-    // On a phone the generic introduction and step list can fill a whole
-    // screen before the first choice. Keep the specific instructions,
-    // limits and Experimental warning in place, with the full guide nearby.
+    // The emergency catalogue follows a full viewer and a long compatibility
+    // guide. Jump to the live controls without starting a download or changing
+    // the selected car. The viewer can be replaced while its model loads.
+    if (c.tab === 'garage' && !c.studio && $('#ga-stage .gp .gp-groups', panel)) {
+      head.dataset.zPolice = '';
+      const pick = action(tr('Pick a look'), 'z-police-pick');
+      pick.addEventListener('click', () => {
+        const group = $('.gp-groups [aria-pressed=true]', panel);
+        group?.focus({preventScroll: true});
+        group?.scrollIntoView({block: 'start', behavior: 'instant'});
+      });
+      tools.append(pick);
+      if ($('#gp-editor', panel)) {
+        const preview = action(tr('3D preview'), 'z-police-preview');
+        preview.setAttribute('aria-controls', 'gp-editor');
+        preview.addEventListener('click', () => {
+          const editor = $('#gp-editor', panel);
+          const control = $('[data-act="ga-pol-load"]:enabled', editor) ||
+            $('.gp-poster .note', editor) || $('[data-gp3d-host]', editor);
+          if (control?.matches('.note')) control.tabIndex = -1;
+          control?.focus({preventScroll: true});
+          editor?.scrollIntoView({block: 'start', behavior: 'instant'});
+          control?.scrollIntoView({block: 'nearest', behavior: 'instant'});
+        });
+        tools.append(preview);
+      }
+    }
+    // Keep limits, the Experimental warning and the destination controls
+    // outside the guide, including on narrow screens.
     if (c.tab === 'garage' && !c.studio && $('#ga-stage > .ga3-lead .ga3-steps', panel)) {
       const guide = action(tr('How it works'), 'z-guide');
-      guide.setAttribute('aria-expanded', 'false');
-      head.dataset.zGuide = 'closed';
+      const expanded = policeGuideOpen && head.hasAttribute('data-z-police');
+      guide.setAttribute('aria-expanded', String(expanded));
+      head.dataset.zGuide = expanded ? 'open' : 'closed';
       guide.addEventListener('click', () => {
         const open = head.dataset.zGuide !== 'open';
         head.dataset.zGuide = open ? 'open' : 'closed';
         guide.setAttribute('aria-expanded', String(open));
-        if (open) arrive($('.ga3-page > .mx-head .mx-lead', panel), 0, -5, 135);
+        if (open) arrive($('#ga-stage .gp > .section-head', panel) || $('.ga3-page > .mx-head .mx-lead', panel), 0, -5, 135);
       });
       tools.append(guide);
     }
@@ -1288,6 +1315,9 @@
     else if (drawer) showMenu(false, false);
     saveShortcuts();
     active = true;
+    // Delayed model information can refresh Police while the user is
+    // reading the guide. Keep it open only across that same screen.
+    const policeGuideOpen = same && header?.dataset.zGuide === 'open' && header.hasAttribute('data-z-police');
     // Removing a focused header can synchronously measure the layout.
     // Do it while the old rail still hides its inactive sections.
     removeHeader();
@@ -1323,7 +1353,7 @@
           grid.style.setProperty('--z-vehicles', grid.childElementCount);
         }
       }
-      header = headerFor(c, panel, group);
+      header = headerFor(c, panel, group, policeGuideOpen);
       main.prepend(header);
       if (c.tab === 'garage' && !c.studio) plateFeedback(panel);
       if (catalogue) {

@@ -733,6 +733,9 @@
   & .z-options .z-vehicle-search { display: inline-flex; }
   & .z-options:has(> .z-vehicle-search) > button { padding-inline: .5rem; }
   & #ga-main .finder { scroll-margin-block-start: .65rem; }
+}
+:root[data-z-view=garage][data-z-medium]:not([data-z-mode]) .z-head,
+:root[data-z-view=garage]:not([data-z-mode]) .z-head[data-z-police] {
   & .z-options .z-guide { display: inline-flex; gap: .55rem; }
   & .z-options .z-guide::after {
     content: ""; width: .44rem; height: .44rem;
@@ -740,8 +743,19 @@
     transform: translateY(-.1rem) rotate(45deg);
   }
   & .z-options .z-guide[aria-expanded=true]::after { transform: translateY(.1rem) rotate(225deg); }
-  & .z-head[data-z-guide=closed] ~ #panel .ga3-page > .mx-head .mx-lead,
-  & .z-head[data-z-guide=closed] ~ #panel #ga-stage > .ga3-lead { display: none; }
+  &[data-z-guide=closed] ~ #panel .ga3-page > .mx-head .mx-lead,
+  &[data-z-guide=closed] ~ #panel #ga-stage > .ga3-lead { display: none; }
+}
+:root[data-z-view=garage]:not([data-z-mode]) .z-head[data-z-police] {
+  & .z-options button { min-height: 44px; padding-inline: .6rem; }
+  & .z-options .z-police-pick { background: var(--z-menu-hilite); color: var(--z-ink); text-shadow: none; }
+  &[data-z-guide=closed] ~ #panel .gp > .section-head > :is(p, .more-help) { display: none; }
+  & ~ #panel :is(.gp-groups .ga-pill, #gp-editor, [data-gp3d-host]) { scroll-margin-block: .8rem 4rem; }
+}
+:root[data-z-view=garage][data-z-small] .z-head[data-z-police] .z-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  & button { min-width: 0; white-space: normal; overflow-wrap: anywhere; justify-content: center; }
 }
 :root[data-z-view=garage][data-z-small]:not([data-z-mode]) #panel .ga3-page {
   gap: .65rem;
@@ -865,6 +879,10 @@
 }
 :root[data-z-view="garage"] #ga-stage :is(.ga-card.on, .ga-ed.is-new, .ga-prop-card.on) { border-inline-start: .2rem solid var(--sg-text-projected); }
 :root[data-z-view="garage"] #ga-stage .gp-grid .gp-card.is-sel { outline: 2px solid var(--sg-text-accent); outline-offset: 1px; }
+:root[data-z-view="garage"] #ga-stage :is(.gp-card .ga-card-body > :is(.nm, .sub), #gp-editor .gp-poster .note) {
+  hyphens: manual; text-wrap: pretty;
+}
+:root[data-z-view="garage"] #ga-stage .gp-groups .ga-pill .n { flex: none; white-space: nowrap; }
 :root[data-z-view="garage"] #ga-stage .ga-specials .ga-ed-risk { flex-wrap: wrap; }
 :root[data-z-view="garage"] #ga-stage :is(.ga-grid, .ga-mrow, .ga-ed-list, .ga-prop-grid) .wd-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; border-radius: .1rem; }
 :root[data-z-view="garage"] #ga-stage :is(.ga-layout .wd-tools, .so-tools, .ga-pick-ctl, .ga-ed-act, .vsh-opts) > * { min-width: 0; max-width: 100%; }
