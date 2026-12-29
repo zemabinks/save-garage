@@ -125,9 +125,12 @@
 :root[data-z-mode="world"] #panel .pp3-ctl :is(.row,.link) { margin-block: .6rem; }
 /* Ammo. Each paired label is still available to assistive technology. */
 :root[data-z-mode="ammo"] #panel .mg3-who .section-head { margin: .2rem 0 1.2rem; }
-:root[data-z-mode="ammo"] #panel .mg3-who .mg3-cards { display: grid; gap: 1.52rem; }
+:root[data-z-mode="ammo"] #panel .mg3-who .mg3-cards {
+  display: grid; gap: 0; container: z-rounds / inline-size;
+}
 :root[data-z-mode="ammo"] #panel .mg3-who .mg3-ammo {
   display: grid; align-items: center; column-gap: .5rem; row-gap: .13rem;
+  padding-block: .72rem; border-block-end: 1px solid var(--z-line);
   grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head input" "now input";
 }
 :root[data-z-mode="ammo"] #panel .mg3-ammo .mg3-card-head { grid-area: head; margin: 0; }
@@ -142,6 +145,24 @@
   flex: 0 0 6rem; width: 6rem; min-width: 0; font-size: 1.1rem; min-height: 2.82rem;
 }
 :root[data-z-mode="ammo"] #panel .mg3-ammo > :is(.help,.mg3-wait,.note) { grid-column: 1 / -1; }
+:root[data-z-mode="ammo"] #panel .mg3-ammo .btn.small::after { inset: 0; }
+/* Size the pair by available space, including larger text and zoom. */
+@container z-rounds (width < 27rem) {
+  :root[data-z-mode="ammo"] #panel .mg3-who .mg3-ammo {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
+    & .mg3-name { font-size: 1.25rem; }
+    & .inputs .with-unit { flex-wrap: wrap; justify-content: flex-end; gap: .35rem; }
+    & .with-unit input { flex-basis: 4.65rem; width: 4.65rem; }
+    & .btn.small { padding-inline: .5rem; }
+  }
+}
+@container z-rounds (width < 20rem) {
+  :root[data-z-mode="ammo"] #panel .mg3-who .mg3-ammo {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "now" "input";
+    & .inputs { margin-block-start: .45rem; }
+    & .inputs .with-unit { justify-content: flex-start; }
+  }
+}
 :root[data-z-mode="ammo"] #panel .mg3-ammo .btn,
 :root[data-z-mode="consumables"] #panel .cons-ctl .btn {
   min-width: 3.65rem; min-height: var(--z-action-h); font-size: var(--z-action-type);

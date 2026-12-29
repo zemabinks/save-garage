@@ -702,8 +702,6 @@
 :root[data-z-tiny][data-z-small] .z-foot button { min-height: 2.25rem; font-size: 1rem; line-height: 1.05; white-space: normal; }
 :root[data-z-tiny][data-z-small]:not([data-z-menu]) #cv-pill { font-size: .92rem; }
 :root[data-z-small]:not([data-z-menu]) #mast { max-width: 38%; }
-:root[data-z-tiny][data-z-small] .z-rail + #panel .mg3-ammo { display: flex; flex-direction: column; align-items: flex-start; }
-:root[data-z-tiny][data-z-small] .z-rail + #panel .mg3-ammo .inputs { align-self: flex-start; margin-top: .55rem; }
 :root[data-z-tiny][data-z-small] :is(.z-options button, .z-tab) { overflow-wrap: anywhere; }
 :root[data-z-small] .z-rail + #panel { overflow-wrap: anywhere; }
 :root[data-z-small] .z-rail + #panel :is(.ga3-car, .ga-vcard-title, .mg3-card, .pp3-duo, .pp3-group) { min-width: 0; }
