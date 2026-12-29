@@ -28,7 +28,7 @@ const F = window.SGXboxFlow, main = {dataset:{}, innerHTML:'', querySelector:()=
 const renderMain = () => F.renderInto(main);
 const T = s => s, ERR = {}, platErr = c => c, renderStatus = () => {}, renderRoute = () => {}, renderPending = () => {};
 const running = () => false, draftList = x => x, draftOf = () => ({money:[{newValue:777}]});
-let dirty = true, mode, writes, reads, job;
+let dirty = true, mode, writes, reads, job, late;
 const dirtySlots = () => dirty ? [{file:'slot-1'}] : [];
 const cloud = () => ({editorActive:true, connected:true, batch:'download', pending:0, transfer:{status:'verified'}});
 const S = {state:{selectionId:'selection', xboxCloudSession:'download', xboxCloud:cloud(), job:{id:3,status:'done'}}};
@@ -48,6 +48,11 @@ async function api(path, body) {
       job.target = {xboxRequest:mode === 'otherTab' ? 'someone-else' : body.requestId};
       throw new Error('no reply to POST');
     }
+    if (mode === 'lateOk' || mode === 'lateFail') {
+      job.target = {xboxRequest:body.requestId};
+      return new Promise((resolve,reject) => {late = {resolve,reject};});
+    }
+    if (mode==='reused') job.target={xboxRequest:'other-tab'};
     return {job:5};
   }
   if (path.startsWith('/api/state')) {
@@ -72,11 +77,34 @@ globalThis.setTimeout = cb => setImmediate(cb);
   const results = {};
   F.update(S.state); F.go('send');
   results.again = main.innerHTML;
-  for (mode of ['different','selection','skipped','rejected','empty','lag','normal','dropped','otherTab']) {
+  for (mode of ['different','selection','skipped','rejected','empty','lag','normal','dropped','otherTab','reused']) {
     dirty=true; F.update(S.state); F.go('send'); writes = []; reads = 0;
     click(); click();
     for(let i=0;i<8;i++)await settle();
     results[mode] = {writes, html:main.innerHTML};
+  }
+  // The job can be over before the local response to Send arrives. A status
+  // for another tab or another action must not stand in for our own reply.
+  for (mode of ['lateOk','lateFail']) {
+    dirty=true; F.update(S.state); F.go('send'); writes=[]; late=null;
+    click(); click();
+    for(let i=0;i<8;i++)await settle();
+    const seen={writes};
+    dirty=false;
+    const poll=async j=>{
+      F.update({...S.state,job:j});
+      renderMain();
+      for(let i=0;i<8;i++)await settle();
+      return main.innerHTML;
+    };
+    seen.otherTab=await poll({...job,target:{xboxRequest:'other'}});
+    seen.otherAction=await poll({...job,kind:'xbox-restore'});
+    if (mode==='lateFail') job={...job,status:'error',error:{code:'xbox_cloud_changed'}};
+    seen.before=await poll(job);
+    if(mode==='lateFail') late.resolve({job:5}); else late.reject(new Error('late disconnect'));
+    for(let i=0;i<8;i++)await settle();
+    seen.after=main.innerHTML;
+    results[mode]=seen;
   }
   dirty = false;
   F.update({xboxCloud:{...cloud(),pending:1,canRestore:true,transfer:{status:'verified',refreshFailed:true}}});
@@ -161,10 +189,24 @@ for (const kind of ['patch','xbox-download','upload']) assert.equal(openPage(kin
         same = self.out['dropped']
         self.assertEqual(len(same['writes']), 1)
         self.assertIn('Sent and checked', same['html'])
-        other = self.out['otherTab']
-        self.assertEqual(len(other['writes']), 1)
-        self.assertNotIn('Sent and checked', other['html'])
-        self.assertIn('role="alert"', other['html'])
+        for case in ('otherTab', 'reused'):
+            other = self.out[case]
+            self.assertEqual(len(other['writes']), 1)
+            self.assertNotIn('Sent and checked', other['html'])
+            self.assertIn('role="alert"', other['html'])
+
+    def test_only_the_matching_job_can_finish_before_the_send_reply(self):
+        for case in ('lateOk', 'lateFail'):
+            with self.subTest(case=case):
+                seen = self.out[case]
+                self.assertEqual(len(seen['writes']), 1)
+                for other in ('otherTab', 'otherAction'):
+                    self.assertIn('sgxb-elapsed', seen[other])
+                    self.assertNotIn('Sent and checked', seen[other])
+                self.assertNotIn('sgxb-elapsed', seen['before'])
+                self.assertIn('Sent and checked' if case == 'lateOk' else 'role="alert"', seen['before'])
+                self.assertEqual(seen['before'], seen['after'])
+        self.assertEqual(self.out['unhandled'], [])
 
     def test_transfer_stages_are_distinct_and_localised(self):
         pages = self.out['progress']

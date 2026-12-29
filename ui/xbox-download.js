@@ -38,7 +38,10 @@
   const cloud = () => state.xboxCloud || {};
   // A lost status response never authorises another write. The normal state poll can
   // reconnect to that same job even if the transfer request has stopped waiting.
-  let missingStatus = null;
+  let missingStatus = null, observeTransfer = null;
+  // The job counter can start over when the engine restarts. A conflicting
+  // request ID is a different transfer, even if the numeric ID is the same.
+  const otherRequest = (job, id) => id && job?.target?.xboxRequest && job.target.xboxRequest!==id;
   const sendingJob = job => /^xbox-(upload|restore|putback)$/.test(job?.kind||'');
   const busy = () => requestPending || missingStatus!==null || state.job?.status === 'running';
   function button(action, text, disabled=false) {
@@ -269,9 +272,10 @@
     // Once the first status arrives, keep the user's navigation intact.
     if(!state.job&&step==='connect'&&active()&&sendingJob(st.job)&&st.job.status==='running')step='send';
     state=st;
+    observeTransfer?.(st.job);
     if(missingStatus&&st.job) {
       const {id,kind,requestId}=missingStatus;
-      if(st.job.kind===kind&&(id!=null?st.job.id===id:requestId&&st.job.target?.xboxRequest===requestId)) {
+      if(st.job.kind===kind&&!otherRequest(st.job,requestId)&&(id!=null?st.job.id===id:requestId&&st.job.target?.xboxRequest===requestId)) {
         message='';failure=null;  // the engine can report progress or the actual result again
         missingStatus=null;
       } else if(id==null||st.job.id>=id||st.job.status==='idle') {
@@ -440,15 +444,25 @@
   async function submitTransfer(action,body) {
     const requestId=window.crypto?.randomUUID?.().replaceAll('-','');
     if(requestId)body.requestId=requestId;
+    const kind='xbox-'+action;
+    // The ordinary state poll can see our job before the POST answers. Either
+    // acknowledgement is enough to follow it. Never repeat the write.
+    const observed=requestId && new Promise(resolve=>{
+      observeTransfer=job=>{
+        if(job?.kind===kind&&job.target?.xboxRequest===requestId&&Number.isInteger(job.id))
+          resolve({job:job.id});
+      };
+    });
     let reply;
     try {
-      reply=await bridge.request('/api/xbox-cloud/'+action,body);
+      const sent=bridge.request('/api/xbox-cloud/'+action,body);
+      reply=observed ? await Promise.race([sent,observed]) : await sent;
     } catch(e) {
       // A transport failure can hide an accepted POST. Look up the job, never post again.
       // An explicit rejection (busy, changed selection, etc.) is already the answer.
       if(!requestId||(e.code&&e.code!=='slow_answer'))throw e;
-    }
-    await waitJob(reply?.job,'xbox-'+action,requestId);
+    } finally {observeTransfer=null;}
+    await waitJob(reply?.job,kind,requestId);
   }
   async function waitJob(id,kind,requestId) {
     if(id==null&&!requestId)throw changed();
@@ -469,7 +483,7 @@
       update(st);
       const job=st.job;
       if(id==null&&job?.target?.xboxRequest===requestId)id=job.id;
-      if(id==null||job?.id!==id||(kind&&job.kind!==kind))throw changed();
+      if(id==null||job?.id!==id||(kind&&job.kind!==kind)||otherRequest(job,requestId))throw changed();
       if(job.status==='running') {
         if(step==='send'&&before!==revision)bridge.refresh();
         continue;
