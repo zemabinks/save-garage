@@ -2417,6 +2417,18 @@
 
 /* Play as. Keep the warning, character and filter together. The complete
    parts and clothes forms open in the flow, never over the results. */
+:root[data-z-view="npcswap"]:not([data-z-medium]) {
+  & .z-heading .z-title { font-size: clamp(1.84rem, 2.26vw, 2.8rem); }
+  & .z-parent { font-size: clamp(1.125rem, 1.28vw, 1.6rem); }
+  & .z-tabs { margin-top: .55rem; }
+  & .z-tab {
+    font-size: clamp(1.085rem, 1.38vw, 1.69rem); min-height: clamp(2.5rem, 2.85vw, 3.6rem);
+    box-shadow: inset 0 0 0 1px var(--z-line);
+  }
+  & .z-pick { font-size: clamp(1.0625rem, 1.22vw, 1.55rem); min-height: var(--z-menu-row); }
+  & .z-pick[aria-pressed=true] { background: var(--z-menu-hilite); }
+  & .z-rail-title { font-size: clamp(1rem, 1.18vw, 1.46rem); }
+}
 :root[data-design=zema][data-z-view=npcswap]:not([data-theme=light], [data-palette], [data-cv]) {
   & .z-stage {
     --z-menu-scene: linear-gradient(var(--z-menu-axis), #221f2e 12%, #321f39 46%, #522f51);
@@ -2529,12 +2541,24 @@
     }
     & > .pa-av { align-self: start; }
   }
-  /* Keep the names aligned when some portraits in a group are missing. */
+  /* Give every portrait a caption at the lower edge. Keep its text in
+     normal flow so a long name pushes details down instead of covering them. */
   @media (min-width: 701px) {
-    & .ns-grid:has(.npcf) .ns-card > .pa-av {
-      display: grid; place-items: center; inline-size: calc(100% + 1.44rem); block-size: auto;
-      aspect-ratio: 1.35; margin: -.72rem -.72rem .18rem; border: 0; border-radius: 0;
-      font: 670 3rem/1 var(--sg-font-display); font-stretch: 67%;
+    & .ns-grid:has(.npcf) .ns-card {
+      & > :is(.npcf, .pa-av) {
+        inline-size: calc(100% + 1.44rem); block-size: auto;
+        margin: -.72rem -.72rem 0; aspect-ratio: .83;
+      }
+      & > .pa-av {
+        display: grid; place-items: center; border: 0; border-radius: 0;
+        font: 670 3rem/1 var(--sg-font-display); font-stretch: 67%;
+      }
+      & .ns-card-txt { margin-top: calc(-3.6rem - .42rem); }
+      & .ns-card-n {
+        position: relative; pointer-events: none; display: flex; align-items: end;
+        margin-inline: -.72rem; padding: 1.25rem .72rem .5rem; min-height: 3.6rem;
+        color: #fff; background: linear-gradient(transparent, #100c1ae6 1.2rem, #100c1af5);
+      }
     }
   }
   @media (max-width: 700px) {
@@ -2567,9 +2591,16 @@
     & .z-ns-options { align-items: stretch; }
     & .z-ns-options > details[open] > summary { height: auto; }
     & .ns-filters .ga-pill { flex: 1 1 auto; padding-inline: .5rem; }
-    & .ns-grid .ns-card:not(:has(> .npcf)) {
+    /* A phone has room for a portrait and the name side by side. Keep the
+       zoom target anchored to the portrait and reserve a full line for notes. */
+    & .ns-grid .ns-card {
       display: grid; align-items: start; grid-template-columns: auto minmax(0, 1fr);
-      grid-template-areas: "av name"; grid-template-rows: auto;
+      grid-template-areas: "av name"; grid-template-rows: auto; align-content: stretch;
+      & .ns-card-act { align-self: end; }
+      & > .npcf {
+        grid-area: av; inline-size: min(5.2rem, 22vw); aspect-ratio: .86; margin: 0;
+        & .npcf-big { inset-block: 0 auto; inline-size: min(12rem, 64vw); }
+      }
       & .ns-card-txt { display: contents; }
       & .ns-card-n { grid-area: name; align-self: center; }
       /* With enlarged type the initial should only indent the name. */
@@ -2625,18 +2656,40 @@
 :root[data-z-view="ammo"] #panel #missing-ammo .section-head p { grid-column: 1; margin: 0; max-width: 82ch; }
 :root[data-z-view="ammo"] #panel #missing-ammo .consfield { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 :root[data-z-view="ammo"] #panel #missing-ammo .name { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
-:root[data-z-view="ammo"] #panel #missing-ammo .cons { container: z-missing / inline-size; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: .65rem; }
-:root[data-z-view="ammo"] #panel #missing-ammo .cons li {
-  grid-template-columns: minmax(0, 1fr) fit-content(45%); grid-template-rows: auto auto auto; column-gap: .5rem;
-  background: var(--z-panel); padding: .7rem; border-radius: .1rem;
+:root[data-z-view="ammo"] #panel #missing-ammo .cons {
+  container: z-missing / inline-size;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: 0 1.45rem;
+  & li {
+    grid-template-columns: minmax(0, 1fr) fit-content(45%); grid-template-rows: auto auto auto;
+    column-gap: .65rem; align-content: center; padding: .48rem .7rem;
+    border: 0; border-bottom: 1px solid var(--z-line); border-radius: 0; background: none;
+  }
+  & .nm { font: 520 clamp(1rem, 1.05vw, 1.28rem)/1.3 var(--sg-font-text); }
+  & .btn { grid-area: 1 / 2 / 4; align-self: center; justify-self: stretch; margin: 0; min-height: 44px; }
+  & .was { min-height: 0; padding: 0; border: 0; background: none; }
+  & .was:empty { display: none; }
+  & li.on { background: var(--z-panel); border-inline-start: .2rem solid var(--sg-text-accent); padding-inline-start: .5rem; }
+  & li.on :is(.n, .was) { color: var(--sg-text-accent); }
+  & li:has(.btn:focus-visible) {
+    background: var(--z-menu-hilite); border-inline-start-color: var(--z-ink);
+    & :is(.nm, .n, .was, .btn, .wd-tag) { color: var(--z-ink); }
+    & .wd-tag { background: transparent; border-color: currentColor; }
+    & .btn { outline: 2px solid currentColor; outline-offset: -2px; background: transparent; }
+  }
 }
-:root[data-z-view="ammo"] #panel #missing-ammo .cons .btn { grid-area: 1 / 2 / 4; align-self: center; margin: 0; }
+@container z-missing (min-width: 28rem) {
+  :root[data-z-view="ammo"] #panel #missing-ammo .cons li {
+    grid-template-columns: minmax(0, 1fr) fit-content(27%) minmax(5rem, 23%);
+    grid-template-rows: auto auto; align-items: center; gap: 0 .65rem;
+    & .nm { grid-row: 1 / 3; }
+    & :is(.n, .was) { grid-column: 2; justify-self: end; text-align: end; }
+    & .btn { grid-area: 1 / 3 / 3; }
+  }
+}
 @container z-missing (max-width: 15rem) {
   :root[data-z-view="ammo"] #panel #missing-ammo .cons li { grid-template-columns: minmax(0, 1fr); }
   :root[data-z-view="ammo"] #panel #missing-ammo .cons .btn { grid-area: auto; justify-self: stretch; margin-top: .35rem; }
 }
-:root[data-z-view="ammo"] #panel #missing-ammo .cons .was { min-height: 0; }
-:root[data-z-view="ammo"] #panel #missing-ammo .cons li.on :is(.n, .was) { color: var(--sg-text-accent); }
 :root[data-z-view="ammo"] #panel .group.guns { overflow-wrap: anywhere; }
 :root[data-z-view="ammo"] #panel .group.guns .guns-find .search { min-width: 0; max-width: none; }
 :root[data-z-view="ammo"] #panel .group.guns :is(.plat-more, .mg3-about) > summary { min-height: 2.9rem; padding-block: .68rem; border-bottom: 1px solid var(--z-line); }

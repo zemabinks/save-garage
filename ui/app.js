@@ -36206,6 +36206,7 @@
   // ---- after the edit view renders: load what it needs
   const needsDetail = tab => !['overview', 'money', 'trophies', 'missions', 'wardrobe', 'npcswap', 'body', 'garage', 'teleport'].includes(tab);
   let wardrobeRead;
+  const crewReads = new WeakMap();
   async function afterEdit() {
     const s = slotOf(S.slot);
     if (!s || pendingDec(s)) return;            // nothing to read until it is decrypted (1.56.0)
@@ -36276,9 +36277,22 @@
       }
     }
     if ((S.tab === 'npcswap' || S.tab === 'body') && !S.items[file]) {   // the looks, as the Wardrobe reads them (GET /api/items, itemsGet); Body sliders (1.62.0) too
-      try { S.items[file] = await itemsGet(file); } catch (e) { if (detail === S.detail) S.items[file] = {failed: e.code || 'request_failed'}; }
-      if (detail === S.detail && !S.items[file].failed) ofPrune(file);
-      refresh();
+      // Body shape and Play as share the same inventory. getOnce coalesces
+      // the HTTP request, but parsing the catalogue and rebuilding all the
+      // portraits on every tab switch can also be expensive. Keep only the
+      // latest tab's refresh, scoped to this revision and save slot.
+      const cache = S.items;
+      let reads = crewReads.get(cache);
+      if (!reads) { reads = new Map(); crewReads.set(cache, reads); }
+      const pending = reads.has(file);
+      reads.set(file, refresh);
+      if (pending) return;
+      try { S.items[file] = await itemsGet(file); } catch (e) { cache[file] = {failed: e.code || 'request_failed'}; }
+      const paint = reads.get(file);
+      reads.delete(file);
+      if (cache !== S.items || detail !== S.detail) return;
+      if (!cache[file].failed) ofPrune(file);
+      paint();
       return;
     }
     if (S.tab === 'garage') m3dLoad();

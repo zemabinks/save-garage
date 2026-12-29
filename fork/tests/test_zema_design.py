@@ -141,6 +141,45 @@ assert.equal(S.items.a.id, 3);
 assert.deepEqual(prunes, ['a', 'a']);
 """], check=True, cwd=ROOT)
 
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_crew_switches_share_parsing_and_paint_the_last_tab_once(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        editor = js[js.index('  const needsDetail ='):js.index('  function renderCounts()')]
+        subprocess.run(['node', '--input-type=module', '-e', editor + r"""
+import assert from 'node:assert/strict';
+const S = {slot:'a', detail:{}, items:{}}, SECTIONS = [['npcswap'], ['body'], ['wardrobe']];
+const slotOf = file => ({file}), viewFor = () => 'edit', pendingDec = () => false;
+const reads = [], paints = [], prunes = [];
+const itemsGet = () => new Promise((resolve, reject) => reads.push({resolve, reject}));
+const renderMain = () => paints.push(S.tab), ofPrune = f => prunes.push(f);
+function open(tab) { S.tab = tab; return afterEdit(); }
+const initial = ['npcswap', 'body', 'npcswap', 'body'].map(open);
+assert.equal(reads.length, 1);
+reads[0].resolve({id: 1});
+await Promise.all(initial);
+assert.deepEqual(paints, ['body']);
+assert.deepEqual(prunes, ['a']);
+S.items = {}; S.detail = {};
+const stale = open('body');
+S.items = {}; S.detail = {};
+const fresh = open('npcswap');
+reads[2].reject({code: 'missing'});
+await fresh;
+reads[1].resolve({id: 2});
+await stale;
+assert.equal(S.items.a.failed, 'missing');
+assert.deepEqual(paints, ['body', 'npcswap']);
+assert.deepEqual(prunes, ['a']);
+delete S.items.a;
+const retry = open('npcswap');
+S.tab = 'wardrobe';
+reads[3].resolve({id: 3});
+await retry;
+assert.equal(S.items.a.id, 3);
+assert.deepEqual(paints, ['body', 'npcswap']);
+assert.deepEqual(prunes, ['a', 'a']);
+"""], check=True, cwd=ROOT, timeout=15)
+
     def test_opt_in_and_preview(self):
         index = (UI / 'index.html').read_text(encoding='utf-8')
         cv = (UI / 'colour-vision.js').read_text(encoding='utf-8')

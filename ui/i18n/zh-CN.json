@@ -11255,5 +11255,9 @@
 "No room to save the following. Remove other pieces to make space.": "没有足够的空间保存以下服装。请脱下其他服装以腾出空间。",
 "Preview only. The console has no display data for the following.": "仅可预览。主机缺少以下服装的显示数据。",
 "Experimental. Untested on console. Clothes may be missing in the game.": "实验性功能，未经主机测试。部分服装可能不会在游戏中显示。",
-"Also selected for {0} ({1})": "也已为 {0} 选择（{1}）"
+"Also selected for {0} ({1})": "也已为 {0} 选择（{1}）",
+"Add all missing": "添加所有缺少的类型",
+"{0} standard ammo type not carried yet.": "还缺少 {0} 种普通弹药。",
+"{0} standard ammo types not carried yet.": "还缺少 {0} 种普通弹药。",
+"Carries every standard ammo type already.": "已携带所有类型的普通弹药。"
 }

@@ -11252,5 +11252,9 @@
 "No room to save the following. Remove other pieces to make space.": "Для этих вещей нет места в сохранении. Снимите другие вещи, чтобы освободить место.",
 "Preview only. The console has no display data for the following.": "Только предпросмотр. На консоли нет данных для отображения этих вещей.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "Экспериментальная функция. На консоли не проверена. Одежда может не появиться в игре.",
-"Also selected for {0} ({1})": "Также выбрано для персонажа {0} ({1})"
+"Also selected for {0} ({1})": "Также выбрано для персонажа {0} ({1})",
+"Add all missing": "Добавить все недостающие",
+"{0} standard ammo type not carried yet.": "Не хватает {0} вида обычных боеприпасов.",
+"{0} standard ammo types not carried yet.": "Недостающие виды обычных боеприпасов: {0}.",
+"Carries every standard ammo type already.": "Все виды обычных боеприпасов уже есть."
 }

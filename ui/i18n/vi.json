@@ -11252,5 +11252,9 @@
 "No room to save the following. Remove other pieces to make space.": "Không đủ chỗ lưu các món sau. Hãy tháo bớt đồ khác để có chỗ.",
 "Preview only. The console has no display data for the following.": "Chỉ xem trước. Máy chơi game không có dữ liệu hiển thị các món sau.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "Tính năng thử nghiệm, chưa thử trên máy chơi game. Một số món có thể không hiện trong trò chơi.",
-"Also selected for {0} ({1})": "Cũng đã chọn cho {0} ({1})"
+"Also selected for {0} ({1})": "Cũng đã chọn cho {0} ({1})",
+"Add all missing": "Thêm tất cả loại còn thiếu",
+"{0} standard ammo type not carried yet.": "Còn thiếu {0} loại đạn tiêu chuẩn.",
+"{0} standard ammo types not carried yet.": "Còn thiếu {0} loại đạn tiêu chuẩn.",
+"Carries every standard ammo type already.": "Đã có đủ các loại đạn tiêu chuẩn."
 }

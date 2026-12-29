@@ -11252,5 +11252,9 @@
 "No room to save the following. Remove other pieces to make space.": "Geen ruimte om het volgende op te slaan. Trek andere kledingstukken uit om plaats te maken.",
 "Preview only. The console has no display data for the following.": "Alleen voorbeeld. De console mist de gegevens om het volgende te tonen.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "Experimenteel en niet getest op een console. Sommige kleding kan in de game ontbreken.",
-"Also selected for {0} ({1})": "Ook gekozen voor {0} ({1})"
+"Also selected for {0} ({1})": "Ook gekozen voor {0} ({1})",
+"Add all missing": "Alle ontbrekende toevoegen",
+"{0} standard ammo type not carried yet.": "Er ontbreekt nog {0} soort standaardmunitie.",
+"{0} standard ammo types not carried yet.": "Er ontbreken nog {0} soorten standaardmunitie.",
+"Carries every standard ammo type already.": "Alle soorten standaardmunitie zijn al aanwezig."
 }

@@ -11252,5 +11252,9 @@
 "No room to save the following. Remove other pieces to make space.": "以下の服を保存する空きがありません。ほかの服を外してください。",
 "Preview only. The console has no display data for the following.": "プレビュー専用です。以下の服を表示するためのデータがゲーム機にありません。",
 "Experimental. Untested on console. Clothes may be missing in the game.": "試験的な機能です。ゲーム機では未検証のため、服がゲームに表示されない場合があります。",
-"Also selected for {0} ({1})": "{0}にも選択中（{1}）"
+"Also selected for {0} ({1})": "{0}にも選択中（{1}）",
+"Add all missing": "不足分をすべて追加",
+"{0} standard ammo type not carried yet.": "未所持の通常弾薬は{0}種類です。",
+"{0} standard ammo types not carried yet.": "未所持の通常弾薬は{0}種類です。",
+"Carries every standard ammo type already.": "通常弾薬はすべて所持しています。"
 }

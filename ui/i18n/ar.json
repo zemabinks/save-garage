@@ -11252,5 +11252,9 @@
 "No room to save the following. Remove other pieces to make space.": "لا توجد مساحة لحفظ القطع التالية. انزع قطعًا أخرى لإخلاء مساحة.",
 "Preview only. The console has no display data for the following.": "للمعاينة فقط. لا تتوفر على جهاز الألعاب بيانات عرض القطع التالية.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "ميزة تجريبية لم تُختبر على جهاز ألعاب. قد لا تظهر بعض الملابس في اللعبة.",
-"Also selected for {0} ({1})": "اختيارات إضافية لشخصية {0} ({1})"
+"Also selected for {0} ({1})": "اختيارات إضافية لشخصية {0} ({1})",
+"Add all missing": "أضف كل الأنواع الناقصة",
+"{0} standard ammo type not carried yet.": "عدد أنواع الذخيرة العادية الناقصة: {0}",
+"{0} standard ammo types not carried yet.": "عدد أنواع الذخيرة العادية الناقصة: {0}",
+"Carries every standard ammo type already.": "كل أنواع الذخيرة العادية موجودة بالفعل."
 }

@@ -11252,5 +11252,9 @@
 "No room to save the following. Remove other pieces to make space.": "沒有足夠的空間儲存以下服裝。請脫下其他服裝以騰出空間。",
 "Preview only. The console has no display data for the following.": "僅供預覽。主機缺少以下服裝的顯示資料。",
 "Experimental. Untested on console. Clothes may be missing in the game.": "實驗性功能，尚未在主機上測試。部分服裝可能不會在遊戲中顯示。",
-"Also selected for {0} ({1})": "也已為 {0} 選擇（{1}）"
+"Also selected for {0} ({1})": "也已為 {0} 選擇（{1}）",
+"Add all missing": "加入所有缺少的類型",
+"{0} standard ammo type not carried yet.": "尚缺 {0} 種普通彈藥。",
+"{0} standard ammo types not carried yet.": "尚缺 {0} 種普通彈藥。",
+"Carries every standard ammo type already.": "已攜帶所有類型的普通彈藥。"
 }

@@ -11252,5 +11252,9 @@
 "No room to save the following. Remove other pieces to make space.": "Şunları kaydetmek için yer yok. Yer açmak için başka parçaları çıkar.",
 "Preview only. The console has no display data for the following.": "Yalnızca önizleme. Konsolda şu parçaların görüntüleme verileri yok.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "Deneysel. Konsolda denenmedi. Kıyafetler oyunda görünmeyebilir.",
-"Also selected for {0} ({1})": "{0} için de seçildi ({1})"
+"Also selected for {0} ({1})": "{0} için de seçildi ({1})",
+"Add all missing": "Tüm eksikleri ekle",
+"{0} standard ammo type not carried yet.": "Eksik standart mühimmat türü sayısı: {0}.",
+"{0} standard ammo types not carried yet.": "Eksik standart mühimmat türü sayısı: {0}.",
+"Carries every standard ammo type already.": "Tüm standart mühimmat türleri zaten var."
 }

@@ -11252,5 +11252,9 @@
 "No room to save the following. Remove other pieces to make space.": "Não há espaço para salvar as peças a seguir. Tire outras para liberar espaço.",
 "Preview only. The console has no display data for the following.": "Só prévia. Faltam dados no console para exibir as peças a seguir.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "Experimental. Sem testes em console. Algumas roupas podem não aparecer no jogo.",
-"Also selected for {0} ({1})": "Também selecionado para {0} ({1})"
+"Also selected for {0} ({1})": "Também selecionado para {0} ({1})",
+"Add all missing": "Adicionar todos os tipos que faltam",
+"{0} standard ammo type not carried yet.": "Falta {0} tipo de munição padrão.",
+"{0} standard ammo types not carried yet.": "Faltam {0} tipos de munição padrão.",
+"Carries every standard ammo type already.": "Já carrega todos os tipos de munição padrão."
 }

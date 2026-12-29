@@ -11252,5 +11252,9 @@
 "No room to save the following. Remove other pieces to make space.": "Kein Speicherplatz für die folgenden Teile. Entferne andere Teile, um Platz zu schaffen.",
 "Preview only. The console has no display data for the following.": "Nur Vorschau. Der Konsole fehlen die Anzeigedaten für folgende Teile.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "Experimentell und auf der Konsole ungetestet. Kleidung kann im Spiel fehlen.",
-"Also selected for {0} ({1})": "Auch für {0} ausgewählt ({1})"
+"Also selected for {0} ({1})": "Auch für {0} ausgewählt ({1})",
+"Add all missing": "Alle fehlenden hinzufügen",
+"{0} standard ammo type not carried yet.": "{0} reguläre Munitionsart fehlt.",
+"{0} standard ammo types not carried yet.": "{0} reguläre Munitionsarten fehlen.",
+"Carries every standard ammo type already.": "Alle regulären Munitionsarten bereits dabei."
 }

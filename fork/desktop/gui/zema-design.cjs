@@ -104,6 +104,7 @@ async function checkCompactFind(page) {
 
 async function checkPlayAs(page) {
   await page.locator('#z-home-crew').press('Enter');
+  assert.match(await page.locator('#z-tab-body').textContent(), /Body shape/i);
   await page.locator('#z-tab-npcswap').press('Enter');
   await page.waitForSelector('.ns-pick [data-ns-q]');
   const lucia = page.locator('.ns-who [data-who=lucia]');

@@ -156,14 +156,25 @@
     });
     if (body.classList.contains('st-open')) revealStudioTab();
   }
-  // Resize only the strip's scroll position. scrollIntoView here would
-  // pull the user out of an editor much further down the page.
+  // Reveal the selected tab horizontally without disturbing the editor.
+  // At large text sizes a late warning can also push the focused tab
+  // beneath the footer. Only move down while focus is still on that tab.
   function revealPageTab() {
     if (!header?.isConnected) return;
     const rail = $('.z-tabs', header);
-    if (!rail || rail.scrollWidth <= rail.clientWidth) return;
-    const tab = $('.z-tab:focus', rail) || $('.z-tab[aria-pressed=true]:not([hidden])', rail);
-    if (tab) revealInRail(rail, tab);
+    if (!rail) return;
+    const focused = $('.z-tab:focus', rail);
+    if (rail.scrollWidth > rail.clientWidth) {
+      const tab = focused || $('.z-tab[aria-pressed=true]:not([hidden])', rail);
+      if (tab) revealInRail(rail, tab);
+    }
+    if (!focused || !foot?.offsetHeight) return;
+    const box = focused.getBoundingClientRect();
+    // Leave room for the first option too, even when the heading alone
+    // takes up an entire screen at 200% text.
+    const edge = Math.min(innerHeight, foot.getBoundingClientRect().top);
+    const need = box.bottom + Math.min(box.height * 2.5, edge * .45) - edge;
+    if (need > 0 && box.top > 6) window.scrollBy({top: Math.min(need, box.top - 6), behavior: 'instant'});
   }
   // A parts search can change the selected category without focusing its tab.
   // Keep the label visible after a resize or redraw without moving focus.
@@ -851,7 +862,7 @@
       for (const tab of group[2]) {
         const source = document.getElementById('tab-' + tab);
         if (!section(tab) || !source || source.hidden) continue;
-        const name = {world: 'Lucia and Jason', body: 'Body', npcswap: 'Play as', completion: '100%', ammo: 'Weapons and ammo'}[tab] || section(tab);
+        const name = {world: 'Lucia and Jason', body: 'Body shape', npcswap: 'Play as', completion: '100%', ammo: 'Weapons and ammo'}[tab] || section(tab);
         const b = changePage(action(name, 'z-tab'), tab);
         b.disabled = source.disabled || source.getAttribute('aria-disabled') === 'true';
         b.id = 'z-tab-' + tab;
