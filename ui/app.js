@@ -1739,6 +1739,7 @@
   // a card that just appeared: in view and focused, once (a redraw of the same problem leaves the page where it is).
   // Focus stays in a text box the player is typing in; the alert still announces it.
   const pbSeen = new Set();
+  const pbReturn = new WeakMap();
   const pbKeyOf = card => card.closest('[data-pb-key]')?.dataset.pbKey || card.dataset.pb + '|' + (card.textContent || '').replace(/\s+/g, '').length;
   function pbReveal(scope, key) {
     const card = scope?.matches?.('.pb-card') ? scope : scope?.querySelector?.('.pb-card');
@@ -1764,7 +1765,12 @@
   const pbKeep = card => { const a = document.activeElement; if (!a || a === document.body) card.focus({preventScroll: true}); };
   function pbFocus(card) {
     const r = card.getBoundingClientRect(), bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar-h')) || 0;
-    if (r.top < 0 || r.bottom > innerHeight - bar) card.scrollIntoView({block: r.height > innerHeight * .7 ? 'start' : 'center', behavior: motionOK() ? 'smooth' : 'auto'});
+    const shelf = document.documentElement.dataset.design === 'zema' && card.closest('#pending');
+    if (shelf) {
+      // The fixed bar has its own viewport. Centering a tall refusal in the
+      // window can hide its title and the first lines of the explanation.
+      shelf.scrollTop += r.top - shelf.getBoundingClientRect().top - 12;
+    } else if (r.top < 0 || r.bottom > innerHeight - bar) card.scrollIntoView({block: r.height > innerHeight * .7 ? 'start' : 'center', behavior: motionOK() ? 'smooth' : 'auto'});
     const a = document.activeElement;
     if (!(a && a.matches?.('input[type="text"], input[type="search"], input[type="number"], input:not([type]), textarea, select'))) card.focus({preventScroll: true});
     card.classList.add('pb-arrive'); setTimeout(() => card.classList.remove('pb-arrive'), 1800);   // a short ring, so the eye finds it
@@ -1784,6 +1790,7 @@
     const wrap = document.createElement('div');
     wrap.className = 'pb-near';
     wrap.innerHTML = problemCard(err, {close: true, level: 3, ...opts});
+    if (document.documentElement.dataset.design === 'zema') pbReturn.set(wrap, el);
     host.after(wrap);
     pbReveal(wrap, 'near|' + (++pbSeq));
     return wrap;
@@ -2019,7 +2026,12 @@
     + '|' + (SN.edit ? SN.edit.key + SN.edit.where : '') + (SN.busy ? '|busy' : '');
   function snRedraw(focusSel) {
     S.mainKey = ''; renderMain(); renderPending();
-    if (focusSel) requestAnimationFrame(() => main.querySelector(focusSel)?.focus({preventScroll: true}));
+    if (focusSel) requestAnimationFrame(() => {
+      const target = main.querySelector(focusSel);
+      if (document.documentElement?.dataset.design === 'zema') {
+        if (document.activeElement === document.body || document.activeElement === target) revealSaveControl(target);
+      } else target?.focus({preventScroll: true});
+    });
   }
   function snOpen(b) {
     const x = (S.state?.slots || []).find(y => y.noteKey === b.dataset.key), n = noteOf(x);
@@ -2250,7 +2262,8 @@
     window.SGPlatformChoice.setSupported(st.xboxCloud?.supported === true);
     window.SGXboxFlow.update(st);
     if (supportDlg?.dataset.mode === 'ask' && job.status === 'running') supportClose();   // never during a job
-    if (prevJob && prevJob !== jobKey && job.status === 'done') jobDone(job);
+    const finished = prevJob && prevJob !== jobKey && job.status === 'done';
+    if (finished) jobDone(job);
     if (prevJob && prevJob !== jobKey && job.status === 'error') { S.localError = null; pendingReturnAfterSave = false; }
     if (prevJob !== jobKey && S.localError?.code === 'busy') S.localError = null;   // the job it waited for moved on: never a stale "busy"
     const downloadFailed = !!(prevJob && prevJob !== jobKey && job.kind === 'download' && job.status === 'error');
@@ -2280,6 +2293,12 @@
     safely('signin', renderSigninLeft);
     safely('job', renderJob);
     renderPending();
+    // Completing a restore removes the pending bar and shortens the list.
+    // Follow the restored row only while it still owns focus.
+    if (finished && job.kind === 'restore' && job.slotFile && document.documentElement.dataset.design === 'zema') {
+      const current = document.activeElement;
+      if (current?.dataset.act === 'slot' && current.dataset.file === job.slotFile) revealSaveControl(current);
+    }
     safely('drafts', () => dkState(st));
     checkSavedExport(job);
   }
@@ -5429,7 +5448,7 @@
       if (request.error) slot.decryptError = request.error;
     }
   }
-  function decryptSlot(file) {
+  function decryptSlot(file, after) {
     const x = slotOf(file);
     if (!x || !(['waiting', 'failed'].includes(x.decrypt) || x.decryptStale) || !S.state?.selectionId) return;
     const retry = !!x.decryptStale, request = {};
@@ -5440,6 +5459,7 @@
       if (!st || st.selectionId !== S.state?.selectionId || slotRequests.get(current) !== request) return;
       slotRequests.delete(current);
       onState(st);
+      after?.();
     })
       .catch(e => {
         const current = slotOf(file);
@@ -5477,6 +5497,33 @@
         : 'You delete the GTA VI save on the PS5 before you send, so these saves are gone from the PS5 afterwards. They stay on this computer.'}</span>
       <div class="row"><button type="button" class="btn small quiet" data-act="go" data-view="edit">Put a save back</button></div></div>`;
   }
+  function revealSaveControl(target) {
+    if (!target) return;
+    target.focus({preventScroll: true});
+    // Let the pending strip and the replacement list settle before scrolling.
+    // A long result message can take most of the space below the first row.
+    requestAnimationFrame(() => {
+      if (target !== document.activeElement) return;
+      const toast = toastEl.classList.contains('show');
+      const alignTop = (toast || target.dataset.act === 'slot') && document.documentElement.hasAttribute('data-z-tiny');
+      const block = alignTop ? 'start' : toast ? 'center' : 'nearest';
+      target.scrollIntoView({block, inline: 'nearest', behavior: 'instant'});
+    });
+  }
+  // Follow the same file when an action removes its own control. A later
+  // navigation or new keyboard target always takes precedence.
+  function saveReturn(button, file = button.dataset.file) {
+    if (document.documentElement.dataset.design !== 'zema' || document.activeElement !== button) return;
+    const selection = S.state?.selectionId, view = S.shownView, tab = S.tab;
+    const action = button.dataset.act === 'remove-save' ? 'put-back-save' : 'slot';
+    return () => {
+      if (S.state?.selectionId !== selection || S.shownView !== view || S.tab !== tab ||
+          document.activeElement !== document.body || document.documentElement.dataset.design !== 'zema') return;
+      const row = main.querySelector(`[data-act="${action}"][data-file="${CSS.escape(file)}"]`);
+      const target = row?.getClientRects().length ? row : main.querySelector('#z-section-title, .save-head');
+      revealSaveControl(target);
+    };
+  }
   async function removeSave(b) {
     const st = S.state, file = b.dataset.file;
     if (running() || !st?.selectionId || !file) return;
@@ -5488,6 +5535,7 @@
       T('At the Send back step you delete the GTA VI save on your PS5, then send. The PS5 then has only the saves still listed here, so this save is gone from the PS5. If you turn on Try replacing without deleting the save on the PS5, it may stay there.')];
     if (dirtySlots(st).some(s => s.file === file)) msg.push(T('Edits you haven’t saved to this save are lost.'));
     if (!confirm(msg.join('\n\n'))) return;
+    const recover = saveReturn(b);
     b.disabled = true;
     try {
       const next = await api('/api/remove-save', {file, selectionId: st.selectionId});
@@ -5495,6 +5543,7 @@
       S.mainKey = '';
       onState(next);
       toast('Removed. It won’t be sent to your PS5.', 'ok');
+      recover?.();
     } catch (e) {
       b.disabled = false;
       problemNear(b, {code: e.code || 'internal', detail: e.detail || ''});
@@ -5503,12 +5552,14 @@
   async function putBackSave(b) {
     const st = S.state, file = b.dataset.file;
     if (running() || !st?.selectionId || !file) return;
+    const recover = saveReturn(b);
     b.disabled = true;
     try {
       const next = await api('/api/put-back-save', {file, selectionId: st.selectionId});
       S.mainKey = '';
       onState(next);
       toast('Put back. It goes to your PS5 with the other saves.', 'ok');
+      recover?.();
     } catch (e) {
       b.disabled = false;
       problemNear(b, {code: e.code || 'internal', detail: e.detail || ''});
@@ -39213,6 +39264,8 @@
       const had = pendingEl.querySelector('.sv3-msg')?.outerHTML || '', back = keepLogs(pendingEl);
       const zema = pendingEl.ownerDocument?.documentElement?.dataset?.design === 'zema';
       const dismissing = zema && !S.autoHint && pendingEl.querySelector('[data-act="auto-hint-ok"]:focus');
+      const asking = zema && S.saveAsk && !pendingEl.querySelector('.sv3-ask') &&
+        (pendingEl.contains(document.activeElement) || document.activeElement === document.body);
       const copyFocus = zema && pendingEl.querySelector(':focus:is([data-act^="copy-"], [data-copy-to])');
       pendingEl.innerHTML = full; pendingEl.dataset.html = full;
       back();
@@ -39235,6 +39288,7 @@
       // a new message: on a phone it is drawn at the top of the bar (styles.css, sv3-), which scrolls back up to it
       const msg = pendingEl.querySelector('.sv3-msg');
       if (msg && msg.outerHTML !== had && matchMedia('(max-width: 600px)').matches) pendingEl.scrollTop = 0;
+      if (asking) pendingEl.querySelector('[data-act="sv3-ask-no"]')?.focus();
     }
     const rising = pendingEl.hidden || pendingEl.classList.contains('is-leaving');
     pendingEl.classList.remove('is-leaving');
@@ -39366,7 +39420,11 @@
     const a = b.dataset.act;
     if (a === 'pb-close') {                     // a problem card's Close: a toast hides, a card next to a control goes
       if (toastEl.contains(b)) { toastEl.classList.remove('show'); toastEl.setAttribute('role', 'status'); toastEl.setAttribute('aria-live', 'polite'); toastEl.removeAttribute('aria-label'); }
-      else b.closest('.pb-near')?.remove();
+      else {
+        const near = b.closest('.pb-near'), back = pbReturn.get(near);
+        near?.remove();
+        if (back?.isConnected && document.activeElement === document.body) back.focus();
+      }
       return;
     }
     if (a === 'fork-feedback' || a === 'pb-copy') {
@@ -39854,7 +39912,7 @@
     if (a === 'slot') { S.slot = b.dataset.file; if (returnFile) returnTarget = S.slot; S.saveAsk = null; S.reviewOpen = false; S.copyOpen = false; S.copyTo = {}; S.mainKey = ''; decryptSlot(S.slot); renderMain(); renderPending(); return; }
     // the Send your edited file card's own list of saves (sendpick-160): as the save row, the save it replaces opens with it
     if (a === 'return-pick' && returnFile) { S.slot = returnTarget = b.dataset.file; S.saveAsk = null; S.reviewOpen = false; S.copyOpen = false; S.copyTo = {}; S.mainKey = ''; decryptSlot(S.slot); renderMain(); renderPending(); return; }
-    if (a === 'decrypt-slot') { decryptSlot(b.dataset.file); S.mainKey = ''; renderMain(); renderPending(); return; }
+    if (a === 'decrypt-slot') { decryptSlot(b.dataset.file, saveReturn(b)); S.mainKey = ''; renderMain(); renderPending(); return; }
     if (a === 'sendto') { S.sendTo = b.dataset.user || null; S.mainKey = ''; renderMain(); return; }
     if (a === 'section-list') {
       b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
@@ -41061,7 +41119,13 @@
     if (a === 'auto-undo-some') {             // from the Autosave's size card: the Autosave open, its list of changes shown (1.57.0)
       if (!slotOf(AUTOSAVE)) return;
       S.slot = AUTOSAVE; S.saveAsk = null; S.localError = null; S.copyOpen = false; S.copyTo = {}; S.reviewOpen = true; S.mainKey = '';
-      renderMain(); renderPending(); pendingEl.querySelector('.review')?.scrollIntoView({block: 'nearest'});
+      renderMain(); renderPending();
+      const review = pendingEl.querySelector('.review');
+      if (review && document.documentElement.dataset.design === 'zema') {
+        review.tabIndex = -1;
+        review.focus({preventScroll: true});
+      }
+      review?.scrollIntoView({block: 'nearest'});
       return;
     }
     if (a === 'drop-auto') {                  // the Autosave's edits not saved yet (the ones copied to it) dropped; its saved edits stay
@@ -41094,13 +41158,21 @@
     }
     if (a === 'sv3-ask-yes' || a === 'sv3-ask-no') {   // the bar's question before saving (S.saveAsk)
       const q = S.saveAsk; S.saveAsk = null;
-      if (a === 'sv3-ask-no' || !q) { renderPending(); return; }
+      if (a === 'sv3-ask-no' || !q) {
+        renderPending();
+        if (q && document.documentElement.dataset.design === 'zema' && document.activeElement === document.body) {
+          pendingEl.querySelector(q.kind === 'undo' ? '[data-act="undo-saved"]' : '[data-act="save"]')?.focus();
+        }
+        return;
+      }
       if (q.kind === 'restore' || q.kind === 'undo') {
+        const recover = saveReturn(b, q.file);
         renderPending();
         const target = q.exportTarget;
         if (target && !stillSelected(target)) return;
         act('/api/restore', {selectionId: S.state.selectionId, slot: q.file}, result => {
           dropDrafts([q.file]);
+          recover?.();
           if (!target || !stillSelected(target)) return;
           // Removing every saved change goes through the normal undo confirmation.
           // Local restores finish in the request. PS5 downloads have a restore job.
