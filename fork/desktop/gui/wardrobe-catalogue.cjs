@@ -304,7 +304,12 @@ const base = 'http://127.0.0.1:8123';
       assert.equal(await swatch.getAttribute('data-wdx-state'),first);
       await page.keyboard.press(dir==='ltr'?'ArrowRight':'ArrowLeft');
       assert.notEqual(await swatch.getAttribute('data-wdx-state'),first);
-      await page.evaluate(()=>window.redraw());
+      assert(await swatch.evaluate(button=>{
+        const head = document.querySelector('.wdx-wear-head');
+        const menu = document.querySelector('[data-wdx-b=shape]');
+        window.redraw();
+        return button.isConnected && document.activeElement===button && head.isConnected && menu.isConnected;
+      }), 'A delayed check replaced the active Wearing controls');
       assert.equal(await colours.getAttribute('aria-expanded'), 'true', 'A delayed check closed the palette');
       assert.equal(await swatch.count(),1);
       await page.keyboard.press('Escape');

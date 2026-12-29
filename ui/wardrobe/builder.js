@@ -878,7 +878,7 @@ export function create(ctx = {}) {
   function rovingId(o, sel) {
     return [focusId, sel].find(id => id && o.pieces.some(p => p.id === id)) || o.pieces[0]?.id || null;
   }
-  function html() {
+  function html(zema) {
     const st = store.get(), w = st.who, o = now(w), sel = st.selected, tab = rovingId(o, sel);
     const chips = o.pieces.length ? o.pieces.map(p => chip(p, w, p.id === sel, p.id === tab)).join('') : '<li class="wdx-chips-empty">Nothing on yet. Pick clothes in Browse, or start from a look.</li>';
     // the selected piece's details under the strip, then (folded, 1.60.0) every other piece that needs attention
@@ -890,13 +890,15 @@ export function create(ctx = {}) {
     const sw = switches(w), refused = o.pieces.filter(p => detailOf(p.id, w).s === 'refused').length;
     const exp = o.pieces.filter(p => detailOf(p.id, w).s === 'experimental').length;
     const count = (n, s) => (n ? `<span class="wdx-badge wdx-is-${s}">${ic(BADGE[s][0])}<span>${n}</span><span class="vh">${BADGE[s][1]}</span></span>` : '');
-    const moreB = notes || sw ? `<button type="button" class="wdx-wear-tog" data-wdx-b="more" aria-expanded="${!!moreOpen}" aria-controls="wdx-more-p"><span>Problems and options</span> ${count(refused, 'refused')} ${count(exp, 'experimental')}${ic('chevron-down', 'icon wdx-tog-i')}</button>` : '';
+    const counts = `${count(refused, 'refused')} ${count(exp, 'experimental')}`;
+    const badges = zema ? `<span class="wdx-counts">${counts}</span>` : counts;
+    const moreB = notes || sw ? `<button type="button" class="wdx-wear-tog" data-wdx-b="more" aria-expanded="${!!moreOpen}" aria-controls="wdx-more-p"><span>Problems and options</span> ${badges}${ic('chevron-down', 'icon wdx-tog-i')}</button>` : '';
     const more = notes || sw ? `<div class="wdx-more" id="wdx-more-p" ${moreOpen ? '' : 'hidden'}>${notes ? `<ul class="wdx-probs">${notes}</ul>` : ''}${sw}</div>` : '';
     const df = diffHtml(w);
-    return `<div class="wdx-wear-head"><h3 class="wdx-wear-h">Wearing</h3><span class="wdx-wear-n">${o.pieces.length === 1 ? '1 piece' : `${o.pieces.length} pieces`}</span>
-        ${df.head}${moreB}<span class="wdx-wear-end">${slotPick(w)}<button type="button" class="btn small quiet" data-wdx-b="clear" ${o.pieces.length ? '' : 'disabled'}>${ic('trash')}<span>Clear all</span></button></span></div>
-      <ul class="wdx-chips" data-wdx-chips>${chips}</ul>
-      ${det}${df.panel}${more}`;
+    const start = `<div class="wdx-wear-head"><h3 class="wdx-wear-h">Wearing</h3><span class="wdx-wear-n">${o.pieces.length === 1 ? '1 piece' : `${o.pieces.length} pieces`}</span>
+        ${df.head}`;
+    const end = `<span class="wdx-wear-end">${slotPick(w)}<button type="button" class="btn small quiet" data-wdx-b="clear" ${o.pieces.length ? '' : 'disabled'}>${ic('trash')}<span>Clear all</span></button></span></div>`;
+    return {w, start, end, moreB, counts, chips, tail: det + df.panel + more};
   }
   function variants(id, w) {
     const piece = item(id, w);
@@ -1006,26 +1008,59 @@ export function create(ctx = {}) {
       choice.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
     });
   }
+  // Validation can finish between pointer down and click or while a menu is
+  // open. In Zema keep the unchanged parts of Wearing in the document.
+  // Compare the source markup, since translation and image fallback edit the DOM.
+  let previous = null;
   function render() {
     if (!el || disposed || !store) return;
     const box = el.querySelector('[data-wdx-wear]');
     if (!box) return;
+    const zema = el.closest?.(':root[data-z-outfit]');
+    const next = html(zema), language = lang();
+    const old = zema && previous?.w === next.w && langWas === language ? previous : null;
+    previous = zema ? next : null;
+    langWas = language;
+    const list = old && box.querySelector('[data-wdx-chips]');
+    const sameTitle = list && old.start === next.start && old.end === next.end;
+    const sameHead = sameTitle && old.moreB === next.moreB;
+    const sameChips = list && old.chips === next.chips;
+    if (sameHead && sameChips && old.tail === next.tail) {
+      swatches(); // the catalogue can arrive after the draft
+      return;
+    }
     const a = typeof document !== 'undefined' ? document.activeElement : null;
     const keep = a && box.contains(a) ? {b: a.dataset?.wdxB, id: a.dataset?.wdxId || '', s: a.dataset?.wdxState || ''} : null;
-    langWas = lang();
-    // the chips' pictures are kept across drawings (a new <img> can flash empty for a frame while it decodes)
     const all = sel => (typeof box.querySelectorAll === 'function' ? [...box.querySelectorAll(sel)] : []);
     const expanded = new Set(all('[data-wdx-b="colours"][aria-expanded=true]').map(b => b.dataset.wdxId));
-    const pics = new Map(all('[data-wdx-piece]').map(li => [li.dataset.wdxPiece, li.querySelector('.wdx-chip-pic')]));
-    box.innerHTML = html();
-    for (const li of all('[data-wdx-piece]')) {
+    // Keep decoded chip pictures across an actual outfit change.
+    const pics = new Map(sameChips ? [] : all('[data-wdx-piece]').map(li => [li.dataset.wdxPiece, li.querySelector('.wdx-chip-pic')]));
+    if (!list) {
+      box.innerHTML = next.start + next.moreB + next.end + `<ul class="wdx-chips" data-wdx-chips>${next.chips}</ul>` + next.tail;
+    } else {
+      if (!sameHead && sameTitle && old.moreB && next.moreB) {
+        const button = box.querySelector('[data-wdx-b="more"]');
+        button.setAttribute('aria-expanded', String(!!moreOpen));
+        if (next.counts !== old.counts) button.querySelector('.wdx-counts').innerHTML = next.counts;
+      } else if (!sameHead) {
+        box.querySelector('.wdx-z-styles')?.remove();
+        box.querySelector('.wdx-wear-head').outerHTML = next.start + next.moreB + next.end;
+      }
+      if (!sameChips) list.innerHTML = next.chips;
+      if (old.tail !== next.tail) {
+        while (list.nextSibling) list.nextSibling.remove();
+        list.insertAdjacentHTML('afterend', next.tail);
+      }
+    }
+    if (pics.size) for (const li of all('[data-wdx-piece]')) {
       const o = pics.get(li.dataset.wdxPiece), n = li.querySelector('.wdx-chip-pic');
       if (o && n && typeof n.replaceWith === 'function' && o.outerHTML === n.outerHTML) n.replaceWith(o);
     }
     swatches();
-    if (expanded.size) for (const b of all('[data-wdx-b="colours"]')) {
+    if (!sameChips && expanded.size) for (const b of all('[data-wdx-b="colours"]')) {
       if (expanded.has(b.dataset.wdxId)) showColours(b, true);
     }
+    if (a && box.contains(a)) return;
     if (keep?.b) {
       const q = `[data-wdx-b="${keep.b}"]${keep.id ? `[data-wdx-id="${keep.id}"]` : ''}${keep.s ? `[data-wdx-state="${keep.s}"]` : ''}`;
       const target = box.querySelector(q) || (keep.id ? box.querySelector(`[data-wdx-b="select"][data-wdx-id="${keep.id}"]`) : null)

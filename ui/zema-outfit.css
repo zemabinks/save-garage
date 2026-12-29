@@ -881,6 +881,36 @@
   }
   & .wdx-more-p > :is(button, label) { border-block-end: 1px solid var(--z-line); }
 }
+/* The warnings and switches belong to this outfit. Keep them distinct
+   from the toolbar's More menu and from Browse's colour swatches. */
+:root[data-z-outfit] .wdx-root .wdx-wear {
+  & .wdx-counts { display: contents; }
+  & .wdx-wear-tog { border-radius: 0; min-block-size: 2.45rem; }
+  & .wdx-wear-tog[aria-expanded=true] { border-block-end-color: var(--sg-text-accent); }
+  & .wdx-probs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+  & .wdx-prob { border: 0; border-inline-start: .2rem solid var(--sg-sign-yellow); }
+  & .wdx-prob.wdx-is-refused { border-inline-start-color: var(--sg-sign-red); }
+  & .wdx-exp {
+    border: 0; gap: 0; padding: 0; background: var(--z-rail-bg);
+    & h4 {
+      padding: .7rem .9rem; gap: .55rem;
+      font: 675 1.16rem/1.12 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
+    }
+    & .wdx-sw {
+      border-block-start: 1px solid var(--z-line); padding: .15rem .9rem .65rem;
+      & :is(.wdx-note, .wdx-sw-for, .wdx-sw-wrong) { padding-inline-start: 0; line-height: 1.35; }
+      & .wdx-sw-wrong { flex-wrap: wrap; }
+      & .wdx-sw-wrong > span:first-of-type { flex: 1 1 16rem; }
+      & .wdx-tag { overflow-wrap: anywhere; }
+      & .toggle { display: flex; width: 100%; gap: .7rem; align-items: center; min-block-size: 2.65rem; }
+      & .toggle input { inset-inline: auto 0; }
+      & .wdx-track { order: 1; margin-inline-start: auto; border-radius: 2rem; }
+      & .toggle input:checked + .wdx-track { background: var(--sg-text-accent); }
+      & .wdx-track::after { background: var(--sg-text-1); box-shadow: 0 0 0 1px var(--z-ink); }
+      &:hover, &:focus-within { background: rgb(255 255 255 / .07); }
+    }
+  }
+}
 @media (forced-colors: active) {
   :root[data-z-outfit] .wdx-root :is(button,.wdx-lk-card,.wdx-chip) { border: 1px solid ButtonText; }
 }
