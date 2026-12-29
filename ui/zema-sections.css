@@ -797,6 +797,20 @@
   overflow-wrap: anywhere; line-height: 1.3;
 }
 
+/* The dry run is a readable list of changes, including long record IDs. */
+:root[data-z-view=garage] #panel #ga-stage .ga-unown {
+  margin-block-start: 2rem;
+  & > .section-head h4 {
+    font: 680 1.48rem/1.14 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase;
+  }
+  & .ga-unown-log {
+    white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; margin: .65rem 0 0;
+    padding-block: .6rem; border-block-start: 1px solid var(--z-line);
+    font: 500 .9rem/1.44 var(--sg-font-mono);
+  }
+  & .ga-unown-log:focus-visible { outline-offset: 2px; }
+}
+
 /* Property checklists and trunk slots share a continuous ruled surface.
    The native checkboxes and all stock, warning and availability labels stay. */
 :root[data-z-view=garage] #panel #ga-stage .ga-prop-grid {
@@ -804,8 +818,14 @@
   gap: 0 1.55rem;
   & .ga-prop-card {
     background: transparent; border: 0; border-bottom: 1px solid var(--z-line);
-    transition: none; transform: none;
+    transition: none; transform: none; min-width: 0;
     & label { gap: .25rem .8rem; align-items: center; padding: .76rem .8rem; }
+    /* A label can fill an ordinary row. A removal explanation follows
+       the label and needs space of its own inside this same row. */
+    &:has(> .note) > label { height: auto; padding-block-end: .38rem; }
+    & > .note { margin: 0; padding: 0 .8rem .75rem; overflow-wrap: anywhere; color: var(--sg-text-2); }
+    & label:has(input:disabled) { cursor: default; }
+    & .tags:empty { display: none; }
     & .nm { font: 520 1.1rem/1.26 var(--sg-font-text); }
     & .sub { font-size: .94rem; color: var(--sg-text-2); }
     & .tags { margin-top: 0; gap: .4rem; }
@@ -814,11 +834,11 @@
       align-self: center; grid-row: 1 / 3; margin: 0; width: 1.18em; height: 1.18em;
       accent-color: var(--sg-text-accent);
     }
-    &:not(.owned):hover, &:focus-within { background: var(--z-panel); }
+    &:has(input:enabled):hover, &:focus-within { background: var(--z-panel); }
     &:focus-within { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
     &.on {
       background: var(--z-menu-hilite);
-      & :is(.nm, .sub, .wd-tag) { color: var(--z-ink); }
+      & :is(.nm, .sub, .wd-tag, .note) { color: var(--z-ink); }
     }
   }
 }
@@ -890,7 +910,7 @@
     flex: 1 1 42%; min-width: min(100%, 10rem); aspect-ratio: 16 / 9; overflow: visible;
     background: transparent; align-self: center;
     &::after { display: none; }
-    & .ga-vcard-pic { background: transparent; }
+    & .ga-vcard-pic { background: transparent; overflow: clip; }
     & img { mask-image: linear-gradient(var(--z-menu-axis), #000 70%, transparent); }
   }
   & .ga-vcard-body {

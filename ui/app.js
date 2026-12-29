@@ -3080,6 +3080,7 @@
     if (document.documentElement.dataset.design === 'zema') {
       if (el.dataset.act === 'sd-open') keys.push('section', 'path');
       if (el.dataset.act === 'rc-pick') keys.push('item');
+      if (el.dataset.act === 'ga-pfilter' || el.dataset.act === 'ga-lfilter') keys.push('filter');
       if (el.dataset.act === 'mc-alltat') keys.push('set');
       if (['st-open', 'ge-ps-stock', 'ge-ps-off'].includes(el.dataset.act)) keys.push('slot');
       if (el.dataset.act === 'pm-del') keys.push('k');

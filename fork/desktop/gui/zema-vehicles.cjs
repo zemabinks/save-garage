@@ -233,6 +233,21 @@ module.exports = async function checkVehicles(page) {
     'Filtering retains the vehicle previews');
   await original.dispose();
   assert(await standoutQuery.evaluate(el => document.activeElement === el));
+  await sub('props').press('Enter');
+  const filters = page.locator('.ga-props [data-act="ga-pfilter"]');
+  for (const filter of ['available', 'owned', 'all']) {
+    const option = filters.and(page.locator('[data-filter="' + filter + '"]'));
+    await option.press('Enter');
+    assert(await option.evaluate(el => el.getAttribute('aria-pressed') === 'true' && document.activeElement === el),
+      'Preserve the chosen property filter and keyboard focus after redrawing its list');
+  }
+  const notesFit = await page.locator('.ga-prop-card > .note').evaluateAll(notes => notes.every(note => {
+    const card = note.parentElement, label = card.querySelector('label');
+    const b = note.getBoundingClientRect();
+    return !b.height || (label.getBoundingClientRect().bottom <= b.top + 1 &&
+      b.bottom <= card.getBoundingClientRect().bottom + 1);
+  }));
+  assert(notesFit, 'Keep a property’s removal explanation below its checkbox and inside its own row');
   await page.setViewportSize(previous);
   await sub('mine').press('Enter');
   await page.waitForSelector('#ga-stage[aria-labelledby="ga-tab-mine"]', {state:'attached'});
