@@ -94,7 +94,8 @@ module.exports = async function checkVehicles(page) {
   await page.waitForSelector('#ga-models .ga-list .ga-mrow');
   if (!list) await view('grid').press('Enter');
   await sub('special').press('Enter');
-  assert.equal(await jump.count(), 0, 'Vehicle search leaves with Add a car');
+  assert.equal(await jump.getAttribute('aria-controls'), 'ga-standout-query',
+    'Vehicle search must follow the active catalogue');
   const sections = page.locator('#ga-stage > :is(.ga-eds, .ga-standouts, .ga-specials)');
   const links = page.locator('.z-garage-index a');
   const count = await sections.count();
@@ -117,17 +118,53 @@ module.exports = async function checkVehicles(page) {
   // A search covers all five lists. Clearing it should reveal the same
   // previews, including their disabled state and any picked configurations.
   const standoutQuery = page.locator('#ga-standout-query');
+  await jump.press('Enter');
+  assert(await standoutQuery.evaluate(el => document.activeElement === el));
+  const choices = page.locator('.z-standout-nav .z-standout-go:not([hidden])');
+  const groups = await page.locator('#ga-standouts .ga-looks:not([hidden])').count();
+  assert.equal(await choices.count(), groups);
+  if (groups) {
+    await page.locator('.z-standout-nav summary').press('Enter');
+    const last = choices.last(), id = await last.getAttribute('aria-controls');
+    await last.press('Enter');
+    await page.waitForFunction(id => {
+      const el = document.getElementById(id).querySelector('h3');
+      const box = el.getBoundingClientRect();
+      return el === document.activeElement && box.top >= document.querySelector('.z-garage-index').getBoundingClientRect().bottom &&
+        box.bottom <= document.querySelector('.z-foot').getBoundingClientRect().top;
+    }, id);
+    await jump.press('Enter');
+  }
   const cards = page.locator('#ga-standouts [data-ga-standout-card]');
   const original = await page.evaluateHandle(() => [...document.querySelectorAll('#ga-standouts [data-ga-standout-card]')]);
   const total = await cards.count();
   assert(total > 0);
   const name = await cards.first().locator('.nm').innerText();
   await standoutQuery.fill('zzzz-no-such-standout-123');
+  await page.waitForFunction(() => !document.querySelector('.z-standout-go:not([hidden])'));
   assert.equal(await page.locator('#ga-standout-cards .empty').isVisible(), true);
   assert.equal(await page.locator('#ga-standouts [data-ga-standout-card]:visible').count(), 0);
   await standoutQuery.fill(name);
   assert.equal(await cards.first().isVisible(), true);
+  // Visit a large group, then narrow the results from the search above it.
+  // The offscreen list must release the space used by the unfiltered cars.
+  const largest = await page.evaluateHandle(() => [...document.querySelectorAll('#ga-standouts .so-grid')]
+    .sort((a, b) => b.childElementCount - a.childElementCount)[0]);
   await standoutQuery.fill('');
+  const sample = await largest.evaluate(async grid => {
+    grid.scrollIntoView({block:'start'});
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return grid.querySelector('.nm').textContent.trim();
+  });
+  await jump.press('Enter');
+  await standoutQuery.fill(sample);
+  await page.waitForFunction(grid => {
+    const n = grid.querySelectorAll(':scope > :not([hidden])').length;
+    return n > 0 && n < grid.childElementCount && grid.offsetHeight < n * 54 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  }, largest);
+  await largest.dispose();
+  await standoutQuery.fill('');
+  await page.waitForFunction(n => document.querySelectorAll('.z-standout-go:not([hidden])').length === n, groups);
   assert.equal(await page.locator('#ga-standouts [data-ga-standout-card]:visible').count(), total);
   assert(await original.evaluate(nodes => nodes.every(node => node.isConnected)),
     'Filtering retains the vehicle previews');
@@ -137,4 +174,5 @@ module.exports = async function checkVehicles(page) {
   await sub('mine').press('Enter');
   await page.waitForSelector('#ga-stage[aria-labelledby="ga-tab-mine"]', {state:'attached'});
   assert.equal(await links.count(), 0, 'Shortcuts leave with the catalogue');
+  assert.equal(await page.locator('.z-standout-nav').count(), 0);
 };

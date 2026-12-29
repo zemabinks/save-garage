@@ -118,6 +118,7 @@
     // Its two rails and centre preview need 62rem, including gutters.
     const studio = root.dataset.zOutfit === 'studio' && innerWidth >= 1024;
     root.toggleAttribute('data-z-medium', innerWidth / em < (studio ? 62 : 67));
+    header?.placeStandouts?.();
   }
   function adapt() {
     if (!active && !stage) return;
@@ -844,18 +845,21 @@
     more.setAttribute('aria-pressed', String(fullTab === c.tab));
     tools.append(save, more);
     // Jump to the live search, keeping the instructions and safety notes available above it.
-    const search = !c.studio && (c.tab === 'garage' ? $('#ga-stage #ga-q', panel)
+    const search = !c.studio && (c.tab === 'garage' ? $('#ga-stage :is(#ga-q, #ga-standout-query)', panel)
       : c.tab === 'wardrobe' ? $('#wd-stage :is(#of-q, #of-sq)', panel) : null);
     if (search) {
       const vehicle = c.tab === 'garage', id = search.id;
-      const jump = action(tr(vehicle ? 'Search vehicles' : id === 'of-sq' ? 'Search story outfits' : 'Search outfits'),
+      const label = vehicle ? (id === 'ga-q' ? 'Search vehicles' : 'Search standout vehicles')
+        : id === 'of-sq' ? 'Search story outfits' : 'Search outfits';
+      const jump = action(tr(label),
         vehicle ? 'z-vehicle-search' : 'z-outfit-search');
       jump.setAttribute('aria-controls', id);
       jump.addEventListener('click', () => {
         const field = $('#' + id, panel);
         if (!field) return;
         field.focus({preventScroll: true});
-        (field.closest('.finder, .of-tools') || field).scrollIntoView({block: 'start', behavior: 'instant'});
+        const nav = id === 'ga-standout-query' && $('.ga-standouts > .z-standout-nav:has(.z-standout-go:not([hidden])):not([open])', panel);
+        (nav || field.closest('.finder, .of-tools') || field).scrollIntoView({block: 'start', behavior: 'instant'});
       });
       tools.append(jump);
     }
@@ -934,6 +938,109 @@
     };
   }
 
+  // Rows above a distant destination can receive their final height only
+  // after scrolling. Hold the heading in place during this first layout.
+  function anchorJump(target, above) {
+    if (!above || !window.ResizeObserver) return;
+    const anchor = new ResizeObserver(() => {
+      if (document.activeElement === target) target.scrollIntoView({block:'start', behavior:'instant'});
+    });
+    anchor.observe(above);
+    setTimeout(() => anchor.disconnect(), 200);
+  }
+
+  // One set of shortcuts for a catalogue that can span hundreds of screens.
+  // Keep the search, parking choices and explanations in their native order.
+  function standoutNav(stage) {
+    const section = $('#ga-standouts', stage), search = $('#ga-standout-query', section);
+    const tools = $('.so-tools', section);
+    if (!search || !tools) return;
+    // Keep the full accessible name and next to it a prompt that also
+    // fits between the magnifier and Clear at large text sizes.
+    const placeholder = search.placeholder;
+    search.placeholder = tr('Search');
+    const list = $('#so-why-note .ga3-problem-why', section);
+    const why = make('details', 'z-parking-reasons');
+    if (list?.childElementCount > 2) {
+      list.before(why);
+      why.append(make('summary', '', tr('Show details') + ' (' + amounts.format(list.childElementCount) + ')'), list);
+    }
+    // A native disabled picker truncates even its only value on narrow
+    // screens. Leave it labelled and expose the same value as wrapped text.
+    const notes = [];
+    for (const select of all('select:disabled', tools)) {
+      if (select.value || select.options.length !== 1) continue;
+      const note = make('span', 'z-unavailable', select.options[0].textContent);
+      note.setAttribute('aria-hidden', 'true');
+      select.after(note);
+      notes.push(note);
+    }
+    const nav = make('details', 'z-standout-nav');
+    const summary = make('summary', '', tr('Go to'));
+    const find = action(tr('Search standout vehicles'), 'z-standout-find');
+    find.setAttribute('aria-controls', search.id);
+    nav.append(summary, find);
+    function go(target) {
+      if (root.hasAttribute('data-z-medium')) nav.open = false;
+      if (target !== search) {
+        target.tabIndex = -1;
+        target.addEventListener('blur', () => target.removeAttribute('tabindex'), {once:true});
+      }
+      target.focus({preventScroll:true});
+      (target === search ? tools : target).scrollIntoView({block:'start', behavior:'instant'});
+      if (target !== search) {
+        anchorJump(target, section);
+        arrive(target, 6, 0, 130);
+      }
+    }
+    find.addEventListener('click', () => go(search));
+    // A filtered server render can replace a whole group. Always resolve
+    // the current heading and only offer destinations with results.
+    function choices() {
+      for (const group of all('.ga-looks', section)) {
+        const id = group.id;
+        let button = $('[aria-controls="' + id + '"]', nav);
+        const title = $('.section-head h3', group);
+        if (!button) {
+          button = action('', 'z-standout-go');
+          button.setAttribute('aria-controls', id);
+          button.addEventListener('click', () => {
+            const current = $('#' + id + ' .section-head h3', section);
+            if (current) go(current);
+          });
+          nav.append(button);
+        }
+        if (title && !button.textContent) text(button.firstElementChild, tr(title.textContent.trim()));
+        if (button.hidden !== group.hidden) button.hidden = group.hidden;
+      }
+    }
+    choices();
+    let update;
+    const onSearch = () => {
+      cancelAnimationFrame(update);
+      update = requestAnimationFrame(choices);
+    };
+    search.addEventListener('input', onSearch);
+    header.placeStandouts = () => {
+      const small = root.hasAttribute('data-z-medium');
+      const next = small ? tools : stage;
+      if (nav.nextElementSibling === next) return;
+      const focused = nav.contains(document.activeElement);
+      next.before(nav);
+      nav.open = !small;
+      if (focused) (small ? summary : find).focus({preventScroll:true});
+    };
+    header.placeStandouts();
+    header.clearStandouts = () => {
+      cancelAnimationFrame(update);
+      search.placeholder = placeholder;
+      search.removeEventListener('input', onSearch);
+      nav.remove();
+      for (const note of notes) note.remove();
+      if (why.contains(list)) why.replaceWith(list);
+    };
+  }
+
   function sectionIndex(groups, parent, before, key, title) {
     const nav = make('nav', 'z-' + key + '-index');
     nav.setAttribute('aria-label', title);
@@ -959,16 +1066,8 @@
         event.preventDefault();
         group.scrollIntoView({block: 'start', behavior: 'instant'});
         group.focus({preventScroll: true});
-        // The last rows above Special vehicles get their real heights on
-        // arrival. Keep the heading anchored during that first layout.
         const above = group.previousElementSibling;
-        if (above?.matches('.ga-standouts') && window.ResizeObserver) {
-          const anchor = new ResizeObserver(() => {
-            if (document.activeElement === group) group.scrollIntoView({block: 'start', behavior: 'instant'});
-          });
-          anchor.observe(above);
-          setTimeout(() => anchor.disconnect(), 200);
-        }
+        if (above?.matches('.ga-standouts')) anchorJump(group, above);
         arrive($('h3, h4', group), 6, 0, 130);
       });
     }
@@ -1018,6 +1117,7 @@
   }
   function removeHeader() {
     stopJumps?.();
+    header?.clearStandouts?.();
     header?.clearIllustrations?.();
     header?.clearIndex?.();
     header?.clearTabs?.();
@@ -1130,6 +1230,7 @@
       if (catalogue) {
         const groups = all(':scope > :is(.ga-eds, .ga-standouts, .ga-specials)', catalogue);
         sectionIndex(groups, catalogue, groups[0], 'garage', $('#z-section-title')?.textContent || tr('Garage'));
+        standoutNav(catalogue);
       }
       if (c.tab === 'stats') watchSections(all('.pp3-jump [data-pp3-jump]', panel));
       if (c.tab === 'completion') {
