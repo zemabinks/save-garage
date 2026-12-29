@@ -3791,6 +3791,9 @@ def mod_catalogue(models):
                       for sl, lab in gmods.SLOTS],
             # Identify existing borrowed effects even on a model without a shop slot.
             'exhaustEffects': sorted(fl.hexid(w) for w, slot in gmods.LOOSE_SLOT.items() if slot == 'exhaust_vfx'),
+            # Same sources as garagewear.engine_conflict, including cars with no editable wear list.
+            'engineWear': {'presets': garagewear.PARENT_IDS[garagewear.ENGINE],
+                           'states': [fl.hexid(w) for w in garagewear.STATES[garagewear.ENGINE]]},
             'models': out, 'names': names, 'groups': groups, 'plates': plates,
             'plateGroups': [{'key': k, 'label': lab} for k, lab in gpd.GROUPS]}
 

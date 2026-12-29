@@ -2867,6 +2867,7 @@ assert(!html.includes('data-w="10"'));
         code += section('  function mmFlat(', "  // EXPCODES' FORK: an added car")
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'), draft={mods:{}}, s={file:'f'},ST={mgFrom:'donor'};
+const S={garage:{f:{mods:{}}}}; // No wear presets in this headrest-only catalogue.
 const car={model:'1044926f',kind:'car',v:{key:'k',mods:{words:['3aa9db85','df58a4d4']}}};
 const slot={slot:'1ace9851',factory:true,options:['3aa9db85','bc1f13bf','912ed24f']},cat=0x1ace9851;
 const stCarData=()=>({o:{}}),store={right:{ch:'b93c5532',put:['b73089e6'],drop:['df58a4d4']}};

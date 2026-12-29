@@ -24221,11 +24221,24 @@
   // A renderable model is not a parts catalogue. In particular, smoke has
   // no mesh and some factory effects aren't offered by the donor picker.
   const stMgEffect = (s, w) => S.garage[s.file]?.mods?.exhaustEffects?.includes(w) || stWordSlot().get(w) === 'exhaust_vfx';
-  function stMgReplaced(s, car, store, cat, drop) {
+  // Wear presets supply an engine state. The writer refuses two sources.
+  // Never take off a kit or a factory state just to make a donor fit.
+  function stMgWearBlocked(s, car, w) {
+    const wear = S.garage[s.file]?.mods?.engineWear;
+    if (!wear?.presets.includes(w) || !pmWrites(s.file, car)) return false;
+    const saved = stRecWords(car), pending = mmFlat(pmStore(s.file, car));
+    if (pending.put.includes(w) || saved.includes(w)) return false;
+    return saved.some(x => !pending.drop.includes(x) && (wear.states.includes(x) || wear.presets.includes(x)))
+      || pending.put.some(x => wear.states.includes(x));
+  }
+  const stMgWearNote = () => T('Engine wear') + ' · ' + T(ERR.save_mod_slot_locked);
+  function stMgReplaced(s, car, store, cat, drop, picked) {
     const fx = cat === ST_MG_EXHAUST, added = car.kind === 'add' && pmWrites(s.file, car);
     const slots = added ? gaBuild(car)?.slots : car.v?.mods?.slots;
     const sl = fx ? 'exhaust_vfx' : Object.keys(slots || {}).find(k => stMgId(k) === cat);
-    if (!sl) return drop;
+    // A pending preset can be replaced when switching viewers, which
+    // use different store keys for the same list. Keep saved words intact.
+    if (!sl && !S.garage[s.file]?.mods?.engineWear?.presets.includes(picked)) return drop;
     const ss = slots?.[sl], saved = stRecWords(car);
     // The target may have a shop choice missing from its viewer. Follow
     // only a single saved choice, never turn an existing stack into one.
@@ -24445,12 +24458,13 @@
     const G = pmGarage(), d = G[from], mo = d?.mods?.[w] || d?.decals?.[w], src = geSource(car), st = pmStore(s.file, car, true);
     const fit = stFitKind(slot), key = mo && src.gv ? mo.slot : 'mg:' + slot;
     if (st[key]?.part === w && st[key].from === from) { delete st[key]; pmDropEmpty(s.file, car); return false; }
+    if (stMgWearBlocked(s, car, w)) { stSay(stMgWearNote(), true); return false; }
     if ((car.v?.doorParents || car.v?.grilleParents || car.v?.steeringFinish || car.v?.wearParents || car.v?.fourthPaint || car.v?.trimMaterial || car.v?.componentFinishes) && stFinishConflict(s, car, st, slot, w)) return false;
     const old = stFitClash(s, car, slot), cd = stCarData(car.model);
     let e;
     if (mo && src.gv) { const m = {from, slot: mo.slot, part: w}; e = {...m, ...pmWords(car, src, m)}; }
     else e = {from, slot, part: w, put: [w], drop: stRecWords(car).filter(x => (cd?.o?.[slot] || []).includes(x) && x !== w), nodraw: true};
-    e.drop = [...new Set([...stMgReplaced(s, car, st, stMgId(slot), e.drop || []), ...old])].filter(x => x !== w);
+    e.drop = [...new Set([...stMgReplaced(s, car, st, stMgId(slot), e.drop || [], w), ...old])].filter(x => x !== w);
     e.mg = true;
     if (fit) { e.x = true; e.fit = slot; }
     st[key] = e;
@@ -24487,10 +24501,12 @@
     const no3d = new Set(dc.n || []), fac = new Set(Object.values(G[from]?.configs || {}).flatMap(c => c.parts || []));
     if (ST.mgCat && dc.o[ST.mgCat]) {
       const sl = ST.mgCat, ws = stNumSort(dc.o[sl], w => stName(s.file, w) || w), fit = stFitKind(sl), live = !fit || mmX();
+      const blocked = new Set(ws.filter(w => stMgWearBlocked(s, car, w)));
       return `${back('st-mg-cat', `${nameOf(sl)} · ${stCarName(X, from)}`)}
+        ${blocked.size ? `<p class="st-note">${esc(stMgWearNote())}</p>` : ''}
         ${fit ? `<p class="st-note">${esc(T(ST_X_NOTE))}</p>${mmX() ? '' : `<p class="st-note">${esc(T(MM_X_OFF))}</p>`}` : ''}
         <div class="st-list${ws !== dc.o[sl] ? ' st-down' : ''}" style="--n:${Math.ceil(ws.length / 2)}" role="listbox" aria-label="${esc(nameOf(sl))}">${ws.map((w, i) => { const on = onW.has(w);
-          return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-mg-pick" data-m="${from}" data-slot="${esc(sl)}" data-w="${w}"${!PM_NEVER.has(w) && (on || live) ? '' : ' disabled'}>${stOptName(stName(s.file, w) || `${T('Option')} ${i + 1}`, [dc.n3d || no3d.has(w) || sl === 'exhaust_vfx' ? T(ST_NO3D) : ''])}${fac.has(w) ? `<span class="st-tag">${esc(T('Its factory part'))}</span>` : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; }).join('')}</div>`;
+          return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-mg-pick" data-m="${from}" data-slot="${esc(sl)}" data-w="${w}"${!PM_NEVER.has(w) && !blocked.has(w) && (on || live) ? '' : ' disabled'}>${stOptName(stName(s.file, w) || `${T('Option')} ${i + 1}`, [dc.n3d || no3d.has(w) || sl === 'exhaust_vfx' ? T(ST_NO3D) : ''])}${fac.has(w) ? `<span class="st-tag">${esc(T('Its factory part'))}</span>` : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; }).join('')}</div>`;
     }
     const by = new Map();
     for (const sl of Object.keys(dc.o).filter(k => dc.o[k].length)) { const g = ST_EXTRA_GROUP.find(([re]) => re.test(sl))?.[1] || 'other'; if (!by.has(g)) by.set(g, []); by.get(g).push(sl); }
@@ -29504,7 +29520,8 @@
     // EXPCODES' FORK: a suspension setup says the ride height it brings (one column, so nothing is cut off)
     const fit = !!open && stFitKind(open.slot);
     const kitList = !!open && open.opts.some(w => stKitRideTxt(w));
-    if (open) return `${back('st-mg-cat', `${titleOf(open)} · ${stCarNameHq(X, from)}`)}<div class="st-list${kitList || open.id === ST_PLATE_DESIGN ? ' st-wide' : stNumSortHq(open.opts, w => nm(open.c, w)) !== open.opts ? ' st-down' : ''}" style="--n:${Math.ceil(open.opts.length / 2)}" role="group" aria-label="${esc(titleOf(open))}">${fit && !mmX() ? `<p class="st-note">${esc(T(MM_X_OFF))}</p>` : ''}${kitList ? `<p class="st-note">${esc(T('A suspension setup brings the ride height it stands for, shown beside it. Whether the game applies it on this car is not tested: keep a backup.'))}</p>` : ''}${(o => (o !== open.opts ? o : stNameSort(o, w => nm(open.c, w))))(stNumSortHq(open.opts, w => nm(open.c, w))).map(w => { const on = onW.has(hex(w)), kr = stKitRideTxt(w), disabled = PM_NEVER.has(hex(w)) || (fit && !on && !mmX());
+    const blocked = open && new Set(open.opts.filter(w => stMgWearBlocked(s, car, hex(w))));
+    if (open) return `${back('st-mg-cat', `${titleOf(open)} · ${stCarNameHq(X, from)}`)}${blocked.size ? `<p class="st-note">${esc(stMgWearNote())}</p>` : ''}<div class="st-list${kitList || open.id === ST_PLATE_DESIGN ? ' st-wide' : stNumSortHq(open.opts, w => nm(open.c, w)) !== open.opts ? ' st-down' : ''}" style="--n:${Math.ceil(open.opts.length / 2)}" role="group" aria-label="${esc(titleOf(open))}">${fit && !mmX() ? `<p class="st-note">${esc(T(MM_X_OFF))}</p>` : ''}${kitList ? `<p class="st-note">${esc(T('A suspension setup brings the ride height it stands for, shown beside it. Whether the game applies it on this car is not tested: keep a backup.'))}</p>` : ''}${(o => (o !== open.opts ? o : stNameSort(o, w => nm(open.c, w))))(stNumSortHq(open.opts, w => nm(open.c, w))).map(w => { const on = onW.has(hex(w)), kr = stKitRideTxt(w), disabled = PM_NEVER.has(hex(w)) || blocked.has(w) || (fit && !on && !mmX());
       return `<div class="st-choice"><button type="button" class="st-opt${on ? ' is-on' : ''}" aria-pressed="${on}" data-act="st-mg-pick" data-cat="${open.id}" data-w="${w}"${disabled ? ' disabled' : ''}>${open.id === ST_PLATE_DESIGN ? stPlateThumb(s.file, w) : ''}<span class="st-opt-n" data-no-i18n>${esc(nm(open.c, w))}</span>${kr ? `<span class="st-tag st-tag-plain" data-no-i18n>${esc(kr)}</span>` : ''}${dd.opts.factory?.[String(open.id)] != null && (Number(dd.opts.factory[String(open.id)]) >>> 0) === w ? `<span class="st-tag">${esc(T('Its factory part'))}</span>` : ''}${noPreview(open, w) ? `<span class="st-tag st-tag-no3d">${esc(T(ST_NO3D))}</span>` : mmHqLackTag(lacks(open.id, w, open.c.group))}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>${stFavStar(from, open.id, w, nm(open.c, w), titleOf(open), disabled)}</div>`; }).join('')}</div>`;
     const by = new Map();
     for (const x of cats) { if (!by.has(x.c.group)) by.set(x.c.group, []); by.get(x.c.group).push(x); }
@@ -29576,6 +29593,7 @@
     // takes its place; picked again itself, it is taken off
     if (PM_NEVER.has(hex(w))) return;
     const was = [k, 'mg:' + cat].filter(x => st[x]?.part === hex(w) && st[x].from === ST.mgFrom), same = was.length > 0;   // the one key per list of an earlier pick counts too
+    if (!same && stMgWearBlocked(s, car, hex(w))) { stSay(stMgWearNote(), true); return; }
     if (!same && (car.v?.doorParents || car.v?.grilleParents || car.v?.steeringFinish || car.v?.wearParents || car.v?.fourthPaint || car.v?.trimMaterial || car.v?.componentFinishes) && stFinishConflict(s, car, st, null, hex(w))) return;
     if (!same && car.v?.bodyFinish?.parents.includes(hex(w)) && st['ch:07fd5385']) {
       stSay(T('Reset the linked kit or body shell finish first.'), true);
@@ -29599,7 +29617,7 @@
         if (savedChoice.slot) delete st['ch:' + savedChoice.slot];
         own.splice(0, own.length, hex(savedChoice.saved));
       }
-      st[k] = {from: ST.mgFrom, slot: hex(cat), part: hex(w), put: off ? [] : [hex(w)], drop: [...new Set([...stMgReplaced(s, car, st, cat, own), ...(k === 'mg:' + cat ? [] : sib), ...old])].filter(x => off || x !== hex(w)), mg: true};
+      st[k] = {from: ST.mgFrom, slot: hex(cat), part: hex(w), put: off ? [] : [hex(w)], drop: [...new Set([...stMgReplaced(s, car, st, cat, own, hex(w)), ...(k === 'mg:' + cat ? [] : sib), ...old])].filter(x => off || x !== hex(w)), mg: true};
     }
     pmDropEmpty(s.file, car); gaTidy(s.file);
   }

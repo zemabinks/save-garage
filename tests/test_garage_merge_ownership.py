@@ -11,6 +11,7 @@ import synth  # noqa: F401 - set up the isolated engine import path
 import featurelib as fl
 import garage as g
 import garagemods as shop
+import garagewear
 import mm_gmods154 as frozen
 from test_garage_studio_329 import records
 import test_garage_upgrades as tu
@@ -176,6 +177,16 @@ class MergeRows(unittest.TestCase):
                 self.assertLessEqual(set(slots[FX]['options']), effects)
                 self.assertTrue(all(shop.ITEM.get(w) and w not in g.PARTSWAP_NEVER for w in slots[FX]['options']))
 
+    def test_merge_wear_metadata_agrees_with_save_guard(self):
+        wear = g.mod_catalogue([])['engineWear']
+        self.assertEqual(set(wear['presets']), set(map(fl.hexid, garagewear.ENGINE_PARENTS)))
+        self.assertEqual(set(wear['states']), set(map(fl.hexid, garagewear.STATES[garagewear.ENGINE])))
+        for preset in garagewear.ENGINE_PARENTS:
+            self.assertFalse(garagewear.engine_conflict([], [preset]))
+            for state in garagewear.STATES[garagewear.ENGINE]:
+                self.assertTrue(garagewear.engine_conflict([state], [state, preset]))
+                self.assertFalse(garagewear.engine_conflict([state], [preset]))
+
     def test_duplicate_or_unrelated_rows_block_only_the_affected_slot(self):
         model = 'rebel'
         own = mount(model)
@@ -240,6 +251,9 @@ const FX = 'exhaust_vfx', id = stMgId(FX), coal = '23546542', red = '8c94ad51', 
 const car = {kind:'car', model:'d3be5f0c', v:{mods:{words:[red],slots:{[FX]:{part:red}}}}};
 const added = {kind:'add', model:car.model, build:{words:[red],slots:{[FX]:[red]}}};
 let store = {}, picks = {};
+const kit = '00718114', otherKit = '2ece664e', engine = '73070847', wearList = 'b4db8520';
+S.garage.f.mods.engineWear = {presets:[kit,otherKit],states:[engine]};
+const stSay = () => {}, ERR = {save_mod_slot_locked:'locked'}, T = text => text;
 const pmStore = () => store, pmDropEmpty = () => {}, pmGarage = () => ({}), geSource = () => ({});
 const gaBuild = c => c.build, gePicks = () => picks, pmWrites = () => true, gaTidy = () => {};
 const stRecWords = c => c.v?.mods.words || c.build.words, stCarData = () => ({o:{}});
@@ -271,6 +285,29 @@ for (const hq of [true,false]) {
     pick(c,!hq,FX,pink);
     assert.deepEqual(mmFlat(store),{put:[pink],drop:[red]});
   }
+  store = {};
+  for (const c of [{kind:'car',v:{mods:{words:[engine],slots:{}}}},
+                   {kind:'add',build:{words:[engine],slots:{}}}]) {
+    store = {unrelated:{put:[pink]}};
+    pick(c,hq,wearList,kit);
+    assert.deepEqual(mmFlat(store),{put:[pink],drop:[]});
+    store = {prior:{drop:[engine]}};
+    pick(c,hq,wearList,kit);
+    assert.deepEqual(mmFlat(store),{put:[kit],drop:[engine]});
+    pick(c,hq,wearList,kit);
+    assert.deepEqual(mmFlat(store),{put:[],drop:[engine]});
+  }
+  const fitted = {kind:'car',v:{mods:{words:[kit],slots:{}}}};
+  store = {};
+  pick(fitted,hq,wearList,otherKit);
+  assert.deepEqual(mmFlat(store),empty);
+  pick(fitted,hq,wearList,kit);
+  assert.deepEqual(mmFlat(store),{put:[kit],drop:[]});
+  const free = {kind:'car',v:{mods:{words:[],slots:{}}}};
+  store = {};
+  pick(free,hq,wearList,kit);
+  pick(free,!hq,wearList,otherKit);
+  assert.deepEqual(mmFlat(store),{put:[otherKit],drop:[]});
   store = {};
   const borrowed = {kind:'car',v:{mods:{words:[pink],slots:{}}}};
   pick(borrowed,hq,FX,coal);
