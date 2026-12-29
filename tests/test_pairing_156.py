@@ -12,6 +12,7 @@
   add them by hand (manual), not just "the firewall rules couldn't be added" (0enj).
 - The power step: clearer words, and after 90 s without progress, what to check (kingdesta, factory-reset PS5).
 - Every new text in all 14 languages."""
+import errno
 import io
 import json
 import re
@@ -21,7 +22,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -151,20 +151,18 @@ class DownloadErrors(unittest.TestCase):
 # ---------------------------------------------------------------- pairing: did the PS5's search arrive
 def free_port(kind):
     with socket.socket(socket.AF_INET, kind) as s:
-        s.bind(('127.0.0.1', 0))
+        s.bind(('0.0.0.0', 0))  # match the listener's bind address
         return s.getsockname()[1]
 
 
 class PairingSearch(unittest.TestCase):
     def pair(self, search, launch=False):
-        udp, tcp = free_port(socket.SOCK_DGRAM), free_port(socket.SOCK_STREAM)
         with tempfile.TemporaryDirectory() as folder:
             opts = {'ps5Ip': '127.0.0.1', 'hostId': 'AABBCCDDEEFF', 'systemVersion': '14400005', 'oracleHost': '127.0.0.1',
                     'oraclePort': 9, 'prefixPath': str(Path(folder) / 'prefix'), 'duration': 2}
             answers = []
             if search:
                 def ps5():
-                    time.sleep(0.4)
                     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                         s.settimeout(2)
                         s.sendto(b'SRCH * HTTP/1.1\ndevice-discovery-protocol-version:00030010\n', ('127.0.0.1', udp))
@@ -172,10 +170,26 @@ class PairingSearch(unittest.TestCase):
                         for _ in range(2 if launch else 0):     # "where do I connect", twice: one status line
                             s.sendto(b'LAUNCH4 * HTTP/1.1\ndevice-discovery-protocol-version:00030010\n', ('127.0.0.1', udp))
                             answers.append(s.recvfrom(4096)[0])
-                threading.Thread(target=ps5, daemon=True).start()
+
+            emit = dt_pair.emit
+
+            def on_event(kind, **values):
+                emit(kind, **values)
+                if search and values.get('message', '').startswith('Pairing listener ready.'):
+                    threading.Thread(target=ps5, daemon=True).start()
+
+            # A different process may take a temporary port before pair binds it.
+            # Only reselect ports before the listener starts. Never retry a pairing result.
             out = io.StringIO()
-            with redirect_stdout(out), self.assertRaises(TimeoutError) as got:
-                dt_pair.pair(opts, discovery_port=udp, command_port=tcp, bind_ip='127.0.0.1')
+            for attempt in range(3):
+                udp, tcp = free_port(socket.SOCK_DGRAM), free_port(socket.SOCK_STREAM)
+                try:
+                    with patch.object(dt_pair, 'emit', on_event), redirect_stdout(out), self.assertRaises(TimeoutError) as got:
+                        dt_pair.pair(opts, discovery_port=udp, command_port=tcp, bind_ip='127.0.0.1')
+                    break
+                except OSError as exc:
+                    if exc.errno != errno.EADDRINUSE or out.getvalue() or attempt == 2:
+                        raise
         return str(got.exception), [json.loads(x) for x in out.getvalue().splitlines()], answers
 
     def test_no_search_arrived(self):
