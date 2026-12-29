@@ -425,6 +425,36 @@ async function phoneActions(page, full) {
   }
 }
 
+// A cached failure must request the catalogue once on explicit retry.
+// The busy button keeps its focus while a second press is ignored.
+async function phoneModelRetry(page, full) {
+  const retry = full.locator('[data-wdx-retry]');
+  const request = url => url.origin === new URL(page.url()).origin && url.pathname === '/api/models3d';
+  let release, attempts = 0;
+  const pending = new Promise(resolve => { release = resolve; });
+  const unavailable = async route => {
+    assert.equal(route.request().method(), 'GET');
+    attempts++;
+    await pending;
+    await route.fulfill({json:{assets:null}});
+  };
+  await page.route(request, unavailable);
+  try {
+    await actionable(retry);
+    await retry.press('Enter');
+    await full.locator('[data-wdx-retry][aria-busy=true]').waitFor({timeout:3000});
+    await focused(retry);
+    await page.keyboard.press('Enter');
+    release();
+    await full.locator('[data-wdx-retry]:not([aria-busy])').waitFor({timeout:5000});
+    assert.equal(attempts, 1, 'Expected one request when retrying the unavailable 3D catalogue');
+    await focused(retry);
+  } finally {
+    release();
+    await page.unroute(request, unavailable);
+  }
+}
+
 // The phone drawer should expose a garment, not just its controls. In a
 // short sheet the controls collapse and Escape should return to the toggle.
 async function phoneBrowse(page, full) {
@@ -436,6 +466,20 @@ async function phoneBrowse(page, full) {
   const retry = full.locator('[data-wdx-reload]');
   await retry.waitFor({state:'visible', timeout:5000});
   assert(!await full.locator('[data-wdx-empty] [data-wdx-reset]').isVisible());
+  // Trial clicks can scroll a clipped retry into view, so test both
+  // targets before interacting with either one at the shortest size.
+  try {
+    await page.setViewportSize({width:320,height:488});
+    await page.waitForFunction(() => ['retry', 'reload'].every(key => {
+      const el = document.querySelector('.wdx-shell[data-wdx-full=true] [data-wdx-' + key + ']');
+      const r = el?.getBoundingClientRect();
+      return r?.height >= 44 && [4, r.height - 4].every(y =>
+        el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + y)));
+    }), null, {timeout:5000});
+  } finally {
+    await page.setViewportSize(size);
+  }
+  await phoneModelRetry(page, full);
   const split = url => url.origin === new URL(page.url()).origin &&
     /^\/assets3d\/wardrobe\/(lucia|jason)\.json$/.test(url.pathname);
   let release;
@@ -462,6 +506,7 @@ async function phoneBrowse(page, full) {
     for (const [width, height] of [[390,844],[320,488]]) {
       await page.setViewportSize({width,height});
       const fold = full.locator('[data-wdx-fold]');
+      await actionable(full.locator('[data-wdx-retry]'));
       await page.waitForFunction(()=>[...document.querySelectorAll('.wdx-br .wdx-tile-pic')].some(pic=>{
         const r = pic.getBoundingClientRect();
         return r.height && pic.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));

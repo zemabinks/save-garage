@@ -349,6 +349,23 @@
     }
   }
   & .wdx-who-b { min-inline-size: 44px; min-block-size: 44px; white-space: nowrap; justify-content: center; }
+  /* With no catalogue there is nothing to search or filter. Keep the
+     source switch and the actual recovery action above the bottom tabs. */
+  & .wdx-br:has(> .wdx-br-wd:not([hidden]) [data-wdx-unavailable]:not([hidden])) {
+    & .wdx-br-src { grid-column: 1 / -1; }
+    & :is(.wdx-br-search, .wdx-br-fold, .wdx-br-head, .wdx-br-hint) { display: none; }
+    & :is(.wdx-br-wd, .wdx-br-body, .wdx-br-scroll) { min-block-size: 0; }
+    & .wdx-br-empty { padding-block: .3rem; text-wrap: balance; hyphens: manual; }
+    & .wdx-br-empty p { max-inline-size: none; hyphens: manual; }
+    @media (max-height: 570px) {
+      & .wdx-br-scroll { padding-block-start: 0; }
+      & .wdx-br-empty {
+        grid-template-columns: minmax(0, 1fr) 39%; align-items: center;
+        padding: 5px 2px; text-align: start; line-height: 1.15;
+        & button { min-inline-size: 0; padding: 3px; white-space: normal; line-height: 1.1; }
+      }
+    }
+  }
   & .wdx-tabs { container: wdx-actions / inline-size; display: flex; flex-wrap: wrap; gap: 4px; }
   &[data-wdx-full=true] {
     gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
@@ -811,18 +828,40 @@
 
 /* Keep model failures clear of the two live toolbars. On short stages
    the space beside the light controls is the only unobstructed row. */
+.wdx-view .wdx-msg-brief { display: none; }
 :root[data-z-outfit][data-z-medium] .wdx-view .wdx-msg:not([hidden]) {
   inset: 58px 8px; margin: auto; block-size: fit-content; max-block-size: calc(100cqh - 116px);
   overflow: auto; overscroll-behavior: contain; padding: 8px;
   border: 0; border-block-start: 2px solid var(--sg-text-accent); border-radius: 0;
   background: var(--z-panel); text-align: start; line-height: 1.25; hyphens: manual;
-  & button { min-block-size: 44px; margin-inline-start: auto; }
+  & button:not([hidden]) { display: flex; min-block-size: 44px; margin-inline-start: auto; scroll-margin-block: 4px; }
+  & button[aria-busy=true] { cursor: progress; opacity: .7; }
 }
-@container wdx-stage (max-height: 248px) {
+/* Keep the retry and camera controls clear of each other without pushing
+   the first garment behind the bottom tabs on a short phone. */
+:root[data-z-outfit] .wdx-root .wdx-shell[data-wdx-layout=phone][data-wdx-full=true]:not([data-wdx-quick=true],[data-wdx-photo=true]):has(.wdx-msg:not([hidden])) {
+  grid-template-rows: auto minmax(clamp(116px, 24dvh, 158px), 1fr) auto minmax(58px, var(--wdx-sheet-drag, var(--wdx-sheet-h))) auto;
+}
+@container wdx-stage (max-height: 16rem) {
+  :root[data-z-outfit][data-z-medium] .wdx-view .wdx-msg:not([hidden]):has(.btn:not([hidden])) {
+    display: flex; align-items: center; gap: 5px;
+    & p { margin: 0; min-inline-size: 0; max-block-size: calc(100cqh - 134px); overflow: auto; hyphens: manual; }
+    & .wdx-msg-brief { display: inline; }
+    & p:has(.wdx-msg-brief) > span:first-child { display: none; }
+    & .btn { flex: none; inline-size: 44px; min-inline-size: 44px; padding: 0; justify-content: center; }
+    & .btn .icon { inline-size: 22px; block-size: 22px; }
+    & .btn span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+}
+@container wdx-stage (max-height: 210px) {
   :root[data-z-outfit][data-z-medium] .wdx-view .wdx-msg:not([hidden]) {
     inset-block: 4px auto; inset-inline: 104px 4px;
     max-block-size: max(44px, 100cqh - 62px); padding: 4px 6px;
     font-size: .9rem;
+    &:has(.btn:not([hidden])) p { max-block-size: max(44px, 100cqh - 72px); }
+    & p:has(.wdx-msg-brief) {
+      font: 560 .98rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-wrap: balance;
+    }
   }
 }
 

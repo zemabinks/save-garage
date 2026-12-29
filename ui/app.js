@@ -7903,7 +7903,8 @@
       // The new Wardrobe's Write sheet uses it to warn, only on Xbox, that the Xbox game may drop an outfit holding an
       // experimental / non-wardrobe piece when it loads (a PS5 keeps the same pieces): GitHub #500, #492, #498, #491.
       platform: () => { try { if (window.SGPlatformChoice?.getPlatform?.() === 'xbox') return 'xbox'; } catch { /* no choice made */ } return S.state?.platform?.source || 'ps5'; },
-      models3d: () => { m3dRenew(); return S.models3d || null; }, loadModels3d: () => m3dLoad(), viewerModule: () => m3dModule(),
+      models3d: () => { m3dRenew(); return S.models3d || null; }, loadModels3d: () => m3dLoad(), retryModels3d: () => m3dLoad(true),
+      viewerModule: () => m3dModule(),
       previewShapes: who => W3_POSES.filter(([key]) => w3dChar(who)?.poses?.[key]),
       quality: () => m3dQuality(), setQuality: q => m3dPick(q), guard: kind => m3dGuard(kind), toast: (msg, kind) => toast(msg, kind),
       // a view's WebGL context was lost at quality q: the page's rule (ui/quality3d.js, Simple from now on); whether to
