@@ -36,13 +36,18 @@ const base = 'http://127.0.0.1:8123';
       }
       const sheet = canvas.toDataURL();
       const lucia = {'00000001':{n:'A jacket',slot:'top',src:{web:{}}},'00000002':{n:'Blue shirt',slot:'top',src:{web:{}}}};
+      lucia['00000004'] = {slot:'top',src:{web:{}}};
+      lucia['00000005'] = {n:'Another jacket',slot:'top',src:{web:{}}};
       for (let i=100;i<10100;i++) lucia[i.toString(16).padStart(8,'0')] = {n:'Other '+i,slot:'hat'};
-      const manifest = {items:{lucia,jason:{}}};
+      const manifest = {items:{lucia,jason:{'00009999':{n:'Jason hat',slot:'hat'}}}};
+      let who = 'lucia';
       window.tries = [];
       const view = other.create({
         bus:{on(){return ()=>{};},emit:(k,v)=>{ if(k==='item:try') tries.push(v); }},
         host:{who:()=> 'lucia',models3d:()=>({manifest}),garmentSearch:async()=>({'00000002':['Casey','shirt_019']})},
-        data:{thumb:id=>({sheet,x:id==='00000002'?64:0,y:0,w:64,h:64,sw:128,sh:64})}
+        store:{get:()=>({who})},setWho:w=>{who=window.wearer=w;},
+        data:{thumb:id=>id==='00000004'?{url:'/missing.jpg'}:{
+          sheet:id==='00000005'?'/absent.webp':sheet,x:id==='00000002'?64:0,y:0,w:64,h:64,sw:128,sh:64}}
       });
       view.mount(document.querySelector('.wdx')); await view.activate();
     });
@@ -55,13 +60,38 @@ const base = 'http://127.0.0.1:8123';
       if (process.env.SG_SHOTS) await page.screenshot({path:path.join(process.env.SG_SHOTS,name+'.png')});
     };
     await capture('npc');
-    const boxes = await page.locator('.wdx-oc-cell').evaluateAll(nodes=>nodes.map(el=>{
-      const s = getComputedStyle(el);
-      return [s.backgroundSize,s.backgroundPosition,el.clientWidth,el.clientHeight];
-    }));
-    console.log(JSON.stringify({count,boxes}));
-    assert.deepEqual(boxes.map(b=>b.slice(0,2)),[['200% 100%','0% 0%'],['200% 100%','100% 0%']]);
-    assert(boxes.every(b=> b[2]>50 && Math.abs(b[2]-b[3])<=1));
+    await page.locator('[data-wdx-id="00000005"] .wdx-is-ph svg').waitFor();
+    for (const dir of ['ltr','rtl']) {
+      await page.evaluate(dir=>{document.documentElement.dir=dir;},dir);
+      const boxes = await page.locator('.wdx-oc-cell').evaluateAll(nodes=>nodes.map(el=>{
+        const img=el.firstElementChild, cell=el.getBoundingClientRect(), sheet=img.getBoundingClientRect();
+        return {width:cell.width,height:cell.height,x:cell.left-sheet.left,y:cell.top-sheet.top,
+          w:sheet.width,h:sheet.height,clip:getComputedStyle(el).overflow};
+      }));
+      assert.equal(boxes.length,2);
+      for (const [index,b] of boxes.entries()) {
+        assert(b.width>50 && Math.abs(b.width-b.height)<=1 && b.clip==='hidden');
+        assert(Math.abs(b.w-b.width*2)<1 && Math.abs(b.h-b.height)<1);
+        assert(Math.abs(b.x-b.width*index)<1 && Math.abs(b.y)<1);
+      }
+    }
+    await page.evaluate(()=>{document.documentElement.dir='ltr';});
+    const failed = page.locator('[data-wdx-id="00000004"]');
+    await failed.locator('.wdx-is-ph svg').waitFor();
+    assert.equal(await failed.locator('.wdx-oc-name').textContent(),'Tops');
+    const search = page.locator('[data-wdx-oc-q]');
+    await search.press('ArrowDown');
+    const first = await tiles.first().elementHandle();
+    assert(await first.evaluate(el=>document.activeElement===el));
+    await page.locator('.wdx-oc').evaluate(el=>el.scrollTop+=28);
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    assert(await first.evaluate(el=>document.activeElement===el),'A short scroll discarded the focused garment');
+    await page.keyboard.press('End');
+    // The catalogue sorts by displayed name. “Other 9999” follows “Other 10099”.
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.wdxId),(9999).toString(16).padStart(8,'0'));
+    await page.keyboard.press('Home');
+    assert(await tiles.first().evaluate(el=>document.activeElement===el));
+    await first.dispose();
     for (const query of ['Casey','shirt_019','0X00000002']) {
       await page.fill('[data-wdx-oc-q]',query);
       assert.deepEqual(await tiles.evaluateAll(nodes => nodes.map(n=>n.dataset.wdxId)),['00000002'],query);
@@ -74,6 +104,31 @@ const base = 'http://127.0.0.1:8123';
     await tiles.first().click();
     assert.deepEqual(await page.evaluate(()=>tries),[{id:'00000002',who:'lucia',force:true,skin:false}]);
     await page.fill('[data-wdx-oc-q]','');
+    await page.evaluate(()=>{ document.documentElement.dataset.design = 'zema'; });
+    await search.fill('Casey');
+    await page.locator('[data-wdx-oc-category]').press('Enter');
+    await page.locator('[data-wdx-oc-filter=hats]').press('Enter');
+    assert.equal(await page.locator('[data-wdx-oc-matches]').textContent(),'No matches');
+    assert(await page.locator('[data-wdx-oc-category]').evaluate(el=>document.activeElement===el));
+    await search.fill('');
+    assert.equal(await page.locator('[data-wdx-oc-matches]').textContent(),'10000 matches');
+    assert.equal(await tiles.first().locator('.wdx-oc-name').textContent(),'Other 100');
+    assert.equal(await page.evaluate(()=>tries.length),1,'Filtering tried on an item');
+    await page.evaluate(()=>{ delete document.documentElement.dataset.design; });
+    await search.fill('Casey');
+    await search.fill('');
+    assert(!(await page.locator('[data-wdx-oc-category]').isVisible()));
+    await page.locator('[data-wdx-oc-filter=all]').press('Enter');
+    for (const [person,total] of [['jason',1],['both',10005],['lucia',10004]]) {
+      await page.locator('[data-wdx-oc-char='+person+']').press('Enter');
+      await page.locator('[data-wdx-oc-char='+person+'][aria-pressed=true]').waitFor();
+      assert.equal(Number(await page.locator('[data-wdx-oc-filter=all] .wdx-oc-n').textContent()),total);
+      assert.equal(await page.evaluate(()=>window.wearer),person==='both'?'jason':person);
+    }
+    await page.locator('.wdx-oc-addfold summary').click();
+    await page.locator('[data-wdx-oc-add]').fill('00000002');
+    await page.locator('[data-wdx-oc-addinfo] .wdx-oc-cell').waitFor();
+    await page.locator('.wdx-oc-addfold summary').click();
     for (const [width,scale] of [[520,1],[375,1.5],[320,2]]) {
       await page.setViewportSize({width,height:840});
       await page.evaluate(scale=>{

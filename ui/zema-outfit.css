@@ -576,3 +576,88 @@
   }
   :root[data-z-outfit] .wdx-view .wdx-partial > span + span { display: none; }
 }
+
+/* The NPC catalogue shares one scroller in Classic and the preview editor.
+   Keep search, the current category and the first clothes close together. */
+:root[data-design=zema] .wdx .wdx-oc {
+  container: npc-clothes / inline-size;
+  inline-size: 100%; min-inline-size: 0; box-sizing: border-box;
+  padding: .2rem .25rem .25rem;
+  scrollbar-color: var(--z-dim) transparent;
+  & .wdx-oc-top { gap: .55rem; }
+  & .wdx-oc-meta { gap: .12rem .75rem; }
+  & .wdx-oc-fold > summary { min-block-size: 2.45rem; line-height: 1.3; }
+  & .wdx-oc-cautionfold > summary { color: var(--sg-sign-yellow-text); }
+  & :is(button, input, summary) { scroll-margin-block: .35rem; }
+  & :is(.wdx-oc-charb, .wdx-oc-category, .wdx-oc-chip, .wdx-oc-name) {
+    font-family: var(--sg-font-display); font-stretch: var(--sg-display-stretch);
+    text-transform: uppercase; font-weight: var(--sg-display-weight);
+    letter-spacing: .018em; line-height: 1.13; overflow-wrap: anywhere;
+  }
+  & .wdx-oc-chars { background: none; border: 0; gap: .25rem; padding: 0; }
+  & :is(.wdx-oc-charb, .wdx-oc-category, .wdx-oc-chip) {
+    min-block-size: 2.75rem; min-inline-size: 0; padding: .45rem .38rem;
+    background: var(--z-panel); border: 1px solid var(--z-line); border-radius: 0;
+    color: var(--sg-text-1); font-size: 1.04rem; box-shadow: none;
+  }
+  & :is(.wdx-oc-charb, .wdx-oc-chip)[aria-pressed=true],
+  & .wdx-oc-category[aria-expanded=true] {
+    background: var(--z-selected); color: var(--z-ink); border-color: transparent; box-shadow: none;
+    & :is(.icon, .wdx-oc-n, strong) { color: inherit; }
+  }
+  & .wdx-oc-filterbar { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; }
+  & .wdx-oc-category {
+    display: flex; align-items: center; gap: .38rem; flex: 1 1 auto; cursor: pointer; text-align: start;
+    & .icon { flex: none; inline-size: 1rem; block-size: 1rem; }
+    & strong { margin-inline-start: auto; color: var(--sg-text-accent); font: inherit; }
+    &[aria-expanded=true] .icon:last-child { transform: rotate(180deg); }
+  }
+  & [data-wdx-oc-matches] { font-size: .88rem; font-variant-numeric: tabular-nums; color: var(--sg-text-2); }
+  & .wdx-oc-cats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .24rem; }
+  & .wdx-oc-chip {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .35rem; text-align: start;
+    & .icon { inline-size: 1.05rem; block-size: 1.05rem; color: inherit; }
+    & span:not(.wdx-oc-n) { font: inherit; }
+    & .wdx-oc-n { font-size: .85rem; font-weight: 600; color: inherit; }
+  }
+  & :is(.wdx-oc-addinput, .wdx-oc-q) { min-block-size: 2.75rem; border-radius: 0; box-shadow: none; }
+  & .wdx-oc-addrow { flex-wrap: wrap; }
+  & .wdx-oc-addinput { flex: 1 1 9rem; }
+  & .wdx-oc-error { border-block-start: 2px solid var(--sg-sign-yellow-text); padding: .65rem; background: var(--z-panel); }
+  & .wdx-oc-error p { margin: 0 0 .6rem; }
+  & .wdx-oc-row { grid-template-rows: minmax(0, 1fr); }
+  & .wdx-oc-tile { background: var(--z-panel); gap: 0; border-radius: 0; min-block-size: 0; }
+  & .wdx-oc-pic { border-radius: 0; box-shadow: none; translate: none; }
+  /* Let long restriction messages borrow height from the picture. */
+  & .wdx-oc-picwrap { container-type: size; flex: 0 1 var(--wdx-oc-picture); min-block-size: 0; }
+  & .wdx-oc-picwrap .wdx-oc-pic { inline-size: min(100%, 100cqb); margin-inline: auto; }
+  & .wdx-oc-ic { color: var(--sg-text-2); }
+  & .wdx-oc-pic.wdx-is-ph::after { display: none; }
+  & .wdx-oc-txt { flex: none; padding: .32rem .4rem; gap: .18rem; }
+  & .wdx-oc-name {
+    white-space: normal; font-size: 1rem; line-height: 1.1;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  & .wdx-oc-hash { color: var(--sg-text-2); font-size: .78rem; direction: ltr; text-align: match-parent; }
+  & .wdx-oc-limit { flex: none; padding: 0 .35rem .25rem; overflow-wrap: anywhere; }
+  & .wdx-oc-tile.wdx-is-preview { outline: 2px solid var(--sg-text-accent); }
+  & :is(button, input, summary):focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 1px; }
+  @media (hover: hover) {
+    & :is(.wdx-oc-tile, .wdx-oc-charb, .wdx-oc-chip, .wdx-oc-category):hover {
+      outline: 2px solid var(--sg-text-1); outline-offset: -2px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & .wdx-oc-cats, & .wdx-oc-fold[open] .wd3-fold-body { animation: z-reveal .15s var(--z-motion); }
+  }
+  @container npc-clothes (max-width: 17rem) {
+    & .wdx-oc-charb { font-size: .94rem; padding-inline: .1rem; }
+    & .wdx-oc-chars { flex-wrap: wrap; }
+    & .wdx-oc-charb:last-child { flex-basis: 100%; }
+  }
+}
+:root[data-design=zema]:not([data-cv],[data-theme=light],[data-palette]) .wdx .wdx-oc {
+  & .wdx-oc-picwrap, & .wdx-oc-addinfo .wdx-oc-pic { background: linear-gradient(140deg, #714868, #3e304d 60%, #292136); }
+  & .wdx-oc-picwrap .wdx-oc-pic { background: none; }
+  & .wdx-oc-tile { background: rgb(24 20 34 / .83); }
+}

@@ -7221,6 +7221,7 @@
       const empty = $('#wd-stage .w3e-view.is-flat .w3e-flat-empty');
       if (empty && !empty.querySelector('[data-act=m3d-retry]')) {
         empty.insertAdjacentHTML('beforeend', m3dFailNote());
+        OCAT.inst?.refresh();
         return;
       }
     }
