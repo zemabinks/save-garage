@@ -50,7 +50,7 @@ const mmHqCar = () => IN.hq ? 'y' : null, stLightKind = w => PAINT[hex(w)] || nu
 const mmHqSpec = () => ({merged: []}), mmFindNone = null, stLightOpts = () => [], ST = {hist: [], fut: []};
 const E = S.ga.ge;
 eval(part('  const GA_BUILD = {', '  // PARTS FROM OTHER CARS (1.55.0') + fn('geModsOk') + line('gaAutoRecord').replace(/$/, '') + js.slice(js.indexOf('\n', js.indexOf('\n  const gaAutoRecord = ') + 1), js.indexOf("  // a model's picture, by its model name"))
-  + fn('mmFlat') + line('mmFlatAdd') + line('geSwapWrites') + fn('geSwaps') + line('stAddWrites') + line('pmWrites') + fn('pmStore') + fn('pmDropEmpty') + fn('mmHqWords') + fn('stChModel') + fn('stChPutHq') + fn('stFreshHq')
+  + fn('mmActiveEdits') + fn('mmFlat') + line('mmFlatAdd') + line('geSwapWrites') + fn('geSwaps') + line('stAddWrites') + line('pmWrites') + fn('pmStore') + fn('pmDropEmpty') + fn('mmHqWords') + fn('stChModel') + fn('stChPutHq') + fn('stFreshHq')
   + line('ST_SLOT_LIGHT') + line('stLightSlotKind') + fn('stLamp') + fn('stShopExtras') + fn('stAeroState')
   + part('  const stLightSaved = ', '  // what is on now: a pick') + fn('stLightPick')
   + '\n  function geSelect(el) { const d = el.dataset, s = {file: "f"};\n' + part('      const car = geCar(), slot = d.geSlot,', '    E.want = true;').replace(/\n    }\n$/, '\n') + '\n  }\n'

@@ -368,6 +368,23 @@ for (const hq of [true,false]) {
   store = {saved:prior(['11000011'])};
   pick(free,hq,sticker,b);
   assert.deepEqual(mmFlat(store).put,['11000011',b]);
+  // Use only an agreed list for an HQ-only word. Don't use an old index
+  // after the library has been removed, or choose between conflicting lists.
+  const cargo = 'd450d996', first = '3105cf60', second = '233595d7';
+  const restored = () => {
+    store = {saved:prior([first])};
+    pick(free,hq,cargo,second);
+    return mmFlat(store).put;
+  };
+  Object.assign(STS,{state:'ok',cats:[{id:stMgId(cargo)}],words:[{w:parseInt(first,16),c:0}]});
+  assert.deepEqual(restored(),[second]);
+  STS.state='idle'; STS.byWord=null;
+  assert.deepEqual(restored(),[first,second]);
+  MMHQ.data.old={optCat:new Map([[parseInt(first,16),stMgId(cargo)]])};
+  assert.deepEqual(restored(),[second]);
+  MMHQ.data.other={optCat:new Map([[parseInt(first,16),stMgId(sticker)]])};
+  assert.deepEqual(restored(),[first,second]);
+  MMHQ.data={};
   store = {};
   const borrowed = {kind:'car',v:{mods:{words:[pink],slots:{}}}};
   pick(borrowed,hq,FX,coal);
