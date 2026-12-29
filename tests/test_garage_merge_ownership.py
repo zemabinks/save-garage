@@ -254,6 +254,14 @@ let store = {}, picks = {};
 const kit = '00718114', otherKit = '2ece664e', engine = '73070847', wearList = 'b4db8520';
 S.garage.f.mods.engineWear = {presets:[kit,otherKit],states:[engine]};
 const stSay = () => {}, ERR = {save_mod_slot_locked:'locked'}, T = text => text;
+// A model used to draw a saved word is not proof of its donor.
+const esc = s => s.replaceAll('&','&amp;');
+const recorded = {[coal]:from}, renderOnly = '7b4a1f55';
+const label = h => { assert.equal(h,from); return 'Sandking & XT'; };
+assert.equal(stMgSavedFrom(undefined,coal,renderOnly,label),'');
+assert.equal(stMgSavedFrom(recorded,red,renderOnly,label),'');
+assert.equal(stMgSavedFrom(recorded,coal,renderOnly,label),'');
+assert.equal(stMgSavedFrom(recorded,coal,from,label),'from <span data-no-i18n>Sandking &amp; XT</span> · ');
 const pmStore = () => store, pmDropEmpty = () => {}, pmGarage = () => ({}), geSource = () => ({});
 const gaBuild = c => c.build, gePicks = () => picks, pmWrites = () => true, gaTidy = () => {};
 const stRecWords = c => c.v?.mods.words || c.build.words, stCarData = () => ({o:{}});

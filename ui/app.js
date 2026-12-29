@@ -24322,13 +24322,19 @@
     }
     return [...drop.filter(w => saved.includes(w)), ...choices];
   }
+  // The viewer may borrow a matching mesh from any model. Only a
+  // remembered transfer identifies the donor of a saved part.
+  function stMgSavedFrom(kept, w, from, name) {
+    if (!from || kept?.[w] !== from) return '';
+    return `${esc(T('from'))} <span data-no-i18n>${esc(name(from))}</span> · `;
+  }
   // An effect borrowed onto a car with no shop slot has no model to
   // rediscover in the viewer on reopening. Do not invent a donor name.
-  function stMgSavedEffects(s, car, listed) {
+  function stMgSavedEffects(s, car, listed, kept) {
     if (car.kind !== 'car' || !pmWrites(s.file, car)) return '';
     const effects = stRecWords(car).filter(w => stMgEffect(s, w));
     if (!effects.length) return '';
-    const native = car.v?.mods?.slots?.exhaust_vfx, kept = mmKept()[car.v.key] || {};
+    const native = car.v?.mods?.slots?.exhaust_vfx;
     const skip = new Set(listed);
     const borrowed = w => kept[w] || (!native && S.garage[s.file]?.mods?.exhaustEffects?.includes(w));
     for (const e of Object.values(pmStore(s.file, car))) for (const w of [...(e.drop || []), ...(e.put || [])]) skip.add(w);
@@ -24553,7 +24559,8 @@
     const mine = stMgMine(s, car).map(([k, m]) => `<div class="st-mg-on"><span class="st-row-n"><span data-no-i18n>${esc(partName(m.from, m.part || m.put[0]))}</span><small>${esc(T('from'))} <span data-no-i18n>${esc(stCarName(X, m.from))}</span>${m.nodraw ? ` · ${esc(T('not drawn in 3D'))}` : ''}${m.x ? ` · ${esc(T('Experimental'))}` : ''}</small></span><button type="button" class="st-chip" data-act="st-mg-del" data-k="${esc(k)}">${ic('x')}${esc(T('Take off'))}</button></div>`).join('');
     const offW = new Set(Object.values(pmStore(s.file, car)).flatMap(m => m.drop || []));
     const saved = (writes ? mmSaved(car, s.file) : []).filter(m => !offW.has(m.part));
-    const inSave = stMgSavedEffects(s, car, saved.map(m => m.part)) + saved.map(m => `<div class="st-mg-on"><span class="st-row-n"><span data-no-i18n>${esc(partName(m.from, m.part))}</span><small>${esc(T('from'))} <span data-no-i18n>${esc(stCarName(X, m.from))}</span> · ${esc(T('in the save'))}</small></span><button type="button" class="st-chip" data-act="st-mg-off" data-w="${esc(m.part)}">${ic('x')}${esc(T('Take off'))}</button></div>`).join('');
+    const kept = writes && car.kind === 'car' ? mmKept()?.[car.v.key] || {} : {};
+    const inSave = stMgSavedEffects(s, car, saved.map(m => m.part), kept) + saved.map(m => `<div class="st-mg-on"><span class="st-row-n"><span data-no-i18n>${esc(partName(m.from, m.part))}</span><small>${stMgSavedFrom(kept, m.part, m.from, h => stCarName(X, h))}${esc(T('in the save'))}</small></span><button type="button" class="st-chip" data-act="st-mg-off" data-w="${esc(m.part)}">${ic('x')}${esc(T('Take off'))}</button></div>`).join('');
     const top = `${head}${mine || inSave ? `<h4 class="st-gh">${esc(T('On this car from other cars'))}</h4>${mine}${inSave}` : ''}`;
     const back = (act, label) => `<div class="st-ph"><button type="button" class="st-back" data-act="${act}" aria-label="${esc(T('Back'))}">${ic('chevron-right')}</button><h3 data-no-i18n>${esc(label)}</h3></div>`;
     if (!from) {
@@ -29548,7 +29555,8 @@
     // already in the save (written earlier): listed too, each with its own Take off
     const nMgAll = new Set([...hq.merged.map(m => hex(m.w)), ...stMgMineHq(s, car).map(([, m]) => m.put[0])]).size;
     const mineW = new Set(stMgMineHq(s, car).flatMap(([, m]) => m.put));
-    const inSave = stMgSavedEffects(s, car, hq.merged.map(m => hex(m.w))) + hq.merged.filter(m => !mineW.has(hex(m.w))).map(m => `<div class="st-mg-on"><span class="st-row-n" data-no-i18n>${esc(partName(m.from, hex(m.w)))}<small>${esc(T('from'))} ${esc(stCarNameHq(X, m.from))} · ${esc(T('in the save'))}${no3d(hex(m.w), m.drawn)}</small></span>${writes ? `<button type="button" class="st-chip" data-act="st-mg-off" data-w="${hex(m.w)}" data-m="${esc(m.from)}">${ic('x')}${esc(T('Take off'))}</button>` : ''}</div>`).join('');
+    const kept = writes && car.kind === 'car' ? mmKept()?.[car.v.key] || {} : {};
+    const inSave = stMgSavedEffects(s, car, hq.merged.map(m => hex(m.w)), kept) + hq.merged.filter(m => !mineW.has(hex(m.w))).map(m => `<div class="st-mg-on"><span class="st-row-n" data-no-i18n>${esc(partName(m.from, hex(m.w)))}<small>${stMgSavedFrom(kept, hex(m.w), m.from, h => stCarNameHq(X, h))}${esc(T('in the save'))}${no3d(hex(m.w), m.drawn)}</small></span>${writes ? `<button type="button" class="st-chip" data-act="st-mg-off" data-w="${hex(m.w)}" data-m="${esc(m.from)}">${ic('x')}${esc(T('Take off'))}</button>` : ''}</div>`).join('');
     const top = `${head}<p class="st-note">${esc(T(writes ? 'Put a part of any other car on this one. It replaces this car’s own part of that kind and is written when you save edits. One part per list, as the game takes it. A part made for another car may sit differently or be left off by the game: keep a backup.' : 'Put a part of any other car on this one. Shown in 3D only: this car isn’t parked in a garage of this save.'))}</p>
       ${mine || inSave ? `<h4 class="st-gh">${esc(T('On this car from other cars'))} <span class="st-only">${nf.format(nMgAll)}</span></h4>${mine}${inSave}` : ''}`;
     if (!from) {
