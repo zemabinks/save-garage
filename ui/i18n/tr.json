@@ -11237,5 +11237,16 @@
 "Replace with {0}": "{0} ile değiştir",
 "Remove (empty the slot)": "Kaldır ve yuvayı boşalt",
 "Selected. Add it with the button above.": "Seçildi. Yukarıdaki düğmeyle ekle.",
-"Go to Add selected outfits": "Seçilen kıyafetleri ekleme düğmesine git"
+"Go to Add selected outfits": "Seçilen kıyafetleri ekleme düğmesine git",
+"Try on clothes from any character, or enter an item code.": "İstediğin karakterin kıyafetlerini dene veya bir eşya kodu gir.",
+"NPC clothes in your save": "Kayıttaki NPC kıyafetleri",
+"Turn on Experimental options to save the data the game needs to show these clothes.": "Oyunun bu kıyafetleri göstermesi için gereken verileri kaydetmek üzere deneysel seçenekleri aç.",
+"Only the active outfit for {0} can store NPC display data. Saved outfits cannot.": "NPC görüntüleme verileri yalnızca {0} için etkin olan kıyafete eklenebilir. Kayıtlı kıyafetlere eklenemez.",
+"NPC items to save with display data ({0})": "Görüntüleme verileriyle kaydedilecek NPC parçaları ({0})",
+"Choose NPC clothes for {0}": "{0} için NPC kıyafetleri seç",
+"Room for about {1} more on {0}.": "{0} için yaklaşık {1} parça daha sığar.",
+"No room to save the following. Remove other pieces to make space.": "Şunları kaydetmek için yer yok. Yer açmak için başka parçaları çıkar.",
+"Preview only. The console has no display data for the following.": "Yalnızca önizleme. Konsolda şu parçaların görüntüleme verileri yok.",
+"Experimental. Untested on console. Clothes may be missing in the game.": "Deneysel. Konsolda denenmedi. Kıyafetler oyunda görünmeyebilir.",
+"Also selected for {0} ({1})": "{0} için de seçildi ({1})"
 }

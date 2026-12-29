@@ -11237,5 +11237,16 @@
 "Replace with {0}": "Заменить на «{0}»",
 "Remove (empty the slot)": "Убрать и освободить ячейку",
 "Selected. Add it with the button above.": "Выбрано. Нажмите кнопку выше, чтобы добавить.",
-"Go to Add selected outfits": "К кнопке добавления выбранных нарядов"
+"Go to Add selected outfits": "К кнопке добавления выбранных нарядов",
+"Try on clothes from any character, or enter an item code.": "Примерьте одежду любого персонажа или введите код предмета.",
+"NPC clothes in your save": "Одежда NPC в сохранении",
+"Turn on Experimental options to save the data the game needs to show these clothes.": "Включите экспериментальные параметры, чтобы сохранить данные для отображения одежды в игре.",
+"Only the active outfit for {0} can store NPC display data. Saved outfits cannot.": "Данные для отображения одежды NPC поддерживает только текущий наряд персонажа {0}. В сохранённых нарядах они недоступны.",
+"NPC items to save with display data ({0})": "Вещи NPC для записи с данными отображения ({0})",
+"Choose NPC clothes for {0}": "Выберите одежду NPC для персонажа {0}",
+"Room for about {1} more on {0}.": "Для персонажа {0} осталось примерно столько мест — {1}.",
+"No room to save the following. Remove other pieces to make space.": "Для этих вещей нет места в сохранении. Снимите другие вещи, чтобы освободить место.",
+"Preview only. The console has no display data for the following.": "Только предпросмотр. На консоли нет данных для отображения этих вещей.",
+"Experimental. Untested on console. Clothes may be missing in the game.": "Экспериментальная функция. На консоли не проверена. Одежда может не появиться в игре.",
+"Also selected for {0} ({1})": "Также выбрано для персонажа {0} ({1})"
 }

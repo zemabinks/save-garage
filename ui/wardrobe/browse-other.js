@@ -356,10 +356,10 @@ export function create(ctx = {}) {
     try { const hit = catalogue(who).find(e => e.id === id); if (hit && hit.name) return hit.name; } catch { /* hash then */ }
     return id;
   }
-  // a short, named list of pieces (up to 3, then "and N more"); the names are raw catalogue names, so data-no-i18n
+  // Keep the first three catalogue names intact. Indicate the remainder with a count.
   function nameList(ids, who) {
     const shown = ids.slice(0, 3).map(h => nameOf(h, who));
-    return esc(shown.join(', ')) + (ids.length > 3 ? esc(tr(' and {0} more', ids.length - 3)) : '');
+    return esc(shown.join(', ')) + (ids.length > 3 ? ' (+' + (ids.length - 3) + ')' : '');
   }
   // Classify each piece the user has picked here into: PLACED (written with render data, within the slot budget), over
   // the slot budget (has render data but no free slot left), and NO render data (can never draw on a retail console).
@@ -396,33 +396,30 @@ export function create(ctx = {}) {
     if (!tray) return;
     if (!view) { tray.hidden = true; tray.innerHTML = ''; return; }
     const who = charFilter === 'both' ? curWho() : (charFilter || curWho());
-    const v = view[who] || {}, name = NAME_OF[who] || tr('This character');
+    const v = view[who] || {}, name = NAME_OF[who] || tr('Character');
     const other = who === 'lucia' ? 'jason' : 'lucia', ov = view[other] || {};
-    const plural = (n, one, many) => tr(n === 1 ? one : many, n);
     const placed = v.placed || [], over = v.overBudget || [], noData = v.noData || [];
     let head, body = '', tone = 'info';
     if (!v.exp) {
-      head = tr('Wear NPC pieces for real');
-      body = `<p class="wdx-oc-wear-line">${esc(tr('Turn on Experimental options to write worn NPC pieces with their render data, so the game can draw them.'))}</p>`;
+      head = tr('NPC clothes in your save');
+      body = `<p class="wdx-oc-wear-line">${esc(tr('Turn on Experimental options to save the data the game needs to show these clothes.'))}</p>`;
     } else if (!v.on) {
-      head = tr('Wear NPC pieces for real');
-      body = `<p class="wdx-oc-wear-line">${esc(tr('{0} is wearing a saved outfit. NPC pieces can be written with render data only onto the outfit the character has on.', name))}</p>`;
+      head = tr('NPC clothes in your save');
+      body = `<p class="wdx-oc-wear-line">${esc(tr('Only the active outfit for {0} can store NPC display data. Saved outfits cannot.', name))}</p>`;
     } else {
       const freeAfter = Math.max(0, v.free - placed.length);
-      head = placed.length ? plural(placed.length, '{0} NPC piece will be written with its render data', '{0} NPC pieces will be written with their render data')
-        : tr('Tap NPC pieces to wear them on {0} for real', name);
+      head = placed.length ? tr('NPC items to save with display data ({0})', placed.length)
+        : tr('Choose NPC clothes for {0}', name);
       if (placed.length) body += `<p class="wdx-oc-wear-list" data-no-i18n>${nameList(placed, who)}</p>`;
-      body += `<p class="wdx-oc-wear-budget" data-no-i18n>${esc(tr('{0} can hold about {1} more.', name, freeAfter))}</p>`;
+      body += `<p class="wdx-oc-wear-budget" data-no-i18n>${esc(tr('Room for about {1} more on {0}.', name, freeAfter))}</p>`;
       // Class B: has render data but the per-character render-cache budget is full
       if (over.length) { tone = 'warn';
-        body += `<p class="wdx-oc-wear-warn">${icon('sign-caution')}<span>${esc(plural(over.length,
-          'The render cache is full, so this one is not written (take one off to fit it):', 'The render cache is full, so these are not written (take some off to fit them):'))} <span data-no-i18n>${nameList(over, who)}</span></span></p>`; }
+        body += `<p class="wdx-oc-wear-warn">${icon('sign-caution')}<span>${esc(tr('No room to save the following. Remove other pieces to make space.'))} <span data-no-i18n>${nameList(over, who)}</span></span></p>`; }
       // Class A: no render-cache data at all, so it can never draw on a retail console
       if (noData.length) { if (tone !== 'warn') tone = 'warn';
-        body += `<p class="wdx-oc-wear-warn">${icon('eyeoff')}<span>${esc(plural(noData.length,
-          'This one has no drawing data, so it shows here but can’t draw in the game on a console:', 'These have no drawing data, so they show here but can’t draw in the game on a console:'))} <span data-no-i18n>${nameList(noData, who)}</span></span></p>`; }
-      body += `<p class="wdx-oc-wear-note">${esc(tr('Experimental: placement is not tested on a console yet, so a piece may not show in game.'))}</p>`;
-      if (ov.placed && ov.placed.length) body += `<p class="wdx-oc-wear-other" data-no-i18n>${esc(tr('{0}: {1} also set.', NAME_OF[other], ov.placed.length))}</p>`;
+        body += `<p class="wdx-oc-wear-warn">${icon('eyeoff')}<span>${esc(tr('Preview only. The console has no display data for the following.'))} <span data-no-i18n>${nameList(noData, who)}</span></span></p>`; }
+      body += `<p class="wdx-oc-wear-note">${esc(tr('Experimental. Untested on console. Clothes may be missing in the game.'))}</p>`;
+      if (ov.placed && ov.placed.length) body += `<p class="wdx-oc-wear-other" data-no-i18n>${esc(tr('Also selected for {0} ({1})', NAME_OF[other], ov.placed.length))}</p>`;
     }
     tray.hidden = false;
     tray.dataset.wdxTone = tone;
@@ -579,7 +576,7 @@ export function create(ctx = {}) {
     // smooth scroll, so there are no nested scroll strips and the clothes are the hero.
     el.insertAdjacentHTML('beforeend', `<div class="wdx-oc" data-wdx-oc-root hidden>
       <div class="wdx-oc-top">
-        <p class="wdx-oc-lead">Every clothing item in the game, other characters’ pieces included. Try one on, or add a code.</p>
+        <p class="wdx-oc-lead">Try on clothes from any character, or enter an item code.</p>
         <div class="wdx-oc-meta">
           <details class="wd3-fold wdx-oc-fold"><summary>${icon('chevron-down')}<span>How it works</span></summary>
             <div class="wd3-fold-body">

@@ -11237,5 +11237,16 @@
 "Replace with {0}": "替換為{0}",
 "Remove (empty the slot)": "移除並清空欄位",
 "Selected. Add it with the button above.": "已選取。請使用上方按鈕新增。",
-"Go to Add selected outfits": "移至新增所選套裝的按鈕"
+"Go to Add selected outfits": "移至新增所選套裝的按鈕",
+"Try on clothes from any character, or enter an item code.": "試穿任意角色的衣服，或輸入物品代碼。",
+"NPC clothes in your save": "存檔中的 NPC 服裝",
+"Turn on Experimental options to save the data the game needs to show these clothes.": "開啟實驗性選項，即可儲存遊戲顯示這些服裝所需的資料。",
+"Only the active outfit for {0} can store NPC display data. Saved outfits cannot.": "只有 {0} 目前穿著的套裝能儲存 NPC 顯示資料。已儲存的套裝不支援此功能。",
+"NPC items to save with display data ({0})": "將連同顯示資料一起儲存的 NPC 服裝（{0}）",
+"Choose NPC clothes for {0}": "為 {0} 選擇 NPC 服裝",
+"Room for about {1} more on {0}.": "{0} 還可以新增約 {1} 件。",
+"No room to save the following. Remove other pieces to make space.": "沒有足夠的空間儲存以下服裝。請脫下其他服裝以騰出空間。",
+"Preview only. The console has no display data for the following.": "僅供預覽。主機缺少以下服裝的顯示資料。",
+"Experimental. Untested on console. Clothes may be missing in the game.": "實驗性功能，尚未在主機上測試。部分服裝可能不會在遊戲中顯示。",
+"Also selected for {0} ({1})": "也已為 {0} 選擇（{1}）"
 }

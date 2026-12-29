@@ -11237,5 +11237,16 @@
 "Replace with {0}": "{0}(으)로 교체",
 "Remove (empty the slot)": "제거하고 슬롯 비우기",
 "Selected. Add it with the button above.": "선택했습니다. 위 버튼을 눌러 추가하세요.",
-"Go to Add selected outfits": "선택한 복장 추가 버튼으로 이동"
+"Go to Add selected outfits": "선택한 복장 추가 버튼으로 이동",
+"Try on clothes from any character, or enter an item code.": "다른 캐릭터의 옷을 입어 보거나 아이템 코드를 입력하세요.",
+"NPC clothes in your save": "저장 파일의 NPC 의상",
+"Turn on Experimental options to save the data the game needs to show these clothes.": "실험 옵션을 켜면 게임에서 옷을 표시하는 데 필요한 데이터도 저장할 수 있습니다.",
+"Only the active outfit for {0} can store NPC display data. Saved outfits cannot.": "NPC 표시 데이터는 {0}의 현재 의상에만 넣을 수 있습니다. 저장된 의상은 지원하지 않습니다.",
+"NPC items to save with display data ({0})": "표시 데이터와 함께 저장할 NPC 아이템({0})",
+"Choose NPC clothes for {0}": "{0}에게 입힐 NPC 의상 선택",
+"Room for about {1} more on {0}.": "{0}에게 약 {1}개 더 추가할 수 있습니다.",
+"No room to save the following. Remove other pieces to make space.": "다음 아이템을 저장할 공간이 없습니다. 다른 옷을 벗어 공간을 확보하세요.",
+"Preview only. The console has no display data for the following.": "미리 보기 전용입니다. 콘솔에 다음 아이템의 표시 데이터가 없습니다.",
+"Experimental. Untested on console. Clothes may be missing in the game.": "콘솔에서 테스트하지 않은 실험 기능입니다. 게임에서 옷이 보이지 않을 수 있습니다.",
+"Also selected for {0} ({1})": "{0}에게도 선택함({1})"
 }

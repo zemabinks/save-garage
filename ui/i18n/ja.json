@@ -11237,5 +11237,16 @@
 "Replace with {0}": "{0}に置き換える",
 "Remove (empty the slot)": "削除してスロットを空にする",
 "Selected. Add it with the button above.": "選択済みです。上のボタンで追加してください。",
-"Go to Add selected outfits": "選択したコスチュームの追加ボタンへ"
+"Go to Add selected outfits": "選択したコスチュームの追加ボタンへ",
+"Try on clothes from any character, or enter an item code.": "ほかのキャラクターの服を試着するか、アイテムコードを入力します。",
+"NPC clothes in your save": "セーブデータ内のNPCの服",
+"Turn on Experimental options to save the data the game needs to show these clothes.": "「試験的なオプション」をオンにすると、ゲームで服を表示するためのデータも保存できます。",
+"Only the active outfit for {0} can store NPC display data. Saved outfits cannot.": "NPCの表示データを記録できるのは{0}の現在のコーディネートだけです。保存済みのコーディネートには記録できません。",
+"NPC items to save with display data ({0})": "表示データと一緒に保存するNPCの服（{0}）",
+"Choose NPC clothes for {0}": "{0}に着せるNPCの服を選択",
+"Room for about {1} more on {0}.": "{0}にはあと約{1}点追加できます。",
+"No room to save the following. Remove other pieces to make space.": "以下の服を保存する空きがありません。ほかの服を外してください。",
+"Preview only. The console has no display data for the following.": "プレビュー専用です。以下の服を表示するためのデータがゲーム機にありません。",
+"Experimental. Untested on console. Clothes may be missing in the game.": "試験的な機能です。ゲーム機では未検証のため、服がゲームに表示されない場合があります。",
+"Also selected for {0} ({1})": "{0}にも選択中（{1}）"
 }

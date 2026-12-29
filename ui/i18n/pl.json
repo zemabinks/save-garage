@@ -11237,5 +11237,16 @@
 "Replace with {0}": "Zastąp strojem {0}",
 "Remove (empty the slot)": "Usuń i zwolnij miejsce",
 "Selected. Add it with the button above.": "Wybrano. Dodaj za pomocą przycisku powyżej.",
-"Go to Add selected outfits": "Przejdź do dodawania wybranych strojów"
+"Go to Add selected outfits": "Przejdź do dodawania wybranych strojów",
+"Try on clothes from any character, or enter an item code.": "Przymierz ubrania dowolnej postaci lub wpisz kod przedmiotu.",
+"NPC clothes in your save": "Ubrania NPC w zapisie gry",
+"Turn on Experimental options to save the data the game needs to show these clothes.": "Włącz opcje eksperymentalne, aby zapisać dane potrzebne do wyświetlenia tych ubrań w grze.",
+"Only the active outfit for {0} can store NPC display data. Saved outfits cannot.": "Tylko aktywny strój postaci {0} obsługuje dane wyświetlania ubrań NPC. Zapisane stroje ich nie obsługują.",
+"NPC items to save with display data ({0})": "Ubrania NPC do zapisania z danymi wyświetlania ({0})",
+"Choose NPC clothes for {0}": "Wybierz ubrania NPC dla postaci {0}",
+"Room for about {1} more on {0}.": "Wolne miejsca dla postaci {0} (około {1}).",
+"No room to save the following. Remove other pieces to make space.": "Brak miejsca na zapisanie poniższych ubrań. Zdejmij inne, aby zwolnić miejsce.",
+"Preview only. The console has no display data for the following.": "Tylko podgląd. Na konsoli brakuje danych do wyświetlenia poniższych ubrań.",
+"Experimental. Untested on console. Clothes may be missing in the game.": "Funkcja eksperymentalna. Bez testów na konsoli. W grze może brakować części ubrań.",
+"Also selected for {0} ({1})": "Wybrano też dla postaci {0} ({1})"
 }

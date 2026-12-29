@@ -11237,5 +11237,16 @@
 "Replace with {0}": "Thay bằng {0}",
 "Remove (empty the slot)": "Gỡ và để trống ô",
 "Selected. Add it with the button above.": "Đã chọn. Dùng nút bên trên để thêm.",
-"Go to Add selected outfits": "Đến nút thêm trang phục đã chọn"
+"Go to Add selected outfits": "Đến nút thêm trang phục đã chọn",
+"Try on clothes from any character, or enter an item code.": "Thử đồ của bất kỳ nhân vật nào hoặc nhập mã vật phẩm.",
+"NPC clothes in your save": "Trang phục NPC trong bản lưu",
+"Turn on Experimental options to save the data the game needs to show these clothes.": "Bật tùy chọn thử nghiệm để lưu dữ liệu cần thiết giúp trò chơi hiển thị trang phục này.",
+"Only the active outfit for {0} can store NPC display data. Saved outfits cannot.": "Chỉ bộ đồ hiện tại của {0} mới chứa được dữ liệu hiển thị đồ NPC. Bộ đồ đã lưu không hỗ trợ dữ liệu này.",
+"NPC items to save with display data ({0})": "Đồ NPC sẽ lưu cùng dữ liệu hiển thị ({0})",
+"Choose NPC clothes for {0}": "Chọn đồ NPC cho {0}",
+"Room for about {1} more on {0}.": "{0} còn chỗ cho khoảng {1} món nữa.",
+"No room to save the following. Remove other pieces to make space.": "Không đủ chỗ lưu các món sau. Hãy tháo bớt đồ khác để có chỗ.",
+"Preview only. The console has no display data for the following.": "Chỉ xem trước. Máy chơi game không có dữ liệu hiển thị các món sau.",
+"Experimental. Untested on console. Clothes may be missing in the game.": "Tính năng thử nghiệm, chưa thử trên máy chơi game. Một số món có thể không hiện trong trò chơi.",
+"Also selected for {0} ({1})": "Cũng đã chọn cho {0} ({1})"
 }

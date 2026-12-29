@@ -11237,5 +11237,16 @@
 "Replace with {0}": "استبدله بـ{0}",
 "Remove (empty the slot)": "إزالة وإفراغ الخانة",
 "Selected. Add it with the button above.": "تم التحديد. استخدم الزر أعلاه للإضافة.",
-"Go to Add selected outfits": "انتقل إلى زر إضافة الأزياء المحددة"
+"Go to Add selected outfits": "انتقل إلى زر إضافة الأزياء المحددة",
+"Try on clothes from any character, or enter an item code.": "جرّب ملابس أي شخصية أو أدخل رمز قطعة.",
+"NPC clothes in your save": "ملابس الشخصيات غير القابلة للعب في ملف الحفظ",
+"Turn on Experimental options to save the data the game needs to show these clothes.": "فعّل الخيارات التجريبية لحفظ البيانات التي تحتاجها اللعبة لعرض هذه الملابس.",
+"Only the active outfit for {0} can store NPC display data. Saved outfits cannot.": "يمكن حفظ بيانات عرض ملابس الشخصيات غير القابلة للعب في زي {0} الحالي فقط. لا تدعم الأزياء المحفوظة هذه البيانات.",
+"NPC items to save with display data ({0})": "قطع من شخصيات غير قابلة للعب ستُحفظ مع بيانات العرض ({0})",
+"Choose NPC clothes for {0}": "اختر ملابس شخصيات غير قابلة للعب لشخصية {0}",
+"Room for about {1} more on {0}.": "تتسع المساحة المتبقية لشخصية {0} لنحو {1} من القطع الإضافية.",
+"No room to save the following. Remove other pieces to make space.": "لا توجد مساحة لحفظ القطع التالية. انزع قطعًا أخرى لإخلاء مساحة.",
+"Preview only. The console has no display data for the following.": "للمعاينة فقط. لا تتوفر على جهاز الألعاب بيانات عرض القطع التالية.",
+"Experimental. Untested on console. Clothes may be missing in the game.": "ميزة تجريبية لم تُختبر على جهاز ألعاب. قد لا تظهر بعض الملابس في اللعبة.",
+"Also selected for {0} ({1})": "اختيارات إضافية لشخصية {0} ({1})"
 }
