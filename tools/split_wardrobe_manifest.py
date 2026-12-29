@@ -292,8 +292,17 @@ def entries(M, who, iid, idx):
     G = M['garments']
     es = [G[i] for i in idx if type(i) is int and 0 <= i < len(G)]
     es = [g for g in es if isinstance(g, dict) and g.get('character') == who and g.get('item_id') == iid and tiers(g)[0]]
-    if all(g.get('slot') == 'hair' for g in es):
-        es.sort(key=lambda g: -(g.get('bytes') or 0))
+    if not es:
+        return []
+    slot = es[0].get('slot')
+    es = [g for g in es if g.get('slot') == slot]
+    if slot == 'hair':
+        def file_size(g):
+            try:
+                return int(g.get('bytes') or 0)
+            except (TypeError, ValueError, OverflowError):
+                return 0
+        es.sort(key=file_size, reverse=True)
     return es
 
 
@@ -428,8 +437,7 @@ def build(M, E, thumbs, stamp):
             seen = set()
             for g in candidates:
                 state = g.get('wear_state')
-                if (not isinstance(state, str) or not HEX8.fullmatch(state)
-                        or g.get('slot') != e.get('slot') or g.get('kind') != e.get('kind')):
+                if not isinstance(state, str) or not HEX8.fullmatch(state) or g.get('kind') != e.get('kind'):
                     continue
                 variants = it.setdefault('variants', {})
                 if g is not e:

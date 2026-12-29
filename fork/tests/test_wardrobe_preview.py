@@ -237,8 +237,13 @@ console.log(JSON.stringify({low: matches(low), high: matches([...high].reverse()
                 dict(first, wear_state='00000006', slot='top'),
                 dict(high, wear_state='00000007', preset_rgb=[240, 175, 199]),
                 dict(first, wear_state='00000008', kind='body'), dict(first, wear_state='00000009')]
-        manifest = dict(format='save-garage-web3d/1', garments=rows,
+        # A stray row for another slot must not hide the full hairstyle behind its smaller stub.
+        hair = dict(character='lucia', item_id='0000a0c0', slot='hair', file='stub.glb', bytes=10)
+        hair_rows = [hair, dict(hair, file='whole.glb', bytes='80'), dict(hair, file='unknown.glb', bytes='?'),
+                     dict(hair, slot='top', file='wrong.glb', bytes=200, wear_state='00000001')]
+        manifest = dict(format='save-garage-web3d/1', garments=rows + hair_rows,
                         garments_by_item={'lucia:0000a0b0': list(range(len(rows) - 1)) + [str(len(rows) - 1)],
+                                          'lucia:0000a0c0': list(range(len(rows), len(rows) + len(hair_rows))),
                                           'lucia:0000a0b0:extra': [len(rows) - 1]})
         docs, _ = split.build(manifest, split.engine_tables(), {}, 'test')
         app = (WD.parent / 'app.js').read_text(encoding='utf-8')
@@ -260,12 +265,15 @@ for (const mode of ['full', 'split', 'both']) {
   const data = create({host});
   await data.load('lucia');
   const piece = data.item('0000a0b0', 'lucia');
-  results.push([piece.states, piece.m3d.web.url, piece.m3d.variants]);
+  const hair = data.item('0000a0c0', 'lucia').m3d;
+  results.push([piece.states, piece.m3d.web.url, piece.m3d.variants, hair.web.url, hair.variants]);
   data.dispose();
 }
 console.log(JSON.stringify(results));
 """ % (json.dumps(manifest), json.dumps(docs['lucia']), json.dumps((WD / 'data.js').as_uri())))
-        for states, url, variants in result:
+        for states, url, variants, hair_url, hair_variants in result:
+            self.assertEqual(hair_url, 'https://models.invalid/whole.glb')
+            self.assertIsNone(hair_variants)
             self.assertEqual(states, [], 'preview files must not become wearable save choices')
             self.assertEqual(url, 'https://models.invalid/low.glb')
             self.assertEqual(set(variants), {'00000001', '00000002', '00000007'})
