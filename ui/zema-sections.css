@@ -61,12 +61,16 @@
 :root[data-z-view][data-z-save] #main .edit-nav {
   padding-block: .75rem 1rem; gap: .75rem; background: var(--z-deep); border-radius: 0;
   & .en-row { flex-wrap: wrap; row-gap: .4rem; }
-  & .en-save { max-width: 100%; }
+  & .en-save { max-width: 100%; flex-basis: 12.5rem; }
   & .en-t { font-size: 1.2rem; }
+  /* The editor's sticky-header offset also applies inside scrolling lists.
+     This menu is in normal flow and already has its own scroll padding. */
+  & :is(.round, .btn) { scroll-margin-block: .15rem; }
+  & .btn { min-height: max(44px, 2.4rem); }
   & .sections {
     display: grid; flex: 1 1 100%; gap: 0 clamp(.5rem, 2vw, 2rem);
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: .3rem; max-height: max(10rem, 46dvh);
+    padding: .3rem; max-height: clamp(46dvh, 10rem, 62dvh);
     overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: .4rem;
   }
   & .round {
@@ -91,6 +95,16 @@
 }
 @container task-rail (max-width: 26rem) {
   :root[data-z-view][data-z-save] #main .edit-nav .sections { grid-template-columns: minmax(0, 1fr); }
+}
+@container task-rail (max-width: 14rem) {
+  :root[data-z-view][data-z-save] #main .edit-nav .round {
+    padding-inline: .3rem; gap: .35rem;
+    & .disc .icon { width: .9rem; height: .9rem; }
+  }
+}
+@container task-rail (max-width: 11rem) {
+  /* At large text sizes, keep the full label and any live count together. */
+  :root[data-z-view][data-z-save] #main .edit-nav .round .disc .icon { display: none; }
 }
 
 /* Use the Settings backdrop for connection steps, file pickers and transfers. */
