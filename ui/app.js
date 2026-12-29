@@ -35385,7 +35385,20 @@
         }
       } catch { /* no pictures: the drawn skies */ }
       Object.assign(MS, {art: chapters, pics, artBase: base, artBusy: false});
-      if ((Object.keys(chapters).length || Object.keys(pics).length) && S.tab === 'missions') msRefresh();
+      // A late manifest can arrive during typing or while a description is open.
+      // Decorate just the matching pictures, keeping the current controls and focus.
+      if (S.tab !== 'missions' || !(Object.keys(chapters).length || Object.keys(pics).length)) return;
+      for (const host of main.querySelectorAll('[data-ms-art]')) {
+        const n = host.dataset.msArt;
+        if (chapters[n]) host.innerHTML = msArt(n, host.classList.contains('ms-hero-art'));
+      }
+      for (const title of main.querySelectorAll('[data-ms-id]')) {
+        const img = msPicture(title.dataset.msId, title.textContent);
+        if (!img) continue;
+        const band = title.closest('.ms-card').querySelector('.ms-band');
+        band.classList.add('has-pic');
+        band.insertAdjacentHTML('afterbegin', img);
+      }
     })();
   }
   // a chapter's picture (the drawn sky under it stays when it's missing or fails: the 'error' listener below removes it)
@@ -35412,6 +35425,9 @@
     else if (MS.sort === 'left') L = [...L].sort((a, b) => (a.done - b.done) || a.order - b.order);
     return L;
   }
+  function msPicture(id, title) {
+    return MS.pics[id] && MS.artBase ? `<img data-ms-img class="ms-pic" src="${esc(new URL(MS.pics[id], MS.artBase).href)}" alt="${esc(title)}" data-no-i18n width="640" height="360" loading="lazy" decoding="async">` : '';
+  }
   function msCard(d, m) {
     const next = d.upNext === m.id && !m.optional, state = m.done ? 'is-done' : next ? 'is-next' : 'is-left';
     const pill = m.done ? `<span class="ms-pill is-done">${ic('check')}<span>Done</span></span>`
@@ -35423,14 +35439,19 @@
       m.parts > 1 && !m.done && m.partsDone ? `<span>${esc(`${m.partsDone} of ${m.parts} parts done`)}</span>` : '',
       m.bestTime ? `<span class="ms-time">${ic('time')}<span>Best time</span> <span class="fig" data-no-i18n>${esc(msTime(m.bestTime))}</span></span>` : ''].filter(Boolean).join('');
     // its picture (alt: the game's title, kept in English), over the drawn band, which shows again if the picture fails
-    const pic = MS.pics[m.id] && MS.artBase ? `<img data-ms-img class="ms-pic" src="${esc(new URL(MS.pics[m.id], MS.artBase).href)}" alt="${esc(m.title)}" data-no-i18n width="640" height="360" loading="lazy" decoding="async">` : '';
+    const pic = msPicture(m.id, m.title);
     return `<li class="ms-card ${state}${m.optional ? ' is-side' : ''}">
       <div class="ms-band${pic ? ' has-pic' : ''}">${pic}<span class="ms-band-n fig" aria-hidden="true">${String(m.order).padStart(2, '0')}</span></div>
-      <div class="ms-card-b"><h4 class="ms-card-t" data-no-i18n>${esc(m.title)}</h4>${pill}
+      <div class="ms-card-b"><h4 class="ms-card-t" data-no-i18n data-ms-id="${esc(m.id)}">${esc(m.title)}</h4>${pill}
         ${meta ? `<p class="ms-meta">${meta}</p>` : ''}${bio}</div></li>`;
   }
+  function msResults(d, n) {
+    const L = msList(d, n);
+    return L.length ? `<ol class="ms-grid" role="list">${L.map(m => msCard(d, m)).join('')}</ol>`
+        : `<div class="ms-empty"><p role="status">No mission here matches that search.</p><button type="button" class="btn small" data-ms-act="clear">Clear the search</button></div>`;
+  }
   function msChapterBody(d, n) {
-    const L = msList(d, n), all = d.missions.filter(m => m.chapter === n), doneN = all.filter(m => m.done).length;
+    const all = d.missions.filter(m => m.chapter === n), doneN = all.filter(m => m.done).length;
     const chip = (f, label, k) => `<button type="button" class="ms-chip" data-ms-act="f" data-f="${f}" aria-pressed="${MS.f === f}">${label} <span class="ms-chip-n fig">${k}</span></button>`;
     const sortBtn = (v, label) => `<button type="button" class="ms-seg-b" data-ms-act="sort" data-sort="${v}" aria-pressed="${MS.sort === v}">${label}</button>`;
     return `<div class="ms-tools">
@@ -35439,8 +35460,7 @@
         <div class="ms-seg" role="group" aria-label="Sort">${sortBtn('order', 'Story order')}${sortBtn('name', 'Name')}${sortBtn('left', 'Not played first')}</div>
         <label class="ms-spoil"><input type="checkbox" data-ms-spoil ${MS.spoil ? 'checked' : ''}><span>Show what happens in missions not played yet</span></label>
       </div>
-      ${L.length ? `<ol class="ms-grid" role="list">${L.map(m => msCard(d, m)).join('')}</ol>`
-        : `<div class="ms-empty"><p>No mission here matches that search.</p><button type="button" class="btn small" data-ms-act="clear">Clear the search</button></div>`}
+      ${msResults(d, n)}
 `;
   }
   function panelMissions(s) {
@@ -35459,14 +35479,14 @@
         <p class="ms-hero-sub"><span>${esc(`All ${total.length} story missions are done.`)}</span></p>`
       : `<p class="ms-hero-k"><span class="ms-hero-ch">${esc(`Chapter ${cur}`)}</span></p><h3 class="ms-hero-t" id="ms-hero-h">Missions</h3>`;
     const hero = `<section class="ms-hero" aria-labelledby="ms-hero-h">
-        <div class="ms-hero-art" data-ms-art>${msArt(heroN, true)}</div>
+        <div class="ms-hero-art" data-ms-art="${esc(heroN)}">${msArt(heroN, true)}</div>
         <div class="ms-hero-b">${head}</div>
         ${pct != null ? `<figure class="ms-dial" role="img" aria-label="${esc(`Story progress on the load menu: ${nf2.format(pct)}%`)}">${msRing(pct, s.file)}
           <figcaption><span class="ms-dial-v fig">${esc(nf2.format(pct))}<small>%</small></span><span class="ms-dial-l">Story progress on the load menu</span></figcaption></figure>` : ''}
       </section>`;
     const road = `<div class="ms-road" role="tablist" aria-label="Chapters">${d.chapters.map(c => `
         <button type="button" role="tab" class="ms-stop${c.n === cur ? ' is-here' : ''}${c.done >= c.of ? ' is-done' : ''}" id="ms-tab-${c.n}" aria-selected="${c.n === sel}" aria-controls="ms-ch" tabindex="${c.n === sel ? 0 : -1}" data-ms-act="ch" data-ch="${c.n}">
-          <span class="ms-stop-art" aria-hidden="true">${msArt(c.n, false)}</span>
+          <span class="ms-stop-art" aria-hidden="true" data-ms-art="${esc(c.n)}">${msArt(c.n, false)}</span>
           <span class="ms-stop-t">${esc(`Chapter ${c.n}`)}</span>
           <span class="ms-stop-c fig"><b>${c.done}</b>/${c.of}</span>
           ${c.n === cur && d.upNext ? '<span class="ms-here">You’re here</span>' : c.done >= c.of ? `<span class="ms-ok">${ic('check')}<span>Done</span></span>` : ''}
@@ -35490,12 +35510,17 @@
     const s = slotOf(S.slot), d = s && msOf(s.file);
     if (!d || d.failed || S.tab !== 'missions') return;
     const body = main.querySelector('[data-ms-body]');
-    if (bodyOnly && body) {
-      const act = document.activeElement, sel = act?.matches?.('[data-ms-q]') ? '[data-ms-q]' : act?.dataset?.msAct ? `[data-ms-act="${act.dataset.msAct}"]${act.dataset.f ? `[data-f="${act.dataset.f}"]` : act.dataset.sort ? `[data-sort="${act.dataset.sort}"]` : act.dataset.id ? `[data-id="${CSS.escape(act.dataset.id)}"]` : ''}` : act?.matches?.('[data-ms-spoil]') ? '[data-ms-spoil]' : '';
-      const pos = act?.selectionStart;
-      body.innerHTML = msChapterBody(d, MS.ch[s.file] || d.chapter || 1);
-      const n = sel && body.querySelector(sel);
-      if (n) { n.focus({preventScroll: true}); if (pos != null) try { n.setSelectionRange(pos, pos); } catch { /* not a text box */ } }
+    const results = bodyOnly && body?.querySelector('.ms-grid, .ms-empty');
+    if (results) {
+      // Keep the search input (including IME composition), sort and filter
+      // buttons alive. A chapter's totals only change on a full render.
+      const q = body.querySelector('[data-ms-q]');
+      if (q.value !== MS.q) q.value = MS.q;
+      for (const b of body.querySelectorAll('[data-ms-act="f"], [data-ms-act="sort"]')) {
+        const k = b.dataset.msAct;
+        b.setAttribute('aria-pressed', String(b.dataset[k] === MS[k]));
+      }
+      results.outerHTML = msResults(d, MS.ch[s.file] || d.chapter || 1);
       return;
     }
     const p = $('#panel');
@@ -35511,7 +35536,15 @@
       $(`#ms-tab-${b.dataset.ch}`)?.focus({preventScroll: true});
     } else if (a === 'f') { MS.f = b.dataset.f; msRefresh(true); }
     else if (a === 'sort') { MS.sort = b.dataset.sort; msRefresh(true); }
-    else if (a === 'more') { const id = b.dataset.id; if (MS.open.has(id)) MS.open.delete(id); else MS.open.add(id); msRefresh(true); }
+    else if (a === 'more') {
+      const id = b.dataset.id, open = !MS.open.has(id);
+      if (open) MS.open.add(id); else MS.open.delete(id);
+      b.closest('.ms-card').querySelector('.ms-bio').classList.toggle('is-clamped', !open);
+      b.setAttribute('aria-expanded', String(open));
+      b.textContent = open ? 'Less' : 'More';
+      // The focused control moves with the paragraph, sometimes below the toolbar.
+      b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    }
     else if (a === 'clear') { MS.q = ''; MS.f = 'all'; msRefresh(true); main.querySelector('[data-ms-q]')?.focus(); }
   });
   document.addEventListener('keydown', e => {          // the chapters' tabs: arrows, Home and End move along them
