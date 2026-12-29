@@ -70,6 +70,18 @@ module.exports = async function checkVehicles(page) {
     });
     assert.deepEqual(result, {fullWidth:true, caption:true, unboxed:true, fits:true, operable:true}, 'Vehicle strip at ' + size.width + 'px');
   }
+  // The navigation action and the back of a jacket use different words.
+  // Switch in place so the existing footer and the live catalogue both update.
+  const language = await page.locator('html').getAttribute('lang') || 'en';
+  try {
+    await page.evaluate(() => window.SGI18N.setLang('de', false));
+    assert.equal(await page.locator('.z-foot .z-back span').textContent(), 'Zurück');
+    const count = await page.locator('#ga-models .ga-count').textContent();
+    assert.match(count, /Fahrzeug/);
+    assert.doesNotMatch(count, /showing|vehicles/i);
+  } finally {
+    await page.evaluate(code => window.SGI18N.setLang(code, false), language);
+  }
   await page.setViewportSize(previous);
   const preview = page.locator('#ga-models .ga-card .pic-btn').first();
   if (await preview.count()) {

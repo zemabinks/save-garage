@@ -377,7 +377,7 @@
     const top = make('div', 'z-progress-top'), row = make('nav', 'z-categories');
     top.append(heading);
     row.setAttribute('aria-labelledby', heading.id);
-    const count = make('span', 'z-page-count'), close = action(tr('Back'), 'z-cancel', 'Esc');
+    const count = make('span', 'z-page-count'), close = action(tr('Go back'), 'z-cancel', 'Esc');
     count.setAttribute('aria-live', 'polite');
     count.setAttribute('data-no-i18n', '');
     const cards = available.map(([id, name]) => {
@@ -478,7 +478,7 @@
     deck.observer = new IntersectionObserver(([entry]) => {
       if (shell !== deck) return;
       const away = entry.boundingClientRect.bottom < Math.min(entry.boundingClientRect.height, innerHeight) / 2;
-      text($('.z-this span', foot), tr(away ? 'Back' : 'This save'));
+      text($('.z-this span', foot), tr(away ? 'Go back' : 'This save'));
       text($('.z-this kbd', foot), away ? 'Esc' : '↓');
     }, {threshold: [0, .5]});
     deck.observer.observe(deck);
@@ -543,7 +543,7 @@
     foot.setAttribute('aria-label', tr('Shortcuts'));
     const info = make('div', 'z-info');
     info.append(make('b', 'z-position'), make('span', 'z-caption'));
-    const back = changePage(action('Back', 'z-back', 'Esc'), 'overview');
+    const back = changePage(action('Go back', 'z-back', 'Esc'), 'overview');
     const find = action('Find', 'z-find', '/');
     find.dataset.act = 'find-open';
     const menu = action('Menu', 'z-menu', 'M');
