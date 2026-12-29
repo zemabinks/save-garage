@@ -85,7 +85,25 @@ module.exports = async function switchDownloads(browser, local) {
           b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)));
       }));
     }
+    // At 200% text a third shortcut row covered nearly half of a short
+    // phone. Keep the full action name for speech and screen readers.
+    await page.setViewportSize({width: 320, height: 488});
+    const scale = await page.evaluate(() => {
+      const old = document.documentElement.dataset.textSize;
+      document.documentElement.dataset.textSize = '200';
+      return old;
+    });
+    await page.waitForFunction(() => document.documentElement.hasAttribute('data-z-narrow'));
+    assert.equal(await history.getAttribute('aria-label'), 'Open another save');
+    assert.equal((await history.innerText()).toLowerCase(), 'open');
+    assert(await page.locator('.z-foot').evaluate(el => el.offsetHeight <= innerHeight / 4));
+    await page.evaluate(old => {
+      if (old == null) delete document.documentElement.dataset.textSize;
+      else document.documentElement.dataset.textSize = old;
+    }, scale);
     await page.setViewportSize({width: 1320, height: 805});
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-z-narrow'));
+    assert.equal((await history.innerText()).toLowerCase(), 'open another save');
     await history.press('Enter');
     await page.locator('[data-keep="dlEarlier"] > summary').click();
     const older = page.locator('[data-act="choose-backup"][data-id="' + previous + '"]');

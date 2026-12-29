@@ -310,6 +310,7 @@
   display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.65rem;
 }
 .z-foot button[hidden] { display: none; }
+.z-foot .z-short-label { display: none; }
 :root[data-z-view] .z-foot:has(.z-other-save:not([hidden]), .z-download:not([hidden]), .z-close-file:not([hidden])) {
   flex-wrap: wrap;
   row-gap: 0;
@@ -809,6 +810,12 @@
 /* Keep the two rows balanced even with enlarged labels. */
 :root[data-z-narrow][data-z-view] .z-foot:has(.z-download:not([hidden])) button {
   flex: 1 1 calc(50% - .25rem);
+}
+:root[data-z-narrow][data-z-view] .z-foot {
+  & :is(.z-other-save, .z-close-file) > :first-child { display: none; }
+  & .z-short-label { display: inline; }
+  &:has(.z-download:not([hidden])):has(:is(.z-other-save, .z-close-file):not([hidden]))
+    :is(.z-other-save, .z-close-file, .z-find, .z-menu) { flex-basis: calc(33.33% - .25rem); }
 }
 :root[data-z-narrow][data-z-stack] .z-deck .z-brand {
   height: auto; min-height: 4.65rem; max-width: calc(100% - 3.8rem);

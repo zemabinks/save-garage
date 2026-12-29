@@ -329,6 +329,42 @@ assert.equal(S.sd.file.cur.problem, undefined);
 """], check=True, timeout=30)
 
     @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_save_action_follows_its_file_without_stealing_later_focus(self):
+        source = (UI / 'app.js').read_text(encoding='utf-8')
+        helper = source[source.index('  function saveReturn('):source.index('  async function removeSave(')]
+        subprocess.run(['node', '-e', helper + r"""
+const assert = require('node:assert/strict');
+const S = {state: {selectionId: 7}, shownView: 'edit', tab: 'overview'};
+const opener = {dataset: {act:'remove-save', file:'sample'}};
+const document = {documentElement: {dataset: {design:'zema'}}, activeElement: opener, body: {}};
+const CSS = {escape: s => s}, calls = [];
+const main = {querySelector: selector => ({selector, getClientRects: () => [{}]})};
+function revealSaveControl(target) { calls.push(target.selector); }
+const restore = saveReturn(opener);
+document.activeElement = {};
+restore();
+document.activeElement = document.body;
+S.state.selectionId++;
+restore();
+S.state.selectionId--;
+S.tab = 'garage';
+restore();
+assert.deepEqual(calls, []);
+S.tab = 'overview';
+restore();
+assert.deepEqual(calls, ['[data-act="put-back-save"][data-file="sample"]']);
+document.activeElement = opener;
+opener.dataset.act = 'put-back-save';
+const back = saveReturn(opener);
+document.activeElement = document.body;
+back();
+assert.equal(calls[1], '[data-act="slot"][data-file="sample"]');
+document.documentElement.dataset.design = 'default';
+document.activeElement = opener;
+assert.equal(saveReturn(opener), undefined);
+"""], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
     def test_outfit_check_reattaches_focused_undo_only_in_the_current_slot(self):
         source = (UI / 'zema-design.js').read_text(encoding='utf-8')
         helper = source[source.index('  function keepOutfitNotice('):source.index('  function returnToOutfit(')]

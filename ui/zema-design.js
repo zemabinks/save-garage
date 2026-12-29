@@ -306,6 +306,15 @@
     }
     return b;
   }
+  // The file shortcuts share a fixed row with navigation. At large text
+  // sizes keep their full accessible names alongside the shorter captions.
+  function fileShortcut(label, short, cls) {
+    const b = action(tr(label), cls);
+    b.setAttribute('aria-label', tr(label));
+    b.title = tr(label);
+    b.append(make('span', 'z-short-label', tr(short)));
+    return b;
+  }
   function changePage(b, tab, sub) {
     b.dataset.act = 'tab';
     b.dataset.tab = tab;
@@ -565,8 +574,8 @@
     menu.setAttribute('aria-controls', 'mast');
     menu.setAttribute('aria-expanded', 'false');
     foot.append(info, action('This save', 'z-this', '↓'), back,
-      action(tr('Download'), 'z-download'), action(tr('Open another save'), 'z-other-save'),
-      action(tr('Close the file'), 'z-close-file'), find, menu);
+      action(tr('Download'), 'z-download'), fileShortcut('Open another save', 'Open', 'z-other-save'),
+      fileShortcut('Close the file', 'Close', 'z-close-file'), find, menu);
     body.append(stage, foot);
     adapt();
     const close = action('Close', 'z-close', 'Esc');

@@ -338,12 +338,32 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-z-view=overview] #main > .save-head .sn-edit { margin-inline-start: 0; }
 :root[data-z-view=overview] #main > .save-head > :is(.remove-save-row,.save-export) { margin-block: 0; }
 :root[data-z-view=overview] #main > .save-head > :is(.sn-show,.remove-save-row) .btn { text-align: start; }
+:root[data-design=zema] #main :is(.save-head, .removed-saves) :is(.btn, input[data-sn-name]) { min-height: 44px; }
+:root[data-design=zema] #main :is(.save-head, .saves, .removed-saves) :focus { scroll-margin-block: .6rem; }
+/* Keep the message and the new action visible together at large text sizes. */
+:root[data-z-tiny][data-z-view=overview] #toast:not(.pb-toast):not(:has(.toast-act)) {
+  inset-inline: .5rem; bottom: calc(var(--bar-h, 0px) + .35rem); margin-inline-start: auto;
+  padding: .38rem .5rem; gap: .4rem; overflow-wrap: anywhere;
+}
+:root[data-z-narrow] {
+  & #main > .save-head, & #main .sn-form, & #main .removed-saves { padding-inline: .4rem; }
+  & #main .sn-form .pb-near { margin-inline: -.32rem; }
+  &[data-z-view=overview] #toast:not(.pb-toast):not(:has(.toast-act)) {
+    inset-inline: .22rem; padding: .3rem .36rem; font-size: var(--sg-text-small); line-height: 1.28;
+    & .icon { width: .9rem; height: .9rem; }
+  }
+}
 :root[data-z-view=overview] #main > .support-nudge {
   border: 0; border-radius: 0; box-shadow: none; padding: .8rem 1rem; gap: .85rem;
   background: color-mix(in srgb, var(--sg-bg) 80%, transparent); border-inline-start: .2rem solid var(--sg-text-accent);
 }
 :root[data-z-view=overview] #main > .support-nudge .porthole { background: none; border: 0; color: var(--sg-text-accent); }
 :root[data-z-view=overview] #main > .support-nudge + .support-nudge { margin-block-start: -.75rem; }
+:root[data-z-view=overview][data-z-narrow] #main > .support-nudge {
+  padding: .5rem; gap: .36rem;
+  & .btn { padding-inline: .28rem; min-height: 44px; }
+  & .support-nudge-x { min-width: 44px; margin-inline-start: auto; }
+}
 :root[data-z-view=overview] #main > .hub { margin-block: 2rem; }
 :root[data-z-view=overview] #main .hub :is(.hub-h,.more-tools-h) {
   font: 695 var(--z-menu-title)/1.16 var(--sg-font-display); font-stretch: 65%;
@@ -417,6 +437,31 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 /* Recovery precedes the deck, whose heading normally clears Colours. */
 :root[data-z-view] .sv3-keep:not([hidden]) { padding-block-start: 4.25rem; }
 :root[data-design=zema] .sv3-keep-row { border-inline-start: .2rem solid var(--sg-text-accent); }
+/* A warning scrolls with the commands in the same fixed strip. */
+:root[data-design=zema] #pending {
+  & .pb-card { max-height: none; overflow: visible; }
+  & .review:focus { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+  & .sv3-ask .btn { min-height: 44px; }
+}
+:root[data-z-narrow] #pending {
+  & .review { padding: .25rem .4rem; }
+  & .review li { flex-wrap: wrap; gap: .14rem .5rem; }
+  & .review li > span:last-child:not(:only-child) { margin-inline-start: auto; }
+  & .row:has(> [data-act="undo-saved"]) > .btn { flex: 1 1 100%; padding-inline: .35rem; }
+}
+/* The decrypt page can appear before the editor frame and its size flags.
+   Wrap the title under the icon instead of reserving an icon column. */
+@media (max-width: 38rem) {
+  :root[data-design=zema] {
+    & #main #panel.dec-panel { padding: .46rem; }
+    & .pb-card { padding: .42rem; padding-inline-start: calc(.42rem + 4px); scroll-margin-top: .5rem; }
+    & .pb-head { display: block; }
+    & .pb-head .pb-title { font-size: 1.08rem; text-wrap: balance; }
+    & .pb-sign { float: inline-start; margin-inline-end: .3rem; }
+    & .pb-sign, & .pb-sign svg { width: 1.1rem; height: 1.1rem; }
+    & .pb-acts .btn { padding-inline: .32rem; overflow-wrap: anywhere; }
+  }
+}
 :root[data-design=zema] .pending .copy-panel {
   background: transparent; padding-inline: 0; border: 0; border-top: 1px solid var(--z-line);
 }
