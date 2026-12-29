@@ -682,32 +682,34 @@
     overflow: visible; flex: none;
   }
   & .ga-card-pic {
-    padding: 0; border: 0; background: none;
+    padding: 0; border: 0; background: none; overflow: clip;
     & img {
       display: block; width: 100%; height: auto; aspect-ratio: 16 / 9;
       align-self: start; object-fit: cover; transform: none;
-      mask-image: linear-gradient(transparent, #000 7%, #000 72%, transparent 100%);
+      mask-image: linear-gradient(#000 58%, transparent 100%);
     }
     &:focus-visible { outline-offset: -2px; }
   }
   & .ga-card-body {
-    position: relative; margin-block-start: -2.35rem; padding: .5rem .68rem;
-    background: linear-gradient(var(--z-menu-axis), var(--z-rail-bg) 5%, var(--z-panel) 95%);
+    position: relative; margin-block-start: max(-3.3rem, -24%); padding: .75rem .45rem .4rem;
+    background: linear-gradient(transparent, var(--z-rail-bg) 1.8rem, transparent 6.5rem);
+    text-shadow: 0 1px 3px var(--z-ink);
     & > .nm { font-size: clamp(1.33rem, 1.54vw, 1.8rem); line-height: 1.06; }
     & > .sub { font-size: .9rem; color: var(--sg-text-2); }
   }
   & .ga-card-foot {
     gap: .3rem; padding: 0; align-items: stretch;
-    border-block-start: 1px solid var(--z-line);
+    background: transparent; border-block-start: 0;
     & > :is(.btn, .wd-3d-link) {
       border: 0; border-radius: 0; min-height: 2.45rem; min-width: 2.5rem;
-      color: var(--sg-text-1); background: var(--z-panel); box-shadow: none;
+      color: var(--sg-text-1); background: transparent; box-shadow: none;
+      & + * { border-inline-start: 1px solid var(--z-line); }
       &:enabled:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
     }
     /* Full-height controls need no extra invisible hit area across the
        adjacent button or over the preview. */
     & .btn.small::after { inset: 0; }
-    & .btn:last-child { background: var(--z-rail-bg); font-size: 1.06rem; }
+    & .btn:last-child { font-size: 1.06rem; }
   }
   & > .ga-card:is(.on,.is-sel) .ga-card-body { box-shadow: inset 0 2px var(--sg-text-projected); }
 }
@@ -845,7 +847,7 @@
   }
   & .ga-vcard {
     border: 0; border-radius: 0; box-shadow: none; transform: none; overflow: visible;
-    background: linear-gradient(var(--z-menu-axis), transparent, var(--z-panel));
+    background: linear-gradient(var(--z-menu-axis), transparent 10%, var(--z-panel) 55%, transparent);
     border-block-end: 1px solid var(--z-line);
     &:is(.is-open, .is-target) { background: var(--z-rail-bg); border-block-end: 2px solid var(--sg-lagoon); }
     &.is-new { border-inline-start: .2rem solid var(--sg-text-projected); }
@@ -863,6 +865,10 @@
   }
   & .ga-vcard-body {
     flex: 1 1 13rem; min-width: min(100%, 12rem); padding: .75rem; gap: .5rem;
+    & .ga-cust-btn:not(.is-open):enabled {
+      justify-content: flex-start; background: transparent; border-color: transparent; box-shadow: none;
+      &:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
+    }
     & .ga-vcard-title > .nm {
       font: 680 1.55rem/1.06 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase;
     }

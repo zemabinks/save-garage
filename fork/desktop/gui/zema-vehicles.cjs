@@ -33,6 +33,7 @@ module.exports = async function checkVehicles(page) {
   await tile.waitFor();
   for (const size of [{width: 1440, height: 900}, {width: 740, height: 550}, {width: 360, height: 600}]) {
     await page.setViewportSize(size);
+    await page.mouse.move(1, 1);
     await tile.scrollIntoViewIfNeeded();
     const visible = await sub('add').evaluate(async el => {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -43,15 +44,17 @@ module.exports = async function checkVehicles(page) {
     const result = await tile.evaluate(el => {
       const media = el.querySelector('.ga-card-media').getBoundingClientRect();
       const name = el.querySelector('.nm').getBoundingClientRect();
+      const add = el.querySelector('.ga-card-foot .btn:last-child');
       const actions = [...el.querySelectorAll('.ga-card-foot button')].map(b => b.getBoundingClientRect()).filter(b => b.width);
       return {
         fullWidth: media.width >= el.clientWidth - 3,
         caption: name.top < media.bottom && name.bottom <= actions[0]?.top + 1,
+        unboxed: getComputedStyle(add).backgroundColor === 'rgba(0, 0, 0, 0)',
         fits: el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
-        operable: actions.length >= 2 && actions.every(b => b.width >= 24 && b.height >= 24)
+        operable: actions.length >= 2 && actions.every(b => b.width >= 32 && b.height >= 32)
       };
     });
-    assert.deepEqual(result, {fullWidth:true, caption:true, fits:true, operable:true}, 'Vehicle strip at ' + size.width + 'px');
+    assert.deepEqual(result, {fullWidth:true, caption:true, unboxed:true, fits:true, operable:true}, 'Vehicle strip at ' + size.width + 'px');
   }
   await page.setViewportSize(previous);
   const preview = page.locator('#ga-models .ga-card .pic-btn').first();
