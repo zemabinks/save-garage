@@ -70,7 +70,7 @@
       }
     };
   }
-  function build({panel, c, main, header, stage, foot, $, all, make, text, tr, cash, foldState, anchor, redraw, workshop, turntable}) {
+  function build({panel, c, main, header, stage, foot, $, all, make, text, tr, cash, foldState, anchor, redraw, workshop, turntable, arrive}) {
     const find = (q, base = panel) => $(q, base);
     const list = (q, base = panel) => all(q, base);
     const label = (q, base = panel) => find(q, base)?.textContent.trim() || '';
@@ -367,6 +367,7 @@
       if (!disposed && !root.hasAttribute('data-z-small')) state.scroll = rail.scrollTop;
     }, {passive: true});
     const call = $('.z-call', stage), vehicle = $('.z-vehicle', stage);
+    let photoButton;
     const backdrop = $('.z-backdrop', stage), big = $('strong', call), small = $('span', call);
     function artwork(row) {
       if (row.art !== stage.dataset.art) {
@@ -375,6 +376,8 @@
         requestAnimationFrame(() => { if (!disposed) backdrop.classList.add('z-swap'); });
       }
       stage.toggleAttribute('data-wide', !row.narrow);
+      const scene = row.key === 'about' ? 'about' : c.tab === 'ammo' ? row.key : '';
+      if (stage.dataset.zScene !== scene) stage.dataset.zScene = scene;
       panel.toggleAttribute('data-z-narrow', !!row.narrow);
       panel.toggleAttribute('data-z-capacity', c.tab === 'garage' && (row.key === 'search' || !!row.capacity));
       const title = row.input ? row.value() : row.show;
@@ -390,6 +393,13 @@
       big.style.setProperty('--z-fit', Math.max(1.7, 53 / longest) + 'vw');
       const src = row.narrow && row.image?.getAttribute('src');
       const preview = src && row.image.closest('[data-kind=vehicle][data-src]');
+      // The stage already shows the selected car. Keep the original photo
+      // button, keyboard target and accessible name without a second tile.
+      if (photoButton !== preview) {
+        photoButton?.removeAttribute('data-z-photo');
+        photoButton = preview || null;
+        if (photoButton) photoButton.dataset.zPhoto = tr('Preview');
+      }
       const large = preview?.dataset?.src || src;
       if (large && vehicle.firstElementChild?.dataset.preview === large) return;
       vehicle.replaceChildren();
@@ -418,12 +428,10 @@
     }
     function select(row, focus = false) {
       if (disposed || !row) return;
+      const previous = current;
       if (current !== row) {
         const first = !current;
-        if (current) {
-          current.button.tabIndex = -1;
-          current.button.setAttribute('aria-pressed', 'false');
-        }
+        if (current) current.button.setAttribute('aria-pressed', 'false');
         current = row;
         state.key = row.key;
         compact.value = row.key;
@@ -431,7 +439,11 @@
         row.button.setAttribute('aria-pressed', 'true');
         extra?.remove();
         extra = null;
-        for (const el of gates) {
+        // Most entries share their section and the same ancestor gates.
+        // After the initial pass only the two paths can change.
+        const changed = first ? gates : new Set([...previous.path, ...row.path]);
+        for (const el of changed) {
+          if (!first && (!gates.has(el) || previous.path.has(el) === row.path.has(el))) continue;
           const visible = row.path.has(el);
           el.toggleAttribute('data-z-off', !visible);
           if (visible && el.matches('details')) unfold(el);
@@ -447,7 +459,11 @@
         artwork(row);
         turntable?.show(preview?.vehicle, row.parts[0]);
         text(position, (rows.indexOf(row) + 1) + ' / ' + rows.length);
-        if (!first) row.enter?.();
+        if (!first) {
+          row.enter?.();
+          arrive(row.button.firstElementChild, -5, 0, 115);
+          if (!call.hidden) arrive(big, 8, 0, 140);
+        }
       }
       if (focus) {
         const narrow = root.hasAttribute('data-z-small');
@@ -467,6 +483,9 @@
           }
         } else if (panel.getBoundingClientRect().top < 0) panel.scrollIntoView({block: 'start'});
       }
+      // Changing tabindex on the focused element forces a synchronous
+      // style read in Chromium. Move focus first, then retire the old tabstop.
+      if (previous && previous !== row) previous.button.tabIndex = -1;
     }
     function activate(row) {
       if (!row || row.proxy?.disabled) return;
@@ -474,6 +493,13 @@
         state.key = row.key;
         state.focus = true;
         row.proxy.click();
+        // Clothing can refresh just the shared picker. In that case the
+        // navigation survives and must reflect the accepted choice here.
+        if (!disposed && row.proxy.getAttribute('aria-pressed') === 'true') {
+          for (const entry of rows) if (entry.proxy) entry.on = entry === row;
+          state.focus = false;
+          select(row, true);
+        }
         return;
       }
       select(row, true);
@@ -551,6 +577,8 @@
       },
       destroy(anchor) {
         disposed = true;
+        photoButton?.removeAttribute('data-z-photo');
+        stage.removeAttribute('data-z-scene');
         carryFilter?.removeEventListener('change', syncInventory);
         observer?.disconnect();
         // The layout attribute is removed before detach. At that point this

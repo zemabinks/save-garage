@@ -138,6 +138,7 @@ async function run(base) {
       ['world', 'wardrobe', 'garage', 'ammo', 'money', 'completion', 'teleport', 'fix']);
     // Sample an actual visible picture. A wider DOM rect extends behind its
     // neighbour and cannot serve as a reliable pointer target.
+    await require('./zema-closet.cjs')(page);
     for (const key of ['extras', 'crew', 'progress', 'garage']) {
       const point = await page.waitForFunction(key => {
         const y = Math.floor(document.querySelector('.z-deck').getBoundingClientRect().bottom / 2);
@@ -264,6 +265,7 @@ async function run(base) {
     assert.equal(await experimental.isChecked(), optedIn, 'Find changed the experimental switch');
     assert.equal(await page.locator('.z-tab').count(), await page.locator('.ga-subtabs .ga-tab').count());
     assert.equal(await page.locator('#pending:not([hidden])').count(), 1);
+    await require('./zema-vehicles.cjs')(page);
     progress('Compact draft layout');
     await checkDraftLayout(page);
     await page.click('.z-back');

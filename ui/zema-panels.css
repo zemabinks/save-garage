@@ -142,7 +142,17 @@
   flex: 0 0 6rem; width: 6rem; min-width: 0; font-size: 1.1rem; min-height: 2.82rem;
 }
 :root[data-z-mode="ammo"] #panel .mg3-ammo > :is(.help,.mg3-wait,.note) { grid-column: 1 / -1; }
-:root[data-z-mode="ammo"] #panel .mg3-ammo .btn { min-width: 3.65rem; }
+:root[data-z-mode="ammo"] #panel .mg3-ammo .btn,
+:root[data-z-mode="consumables"] #panel .cons-ctl .btn {
+  min-width: 3.65rem; min-height: var(--z-action-h); font-size: var(--z-action-type);
+}
+:root:is([data-z-mode="ammo"], [data-z-mode="consumables"]) #panel .mg3-who .section-head .btn {
+  min-height: var(--z-action-h); font-size: var(--z-action-type);
+}
+:root[data-z-mode="ammo"] #panel .mg3-ammo .inputs,
+:root[data-z-mode="consumables"] #panel .cons-ctl {
+  background: linear-gradient(var(--z-menu-axis), transparent, rgb(29 20 38 / 50%));
+}
 :root[data-z-mode="ammo"] .z-stage:is([data-art="lucia"], [data-art="jason"]) { --z-size: auto 130%; --z-pos: right 15%; }
 :root[data-z-mode="ammo"] .z-backdrop {
   -webkit-mask-image: linear-gradient(90deg, transparent 51%, #0001 60%, #0004 66%, #000 74%);
@@ -172,11 +182,41 @@
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-media > * { position: static; }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-media::after { display: none; }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-pic {
-  width: 5.5rem; height: auto; aspect-ratio: 16 / 9; border-radius: 0; flex: none;
+  width: 7rem; max-width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; flex: none;
+  background: transparent;
+  & img { mask-image: radial-gradient(ellipse 66% 63% at center, #000 55%, transparent 100%); }
+}
+:root[data-z-mode="garage"][data-z-medium] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-pic {
+  width: min(52%, 17rem);
+}
+:root[data-z-mode=garage]:not([data-z-medium]) #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-pic[data-z-photo] {
+  display: inline-flex; align-items: center; gap: .55rem;
+  width: auto; height: auto; min-height: 2.45rem; aspect-ratio: auto;
+  padding: .3rem .8rem; color: var(--sg-text-1); background: var(--z-panel);
+  font: 680 1.12rem/1.1 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase;
+  & img { display: none; }
+  &::before {
+    content: ""; display: block; width: 1rem; height: 1rem;
+    background:
+      radial-gradient(circle at 38% 38%, transparent 25%, currentColor 28% 36%, transparent 39%),
+      linear-gradient(45deg, transparent 37%, currentColor 40% 60%, transparent 63%) right bottom / 39% 39% no-repeat;
+  }
+  &::after { content: attr(data-z-photo); position: static; background: none; opacity: 1; }
+  &:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
 }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-spot-badge { border-radius: .12rem; }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car .ga-vcard-title > .nm { font-size: 2.4rem; line-height: 1.06; }
-:root[data-z-mode="garage"] #panel .ga-vcard-sub { color: var(--sg-text-2); font-size: .85rem; }
+:root[data-z-mode="garage"] #panel .ga-vcard-sub { color: var(--sg-text-2); font-size: .96rem; }
+:root[data-z-mode=garage] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-title {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .32rem .8rem;
+  & > .nm { flex-basis: 100%; }
+  & > .wd-3d-link {
+    min-width: 2.6rem; min-height: 2rem; margin: 0; justify-content: center;
+    font: 670 1rem/1 var(--sg-font-display); font-stretch: 66%;
+    background: var(--z-panel); color: var(--sg-text-1); border-radius: 0; border-color: var(--z-line);
+    &:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
+  }
+}
 :root[data-z-mode="garage"] #panel .ga-car-meta { width: auto; margin-top: .5rem; }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga3-acts {
   justify-content: flex-start; display: flex; flex-wrap: wrap; padding: 0; margin-block: .58rem .55rem;
@@ -189,15 +229,34 @@
 .z-workshop .ga-mod-sec-head .btn.quiet:not(:hover, :focus-visible) {
   color: var(--sg-text-1); background: color-mix(in srgb, var(--sg-bg) 82%, transparent);
 }
-.z-workshop .ga-mod-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; }
-.z-workshop .ga-mod-tile { padding: .56rem; background: var(--sg-input-bg); border-radius: 0; }
-.z-workshop .ga-mod-tile.is-on { background: var(--sg-surface-3); box-shadow: inset 0 0 0 1px var(--sg-text-accent); }
-.z-workshop .ga-mod-tile-top { gap: .35rem; }
+/* The same actions appear in the guided view, expanded cars and impound. */
+:root[data-z-view="garage"] #panel :is(.z-workshop, .ga-vcard .ga-mod-panel) .ga-mod-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0;
+  border-block-start: 1px solid var(--z-line);
+  & .ga-mod-tile {
+    display: grid; gap: .12rem; min-height: 2.85rem; padding: .44rem .75rem;
+    background: linear-gradient(var(--z-menu-axis), var(--z-panel), var(--z-rail-bg));
+    border: 0; border-block-end: 1px solid var(--z-line); border-radius: 0;
+    transform: none; box-shadow: none;
+  }
+  & .ga-mod-tile-top { gap: .35rem; align-items: baseline; flex-wrap: wrap; }
+  & .ga-mod-name { font: 520 1.06rem/1.18 var(--sg-font-text); }
+  & .ga-mod-desc { font-size: .86rem; line-height: 1.3; color: var(--sg-text-2); }
+  & .ga-mod-st { color: var(--sg-text-accent); font-size: .92rem; }
+  & .ga-mod-tile.is-have .ga-mod-st { color: var(--sg-sign-green-text); }
+  & .ga-mod-tile.is-on { border-inline-start: .2rem solid var(--sg-text-accent); }
+  & .ga-mod-tile.is-on .ga-mod-st { color: var(--sg-text-projected); }
+  & .ga-mod-tile:not(.is-have,.is-blocked):is(:hover, :focus-within) {
+    background: var(--z-menu-hilite); color: var(--z-ink);
+    & :is(.ga-mod-name, .ga-mod-st, .ga-mod-desc) { background: none; color: inherit; }
+  }
+}
 .z-workshop .ga-mod-note { color: var(--sg-text-2); font-size: .86rem; line-height: 1.46; }
-.z-workshop .vs-card { margin-block-start: .5rem; }
-.z-workshop .vs-bar { background-color: var(--sg-input-bg); }
-.z-workshop .vs-bar i { background: var(--z-dim); }
-.z-workshop .vs-r { gap: .8rem; min-height: 1.24rem; }
+.z-workshop .vs-card { margin-block-start: .5rem; background: var(--z-panel); padding: .72rem .85rem; }
+.z-workshop .vs-bar { background-color: var(--sg-input-bg); border-radius: 0; height: .58rem; }
+.z-workshop .vs-bar i { background: var(--sg-text-1); border-radius: 0; }
+.z-workshop .vs-bar b { background: var(--sg-text-accent); }
+.z-workshop .vs-r { gap: .8rem; min-height: 1.58rem; font-size: .94rem; }
 :root[data-z-mode="garage"] .z-vehicle img { filter: contrast(1.13); }
 :root[data-z-mode="garage"] .z-vehicle img[src="art/vehicles/sandking_4dr-320.webp"] { filter: brightness(.81) contrast(1.06); }
 :root[data-z-mode="garage"] .z-stage[data-art="car"]::after {
@@ -233,10 +292,13 @@
   gap: 1.4rem .8rem;
 }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile {
-  position: relative; background: none; border: 0; border-radius: 0; padding: 0; gap: .48rem;
+  position: relative; background: none; border: 0; border-radius: 0; padding: 0 0 .65rem; gap: .48rem;
+  border-bottom: 1px solid var(--z-line);
+  &:is(:hover, :focus-within, .has-picks) { border-color: var(--sg-text-accent); }
 }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile .gg3-pic {
-  border-radius: 0; border: 0; background: var(--sg-input-bg); display: grid; place-items: center;
+  border-radius: 0; border: 0; display: grid; place-items: center;
+  background: radial-gradient(ellipse at 50% 63%, var(--sg-surface-3), transparent 76%);
 }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-pic .gg3-img { width: 100%; height: auto; aspect-ratio: 1; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-img.is-ic { display: grid; place-items: center; }
@@ -246,7 +308,7 @@
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-img.is-ic:has(.z-illustration) {
   background: radial-gradient(ellipse at 50% 56%, #46405563, transparent 71%);
 }
-:root[data-z-view="wardrobe"] #panel #wd-items .gg3-nm { font-weight: 580; font-size: .92rem; line-height: 1.3; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-nm { font-weight: 550; font-size: var(--z-action-type); line-height: 1.3; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-body { gap: .15rem; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-sw { min-height: 2rem; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-chip { border-radius: 50%; }
@@ -430,11 +492,15 @@
   -webkit-mask-image: linear-gradient(90deg, transparent 47%, #0001 57%, #0004 65%, #000 76%);
   mask-image: linear-gradient(90deg, transparent 47%, #0001 57%, #0004 65%, #000 76%);
 }
-/* The catalogue's first page stays fully laid out. Skip painting distant
-   cards after expansion, retaining their measured sizes for return scroll. */
-:root[data-z-view="garage"] #ga-models .ga-grid > .ga-card:nth-child(n+61) {
-  content-visibility: auto; contain-intrinsic-block-size: auto 16.5rem;
-}
-:root[data-z-view="garage"] #ga-models .ga-list > li:nth-child(n+61) {
-  content-visibility: auto; contain-intrinsic-block-size: auto 5.3rem;
+/* Let the browser skip distant rows on the first page too. Leave items
+   in the accessibility tree and tab sequence, with a retained scroll size. */
+:root[data-z-view="garage"] #ga-stage {
+  & .ga-grid > .ga-card:nth-child(n+9) {
+    content-visibility: auto; contain-intrinsic-block-size: auto 16rem;
+  }
+  & .ga-standouts .so-grid > .ga-card { contain-intrinsic-block-size: auto 19rem; }
+  & .gp-grid > .gp-card { content-visibility: auto; contain-intrinsic-block-size: auto 20rem; }
+  & #ga-models .ga-list > li:nth-child(n+12) {
+    content-visibility: auto; contain-intrinsic-block-size: auto 5.3rem;
+  }
 }

@@ -2596,9 +2596,13 @@
   function keepScrolls() {
     const sel = el => el.tagName.toLowerCase() + [...el.classList].filter(c => !c.startsWith('is-')).map(c => '.' + CSS.escape(c)).join('');
     const out = [];
-    // Standout cards have no scrolling panes inside them. Reading thousands
-    // of scroll offsets would force layout of all their offscreen contents.
-    for (const el of main.querySelectorAll(main.querySelector('.so-grid') ? ':not(.so-grid *)' : '*')) {
+    // Reading scroll offsets forces layout even inside skipped offscreen
+    // cards and closed disclosure bodies. Keep the lists themselves, open
+    // panes and summaries, including the horizontal wardrobe strips.
+    const panes = document.documentElement.dataset.design === 'zema'
+      ? ':not(.so-grid *, .ga-grid > .ga-card *, #ga-models .ga-list > li *, details:not([open]) > :not(summary), details:not([open]) > :not(summary) *)'
+      : main.querySelector('.so-grid') ? ':not(.so-grid *)' : '*';
+    for (const el of main.querySelectorAll(panes)) {
       if (!el.scrollTop && !el.scrollLeft) continue;
       const q = sel(el);
       out.push([q, [...main.querySelectorAll(q)].indexOf(el), el.scrollTop, el.scrollLeft]);
@@ -2774,14 +2778,18 @@
   const moreOpen = new Set(), foldOpen = new Set();
   const textKey = el => el.textContent.replace(/\s+/g, ' ').trim().slice(0, 80);
   function clampLong() {
-    const els = $$(CLAMP, main).filter(el => !el.dataset.clamp && !el.closest(CLAMP_SKIP) && !el.querySelector('a, button, input, select, textarea, label, [data-act], ul, ol') && el.getClientRects().length);
+    // Measure only possible overflows. Interleaving data attributes with
+    // geometry reads forces a new style pass per note in long catalogues.
+    const els = $$(CLAMP, main).filter(el => !el.dataset.clamp && el.textContent.trim().length > 160 &&
+      !el.closest(CLAMP_SKIP) && !el.querySelector('a, button, input, select, textarea, label, [data-act], ul, ol') &&
+      el.getClientRects().length);
     const long = els.filter(el => {
       const cs = getComputedStyle(el), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45;
-      el.dataset.clamp = '1';
       // a short text (Connect's two sentences) stays whole on a phone too, and so does a three-line one: two lines and a
       // More help line take as much room as the whole text, and hid only its last words (Sign in's note: "page.")
-      return el.textContent.trim().length > 160 && el.scrollHeight > lh * 3.6 + 1;
+      return el.scrollHeight > lh * 3.6 + 1;
     });
+    for (const el of els) el.dataset.clamp = '1';
     for (const el of long) {
       const open = moreOpen.has(textKey(el));
       el.id ||= 'mh-' + Math.random().toString(36).slice(2, 9);
@@ -2800,9 +2808,9 @@
     if (list.length < 2) return;
     const rank = el => el.matches('.danger, .signin-first') ? 0 : 1;
     const keep = list.reduce((a, b) => rank(b) < rank(a) ? b : a);
-    for (const el of list) {
-      if (el === keep) continue;
-      const first = (el.innerText || el.textContent).replace(/\s+/g, ' ').trim().match(/^[^.!?。！？]*[.!?。！？]?/)[0];   // the first sentence (no lookbehind: Safari before 16.4 can't parse one)
+    const summaries = list.filter(el => el !== keep).map(el => [el, el.innerText || el.textContent]);
+    for (const [el, content] of summaries) {
+      const first = content.replace(/\s+/g, ' ').trim().match(/^[^.!?。！？]*[.!?。！？]?/)[0];   // the first sentence (no lookbehind: Safari before 16.4 can't parse one)
       const d = document.createElement('details');
       d.className = 'note-fold'; d.open = foldOpen.has(first);
       d.innerHTML = `<summary data-no-i18n>${sign('caution')}<span>${esc(first.length > 110 ? first.slice(0, 108) + '…' : first)}</span></summary>`;
@@ -7128,7 +7136,7 @@
       S.garments = await api('/api/garments');
       GMX = null;
       gmIndex();
-      if (S.tab === 'wardrobe' && viewFor(S.state) === 'edit') { S.mainKey = ''; renderMain(); }
+      if (S.tab === 'wardrobe' && wardrobeReady() && viewFor(S.state) === 'edit') { S.mainKey = ''; renderMain(); }
     } catch (e) { S.garments = {failed: e.code || 'request_failed'}; }
   }
   async function oaLoad(force = false) {
@@ -7137,7 +7145,7 @@
       const r = await api('/api/outfit-art');
       S.outfitArt = r && typeof r.items === 'object' ? r : {items: {}};
     } catch (e) { S.outfitArt = {items: {}, failed: e.code || 'request_failed'}; }
-    if (S.tab === 'wardrobe' && viewFor(S.state) === 'edit') { S.mainKey = ''; renderMain(); }
+    if (S.tab === 'wardrobe' && wardrobeReady() && viewFor(S.state) === 'edit') { S.mainKey = ''; renderMain(); }
     return S.outfitArt;
   }
   const gmNote = id => gmIndex()?.byId.get(id)?.note || '';
@@ -7166,6 +7174,9 @@
   // later (the site switched its gate back, or the engine has a grant by then), so nobody has to find Try again or
   // reload. Never in a loop: one immediate renewal, then at most once a minute, and only while the player moves around.
   const M3D_REASK = 60000;
+  // Art, garments and the manifest can finish while the inventory is
+  // still in flight. Its first paint already includes those results.
+  const wardrobeReady = () => S.catalog && S.items[S.slot];
   const m3dRefused = M => {
     const E = M?.error, G = M?.assets?.gate?.state;
     return !!(E && G && !E.offline && ((E.kind === 'http' && [401, 403].includes(E.status)) || (G !== 'ok' && E.kind === 'cors')));
@@ -7201,7 +7212,8 @@
     }
     if (!again && S.models3d.assets?.gate?.state === 'ok' && m3dRefused(S.models3d)) return m3dLoad(true, true);
     M3X = null;
-    if (S.manualView === 'help' || (['wardrobe', 'garage', 'npcswap', 'body'].includes(S.tab) && viewFor(S.state) === 'edit')) { S.mainKey = ''; renderMain(); }
+    const usesModels = S.tab === 'wardrobe' ? wardrobeReady() : ['garage', 'npcswap', 'body'].includes(S.tab);
+    if (S.manualView === 'help' || (usesModels && viewFor(S.state) === 'edit')) { S.mainKey = ''; renderMain(); }
   }
   // 1.57.0: the grant the models are read under (/api/models3d assets.gate, engine/assetgrant.py) lasts one to two
   // days; once it is half way through (renewAt) the engine has the next one. A page left open that long takes it, and
@@ -26762,7 +26774,7 @@
         ${toast}
       </section>
       <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>
-        <div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T('Search every part of every vehicle'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button></div>
+        <div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T(document.documentElement.dataset.design === 'zema' ? 'Search parts…' : 'Search every part of every vehicle'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button></div>
         ${panel}</aside>
       ${ST.imp ? `<div class="st-imp" data-st-imp>${stImpUi()}</div>` : stImpAsk()}
     </div>`;
@@ -29616,7 +29628,7 @@
         ${ST.hqHas ? `<label class="st-switch"><input type="checkbox" data-st-hq ${mmHqOn() ? 'checked' : ''}><span>${esc(T('Use high-quality models'))}</span></label>` : ''}`;
     if (at === 'save') return `${car.kind === 'model' ? `<button type="button" class="st-save st-addb" data-act="st-addcar" title="${esc(T('Put this car in a free spot of your garages, with everything changed on it here. Save then writes both at once: no trip to the PS5 in between.'))}">${ic('plus')}${esc(T('Add to my garage'))}</button>` : ''}
         <button type="button" class="st-save" data-act="save" ${dirty(s) ? '' : 'disabled'} title="${esc(T(dirty(s) ? 'Write every change into this save (Save edits to this save)' : 'Nothing to save: no change on a car the save can take'))}">${ic(dirty(s) || !total ? 'save' : 'check')}${esc(T(dirty(s) || !total ? 'Save' : 'Saved'))}</button>`;
-    return `<div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T('Search every part of every vehicle'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button><button type="button" class="st-helpb" data-act="st-cat" data-cat="discover" aria-label="${esc(T('Discover'))}" title="${esc(T('Discover'))}">${ic('heart')}</button></div>`;
+    return `<div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T(document.documentElement.dataset.design === 'zema' ? 'Search parts…' : 'Search every part of every vehicle'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button><button type="button" class="st-helpb" data-act="st-cat" data-cat="discover" aria-label="${esc(T('Discover'))}" title="${esc(T('Discover'))}">${ic('heart')}</button></div>`;
   }
   // EXPCODES' FORK: a preset's share code is picked whole by a click (no inline handler: the page's CSP)
   document.addEventListener('click', e => { if (e.target.matches?.('textarea.st-pre-code')) e.target.select(); });
@@ -35678,6 +35690,7 @@
 
   // ---- after the edit view renders: load what it needs
   const needsDetail = tab => !['overview', 'money', 'trophies', 'missions', 'wardrobe', 'npcswap', 'body', 'garage', 'teleport'].includes(tab);
+  let wardrobeRead;
   async function afterEdit() {
     const s = slotOf(S.slot);
     if (!s || pendingDec(s)) return;            // nothing to read until it is decrypted (1.56.0)
@@ -35725,11 +35738,25 @@
       gmLoad();
       oaLoad();
       m3dLoad();
-      if (!S.catalog || !S.items[file]) {      // the catalogue once, then what this save has
-        if (!S.catalog) { try { S.catalog = await api('/api/items/catalog'); } catch (e) { S.catalog = {failed: e.code || 'request_failed'}; } }
-        if (!current() || S.tab !== tab) return;
-        if (!S.items[file]) { try { S.items[file] = await itemsGet(file); } catch (e) { if (detail === S.detail) S.items[file] = {failed: e.code || 'request_failed'}; }
-          if (detail === S.detail && !S.items[file].failed) ofPrune(file); }
+      if (!S.catalog || !S.items[file]) {
+        // These are independent reads. Share the work through parsing
+        // and painting too, even if a refresh arrives between replies.
+        const cache = S.items;
+        if (wardrobeRead?.cache === cache && wardrobeRead.file === file) return;
+        const request = wardrobeRead = {cache, file};
+        const failed = e => ({failed: e.code || 'request_failed'});
+        const [catalog, items] = await Promise.all([
+          S.catalog || api('/api/items/catalog').catch(failed),
+          cache[file] || itemsGet(file).catch(failed),
+        ]);
+        if (wardrobeRead !== request) return;
+        wardrobeRead = null;
+        if (cache !== S.items || detail !== S.detail) return;
+        S.catalog ||= catalog;
+        if (!cache[file]) {
+          cache[file] = items;
+          if (!items.failed) ofPrune(file);
+        }
         refresh(); return;
       }
     }
@@ -39861,12 +39888,24 @@
       }
       if (a === 'wd-cat') {
         const cat = b.dataset.cat;
+        // The split Clothing page keeps the same character, category
+        // totals and tools. Only the picker depends on this selection.
+        const picker = document.documentElement.dataset.zMode === 'wardrobe' &&
+          W.sub === 'clothing' && WD_STYLE_SET.has(cat) && b.closest('#wd-stage .wd-cats') &&
+          $('#wd-main');
         if (cat === 'outfit-editor') W.sub = 'editor';
         else if (cat === 'outfits') W.sub = 'outfits';
         else if (cat === 'equip') W.sub = 'tools';
         else if (cat === 'weapons' || cat === 'gear') { W.sub = 'weapons'; W.gearCat = cat; }
         else { W.sub = 'clothing'; W.cat = cat; }
-        W.limit = WD_PAGE; W.q = ''; W.partKind = ''; wdRender(true); return;
+        W.limit = WD_PAGE; W.q = ''; W.partKind = '';
+        if (picker) {
+          $('#wd-stage .wd-cat[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+          b.setAttribute('aria-pressed', 'true');
+          picker.innerHTML = wdMain(s);
+          declutter();
+        } else wdRender(true);
+        return;
       }
       if (a === 'wd-ofview') {                   // Saved outfits: Ready-made, Story or Your outfit slots (1.53.0 redesign)
         W.ofView = ['ready', 'story', 'slots'].includes(b.dataset.v) ? b.dataset.v : 'ready'; wdRender(true);

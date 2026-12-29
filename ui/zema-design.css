@@ -67,6 +67,34 @@
 }
 :root[data-design="zema"] body { color: var(--sg-text-1); isolation: isolate; }
 :root[data-design="zema"] :is(button, a, summary) { touch-action: manipulation; }
+:root[data-design=zema] {
+  --z-action-h: 2.4rem;
+  --z-action-type: clamp(.95rem, 1.14vw, 1.16rem);
+}
+@media (pointer: coarse) {
+  :root[data-design=zema] { --z-action-h: max(44px, 2.4rem); }
+}
+/* Keep secondary commands reachable, even inside a dense row. Give the
+   command its own space rather than extending it over the next control. */
+:root[data-design=zema] :is(#panel, #main, dialog) :is(.more-help, [data-act=wd-tattoos], .gtr-slot summary,
+    .ms-more, :is(.sh-details, .cp3-details, .sb-details, .pp3-more, .st3-more) > summary,
+    button.link[data-act=ga-sub]) {
+  min-height: var(--z-action-h); padding-block: .48rem; line-height: 1.38;
+  font-size: var(--z-action-type);
+}
+:root[data-design=zema] #main :is(.more-help, .ms-more, button.link[data-act=ga-sub])::after { inset: 0; }
+:root[data-z-view] #panel :is(button.ga-where, .wd-stage .ga-vbtn, .ms-chip, .ms-seg-b) {
+  min-height: var(--z-action-h); border-radius: 0; padding: .4rem .65rem;
+  font-size: var(--z-action-type); min-width: 0; white-space: normal; overflow-wrap: anywhere;
+}
+:root[data-z-view] #panel button.ga-where {
+  text-align: start; max-width: 100%; color: var(--sg-text-1); border: 0;
+  background: var(--z-panel); border-inline-start: .16rem solid var(--sg-lagoon);
+  &:is(:hover, :focus-visible) { color: var(--z-ink); background: var(--z-menu-hilite); }
+}
+:root[data-design=zema] :where(#main, .dialog) .btn.small:not(.icon-only, .pic-btn, .link) {
+  min-height: var(--z-action-h); font-size: var(--z-action-type); line-height: 1.22;
+}
 :root[data-design="zema"] :where(.btn, .chip-btn, .mast-pill, .dialog, .task, .group, .callout, .step, .save, .cv-opt, .ap-opt, .ep-entry) {
   border-radius: .16rem;
 }
@@ -518,7 +546,9 @@
 .z-model-note:empty { display: none; }
 :root[dir=rtl] .z-stage .z-turntable { transform: scaleX(-1); }
 @media (prefers-reduced-motion: no-preference) {
-  .z-stage[data-z-model] :is(.z-vehicle, .z-turntable) { transition: opacity .16s ease-out; }
+  /* The photo and model can have different lenses. Cut the photo only
+     after a real frame exists and settle the model on its own. */
+  .z-stage[data-z-model] .z-turntable { animation: z-reveal 135ms ease-out; }
 }
 /* The library renders sit on a light studio ground. Other photos include
    scenery, so blend their margins without erasing the bottom of the wheels. */
@@ -581,11 +611,30 @@
 :root[data-cv="high-contrast"] :is(.z-tab, .z-pick, .z-options button) { border: 1px solid currentColor; }
 :root[dir="rtl"] .z-stage { transform: scaleX(-1); }
 :root[dir="rtl"] .z-call { transform: scaleX(-1); inset-inline: var(--z-edge) auto; }
-@keyframes z-arrive { from { opacity: .3; transform: translateX(9px); } }
-@keyframes z-fade { from { opacity: .15; } }
+@keyframes z-reveal { from { opacity: .63; } }
+@keyframes z-drawer { from { opacity: .6; translate: var(--z-drawer-from, -1.35rem) 0; } }
+@keyframes z-sheet { from { opacity: .66; translate: 0 .85rem; } }
 @media (prefers-reduced-motion: no-preference) {
-  .z-backdrop.z-swap, .z-vehicle img, .z-call.z-swap { animation: z-fade 170ms ease-out; }
-  .z-heading:first-child, .z-deck { animation: z-fade 145ms ease-out; }
+  .z-backdrop.z-swap, .z-vehicle img { animation: z-reveal 140ms ease-out; }
+  :root[data-design="zema"] {
+    --z-settle: 175ms cubic-bezier(.16,.76,.26,1);
+    &[dir=rtl] { --z-drawer-from: 1.35rem; }
+    &[data-z-menu] #mast { animation: z-drawer var(--z-settle); }
+    &[data-z-menu] body::after { animation: z-reveal 145ms ease-out; }
+    & dialog[open]:is(.z-progress, .lightbox:not(.m3d), .ffd, .ga-fleet, #ap-dialog, #cv-dialog, #fork-feedback,
+        #support[data-mode=panel], #update-dlg, .history-dialog, .creations, .character-presets, .cm-dialog,
+        .wdx-keys, .wdx-chars-dlg, .wdx-cmp, .wdx-share) {
+      animation: z-sheet var(--z-settle);
+    }
+    & :is(.z-tab, .z-pick, .z-back, .z-options button, .z-foot button, .ga-card-foot button, .ga3-gcard):enabled {
+      transition: scale 115ms ease-out, background-color 100ms linear;
+      &:active { scale: .978; transition-duration: 55ms; }
+    }
+    & .ga-card .ga-card-pic img { transition: scale 190ms ease-out; }
+    @media (hover:hover) and (pointer:fine) {
+      & .ga-card .ga-card-pic:is(:hover, :focus-visible) img { scale: 1.026; }
+    }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   :root[data-design="zema"] :is(.z-tile, .z-cover, .z-tile::before, .z-expanded, .z-spine, .z-tab, .z-pick) {

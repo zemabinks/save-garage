@@ -1,0 +1,91 @@
+// Save Garage fork. GPL v3 with the additional terms in NOTICE.
+// Exercise the same vehicle actions with and without local preview artwork.
+'use strict';
+const assert = require('node:assert/strict');
+
+module.exports = async function checkVehicles(page) {
+  const sub = key => page.locator('.z-tab[data-z-sub="' + key + '"]');
+  const view = key => page.locator('#ga-stage [data-act="ga-view"][data-value="' + key + '"]');
+  const previous = page.viewportSize();
+  const reduced = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // Sample the frame that handles the trusted key, independent of how fast
+  // Playwright gets its next turn on a busy test worker.
+  await page.evaluate(() => {
+    window.zemaArrival = new Promise(resolve => {
+      document.addEventListener('keydown', () => requestAnimationFrame(() => {
+        const effects = document.querySelector('.z-heading').getAnimations().filter(a => a.id === 'z-arrive');
+        resolve(effects.map(a => a.effect.getTiming().duration));
+      }), {once: true, capture: true});
+    });
+  });
+  await sub('add').press('Enter');
+  await view('grid').waitFor();
+  const durations = await page.evaluate(async () => {
+    const result = await window.zemaArrival;
+    delete window.zemaArrival;
+    return result;
+  });
+  if (reduced) assert.deepEqual(durations, [], 'Reduce Motion must suppress the entrance');
+  else assert(durations.length === 1 && durations[0] <= 200, 'A change of menu gets one short entrance');
+  const list = await view('list').getAttribute('aria-pressed') === 'true';
+  if (list) await view('grid').click();
+  const tile = page.locator('#ga-models .ga-grid > .ga-card').first();
+  await tile.waitFor();
+  for (const size of [{width: 1440, height: 900}, {width: 740, height: 550}, {width: 360, height: 600}]) {
+    await page.setViewportSize(size);
+    await tile.scrollIntoViewIfNeeded();
+    const visible = await sub('add').evaluate(async el => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const strip = el.parentElement.getBoundingClientRect(), selected = el.getBoundingClientRect();
+      return selected.left >= strip.left - 1 && selected.right <= strip.right + 1;
+    });
+    assert(visible, 'The selected tab stays in its strip at ' + size.width + 'px');
+    const result = await tile.evaluate(el => {
+      const media = el.querySelector('.ga-card-media').getBoundingClientRect();
+      const name = el.querySelector('.nm').getBoundingClientRect();
+      const actions = [...el.querySelectorAll('.ga-card-foot button')].map(b => b.getBoundingClientRect()).filter(b => b.width);
+      return {
+        fullWidth: media.width >= el.clientWidth - 3,
+        caption: name.top < media.bottom && name.bottom <= actions[0]?.top + 1,
+        fits: el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1,
+        operable: actions.length >= 2 && actions.every(b => b.width >= 24 && b.height >= 24)
+      };
+    });
+    assert.deepEqual(result, {fullWidth:true, caption:true, fits:true, operable:true}, 'Vehicle strip at ' + size.width + 'px');
+  }
+  await page.setViewportSize(previous);
+  const preview = page.locator('#ga-models .ga-card .pic-btn').first();
+  if (await preview.count()) {
+    await preview.press('Enter');
+    await page.waitForSelector('dialog.lightbox[open]');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#ga-models .pic-btn:focus');
+  }
+  await view('list').press('Enter');
+  await page.waitForSelector('#ga-models .ga-list .ga-mrow');
+  if (!list) await view('grid').press('Enter');
+  await sub('special').press('Enter');
+  const sections = page.locator('#ga-stage > :is(.ga-eds, .ga-standouts, .ga-specials)');
+  const links = page.locator('.z-garage-index a');
+  const count = await sections.count();
+  assert(count >= 2, 'The example has multiple kinds of special vehicle');
+  assert.equal(await links.count(), count, 'One shortcut per available section');
+  await page.setViewportSize({width: 390, height: 744});
+  for (const index of [count - 1, 0]) {
+    await links.nth(index).press('Enter');
+    await page.waitForFunction(i =>
+      document.querySelectorAll('.z-garage-index a')[i]?.getAttribute('aria-current') === 'location', index);
+    const reached = await sections.nth(index).evaluate(async el => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const heading = el.querySelector('h3').getBoundingClientRect();
+      const nav = document.querySelector('.z-garage-index').getBoundingClientRect();
+      return document.activeElement === el && heading.top >= nav.bottom - 1 &&
+        heading.bottom < innerHeight && document.documentElement.scrollWidth <= innerWidth + 1;
+    });
+    assert(reached, 'Jump to the visible heading and move keyboard focus with it');
+  }
+  await page.setViewportSize(previous);
+  await sub('mine').press('Enter');
+  await page.waitForSelector('#ga-stage[aria-labelledby="ga-tab-mine"]', {state:'attached'});
+  assert.equal(await links.count(), 0, 'Shortcuts leave with the catalogue');
+};

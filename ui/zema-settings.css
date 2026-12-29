@@ -191,6 +191,9 @@
     scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--sg-line-control) transparent;
     scroll-padding-block: .4em;
   }
+  /* The final group may consist of a single switch. Give that shortcut
+     a full page so it can line up with the explanation on the right. */
+  .zsg .zsg-list[data-zsg-end] > :last-child { min-block-size: calc(100% - .8em); align-content: start; }
   .zsg .zsg-help { align-self: start; }
   .zsg .zsg-mirror { display: block; }
   :root[data-design=zema] .zsg .zsg-mirror h3 {

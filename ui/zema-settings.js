@@ -40,9 +40,15 @@
       if (source.hasAttribute('data-no-i18n')) button.setAttribute('data-no-i18n', '');
       button.addEventListener('click', () => {
         const field = section.querySelector('input[type="radio"]:checked') || section.querySelector('input');
+        if (!field) return;
         field.focus({preventScroll: true});
-        field.scrollIntoView({block: 'nearest', inline: 'nearest'});
         show(field);
+        // A shortcut opens a whole group. Keep the title and neighbouring
+        // choices in view, even when the previous group is still on screen.
+        list.toggleAttribute('data-zsg-end', section === list.lastElementChild);
+        section.scrollIntoView({block: 'start', inline: 'nearest', behavior: 'instant'});
+        field.closest('label')?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+        window.SGZema?.arrive(mirror, 9);
       });
       links.set(section, button);
       jumps.append(button);
@@ -52,13 +58,15 @@
     function show(target) {
       const row = target?.closest('label');
       if (!jumps.parentNode || !row || !list.contains(row)) return;
-      active?.removeAttribute('data-zsg-active');
-      active = row;
-      row.setAttribute('data-zsg-active', '');
       const group = row.closest(sections) || list.querySelector('.ap-palettes');
-      for (const [section, button] of links) {
-        if (group === section) button.setAttribute('aria-current', 'location');
-        else button.removeAttribute('aria-current');
+      if (row !== active) {
+        active?.removeAttribute('data-zsg-active');
+        active = row;
+        row.setAttribute('data-zsg-active', '');
+        for (const [section, button] of links) {
+          if (group === section) button.setAttribute('aria-current', 'location');
+          else button.removeAttribute('aria-current');
+        }
       }
       const description = row.querySelector('.cv-opt-desc') ||
         (row.matches('.ap-size') && list.querySelector('#ap-size-note')) ||

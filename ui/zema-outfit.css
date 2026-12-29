@@ -107,7 +107,7 @@
      filters in its place and leave the toggle and Done within reach. */
   & .wdx-br-main:has(.wdx-br-filters:not([hidden])) {
     & > .wdx-br-head { flex: 1 1 auto; min-block-size: 0; }
-    & .wdx-br-tools > :not(.wdx-br-fbtn, .wdx-br-count) { display: none; }
+    & .wdx-br-tools > :is(.wdx-br-favb, .wdx-br-sort, .wdx-br-views) { display: none; }
     & :is(.wdx-br-subs, .wdx-br-scroll, .wdx-br-looks, .wdx-br-hint) { display: none; }
     & .wdx-br-filters {
       position: static; flex: 1 1 auto; min-block-size: 0; scroll-padding-block-end: 4rem;

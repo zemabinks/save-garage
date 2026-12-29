@@ -1,5 +1,11 @@
 # Development checkpoint
 
+## In progress · Zema navigation and vehicle previews
+
+In Colours, choose Zema Design. In Garage, use the arrow keys to browse your cars. The photo and car details follow each selection. When you pause, the 3D preview loads if the model is available. You can also start it immediately with Turntable. In Special vehicles, use the section links to jump past long lists.
+
+The car, outfit and equipment galleries use larger previews and clearer captions. Changing a clothing category keeps the rest of the editor in place. Short transitions follow menu changes and respect Reduce Motion. Default remains available on the same draft.
+
 ## 1.69.1-dev.2 · Zema Design
 
 This build follows 1.69.1-dev.1 on the same development update channel. Identify it by the full source commit in the build metadata. It includes the earlier 1.69.1 changes and adds a reversible Zema Design choice in Colours. Default remains available. The [visual guide](ZEMA-DESIGN.md) covers the editor, full menus and supporting screens.

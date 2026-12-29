@@ -172,8 +172,8 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
    illustrated character on the focused, single-item editor. */
 :root:is([data-z-view=body], [data-z-view=npcswap], [data-z-view=teleport],
     [data-z-view=garage]:not([data-z-mode]),
-    :is([data-z-view=world], [data-z-view=ammo], [data-z-view=consumables]):not([data-z-mode]),
-    [data-z-mode=ammo]:has(.z-pick:is([data-z-pick^=weapons], [data-z-pick=missing], [data-z-pick=add])[aria-pressed=true])) .z-stage {
+    :is([data-z-view=world], [data-z-view=ammo], [data-z-view=consumables]):not([data-z-mode])) .z-stage,
+:root[data-z-mode=ammo] .z-stage:is([data-z-scene^=weapons], [data-z-scene=missing], [data-z-scene=add]) {
   background: var(--z-settings-palms, none) bottom right / min(52vw, 95vh) auto no-repeat, var(--z-menu-scene);
   & :is(.z-backdrop, .z-call), &::after { display: none; }
 }
@@ -182,7 +182,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & .z-backdrop, &::after { display: none; }
 }
 /* The brief text reached from an editor uses the same scene as Help. */
-:root[data-z-mode]:has(.z-pick[data-z-pick=about][aria-pressed=true]) .z-stage {
+:root[data-z-mode] .z-stage[data-z-scene=about] {
   background: var(--z-stats-plane, none) left bottom / min(46vw, 99vh) auto no-repeat, var(--z-menu-scene);
   & :is(.z-backdrop, .z-call), &::after { display: none; }
 }
@@ -388,7 +388,9 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-design=zema] .copy-panel .copy-to:is(:hover,:focus-within,:has(input:checked)) {
   color: var(--z-ink); background: var(--z-menu-hilite);
 }
-:root[data-design=zema] .copy-panel .copy-to:is(:hover,:focus-within,:has(input:checked)) span { color: inherit; }
+:root[data-design=zema] .copy-panel .copy-to:is(:hover,:focus-within,:has(input:checked)) .copy-name,
+:root[data-design=zema] .copy-panel .copy-to > input:checked + .copy-name span,
+:root[data-design=zema] .copy-panel .copy-to:is(:hover,:focus-within) .copy-name span { color: inherit; }
 :root[data-design=zema] .copy-panel .copy-to input { accent-color: var(--sg-text-accent); }
 :root[data-design=zema] .copy-panel .copy-to:has(:focus-visible) {
   outline: 2px solid var(--sg-focus); outline-offset: -2px;
@@ -728,6 +730,9 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-design="zema"] dialog:is(.dialog, .wdx-dlg):is([data-wdx-write-dlg], [aria-labelledby="checkpoint-title"], [aria-labelledby="export-question"],
     .history-export-dialog, [aria-labelledby="vsh-copy-title"], #support[data-mode="ask"], .z-look-confirm) {
   width: 100%; max-height: 100dvh; margin: auto 0 0;
+  @media (prefers-reduced-motion: no-preference) {
+    &[open] { animation: z-sheet var(--z-settle); }
+  }
   background: var(--sg-bg);
   box-shadow: inset 0 1px var(--sg-line-1);
 
@@ -788,6 +793,24 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & :is(.cm-actions, .dialog-actions) { gap: .55rem; }
   /* Leave room for Undo and Apply by shrinking the car list first.
      The outer dialog can still scroll when the garage filters expand. */
+  &.ga-fleet {
+    width: min(74rem, 96vw);
+    & .ga-fleet-options label { color: var(--sg-text-1); font-size: var(--z-dialog-type); }
+    & .ga-fleet-options :is(input, select) { min-height: 2.75rem; }
+    & summary { padding-block: .52rem; border-block-end: 1px solid var(--z-line); }
+    & details .ga-fleet-line {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0 1rem;
+      & label { margin: 0; min-height: var(--z-action-h); display: flex; align-items: center; gap: .6rem; }
+    }
+    & input[type=checkbox] { width: 1.15rem; height: 1.15rem; flex-shrink: 0; }
+    & li label { min-height: var(--z-menu-row); padding: .55rem .85rem; border-color: var(--z-line); }
+    & :is(small, [data-result]) { font-size: .92em; }
+    & li:has(:checked) { background: var(--z-rail-bg); border-inline-start: .2rem solid var(--sg-text-accent); }
+    & li label:is(:hover, :focus-within), & details label:focus-within {
+      background: var(--z-menu-hilite); color: var(--z-ink);
+      & :is(small, [data-result]) { color: inherit; }
+    }
+  }
   &.ga-fleet > .dialog-box {
     display: flex; flex-direction: column; max-height: 94dvh;
     gap: clamp(.55rem, 1.4dvh, 1rem);
@@ -947,19 +970,24 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   :root[data-design="zema"] .character-presets [role="status"] { grid-row: 7; }
 }
 :root[data-design="zema"] .creations [data-rows] {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .28rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0 1.25rem;
 }
 :root[data-design="zema"] .creations :is(.lib-row,.lib-heading) {
-  grid-template-columns: min(22%, 6.5rem) minmax(0, 1fr);
-  padding: .4rem .8rem; border-radius: 0;
-  background: color-mix(in srgb, var(--sg-bg) 50%, transparent);
+  grid-template-columns: min(24%, 7.5rem) minmax(0, 1fr);
+  padding: .42rem .8rem .42rem .35rem; border-radius: 0; min-height: 4.65rem;
+  background: linear-gradient(var(--z-menu-axis), var(--z-panel), transparent);
+  font-size: clamp(1rem, 1.24vw, 1.28rem); overflow-wrap: anywhere;
   border: 0; border-block-end: 1px solid var(--z-line);
+  & small { font-size: .9em; margin-block-start: .17em; }
 }
 :root[data-design="zema"] .creations .lib-row:is(:hover,:focus-visible) {
   background: var(--z-menu-hilite); color: var(--z-ink);
 }
 :root[data-design="zema"] .creations .lib-row:is(:hover,:focus-visible) :is(small,.icon) { color: inherit; }
-:root[data-design="zema"] .creations .lib-thumb { align-self: stretch; background: color-mix(in srgb, var(--sg-text-1) 9%, transparent); }
+:root[data-design="zema"] .creations .lib-thumb {
+  align-self: stretch; background: none;
+  & img { mask-image: linear-gradient(var(--z-menu-axis), #000 78%, transparent); }
+}
 :root[data-design="zema"] .creations :is([data-pages],[data-content] > .row:last-child) {
   gap: .4rem; justify-content: flex-end;
 }
@@ -990,7 +1018,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-z-outer] #main .sgxb-send :is(.sgxb-status, .pb-card)[tabindex="-1"] {
   scroll-margin-block: 4.5rem; outline-offset: .25rem;
 }
-:root[data-z-outer] #main .sgxb-status:has([data-xbox-action=stop-wait]) {
+:root[data-z-outer] #main div.sgxb-status[role=status] {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
   gap: .3rem .8rem;
   & .icon { align-self: start; margin-top: .18rem; }
