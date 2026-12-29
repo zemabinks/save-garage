@@ -94,6 +94,50 @@ async function checkCompactFind(page) {
   }
 }
 
+async function checkPlayAs(page) {
+  await page.locator('#z-home-crew').press('Enter');
+  await page.locator('#z-tab-npcswap').press('Enter');
+  await page.waitForSelector('.ns-pick [data-ns-q]');
+  const lucia = page.locator('.ns-who [data-who=lucia]');
+  if (await lucia.getAttribute('aria-pressed') !== 'true') await lucia.press('Enter');
+  const field = page.locator('.ns-pick [data-ns-q]');
+  const input = await field.elementHandle();
+  const selected = page.locator('.ns-grid [data-nsid=mandy]');
+  await selected.waitFor();
+  const first = await page.locator('.ns-card').count();
+  const info = page.locator('.ns-grid .z-ns-note').first();
+  const details = info.locator('summary');
+  await details.press('Enter');
+  await info.locator('.ns-card-note').waitFor();
+  assert(await details.evaluate(n => n.querySelector('svg').clientHeight <= parseFloat(getComputedStyle(n).fontSize) * 2),
+    'The character note icon stretched the whole row');
+  assert(await info.locator('.ns-card-note').evaluate(n => n.clientWidth > 8 && n.clientHeight > 8));
+  await details.press('Enter');
+  const trigger = page.locator('.z-ns-parts summary');
+  await trigger.press('Enter');
+  await page.waitForSelector('.z-ns-parts .cl-parts');
+  await trigger.press('Enter');
+  await field.fill('zzzz-missing-character-9999');
+  await page.waitForSelector('.z-ns-results .ns-card', {state:'detached'});
+  assert(await input.evaluate(n => n === document.activeElement), 'Filtering replaced the search field');
+  await field.fill('Mandy');
+  await selected.waitFor();
+  assert(await input.evaluate(n => n === document.activeElement));
+  assert(await page.locator('.ns-card').count() < first);
+  const proven = page.locator('.ns-filters [data-f=proven]');
+  await proven.press('Enter');
+  assert.equal(await proven.getAttribute('aria-pressed'), 'true');
+  assert(await proven.evaluate(n => n === document.activeElement));
+  assert(await selected.isVisible());
+  await page.locator('.ns-filters [data-f=all]').press('Enter');
+  await field.fill('');
+  await page.waitForFunction(count => document.querySelectorAll('.ns-card').length === count, first);
+  assert(await input.evaluate(n => n === document.activeElement));
+  await input.dispose();
+  await page.click('.z-back');
+  await page.waitForSelector('.z-deck');
+}
+
 async function run(base) {
   const local = new URL(base);
   assert.equal(local.hostname, '127.0.0.1');
@@ -181,6 +225,7 @@ async function run(base) {
     // Sample an actual visible picture. A wider DOM rect extends behind its
     // neighbour and cannot serve as a reliable pointer target.
     await require('./zema-closet.cjs')(page);
+    await checkPlayAs(page);
     for (const key of ['extras', 'crew', 'progress', 'garage']) {
       const point = await page.waitForFunction(key => {
         const y = Math.floor(document.querySelector('.z-deck').getBoundingClientRect().bottom / 2);

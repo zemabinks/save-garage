@@ -2351,6 +2351,187 @@
 :root[data-z-view="npcswap"] #panel .ns-filters .ga-pill:focus-visible,
 :root[data-z-view="body"] #panel .bs-grid .btn[aria-pressed="true"]:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 
+/* Play as. Keep the warning, character and filter together. The complete
+   parts and clothes forms open in the flow, never over the results. */
+:root[data-design=zema][data-z-view=npcswap]:not([data-theme=light], [data-palette], [data-cv]) {
+  & .z-stage {
+    --z-menu-scene: linear-gradient(var(--z-menu-axis), #221f2e 12%, #321f39 46%, #522f51);
+    background: var(--z-settings-palms, none) right bottom / min(58vw, 93vh) auto no-repeat, var(--z-menu-scene);
+  }
+  & #panel .ns-page .ns-exp {
+    background: none;
+    & .exp-switch { color: #ffdf57; background: #221e2f; border-color: #efcf48a8; }
+    &.is-on .exp-switch { background: #f9db39; color: #241e31; }
+    &.is-on .exp-switch > svg { color: inherit; }
+    &.is-on .track { background: #241e31; box-shadow: none; }
+    &.is-on .track::after { background: #f9db39; }
+  }
+  & #panel .ns-page .ns-exp + .callout.danger {
+    color: #f4eaf3; background: #24192a61; border-inline-start: .16rem solid #ffac9e;
+    & strong { color: #ffb5a9; }
+  }
+  & #panel .ns-grid .ns-card:is(.is-picked, :focus-within) { outline: 2px solid #fff; outline-offset: -2px; }
+}
+:root[data-z-view=npcswap] #panel .ns-page {
+  & .ns-exp {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .36rem 1rem;
+    container: ns-gate / inline-size;
+    margin-bottom: .65rem; border: 0; padding: 0;
+    & .note { flex: 1 1 21rem; margin: 0; font-size: .9rem; line-height: 1.32; }
+    & .exp-switch {
+      display: inline-flex; gap: .59rem; padding: .38rem .8rem; min-height: 2.75rem;
+      border: 1px solid var(--z-line); max-width: 100%; cursor: pointer;
+      & strong { color: inherit; font: 680 1.17rem/1.12 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase; }
+      & .track { order: 2; }
+      &:focus-within { outline: 2px solid var(--sg-focus); outline-offset: 2px; }
+    }
+  }
+  & .ns-exp + .callout.danger {
+    display: block; margin: 0 0 .76rem; padding: .54rem .75rem; border-radius: 0;
+    font: 490 clamp(.94rem, .91vw, 1.16rem)/1.44 var(--sg-font-text);
+  }
+  & .ns-step { margin: 0 0 .73rem; }
+  & .ns-who { max-width: max(42rem, 56%); }
+  & .ns-who-card {
+    & .ns-who-nm { font: 680 clamp(1.11rem, 1vw, 1.42rem)/1.17 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase; }
+    & .ns-who-now { font-size: clamp(.92rem, .88vw, 1.16rem); }
+    &.is-on .ns-who-now { color: inherit; }
+    & .ns-who-av { inline-size: clamp(2.6rem, 2.8vw, 3.8rem); block-size: auto; }
+  }
+  & .ns-pick { gap: .7rem; }
+  & .z-ns-options {
+    display: flex; flex-wrap: wrap; align-items: start; gap: .45rem;
+    & > details {
+      border: 0; margin: 0; max-width: 100%; min-width: 0;
+      &[open] { flex-basis: 100%; }
+      & > summary {
+        min-height: 2.8rem; padding: .5rem 1rem; border-radius: 0; background: var(--z-panel);
+        display: flex; gap: .38rem .66rem; align-items: center;
+        & h3, & > span:not(.icon, .risk) {
+          margin: 0; color: inherit; font: 680 clamp(1.05rem, 1.1vw, 1.45rem)/1.2 var(--sg-font-display);
+          font-stretch: 68%; text-transform: uppercase;
+        }
+        & > .icon { margin: 0; order: 2; }
+        &:is(:hover, :focus-visible) { background: var(--sg-surface-3); outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+      }
+      & .cl-parts { margin-block: .72rem; }
+    }
+  }
+  & .ns-tools { gap: .56rem; }
+  & .ns-tools .search { margin: 0; padding: 0; }
+  & .ns-tools .search input {
+    min-height: clamp(2.85rem, 3vw, 3.9rem); font-size: clamp(1rem, 1.04vw, 1.42rem);
+    scroll-margin-block-end: min(32dvh, 15rem);
+  }
+  & .ns-tools .ns-filters { padding: .11rem 0; gap: .36rem; }
+  & .ns-filters .ga-pill {
+    min-height: 2.72rem; border: 1px solid var(--z-line); border-radius: .12rem;
+    font: 610 clamp(.88rem, .9vw, 1.19rem)/1.25 var(--sg-font-text);
+    text-transform: none; transform: none; letter-spacing: normal; gap: .48rem;
+    & > span { transform: none; }
+    & .n { flex: none; font-weight: 500; font-size: .92em; white-space: nowrap; }
+  }
+  & .ns-count, & .npcf-note { display: inline-block; margin: 0 1rem .5rem 0; }
+  & .ns-cards { margin-top: .18rem; }
+  & .ns-group-h { margin: .64rem 0 .39rem; font-size: clamp(1.16rem, 1.16vw, 1.5rem); }
+  & .ns-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: .37rem; }
+  & .ns-grid .ns-card {
+    display: flex; flex-direction: column; padding: .72rem; gap: .42rem;
+    align-items: stretch; background-color: var(--z-panel); overflow-wrap: anywhere;
+    & .ns-card-txt { gap: .26rem; }
+    & .ns-card-n {
+      font: 690 clamp(1.15rem, 1.2vw, 1.55rem)/1.16 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase;
+    }
+    & .ns-card-act { margin-top: auto; gap: .24rem; width: 100%; }
+    & .z-ns-note { grid-column: 1 / -1; margin: 0; }
+    & .z-ns-note summary {
+      display: flex; gap: .5rem; align-items: center; cursor: pointer; color: var(--sg-sign-yellow-text);
+      min-height: 2.75rem; font-weight: 630; list-style: none;
+      & > svg { flex: none; inline-size: 1.08rem; block-size: 1.08rem; }
+      &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+      &::after { content: ''; inline-size: .45rem; block-size: .45rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+    }
+    & .z-ns-note[open] summary::after { transform: rotate(225deg); }
+    & .z-ns-note .ns-card-note { position: static !important; display: block; height: auto; width: auto; clip: auto; margin: 0; white-space: normal; line-height: 1.35; }
+    & .ns-card-act .btn { flex: 1 1 auto; min-height: 2.75rem; white-space: normal; }
+    & .ns-card-act .btn.primary:enabled { color: var(--z-ink); background: var(--z-selected); }
+    & .ns-card-act .btn:enabled:is(:hover, :focus-visible) { outline: 2px solid currentColor; outline-offset: -4px; }
+    & > .npcf {
+      inline-size: calc(100% + 1.44rem); block-size: auto; aspect-ratio: 1.35;
+      margin: -.72rem -.72rem .18rem; border-radius: 0;
+      & .npcf-img { border-radius: 0; box-shadow: none; object-position: center 31%; }
+      & .npcf-big { inset-inline: 0; top: auto; bottom: 0; inline-size: 100%; border-radius: 0; }
+      &:focus-visible { outline: 3px solid var(--sg-focus); outline-offset: -3px; z-index: 3; }
+    }
+    & > .pa-av { align-self: start; }
+  }
+  /* Keep the names aligned when some portraits in a group are missing. */
+  @media (min-width: 701px) {
+    & .ns-grid:has(.npcf) .ns-card > .pa-av {
+      display: grid; place-items: center; inline-size: calc(100% + 1.44rem); block-size: auto;
+      aspect-ratio: 1.35; margin: -.72rem -.72rem .18rem; border: 0; border-radius: 0;
+      font: 670 3rem/1 var(--sg-font-display); font-stretch: 67%;
+    }
+  }
+  @media (max-width: 700px) {
+    & .ns-exp .note { font-size: .86rem; }
+    & .ns-step .ns-who:not(:has(.ns-who-pick, .ns-who-wait)) {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.7rem), 1fr));
+      & .ns-who-card {
+        display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .36rem;
+        align-content: start; padding: .56rem;
+        & .ns-who-av { inline-size: 2rem; }
+        & .ns-who-txt { display: contents; }
+        & .ns-who-nm { align-self: center; }
+        & .ns-who-now { grid-row: 2; grid-column: 1 / -1; }
+        & .ns-who-on { grid-column: 3; grid-row: 1; align-self: center; }
+      }
+    }
+    & .ns-who-card { gap: .37rem; padding: .58rem; }
+    & .ns-who-card .ns-who-now { font-size: .88rem; }
+    & .ns-exp + .callout.danger { font-size: .9rem; }
+    & .z-ns-options > details {
+      flex: 1 1 8rem;
+      & > summary { padding: .38rem .6rem; height: 100%; gap: .4rem; }
+      & > summary :is(h3, span:not(.icon, .risk)) { flex: 1 1 5rem; min-width: 0; }
+      /* The same warning is already next to the page title and above
+         the character. Show it again when the clothes list opens. */
+      &:not([open]) > summary > .risk {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+      }
+    }
+    & .z-ns-options { align-items: stretch; }
+    & .z-ns-options > details[open] > summary { height: auto; }
+    & .ns-filters .ga-pill { flex: 1 1 auto; padding-inline: .5rem; }
+    & .ns-grid .ns-card:not(:has(> .npcf)) {
+      display: grid; align-items: start; grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "av name"; grid-template-rows: auto;
+      & .ns-card-txt { display: contents; }
+      & .ns-card-n { grid-area: name; align-self: center; }
+      /* With enlarged type the initial should only indent the name. */
+      & .ns-card-txt > :not(.ns-card-n), & .ns-card-act, & .z-ns-note {
+        grid-area: auto / 1 / auto / -1; min-inline-size: 0;
+      }
+    }
+  }
+}
+@container ns-gate (width < 15rem) {
+  :root[data-z-view=npcswap] #panel .ns-page .ns-exp .exp-switch {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    padding: .36rem .46rem; gap: .3rem;
+    & strong { grid-area: 1 / 1 / 2 / -1; font-size: 1rem; text-align: start; hyphens: auto; }
+    & .track { justify-self: end; }
+  }
+}
+@media (max-width: 380px) {
+  :root[data-z-mode=npcswap][data-z-small] .z-compact {
+    font-family: var(--sg-font-display); font-stretch: 68%; padding-inline: .5rem;
+  }
+}
+:root[data-z-mode=npcswap] #panel .ns-page :is(.ns-pick-head, #ns-who-h, .z-ns-parts legend) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
 /* Pocket items. Allow all four quantity actions to wrap without losing the previous amount. */
 :root[data-z-view="consumables"] #panel .mg3-cons .mg3-hero { padding: .85rem 0; border: 0; border-bottom: 1px solid var(--z-line); background: none; box-shadow: none; }
 :root[data-z-view="consumables"] #panel .mg3-cons .consfield .cons {

@@ -13733,12 +13733,13 @@
   // characters, other people
   const nsGroup = p => (p.custom ? 'added' : clProven(p) ? 'proven' : clPlayers(p) ? 'players' : p.fullBody ? 'whole' : clGroup(p));
   const NS_RANK = {added: -1, proven: 0, players: 1, story: 2, whole: 3, people: 4};
+  const nsNames = new Intl.Collator('en', {sensitivity: 'base'});
   const nsSort = list => [...list].sort((a, b) => NS_RANK[nsGroup(a)] - NS_RANK[nsGroup(b)]
-    || String(a.name).localeCompare(String(b.name), 'en', {sensitivity: 'base'}));
+    || nsNames.compare(a.name, b.name));
   // what a filter and a search show (a search on the name and the game's model name, accents ignored)
   function nsShown(list, f, q) {
     const words = clFold(q).split(/\s+/).filter(Boolean);
-    return nsSort(list).filter(p => nsMatch(p, f) && words.every(w => clFold(`${p.name} ${clAka(p)} ${p.model || ''}`).includes(w) || clModelHit(p.model, w)));
+    return nsSort(list.filter(p => nsMatch(p, f) && words.every(w => clFold(`${p.name} ${clAka(p)} ${p.model || ''}`).includes(w) || clModelHit(p.model, w))));
   }
   const nsCount = d => clCount(d.charLooks) + ['lucia', 'jason'].filter(w => lpOn(d.lookPiercings, w)).length + (d.mmChar?.model?.id ? 1 : 0);
   // where a look comes from, in a few words
@@ -13814,13 +13815,16 @@
       ? `<span class="pa-tile-s">${ic('check')}<span>${esc('Picked')}</span></span><button type="button" class="btn small quiet" data-act="ns-unpick" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove pick')}</button>`
       : gives.length ? gives.map(g => `<span class="pa-tile-s">${ic('check')}<span>${esc(g === 'face' ? 'Face picked' : 'Hair picked')}</span></span><button type="button" class="btn small quiet" data-act="ns-from-x" data-one="${g}" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove')}</button>`).join('') + ones
       : `<button type="button" class="btn small${st === 'untested' ? '' : ' primary'}" data-act="ns-use" data-who="${who}" data-id="${esc(p.id)}" aria-label="${esc(T('Select'))}: ${esc(p.name)}" ${on ? '' : 'disabled'}>${esc('Select')}</button>${ones}`;
+    const note = clNote(p) ? `<span class="ns-card-note">${esc(clNote(p))}</span>` : '';
+    const expand = note && document.documentElement?.dataset?.design === 'zema' && !picked && !gives.length;
     return `<li class="ns-card is-${st}${picked || gives.length ? ' is-picked' : ''}" data-nsid="${esc(p.id)}">${npcfFace(p, paAv(p.id, p.name))}
         <span class="ns-card-txt"><b class="ns-card-n" data-no-i18n>${esc(p.name)}</b>${nowId === p.id ? ` <span class="ns-card-now">${esc('Look now')}</span>` : ''}
-          <span class="ns-card-from">${nsFrom(p, who)}</span><span class="ns-card-tag">${CL_TAG[st](p)}</span>${pc}${clSkinU(p) ? `<span class="ns-card-skin">${esc(CL_SKIN)}</span>` : ''}${clNote(p) ? `<span class="ns-card-note">${esc(clNote(p))}</span>` : ''}${nsCov(p)}</span>
+          <span class="ns-card-from">${nsFrom(p, who)}</span><span class="ns-card-tag">${CL_TAG[st](p)}</span>${pc}${clSkinU(p) ? `<span class="ns-card-skin">${esc(CL_SKIN)}</span>` : ''}${expand ? '' : note}${nsCov(p)}</span>
+        ${expand ? `<details class="z-ns-note"><summary>${sign('caution')} ${esc(T('Details'))}</summary>${note}</details>` : ''}
         <span class="ns-card-act">${act}</span></li>`;
   }
   // the search, the filters (with their counts) and the cards, a page at a time; a picked look always shows, at the top
-  function nsList(s, who, list, pick, nowId, on) {
+  function nsList(s, who, list, pick, nowId, on, resultsOnly = false) {
     const W = S.wd, f = NS_FILTERS.some(([k]) => k === W.nsF) ? W.nsF : 'all', q = W.nsQ || '', lim = W.nsLimit || NS_PAGE;
     const shown = nsShown(list, f, q), total = shown.length, base = shown.slice(0, lim);
     const pk = pick?.preset && list.find(p => p.id === pick.preset), extra = pk && !base.includes(pk) ? pk : null;
@@ -13828,7 +13832,9 @@
     const on2 = [extra, ...others].filter(Boolean);
     const page = [...on2, ...base];
     const chip = ([k, label]) => `<button type="button" class="ga-pill${f === k ? ' is-on' : ''}" data-act="ns-f" data-f="${k}" data-who="${who}" aria-pressed="${f === k}"><span>${esc(label)}</span><span class="n" data-no-i18n>${nf.format(list.filter(p => nsMatch(p, k)).length)}</span></button>`;
-    const tools = `<div class="ns-tools"><div class="finder wd-tools"><span class="search">${ic('search')}<input type="search" placeholder="${esc(T('Search characters, like “Nicole” or “police”'))}" aria-label="${esc(T('Search characters'))}" value="${esc(q)}" data-ns-q data-who="${who}" autocomplete="off" spellcheck="false"></span></div>
+    const example = T('Search characters, like “Nicole” or “police”');
+    const compact = document.documentElement?.dataset?.design === 'zema' && globalThis.innerWidth < 700;
+    const tools = resultsOnly ? '' : `<div class="ns-tools"><div class="finder wd-tools"><span class="search">${ic('search')}<input type="search" placeholder="${esc(compact ? T('Search characters') : example)}" aria-label="${esc(T('Search characters'))}" value="${esc(q)}" data-ns-q data-who="${who}" autocomplete="off" spellcheck="false"></span></div>
         <div class="wd-mode-bar ns-filters" role="group" aria-label="${esc(T('Which characters'))}">${NS_FILTERS.map(chip).join('')}</div></div>`;
     const heads = {added: 'Added by you', whole: 'Whole people, with their own body', proven: 'Proven on console', players: 'Confirmed by players', story: 'Story characters', people: 'Other people'};
     let html = '', open = '';
@@ -13843,8 +13849,27 @@
     if (open) html += '</ul>';
     const empty = f === 'players' && !q.trim() ? 'No player reports yet. Looks players confirm working in the game show here.' : 'No character matches that search.';
     const more = total > lim ? `<div class="row"><button type="button" class="btn small quiet" data-act="ns-more" data-who="${who}">${esc(`Show more (${nf.format(total - lim)} left)`)}</button></div>` : '';
-    return tools + `<p class="note ns-count" role="status">${esc(`${nf.format(total)} characters`)}</p>` + npcfNote(page)
+    const results = `<p class="note ns-count" role="status">${esc(`${nf.format(total)} characters`)}</p>` + npcfNote(page)
       + (page.length ? `<div class="ns-cards" aria-label="${esc(T('Characters you can play as'))}" role="region">${html}</div>` : `<p class="note">${esc(empty)}</p>`) + more;
+    if (resultsOnly) return results;
+    return tools + (document.documentElement?.dataset?.design === 'zema' ? `<div class="z-ns-results">${results}</div>` : results);
+  }
+  // Keep the search, filters and active input alive as the list changes.
+  // A new character, save or tab owns its own view and supersedes this work.
+  let nsResultsFrame;
+  function nsRefresh(el) {
+    const area = el.closest('.ns-pick'), results = area?.querySelector('.z-ns-results');
+    const s = slotOf(S.slot), R = s && S.items[s.file]?.charLooks, who = el.dataset.who;
+    if (!results || !R?.characters?.[who] || S.tab !== 'npcswap' || !el.isConnected) return false;
+    const list = (R.presets?.[who] || []).filter(p => p.id !== 'own');
+    const pick = clEdit(draftOf(s.file).charLooks)[who];
+    results.innerHTML = nsList(s, who, list, pick, clNowOf(s, R, who)?.now, wdExp(), true);
+    for (const chip of area.querySelectorAll('[data-act="ns-f"]')) {
+      const current = chip.dataset.f === (S.wd.nsF || 'all');
+      chip.classList.toggle('is-on', current);
+      chip.setAttribute('aria-pressed', String(current));
+    }
+    return true;
   }
   // Advanced: the player model swap, Character glitches' own controls, behind the same Experimental gate
   function nsAdvanced(s, who) {
@@ -13992,8 +14017,14 @@
     const pick = clEdit(draftOf(s.file).charLooks)[who], list = (R.presets?.[who] || []).filter(p => p.id !== 'own');
     const back = clBackHtml(s, who, c, pick, on || !!pick, 'ns');
     const pierce = clPierceFixHtml(s, who, c, 'ns');   // 1.62.0 (piercebuy, GitHub #400)
+    const parts = clPartsHtml(who, list, pick, on || !!pick, c), zema = document.documentElement?.dataset?.design === 'zema';
+    const choices = zema && parts
+      ? `<details class="ns-fold z-ns-parts" data-keep="nsParts" ${S.keep.nsParts || (pick && S.keep.nsParts == null) ? 'open' : ''}>
+          <summary class="ns-fold-h"><span class="icon" aria-hidden="true">${ic('chevron-down')}</span><span>${esc(T('What to change'))}</span></summary>
+          ${parts}</details>` : parts;
+    const options = `${choices}${nsWearHtml(who, list, pick, cw?.now, on)}`;
     const pickHtml = `<section class="group ns-pick" aria-labelledby="ns-pick-h"><div class="ns-pick-head"><h3 id="ns-pick-h">${esc(who === 'jason' ? 'Who should Jason look like?' : 'Who should Lucia look like?')}</h3></div>
-        ${back}${pierce}${clPartsHtml(who, list, pick, on || !!pick, c)}${nsWearHtml(who, list, pick, cw?.now, on)}
+        ${back}${pierce}${zema ? `<div class="z-ns-options">${options}</div>` : options}
         ${list.length ? nsList(s, who, list, pick, cw?.now, on) : `<p class="note">${esc('No character looks for this body yet.')}</p>`}
         <div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p></div></section>${nsPierceHtml(s, who, pick, on)}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
     // 1.59.1: the body sliders (Character looks' own block and actions) in the play-as hub too; 1.62.0: in Body sliders,
@@ -14097,6 +14128,10 @@
       const afterPage = a === 'ns-more' && globalThis.SGZema?.beforeListPage?.(b);
       if (a === 'ns-f') { W.nsF = NS_FILTERS.some(([k]) => k === b.dataset.f) ? b.dataset.f : 'all'; W.nsLimit = NS_PAGE; }
       else W.nsLimit = (W.nsLimit || NS_PAGE) + NS_PAGE;
+      if (a === 'ns-f' && document.documentElement?.dataset?.design === 'zema') {
+        cancelAnimationFrame(nsResultsFrame);
+        if (nsRefresh(b)) return;
+      }
       wdRender(true);
       if (afterPage) afterPage();
       else $(a === 'ns-f' ? `[data-act="ns-f"][data-f="${CSS.escape(W.nsF)}"]` : '[data-act="ns-more"]')?.focus({preventScroll: true});
@@ -41376,6 +41411,13 @@
     }
     if (el.dataset?.nsQ !== undefined) {             // NPC swap's search on the name (1.59.0)
       clearTimeout(oeTimer);
+      if (el.closest('.ns-pick')?.querySelector('.z-ns-results')) {
+        S.wd.nsQ = el.value;
+        S.wd.nsLimit = NS_PAGE;
+        cancelAnimationFrame(nsResultsFrame);
+        nsResultsFrame = requestAnimationFrame(() => nsRefresh(el));
+        return;
+      }
       oeTimer = setTimeout(() => { S.wd.nsQ = el.value; S.wd.nsLimit = NS_PAGE; const pos = el.selectionStart; wdRender(true);
         const n = $('[data-ns-q]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 250);
       return;

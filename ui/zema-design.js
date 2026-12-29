@@ -846,7 +846,7 @@
         tabs.append(b);
       }
     }
-    text(h, c.tab === 'ammo' ? 'Weapons and ammo' : title);
+    text(h, c.tab === 'ammo' ? 'Weapons and ammo' : c.tab === 'npcswap' ? 'Play as' : title);
     pageTitle.append(h);
     const badge = $('.mx-head .risk, :scope > .section-head > .risk, :scope > :is(.mg3, .ns-page, .bs-view, .wd3-page, .ga3-page) > .section-head > .risk', panel);
     if (badge && !badge.querySelector('button, a')) {
@@ -2031,6 +2031,17 @@
       // restored control behind the header or footer after layout.
       const target = e.target;
       if (target.matches('.w3e-sw, .w3e-swmore')) revealOutfitColour(target);
+      if (target.matches('.ns-pick [data-ns-q], .ns-pick [data-act="ns-f"]')) {
+        requestAnimationFrame(() => {
+          if (target !== document.activeElement) return;
+          const first = target.closest('.ns-pick')?.querySelector('.z-ns-results .ns-card, .z-ns-results > .note:not(.ns-count)');
+          if (!first) return;
+          const bottom = Math.min(innerHeight, foot.getBoundingClientRect().top);
+          const need = first.getBoundingClientRect().top + 92 - bottom;
+          const space = target.getBoundingClientRect().top - 12;
+          if (space > 0 && need > 0) window.scrollBy({top: Math.min(need, space), behavior: 'instant'});
+        });
+      }
       // The preview menus open on the current preset. Translated labels
       // can reflow after focus. Scroll only the menu, keeping the model still.
       const menu = target.closest('.wdx-cam-pop, .wdx-lt-pop');
