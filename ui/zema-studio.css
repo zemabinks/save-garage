@@ -7,6 +7,25 @@
 :root[data-design="zema"] #main .st .st-panel :is(button, input, label, summary) { scroll-margin-block: .2rem; }
 :root[data-design="zema"] .st-colour-controls { display: contents; }
 :root[data-design=zema] .st :is(.z-st-heading, .z-st-keys) { display: none; }
+:root[data-design=zema] .st .st-panel {
+  & .z-st-track { display: contents; }
+  &[data-z-paged] .z-st-track {
+    display: flex; flex: 1 1 0; min-width: 0; gap: inherit;
+    overflow: auto hidden; scrollbar-width: thin; scroll-padding-inline: .5rem;
+  }
+  & .z-st-step { display: none; }
+  &[data-z-paged] .z-st-step {
+    display: grid; place-items: center; flex: none; width: 44px; min-height: 44px;
+    background: var(--shop-base, var(--sg-surface-2)); border: 1px solid var(--z-line);
+    color: var(--sg-text-1); border-radius: 0; padding: 0;
+    &:is(:hover, :focus-visible) { background: var(--z-selected); color: var(--z-ink); }
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+    & .icon { width: 1.15rem; height: 1.15rem; }
+    &:first-child .icon { transform: rotate(180deg); }
+    &:first-child:dir(rtl) .icon { transform: none; }
+    &:last-child:dir(rtl) .icon { transform: rotate(180deg); }
+  }
+}
 :root[data-design=zema] .st[data-st] .st-strip {
   & .st-car-pic {
     border: 0; background: transparent;
@@ -175,7 +194,7 @@
     & .st-rail .st-rail-b {
       min-width: fit-content; flex: none; flex-wrap: nowrap; align-self: stretch;
       min-height: max(var(--z-action-h), 3.38vh); margin: 0;
-      padding: .18rem clamp(.58rem, .76vw, 1.53rem);
+      padding: .18rem clamp(.55rem, .56vw, 1.3rem);
       transform: none; color: #eeeaf1; background: none; white-space: nowrap;
       --zg-tab: rgb(32 32 45 / 72%);
     }

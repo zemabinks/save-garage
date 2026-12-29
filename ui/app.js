@@ -23308,7 +23308,7 @@
         ${!GE.busy && (GE.fail || GE.hqFailure) ? `<button type="button" class="st-chip st-model-retry" data-act="ge-retry">${esc(T('Try again'))}</button>` : ''}
         ${toast}
       </section>
-      <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>${typeof stHqBar === 'function' ? stHqBar(s, car, 'search') : ''}${stTipsOn() ? stTips() : ''}${expNudge}
+      <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${stShopTabs(rail)}</nav>${typeof stHqBar === 'function' ? stHqBar(s, car, 'search') : ''}${stTipsOn() ? stTips() : ''}${expNudge}
         ${panel}</aside>
     </div>`;
   }
@@ -23774,6 +23774,14 @@
         <span><kbd>Q</kbd><kbd>E</kbd>${esc(T('Sections'))}</span>
         <span><kbd>F</kbd>${esc(T('Search'))}</span>
       </div>`;
+  }
+  // The workshop can have more categories than fit alongside the camera.
+  // Both renderers keep their original buttons and use the same Q/E shortcuts.
+  function stShopTabs(rail) {
+    if (document.documentElement?.dataset?.design !== 'zema') return rail;
+    const step = (by, label, key) => `<button type="button" class="z-st-step" data-z-st-step="${by}"
+      title="${esc(label)} · ${key}" aria-label="${esc(label)}" aria-keyshortcuts="${key}">${ic('chevron-right')}</button>`;
+    return `${step(-1, T('Previous'), 'Q')}<div class="z-st-track">${rail}</div>${step(1, T('Next'), 'E')}`;
   }
   // Both part catalogues use the same search bar. Derive its heading from
   // the actual tabs rather than keeping a separate list of translated names.
@@ -27227,7 +27235,7 @@
         ${GE.basic && !GE.msg ? `<p class="st-basic">${esc(T('Basic model while wheels from another vehicle are on, so they show'))}</p>` : ''}
         ${toast}
       </section>
-      <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>
+      <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${stShopTabs(rail)}</nav>
         <div class="st-gbar">${stShopHeading(ST_CATS_HQ)}<label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T(document.documentElement.dataset.design === 'zema' ? 'Search parts…' : 'Search every part of every vehicle'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button></div>
         ${panel}</aside>
       ${ST.imp ? `<div class="st-imp" data-st-imp>${stImpUi()}</div>` : stImpAsk()}

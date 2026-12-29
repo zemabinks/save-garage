@@ -180,9 +180,22 @@
   // Keep the label visible after a resize or redraw without moving focus.
   function revealStudioTab() {
     const rail = $('.st .st-rail', main);
-    if (!rail || rail.scrollWidth <= rail.clientWidth) return;
+    if (!rail || !rail.clientWidth) return;
+    const track = $('.z-st-track', rail);
+    if (track) {
+      // Measure against the whole strip, including the space the arrows
+      // will give back. Resizing must not make the arrows flicker.
+      const style = getComputedStyle(rail);
+      const full = rail.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const row = style.display === 'flex' && style.flexDirection === 'row' && style.flexWrap === 'nowrap';
+      const over = track.clientWidth ? track.scrollWidth > Math.ceil(full) : rail.scrollWidth > rail.clientWidth + 1;
+      // The editor compares the rail to fresh markup before retaining a
+      // focused search field. Keep measured layout on its parent.
+      rail.parentElement.toggleAttribute('data-z-paged', row && over);
+    }
+    const scroller = track?.clientWidth ? track : rail;
     const tab = $('.st-rail-b:focus', rail) || $('.st-rail-b.is-on', rail);
-    if (tab) revealInRail(rail, tab);
+    if (tab && scroller.scrollWidth > scroller.clientWidth) revealInRail(scroller, tab);
   }
   // Capture the route before the shop replaces the menu. A model arriving,
   // pressing the active tab again or picking a part must not replay it.
@@ -1919,6 +1932,18 @@
       }
     }
   }
+  function stepStudioTab(studio, step) {
+    const tabs = all('.st-rail .st-rail-b:enabled', studio).filter(el => el.getClientRects().length);
+    const at = tabs.findIndex(el => el.classList.contains('is-on'));
+    if (at < 0 || tabs.length < 2) return;
+    const next = tabs[(at + tabs.length + step) % tabs.length];
+    next.click();
+    const selected = $('.st .st-rail-b.is-on', main);
+    if (selected?.dataset.cat === next.dataset.cat) {
+      selected.focus({preventScroll: true});
+      revealStudioTab();
+    }
+  }
   // Keep the 3D stage, input fields, import windows and the original editor's
   // own controls in charge of their keys. Navigation never selects a part.
   function shopKeys(e) {
@@ -1937,17 +1962,8 @@
     }
     if (key === 'q' || key === 'e') {
       if (e.repeat) return;
-      const tabs = all('.st-rail .st-rail-b:enabled', studio).filter(el => el.getClientRects().length);
-      const at = tabs.findIndex(el => el.classList.contains('is-on'));
-      if (at < 0 || tabs.length < 2) return;
       e.preventDefault();
-      const next = tabs[(at + tabs.length + (key === 'e' ? 1 : -1)) % tabs.length];
-      next.click();
-      const selected = $('.st .st-rail-b.is-on', main);
-      if (selected?.dataset.cat === next.dataset.cat) {
-        selected.focus({preventScroll: true});
-        revealStudioTab();
-      }
+      stepStudioTab(studio, key === 'e' ? 1 : -1);
       return;
     }
     if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
@@ -2068,6 +2084,11 @@
     // wait keyboard-visible in place. A Tab away cancels focus restoration.
     main.addEventListener('click', e => {
       if (!enabled()) return;
+      const step = e.target.closest?.('[data-z-st-step]');
+      if (step) {
+        stepStudioTab(step.closest('.st'), Number(step.dataset.zStStep));
+        return;
+      }
       if (!reduceMotion.matches && root.dataset.zView === 'garage') {
         const jump = e.target.closest?.('.st-rail-b, .st-row[data-act], .st-back, .mm-tab');
         if (jump) shopTransition(jump);

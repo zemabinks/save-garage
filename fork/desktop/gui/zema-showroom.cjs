@@ -141,6 +141,12 @@ module.exports = async function check(start, browser, base) {
   assert.equal(await activeCategory.getAttribute('data-cat'), 'lights');
   await page.keyboard.press('q');
   assert.equal(await activeCategory.getAttribute('data-cat'), 'body');
+  const step = by => page.locator(`.st .st-rail [data-z-st-step="${by}"]`);
+  await step(1).click();
+  assert.equal(await activeCategory.getAttribute('data-cat'), 'lights');
+  await step(-1).click();
+  assert.equal(await activeCategory.getAttribute('data-cat'), 'body');
+  assert(await activeCategory.evaluate(tab => tab === document.activeElement));
   await page.keyboard.press('f');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'st-gq');
   await page.keyboard.press('q');
@@ -308,8 +314,12 @@ module.exports = async function check(start, browser, base) {
   await search.fill('rim');
   await page.click('.st [data-act=st-gclose]');
   assert.equal(await search.inputValue(), 'rim');
+  const field = await search.elementHandle();
   await search.fill('bumper');
   assert.equal(await search.inputValue(), 'bumper');
+  assert(await field.evaluate(el => el.isConnected && el === document.activeElement),
+    'Reopening a part search should retain the original input and selection');
+  await field.dispose();
   assert.equal(await search.evaluate(el => el === document.activeElement), true);
   await search.fill('');
   await page.click('.st [data-act=st-chopen][data-cat="1234"]');
