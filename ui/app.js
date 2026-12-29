@@ -9083,14 +9083,22 @@
     // a family's favourite colour, the newest (in Favourites: of those this list holds)
     const favOf = xs => xs.filter(y => favAt.has(y.id) && !y.other && (!W3E.fav || itemSet.has(y))).sort((p, q) => favAt.get(p.id) - favAt.get(q.id))[0];
     const others = new Set(all.filter(x => x.other).map(x => x.id));
-    const fine = id => !others.has(id) && ok(id) && !['no', 'untested'].includes(w3eStatus(c, who, id, [...worn], allow).k);
+    // Eligibility depends on the current outfit and platform. Reuse it for the
+    // family ranking and its swatches only until this render is finished.
+    const currentIds = [...worn], checked = new Map();
+    const status = id => {
+      if (!checked.has(id)) checked.set(id, w3eStatus(c, who, id, currentIds, allow));
+      return checked.get(id);
+    };
+    const fine = id => !others.has(id) && ok(id) && !['no', 'untested'].includes(status(id).k);
     const best = xs => xs.filter(y => score.has(y)).sort((p, q) => score.get(q) - score.get(p))[0];
     const tiles = [...by.values()].map(xs => ({xs, x: xs.find(y => worn.has(y.id)) || (W3E.fav && favOf(xs)) || (words.length && best(xs)) || favOf(xs) || xs.find(y => fine(y.id)) || xs[0],
       sc: Math.max(0, ...xs.map(y => score.get(y) || 0)), hits: xs.filter(y => itemSet.has(y)).length, fav: favAt.get(favOf(xs)?.id) ?? 1e9}));
     // the order: worn first, then the pieces with a 3D model, then what saves, then the best match and the name, worked out
     // when the list changes (another character, outfit, category or search); trying clothes on keeps it, so a tile never
     // jumps from under the pointer
-    const rank = k => (k.xs.some(y => worn.has(y.id)) ? 0 : 4) + (words.length && !m.full(k.sc) ? 16 : 0) + (k.x.other ? 8 : 0) + (m3 && k.x.model[0] === 'i' ? 2 : 0) + (k.xs.some(y => fine(y.id)) ? 0 : 1);
+    const rank = k => k.rank ??= (k.xs.some(y => worn.has(y.id)) ? 0 : 4) + (words.length && !m.full(k.sc) ? 16 : 0)
+      + (k.x.other ? 8 : 0) + (m3 && k.x.model[0] === 'i' ? 2 : 0) + (k.xs.some(y => fine(y.id)) ? 0 : 1);
     // Favourites: the newest first (after the matches of every word, when searching)
     const byRank = W3E.fav ? (a, b) => (words.length ? !m.full(a.sc) - !m.full(b.sc) : 0) || a.fav - b.fav || a.x.name.localeCompare(b.x.name)
       : (a, b) => rank(a) - rank(b) || b.sc - a.sc || a.x.name.localeCompare(b.x.name);
@@ -9106,15 +9114,15 @@
       return `<button type="button" class="w3e-catb${on ? ' is-on' : ''}${n ? '' : ' is-none'}${w ? ' wd3-has' : ''}" data-act="w3e-cat" data-k="${k}" aria-pressed="${on}">${pic}<span>${esc(l)}</span>${count(n)}${k !== 'all' && wornIn(k) ? `<span class="w3e-dot" title="${esc(T('Something worn is in here'))}"></span>` : ''}</button>`; };
     const subN = k => tilesOf(hits.filter(x => inCat(x) && (k === 'all' || x.sub === k)));
     const tile = k => {
-      const x = k.x, on = k.xs.filter(y => worn.has(y.id)), w = on.length > 0, st = x.other ? {k: 'ok'} : w3eStatus(c, who, (on[0] || x).id, [...worn], allow);
+      const x = k.x, on = k.xs.filter(y => worn.has(y.id)), w = on.length > 0, st = x.other ? {k: 'ok'} : status((on[0] || x).id);
       if (x.other) return w3eOtherTile(k, x);
       const off = q => q.k === 'no' || q.k === 'untested';
-      const bad = off(st) && (w || !k.xs.some(y => !off(w3eStatus(c, who, y.id, [...worn], allow))));
+      const bad = off(st) && (w || !k.xs.some(y => !off(status(y.id))));
       const gf = x.model[0] === 'f' ? gg3Of(x.id)?.fam : null, name = gf ? gg3Name(gf, x.name) : x.name;
       // each colour's words: the game's colour name (or the colour word), else its own name; an estimated one says so
       const cname = y => gg3ColourLabel(y.id) || (y.name !== name ? y.name : '') || w3eTag(y.tag);
       const open = W3E.open.has(x.model), max = open ? 60 : 9, swx = k.xs.length > 1 ? k.xs : [];
-      const sw = swx.length ? `<span class="w3e-sws gg3-sws" role="group" aria-label="${esc(`${T('Colours')}: ${name}`)}">${swx.slice(0, max).map(y => { const yon = worn.has(y.id), lab = cname(y) || y.name, nope = ['no', 'untested'].includes(w3eStatus(c, who, y.id, [...worn], allow).k);
+      const sw = swx.length ? `<span class="w3e-sws gg3-sws" role="group" aria-label="${esc(`${T('Colours')}: ${name}`)}">${swx.slice(0, max).map(y => { const yon = worn.has(y.id), lab = cname(y) || y.name, nope = ['no', 'untested'].includes(status(y.id).k);
           return `<button type="button" class="w3e-sw gg3-sw${yon ? ' is-on' : ''}${nope ? ' is-x' : ''}${words.length && score.has(y) && !k.xs.every(z => score.has(z)) ? ' gg3-hit' : ''}${y.id === x.id ? ' is-cur' : ''}" style="--sw: ${esc(gg3Rgb(y.id, y))}" data-act="${yon ? 'oe-remove' : 'w3d-wear'}" data-id="${y.id}" data-gg3-pic="${esc(w3eThumb(who, y.id))}" data-gg3-name="${esc(lab)}" aria-pressed="${yon}" title="${esc(lab)}" aria-label="${esc(`${T(yon ? 'Remove' : 'Try on')} ${name}, ${lab}${nope ? ', ' + T('can’t be saved yet') : ''}`)}" ${readOnly ? 'disabled' : ''}></button>`; }).join('')}${swx.length > max ? `<button type="button" class="w3e-swmore gg3-more" data-act="w3e-colours" data-k="${esc(x.model)}" aria-label="${esc(`${T('Show all colours')}: ${name}`)}">+${nf.format(swx.length - max)}</button>` : ''}</span>` : '';
       const sub = (swx.length ? T(`${nf.format(swx.length)} colours`) : m3 && x.model[0] === 'i' ? `${T(w3eKindName(who, x.id))}, ${T('no 3D preview')}` : cname(x) || T(w3eKindName(who, x.id)))
         + (x.similar ? `, ${T('similar model')}` : '');
