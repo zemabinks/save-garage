@@ -48,7 +48,8 @@
 @media (forced-colors: active) { #z-welcome .z-intro-art { display: none; } }
 
 #cv-dialog .z-choice { cursor: pointer; }
-.z-st-facts { display: none; }
+/* The layout sheets are disabled when the editor uses Default. */
+.z-st-facts, .ffd .find-guide { display: none; }
 .z-choice input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--sg-text-accent); }
 .z-sample {
   width: 2.85rem; height: 1rem; transform: skew(-10deg);
@@ -749,9 +750,9 @@
 :root[data-z-small] .z-tabs { margin-top: .65rem; }
 :root[data-z-small] .z-tab { min-height: 2.65rem; font-size: 1.09rem; }
 :root[data-z-small] .z-caption, :root[data-z-small] .z-foot kbd { display: none; }
-:root[data-z-small] .z-foot { gap: .85rem; }
+:root[data-z-small] .z-foot { gap: .85rem; flex-wrap: wrap; row-gap: 0; }
 :root[data-z-small] .z-position { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:root[data-z-small] .z-foot button { min-height: 2.75rem; padding: 0; }
+:root[data-z-small] .z-foot button { min-width: 44px; min-height: max(44px, 2.75rem); padding: 0; }
 :root[data-z-small][data-z-view="overview"] .z-foot button { min-height: 2.75rem; }
 :root[data-z-tiny][data-z-small] .z-head {
   grid-template-columns: minmax(0, 1fr); grid-template-areas: "parent" "title" "balances" "options" "tabs";
@@ -762,7 +763,10 @@
 :root[data-z-tiny][data-z-small] .z-balances div { gap: .35rem; }
 :root[data-z-tiny][data-z-small] .z-balances span { font-size: .86rem; }
 :root[data-z-tiny][data-z-small] .z-foot { gap: .5rem; min-height: 2.3rem; }
-:root[data-z-tiny][data-z-small] .z-foot button { min-height: 2.25rem; font-size: 1rem; line-height: 1.05; white-space: normal; }
+:root[data-z-tiny][data-z-small] .z-foot button {
+  min-height: 44px; font-size: 1rem; line-height: 1.05; white-space: normal;
+  overflow-wrap: normal; hyphens: manual; max-width: 100%;
+}
 :root[data-z-tiny][data-z-small]:not([data-z-menu]) #cv-pill { font-size: .92rem; }
 :root[data-z-small]:not([data-z-menu]) #mast { max-width: 38%; }
 :root[data-z-tiny][data-z-small] :is(.z-options button, .z-tab) { overflow-wrap: anywhere; }
@@ -785,11 +789,21 @@
 :root[data-z-narrow][data-z-view] .z-foot {
   gap: 0 .25rem; justify-content: space-evenly; min-height: 44px;
 }
-:root[data-z-narrow][data-z-view] .z-foot .z-info {
+:root[data-z-narrow][data-z-view] .z-foot .z-info,
+:root[data-z-small][data-z-tiny] .z-foot:has(.z-other-save:not([hidden]), .z-close-file:not([hidden])) .z-info {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 }
+/* A loaded save adds file actions to the shortcut row. Let the longer
+   labels wrap within the row before pushing Menu onto a line of its own. */
+:root[data-z-small][data-z-tiny][data-z-view] .z-foot:has(.z-other-save:not([hidden]), .z-close-file:not([hidden])) {
+  justify-content: space-evenly; column-gap: .22rem;
+  & :is(.z-other-save, .z-close-file) { text-wrap: balance; }
+}
+:root[data-z-small][data-z-tiny]:not([data-z-narrow]) .z-foot :is(.z-other-save, .z-close-file) {
+  max-inline-size: max(6rem, 25vw); overflow-wrap: anywhere;
+}
 :root[data-z-narrow][data-z-view][data-z-small] .z-foot button {
-  min-width: 44px; min-height: 44px; font-size: .85rem;
+  min-width: 44px; flex-shrink: 0; min-height: 44px; font-size: .85rem;
   padding-block: .14rem; overflow-wrap: anywhere;
 }
 /* Keep the two rows balanced even with enlarged labels. */

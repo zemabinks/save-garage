@@ -37501,6 +37501,7 @@
       findDlg.className = 'ffd'; findDlg.id = 'find-dialog'; findDlg.setAttribute('aria-labelledby', 'find-h'); findDlg.setAttribute('aria-modal', 'true');
       findDlg.innerHTML = `<section class="find-box" aria-labelledby="find-h"><div class="find-head"><h2 class="vh" id="find-h">Find a feature</h2>
           <label class="find-field">${ic('search')}<span class="vh">Find a feature</span><input type="search" id="find-q" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="find-list" placeholder="Find a feature: money, underglow, VIctory, firewall…" autocomplete="off" spellcheck="false"></label>
+          <button type="button" class="btn small quiet find-guide" aria-expanded="false" aria-controls="find-hint">Help</button>
           <button type="button" class="btn small quiet find-x" data-find-close>Close</button></div>
         <p class="find-hint" id="find-hint"><span>Every option of Save Garage is here, even the ones under a fold or in another step.</span> <span>Paste a car code, an outfit code or an item hash to see where it goes.</span></p>
         <ul class="find-list" id="find-list" role="listbox" aria-label="Results" aria-describedby="find-hint"></ul>
@@ -37512,6 +37513,20 @@
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); findSel = (findSel + (e.key === 'ArrowDown' ? 1 : -1) + findList.length) % Math.max(1, findList.length); findMark(); }
         else if (e.key === 'Enter') { e.preventDefault(); if (findList[findSel]) findPick(findList[findSel]); }
       });
+      const guide = $('.find-guide', findDlg);
+      const hint = $('#find-hint', findDlg);
+      function showGuide(open) {
+        guide.setAttribute('aria-expanded', String(open));
+        if (open) {
+          hint.tabIndex = 0;
+          hint.scrollTop = 0;
+        } else hint.removeAttribute('tabindex');
+      }
+      guide.addEventListener('click', () => {
+        showGuide(guide.getAttribute('aria-expanded') !== 'true');
+        findMark();
+      });
+      findDlg.addEventListener('close', () => showGuide(false));
       findDlg.addEventListener('click', e => {
         if (e.target === findDlg || e.target.closest('[data-find-close]')) { findDlg.close(); return; }
         const li = e.target.closest('[data-find-i]');
@@ -38125,6 +38140,9 @@
     if (!S.state?.update) return;
     updOnItsOwn = !!onItsOwn; S.updErr = null;
     updFrom = from || (document.activeElement !== document.body ? document.activeElement : null);
+    // The check result can replace the menu commands while the dialog is open.
+    const origin = updFrom?.closest('#update-actions');
+    const sourceAction = origin && updFrom.dataset.act;
     const d = updDlg = document.createElement('dialog');
     d.className = 'dialog upd-dlg'; d.id = 'update-dlg';
     d.setAttribute('aria-labelledby', 'upd-title');
@@ -38138,6 +38156,10 @@
       updFrom = null; updDlg = null; S.updErr = null;
       d.remove();
       if (back?.isConnected) back.focus({preventScroll: true});
+      else if (sourceAction && document.documentElement.dataset.design === 'zema' && document.activeElement === document.body) {
+        const replacement = origin.querySelector(`[data-act="${CSS.escape(sourceAction)}"]:enabled`);
+        (replacement || $('#update-pill'))?.focus();
+      }
     });
     d.addEventListener('cancel', e => { if (S.restarting) e.preventDefault(); });   // Escape closes it, except while it restarts
     d.addEventListener('click', e => { if (e.target === d && !S.restarting) d.close(); });
@@ -39672,10 +39694,21 @@
     }
     if (a === 'update-auto') {                  // saved in data/config.json as autoUpdate
       if (S.updAuto != null) { b.checked = S.updAuto; return; }
+      const returnTo = document.documentElement.dataset.design === 'zema' && document.activeElement === b
+        && b.closest('#update-actions, #update-dlg');
       S.updAuto = b.checked;
       b.disabled = true;
       const save = previewChecks ? previewChecks.change(S.updAuto) : changeUpdateChecks(S.updAuto);
-      save.catch(e => problemToast(e, {title: PB_SETTING})).finally(() => { S.updAuto = null; renderUpdate(); });
+      save.catch(e => problemToast(e, {title: PB_SETTING})).finally(() => {
+        S.updAuto = null;
+        renderUpdate();
+        // Disabling a focused switch clears keyboard focus. Let any later
+        // navigation win, including dismissal of the dialog or menu.
+        if (returnTo?.isConnected && document.activeElement === document.body) {
+          const toggle = returnTo.querySelector('[data-act="update-auto"]:enabled');
+          if (toggle?.getClientRects().length) toggle.focus();
+        }
+      });
       return;
     }
     if (a === 'tip' || a === 'vip' || a === 'roles') {   // a link to savegarage.dev (a tip, VIP, or a custom role): it opens in the browser as it is

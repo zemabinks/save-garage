@@ -86,14 +86,55 @@
 :root[data-z-menu] #mast #route { width: auto; margin-block: .65rem; padding: .55rem 0; border-block: 1px solid var(--z-line); }
 :root[data-z-menu] #mast #route .steps { gap: .25rem .1rem; justify-content: flex-start; }
 :root[data-z-menu] #mast #route .steps > li { flex: 0 1 auto; }
-:root[data-z-menu] #mast #route .step { padding: .35rem .7rem; font-size: 1rem; min-height: 2.2rem; }
-:root[data-z-menu] #mast #status { justify-content: start; margin-block: .12rem .45rem; }
+:root[data-z-menu] #mast #route .step { padding: .35rem .7rem; font-size: 1rem; min-height: max(44px, 2.2rem); }
+/* The standard header is a row. Its 100% mobile status basis would
+   consume a whole extra screen inside this vertical menu. */
+:root[data-z-menu] #mast #status {
+  order: 0; flex: none; justify-content: start; margin: .12rem 0 .45rem;
+}
+:root[data-z-menu] #mast :is(.nav-top, .nav-bottom) { flex: none; }
+:root[data-z-menu] #mast .nav-prefs .lang #lang { min-block-size: max(44px, 2.15rem); }
+:root[data-z-menu] #mast .nav-foot #update {
+  display: grid; width: 100%; gap: .55rem;
+  grid-template-columns: minmax(0, 1fr); justify-items: stretch;
+}
+:root[data-z-menu] #mast #update-status { justify-content: start; font-size: .92rem; }
+:root[data-z-menu] #mast #update-actions {
+  display: flex; width: 100%; gap: 0; align-items: stretch; flex-direction: column;
+  & > :is(button, .link, .toggle) {
+    display: flex; align-items: center; justify-content: start;
+    min-width: 0; max-width: 100%; min-height: max(44px, 2.5rem); margin: 0;
+    padding: .45rem .7rem; text-decoration: none; text-align: start;
+    white-space: normal; overflow-wrap: anywhere; font-size: 1rem; line-height: 1.28;
+    border-radius: 0; border-block-end: 1px solid var(--z-line);
+  }
+  & .toggle .track { flex: none; transform: none; margin: 0; }
+  & .link:is(:hover, :focus-visible), & .toggle:focus-within {
+    color: var(--z-ink); background: var(--z-menu-hilite);
+  }
+}
+:root[data-design=zema][data-z-menu] #mast {
+  container: z-pause / inline-size;
+  padding-block-end: 0; scroll-padding-block-end: max(64px, 4rem);
+}
+@container z-pause (max-width: 17rem) {
+  :root[data-z-menu] #mast .z-close kbd,
+  :root[data-z-menu] #mast .brand .development-label img,
+  :root[data-z-menu] #mast #find-pill .find-kbd,
+  :root[data-z-menu] #mast .nav-prefs .lang .icon { display: none; }
+  :root[data-z-menu] #mast .brand strong { font-size: 1.25rem; }
+  :root[data-z-menu] #mast .brand { margin-block-end: .65rem; }
+  :root[data-z-menu] #mast .nav-prefs .lang { padding-inline: 0; }
+  :root[data-z-menu] #mast #find-pill { padding-inline: .35rem; }
+  :root[data-design=zema][data-z-menu] #mast .z-close { justify-content: center; padding: .38rem .2rem; }
+}
 :root[data-z-menu] #mast #status:empty { display: none; }
 :root[data-z-menu] #mast .nav-foot { margin-block: .4rem; gap: .6rem; }
 :root[data-z-menu] #mast .nav-foot > * { align-self: start; text-align: start; }
 :root[data-z-menu] #mast .z-close {
   flex: none; display: flex; justify-content: space-between; width: 100%; margin-top: auto; padding: .7rem;
-  background: transparent; border-top: 1px solid var(--z-line); color: var(--sg-text-1);
+  position: sticky; bottom: 0; z-index: 3; min-height: 44px;
+  background: var(--sg-bg); border-top: 1px solid var(--z-line); color: var(--sg-text-1);
 }
 :root[data-z-menu] #mast .z-close:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
 @media (max-height: 49rem) {
@@ -894,10 +935,13 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   }
 }
 :root[data-design=zema] dialog#fork-feedback {
+  & .feedback-head .btn.small { flex: none; min-width: 44px; min-height: 44px; }
   & .feedback-links { grid-template-columns: 1fr; }
   & .feedback-details { padding: .9rem; border-radius: 0; background: var(--z-rail-bg); }
   & .feedback-foot { flex-wrap: wrap; }
+  & .feedback-foot a { display: inline-flex; min-height: 44px; align-items: center; }
 }
+:root[data-design=zema] #update-dlg .upd-all { min-height: 44px; overflow-wrap: anywhere; }
 :root[data-design=zema] dialog.cm-dialog {
   & .cm-details { border-block: 1px solid var(--z-line); padding-block: .7rem; }
   & .cm-provider { border: 0; border-radius: 0; background: var(--z-rail-bg); }
@@ -938,6 +982,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & :is(input[type=checkbox],input[type=radio]) { accent-color: var(--sg-text-accent); }
 }
 :root[data-design="zema"] .ffd {
+  container: z-find / inline-size;
   width: min(52rem, 100vw - 1.5rem); max-height: min(47rem, 88dvh);
   margin: 6dvh auto auto; --z-find-rule: 1px solid var(--z-line);
 }
@@ -950,6 +995,52 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   background: var(--z-menu-hilite); color: var(--z-ink); box-shadow: none;
 }
 :root[data-design="zema"] .ffd [aria-selected="true"] :is(.icon,.fo-w,.fo-d) { color: inherit; }
+:root[data-design="zema"] .ffd {
+  & .find-field input { min-width: 0; text-overflow: ellipsis; }
+  & .find-head button { min-height: 44px; min-width: 44px; }
+  & .find-list :is(.fo-t, .fo-w, .fo-d, .find-none) { overflow-wrap: anywhere; }
+}
+@media (max-width: 38rem), (max-height: 30rem) {
+  :root[data-design=zema] .ffd {
+    margin: 0 auto; max-width: 100%; width: min(52rem, 100vw);
+    height: 100dvh; max-height: 100dvh;
+  }
+}
+/* Keep the search and results reachable together with translated, scaled
+   text. The same description stays associated with the listbox. */
+@container z-find (max-width: 24.5rem) {
+  :root[data-design=zema] #find-dialog .find-head {
+    flex-wrap: wrap; gap: .2rem .4rem; padding: .45rem .4rem .1rem;
+    & .find-field { flex: 1 0 100%; }
+    & input { padding: .38rem .5rem; min-height: max(44px, 2.15rem); font-size: 1rem; }
+    & .find-field .icon { display: none; }
+    & button {
+      display: inline-flex; flex: 1 1 auto; padding: .28rem .22rem;
+      white-space: normal; overflow-wrap: anywhere; max-width: 100%;
+    }
+    & .find-guide[aria-expanded=true] { background: var(--z-menu-hilite); color: var(--z-ink); }
+  }
+  :root[data-design=zema] #find-dialog .find-box {
+    grid-template-columns: minmax(0, 1fr);
+    &:has(.find-guide[aria-expanded=false]) .find-hint { display: none; }
+    & .find-hint {
+      max-height: 30dvh; padding: .4rem; overflow: auto; overflow-wrap: anywhere;
+      overscroll-behavior: contain; border-block-end: 1px solid var(--z-line);
+      color: var(--sg-text-1); background: var(--z-panel);
+      &:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+    }
+    & .find-list { grid-row: 3; margin-top: .2rem; padding: 0 .4rem .4rem; }
+    & .find-list :is([role=option], .find-none) { padding: .4rem; }
+    & :is(.fo-w, .fo-d) { padding-inline-start: 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-design=zema] .ffd .find-hint { animation: z-reveal 140ms ease-out; }
+  }
+}
+
+@container z-find (max-width: 14rem) {
+  :root[data-design=zema] .ffd .fo-t > .icon { display: none; }
+}
 
 /* The offline character shelf and the creation library share the Save
    menu's backdrop. Keep important descriptions next to disabled choices. */
