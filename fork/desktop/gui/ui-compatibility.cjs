@@ -340,6 +340,24 @@ async function unavailableMap(browser, base, zema) {
   await reachable(page.locator('.tp-custom summary').first());
   await page.keyboard.press('Enter');
   await reachable(page.locator('#tp-x'));
+  if (zema) {
+    // Even when the 3D panel fails, a typed coordinate should still
+    // explain the accepted range and clear the hint after correction.
+    for (const axis of ['x', 'y', 'z']) {
+      const field = page.locator('#tp-' + axis);
+      const [min, max] = await field.evaluate(el => [el.min, el.max]);
+      await field.fill(String(Number(max) + 1));
+      assert(await field.evaluate(el => {
+        const msg = document.getElementById(el.getAttribute('aria-describedby'));
+        return el.getAttribute('aria-invalid') === 'true' && msg?.getClientRects().length &&
+          msg.textContent.includes(el.min) && msg.textContent.includes(el.max);
+      }), 'Missing visible limits for ' + axis);
+      await field.fill(min);
+      assert.equal(await field.getAttribute('aria-invalid'), 'false');
+      assert.equal(await field.getAttribute('aria-describedby'), null);
+      await field.clear();
+    }
+  }
   await finish();
 }
 

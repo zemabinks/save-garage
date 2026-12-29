@@ -764,7 +764,10 @@
   position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 :root[data-z-narrow]:not([data-z-menu]) #mast #cv-pill { width: 2.25rem; min-height: 2.25rem; padding-inline: .38rem; }
-:root[data-z-small][data-z-narrow] .z-parent { max-width: calc(100% - 2.9rem); }
+:root[data-z-small][data-z-narrow] .z-parent {
+  max-width: calc(100% - 2.65rem); gap: .28rem;
+  font-size: clamp(.98rem, 9.5vw, 1.125rem); hyphens: auto;
+}
 :root[data-z-narrow] #panel :is(.bs-code, .cl-sl-share, .cl-sl-code, .pp3-sgroup h3, .pp3-sgroup h4) {
   min-width: 0; max-width: 100%; overflow-wrap: anywhere;
 }

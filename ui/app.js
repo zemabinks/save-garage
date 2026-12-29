@@ -34938,6 +34938,11 @@
   async function tpMount() {
     const host = $('[data-tpm-host]');
     if (!host) return;
+    // The map and its ground data can arrive after someone started typing.
+    // Restore range hints from the drawn fields without applying a position.
+    if (document.documentElement.dataset.design === 'zema') {
+      for (const inp of $$('.tp-custom [data-tp]:invalid', main)) tpRangeHint(inp);
+    }
     // the ground grid (the marker's heights) loads by itself; the tab is drawn again when it is here
     if (!S.tpDataP) {
       S.tpDataP = import('./teleport-map.js').then(async m => { S.tpData = {m, d: await m.loadData('map/')}; return S.tpData.d; })
@@ -35008,6 +35013,12 @@
     S.tpMap?.centre?.(x.x, x.y, 2500);
     tpRedraw(s.file, true);
   }
+  function tpRangeHint(inp) {
+    const invalid = String(!inp.validity.valid);
+    if (inp.getAttribute('aria-invalid') === invalid) return;
+    inp.setAttribute('aria-invalid', invalid);
+    pp3Check(inp);
+  }
   // the custom position's three fields: all valid and on walkable ground, it is the choice; anything else clears a
   // custom choice
   function onTeleport(el) {
@@ -35019,7 +35030,8 @@
       const inp = box.querySelector(`[data-tp="${a}"]`), n = Number(inp.value), lo = P.bounds[a][0], hi = P.bounds[a][1];
       const good = inp.value.trim() !== '' && Number.isFinite(n) && n >= lo && n <= hi;
       raw[a] = inp.value;
-      inp.setAttribute('aria-invalid', good || inp.value.trim() === '' ? 'false' : 'true');
+      if (document.documentElement.dataset.design === 'zema') tpRangeHint(inp);
+      else inp.setAttribute('aria-invalid', good || inp.value.trim() === '' ? 'false' : 'true');
       if (good) v[a] = n; else ok = false;
     }
     st.raw = raw;

@@ -419,14 +419,14 @@
     background: var(--z-panel); overflow-wrap: anywhere;
   }
   & .ms-band {
-    min-height: calc(var(--ms-caption) + .75rem); height: auto;
+    /* Reserve the picture before the optional art loads, even if it fails. */
+    width: 100%; aspect-ratio: 16 / 9; height: auto;
+    min-height: calc(var(--ms-caption) + 2.5rem);
     background: linear-gradient(110deg, var(--sg-surface-2), var(--sg-surface-3));
   }
   & .ms-card.is-done .ms-band:not(.has-pic) {
-    min-height: calc(var(--ms-caption) + 2.5rem);
     background: var(--z-scene, url("art/place-port-gellhorn-1600.webp")) center 56% / cover;
   }
-  & .ms-band.has-pic { width: 100%; aspect-ratio: 16 / 9; }
   & .ms-card .ms-band .ms-band-n {
     z-index: 1; bottom: 0; inset-inline-end: .88rem; line-height: var(--ms-caption);
     font-size: 1.5rem; color: var(--sg-text-2); -webkit-text-stroke: 0; filter: none;
@@ -449,7 +449,7 @@
   & .ms-pill.is-next { padding: .15rem .52rem; }
   & .ms-meta, & .ms-time { min-width: 0; flex-wrap: wrap; }
   & .ms-bio { flex-basis: 100%; font-size: .94rem; line-height: 1.48; }
-  & .ms-more { min-height: 2.5rem; scroll-margin-block: .4rem; }
+  & .ms-card-b .ms-more { min-height: max(44px, var(--z-action-h)); min-width: 44px; scroll-margin-block: .4rem; }
   & .ms-empty {
     text-align: start; border: 0; border-radius: 0;
     border-block-start: 1px solid var(--z-line); padding: 1.35rem 0;
@@ -468,7 +468,10 @@
     background: var(--z-settings-palms, none) right bottom / auto 100% no-repeat,
       linear-gradient(110deg, #332440, #614365);
   }
-  & .ms-card.is-next .ms-band { background: linear-gradient(115deg, #bc6488, #572d50); }
+  & .ms-card.is-next .ms-band {
+    background: var(--z-settings-palms, none) right bottom / auto 100% no-repeat,
+      linear-gradient(115deg, #bc6488, #572d50);
+  }
   & .ms-card.is-next .ms-band-n { color: #ffaccb; }
 }
 :root[data-z-view="missions"] .ms-card:nth-child(6n+1) { --z-scene: url("art/place-leonida-keys-1600.webp"); }

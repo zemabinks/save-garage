@@ -507,6 +507,14 @@
 :root[data-z-view="teleport"] .tp-page :is(.tp-spot[aria-pressed="true"],.tp-level input:checked + span) { color: var(--z-ink); background: var(--z-selected); }
 :root[data-z-view="teleport"] .tp-spot[aria-pressed="true"] small { color: inherit; }
 :root[data-z-view="teleport"] .tp-custom :is(.inputs,.cell,.with-unit,input,.btn) { min-width: 0; max-width: 100%; white-space: normal; }
+:root[data-z-view="teleport"] .tp-custom {
+  & .field .inputs { align-items: flex-start; }
+  & .cell.narrow { width: min(100%, 7.5rem); }
+  & .pp3-bad { color: var(--sg-text-1); font-size: .88rem; line-height: 1.35; overflow-wrap: anywhere; }
+  & .btn[data-act="tp-fill"] { overflow-wrap: anywhere; min-height: max(44px, var(--z-action-h)); }
+  & .btn[data-act="tp-fill"]::after { inset: 0; }
+  & .field:has([data-tp]:invalid) [data-tp-help] { visibility: hidden; }
+}
 :root[data-design="zema"] .lm3 :focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 1px; }
 :root[data-design="zema"] .lm3 button:focus-visible,
 :root[data-z-view="teleport"] .tp-page :is(.tp-spot:focus-visible,.tp-level input:focus-visible + span) { outline: 2px solid currentColor; outline-offset: -3px; }

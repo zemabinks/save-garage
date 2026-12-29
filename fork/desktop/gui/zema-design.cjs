@@ -272,6 +272,9 @@ async function run(base) {
           'Filtering a chapter should keep the original input and keyboard focus');
         await page.click('[data-ms-act=clear]');
         await page.waitForSelector('.ms-grid');
+        const band = await page.locator('.ms-band').first().boundingBox();
+        assert(band && band.height >= band.width * .55,
+          'Mission artwork must have room before any optional pictures arrive');
         assert(await search.evaluate(el => el === document.activeElement && !el.value));
         await page.click('.z-back');
         await page.waitForSelector(picked + '[data-z-key=progress]');
