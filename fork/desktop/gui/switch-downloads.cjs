@@ -149,5 +149,10 @@ module.exports = async function switchDownloads(browser, local) {
     assert.equal(await money.inputValue(), xboxDraft);
     assert.equal(transfers, 1);
     assert.deepEqual(errors, []);
-  } finally { await page.close(); }
+  } finally {
+    // A final state poll can still be reading the example when the checks
+    // complete. Let its route finish before closing the response's context.
+    await page.unrouteAll({behavior:'wait'});
+    await page.close();
+  }
 };
