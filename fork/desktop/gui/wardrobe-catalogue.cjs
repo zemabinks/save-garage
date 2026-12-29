@@ -321,6 +321,34 @@ const base = 'http://127.0.0.1:8123';
     assert(await page.evaluate(()=>window.undoChoice()));
     assert.equal(await page.evaluate(()=>window.chosenColour()),'00000001');
     await page.evaluate(()=>window.disposeBuilder());
+    // At tablet width the closed catalogue sits beside the stage. It must not extend the page, including in RTL.
+    await page.setViewportSize({width:960,height:820});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.addStyleTag({url:base+'/wardrobe/shell.css'});
+    await page.addStyleTag({url:base+'/wardrobe/viewer.css'});
+    await page.evaluate(()=>{
+      const root=document.documentElement;
+      delete root.dataset.design;
+      delete root.dataset.zOutfit;
+      root.style.removeProperty('font-size');
+      document.body.innerHTML='<div class="wdx"><div class="wdx-shell" data-wdx-layout="tablet">'+
+        '<div class="wdx-stage"><div class="wdx-view"><p class="wdx-partial" role="status">'+
+        '<span>No 3D preview for this style. Showing the previous style.</span> <span>Test shoe</span></p></div></div>'+
+        '<div class="wdx-side"><button type="button">Browse</button></div></div></div>';
+    });
+    for (const dir of ['ltr','rtl']) {
+      await page.evaluate(dir=>{document.documentElement.dir=dir;},dir);
+      for (const open of [false,true,false]) {
+        await page.evaluate(open=>{document.querySelector('.wdx-shell').dataset.wdxDrawer=String(open);},open);
+        const side=page.locator('.wdx-side');
+        await side.waitFor({state:open?'visible':'hidden'});
+        const box=await page.locator('.wdx-view').boundingBox();
+        const status=await page.locator('.wdx-partial').boundingBox();
+        const mid=box.x+box.width/2;
+        assert(dir==='ltr'?status.x+status.width<mid:status.x>mid, 'The message covers the shoes');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),960,'Catalogue scrolls beyond the stage');
+      }
+    }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(err=>{ console.error(err); process.exitCode = 1; });

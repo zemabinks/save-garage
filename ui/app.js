@@ -7517,18 +7517,35 @@
         }
         const G = Array.isArray(j.garments) ? j.garments : [];
         for (const [k, list] of Object.entries(j.garments_by_item || {})) {
-          const [w, id] = k.split(':');
-          if (!out.items[w] || !hex(id, 8) || !Array.isArray(list)) continue;
+          const [w, id, extra] = k.split(':');
+          if (extra !== undefined || (w !== 'lucia' && w !== 'jason') || !hex(id, 8) || !Array.isArray(list)) continue;
           // a hair kit the export has twice (a short stub and the whole style): the biggest file
-          const e = list.map(i => G[i]).filter(g => g && g.character === w && g.item_id === id && tiers(g))
-            .sort((a, b) => (a.slot === 'hair' && b.slot === 'hair' ? (Number(b.bytes) || 0) - (Number(a.bytes) || 0) : 0))[0];
+          const candidates = list.filter(Number.isInteger).map(i => G[i]).filter(g => g && g.character === w && g.item_id === id && tiers(g));
+          if (candidates.every(g => g.slot === 'hair')) candidates.sort((a, b) => (Number(b.bytes) || 0) - (Number(a.bytes) || 0));
+          const e = candidates[0];
           if (!e) continue;
           out.items[w][id] = {src: tiers(e), slot: typeof e.slot === 'string' ? e.slot.slice(0, 40) : '', layer: hex(e.layer, 8) ? e.layer : '',
             hides: hides(e.hides), rgb: rgb(e.preset_rgb), tint: e.colours_baked === false ? rgb(e.preset_rgb) : null, hair: e.strand_hair === true,
             drawable: hex(e.drawable_hash, 8) ? e.drawable_hash : id, body: e.kind === 'body',
             tag: typeof e.colour_tag === 'string' ? e.colour_tag.slice(0, 24) : '', similar: e.stand_in === true,   // a similar model of the same type (its own isn't in the game files)
             n: typeof e.hash_db?.name === 'string' && /^[a-z0-9_]{1,80}$/.test(e.hash_db.name) ? e.hash_db.name : ''};
-          out.garments[id] ||= {src: out.items[w][id].src.web, slot: out.items[w][id].slot, tint: out.items[w][id].tint};
+          // Optional wear_state identifies an export, never permission to equip it. Keep the legacy default
+          // for unlabelled libraries. Two candidates for the same style cannot establish an exact match.
+          const item = out.items[w][id];
+          const seen = new Set();
+          for (const g of candidates) {
+            const state = g.wear_state;
+            if (!hex(state, 8) || g.slot !== e.slot || g.kind !== e.kind) continue;
+            const variants = item.variants ||= {};
+            if (g.stand_in === true) continue;
+            if (seen.has(state)) { delete variants[state]; continue; }
+            seen.add(state);
+            const tint = g.colours_baked === false ? rgb(g.preset_rgb) : null;
+            variants[state] = {...tiers(g), tint: Array.isArray(tint) ? '#' + tint.map(n => n.toString(16).padStart(2, '0')).join('') : tint?.toLowerCase() || null,
+              layer: hex(g.layer, 8) ? g.layer : '', hides: hides(g.hides), hair: g.strand_hair === true,
+              drawable: hex(g.drawable_hash, 8) ? g.drawable_hash : ''};
+          }
+          out.garments[id] ||= {src: item.src.web, slot: item.slot, tint: item.tint};
         }
         // the game's whole story looks (hd only): per character, by the game's outfit id
         out.looks = {lucia: {}, jason: {}};

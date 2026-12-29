@@ -723,8 +723,8 @@ function charsCard(ctx, info) {
 }
 // 1.60.0 (npcdress; the owner: dress the NPC swap models in the Wardrobe too): which model the character is dressed as
 // ("Dressing Lucia as Mandy", in the bar and at the top of Looks), the model picker (the character's own look and NPC
-// swap's looks: host.pickModel, Character looks' own actions, as NPC swap stages them) and the notes. The 3D view keeps
-// the player's own model: the 3D assets have no models of the game's other people. Wear it now is in the Write sheet.
+// swap's looks: host.pickModel, Character looks' own actions, as NPC swap stages them) and the notes. The stage
+// reports when it has to use the player instead. Wear it now is in the Write sheet.
 const NPC_GROUPS = [['confirmed', 'Confirmed by working saves'], ['story', 'Story characters'], ['people', 'Other people']];
 const NPC_NOTE = 'The clothes here are the ones the character can buy in the game. Pieces only NPCs wear can’t go into a saved outfit: the game leaves that outfit empty. To wear the NPC’s own clothes, tick the look’s clothes option in NPC swap.';
 const NPC_WEAR = 'A saved outfit can’t hold the NPC’s face, so wearing it at a wardrobe in the game may bring the own face back. Wear it now puts the clothes into the outfit the character has on, and keeps the NPC’s face, hair and body there.';
@@ -758,7 +758,7 @@ function drawNpc(ctx, info) {
     ${exp ? '' : '<p class="wdx-fine">Turn on Experimental options to pick a model.</p>'}
     ${npc && x.staged ? '<p class="wdx-fine">Not in the save yet: it goes in when you press Save edits.</p>' : ''}
     <details class="wdx-npc-more"><summary>About dressing a model</summary>
-      ${npc && !m3 ? `<p class="wdx-fine">${E(NPC_3D)}</p>` : ''}
+      ${npc && !m3 ? `<p class="wdx-fine" data-wdx-model-note>${E(ctx.viewer?.stats?.()?.modelNote ?? NPC_3D)}</p>` : ''}
       <p class="wdx-fine" id="wdx-npc-note">${E(NPC_NOTE)}</p></details>`;
 }
 function drawChars(ctx) {
@@ -1077,6 +1077,11 @@ export async function mount(root, host = {}) {
     B.on('announce', d => ctx.announce(d?.text)),
     B.on('toast', d => { if (!d?.text) return; if (d.undo) snack(ctx, ctx.t(d.text), d.kind); else host.toast?.(ctx.t(d.text), d.kind || 'info'); }),
     B.on('viewer:progress', d => drawLoad(ctx, d)),
+    B.on('viewer:ready', () => {
+      // The character picker may still be open. Update the explanation without replacing its focused select.
+      const el = q(ctx, '[data-wdx-model-note]');
+      if (el) el.textContent = ctx.viewer.stats().modelNote || '';
+    }),
     B.on('viewer:lost', () => { const t = 'The 3D view stopped and switched to Simple quality.'; note(ctx, t); ctx.announce(t); }),
     B.on('photo:open', () => setUi(ctx, {photo: true})),
     B.on('photo:close', () => setUi(ctx, {photo: false})),

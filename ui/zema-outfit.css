@@ -921,9 +921,9 @@
 /* Keep missing garment feedback with the model even when the drawer scrolls off screen. */
 :root[data-z-outfit] .wdx-view .wdx-partial:not([hidden]) {
   position: absolute; inset-inline: .7rem; inset-block-end: 4.75rem;
-  margin: 0 auto; max-inline-size: 30rem; padding: .5rem .75rem; pointer-events: none;
+  padding: var(--wdx-limit-pad, .5rem .75rem); pointer-events: none;
   background: rgb(31 30 45 / .94); color: #fff; border-block-start: 2px solid var(--sg-text-accent);
-  font-size: .92rem; line-height: 1.35; text-align: start; overflow-wrap: anywhere;
+  font-size: var(--wdx-limit-size, .92rem); line-height: 1.35; text-align: start; overflow-wrap: anywhere;
 }
 :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true]) .wdx-view .wdx-partial {
   inset-block-end: .75rem; inset-inline-end: 3.75rem;

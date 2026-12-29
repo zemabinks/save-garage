@@ -57,6 +57,29 @@
 .wdx-msg p { margin: 0 0 .5rem; color: var(--sg-text-1); }
 .wdx-msg p:last-child { margin: 0; }
 
+/* Keep the explanation clear of the shoes and camera controls. Never intercept a drag on the stage. */
+.wdx-view > .wdx-partial:not([hidden]) {
+  position: absolute; inset-inline: .75rem; inset-block-end: 4.75rem; margin: 0 auto; max-inline-size: 30rem;
+  padding: .45rem .7rem; border-radius: var(--sg-radius-md); border: 1px solid var(--sg-line-2);
+  background: color-mix(in srgb, var(--sg-night-950) 90%, transparent); color: var(--sg-text-1);
+  font-size: var(--sg-text-small, .8rem); line-height: 1.35; overflow-wrap: anywhere; pointer-events: none;
+}
+.wdx-view > .wdx-partial > [data-no-i18n] {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600;
+}
+@container wdx-stage (min-width: 280px) and (min-height: 255px) {
+  .wdx-view > .wdx-partial:not([hidden]) { margin-inline: 0 auto; max-inline-size: clamp(6.5rem, 31cqi, 16rem); }
+}
+@container wdx-stage (max-width: 460px) and (min-height: 255px) {
+  .wdx-view > .wdx-partial:not([hidden]) {
+    --wdx-limit-pad: .35rem .45rem; --wdx-limit-size: .79rem;
+    padding: var(--wdx-limit-pad); font-size: var(--wdx-limit-size);
+  }
+}
+@container wdx-stage (max-height: 250px) {
+  .wdx-view > .wdx-partial > span + span:not([hidden]) { display: none; }
+}
+
 .wdx-perf {
   position: absolute; inset-block-start: var(--sg-space-3, .75rem); inset-inline-start: var(--sg-space-3, .75rem); margin: 0;
   padding: .35rem .5rem; border-radius: var(--sg-radius-sm); font: 11px/1.35 var(--sg-font-mono, monospace);

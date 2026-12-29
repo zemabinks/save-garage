@@ -3128,7 +3128,8 @@ def wears_entry(p):
 
 
 # 1.69.0 (Discord #feature-requests): names players search for, of looks with no note of their own
-ALSO_NAMED = {('lucia', 's_f_x_pg_stripclubdancers_00_face8'): 'Cleo', ('lucia', 'jacki'): 'Jackie'}
+ALSO_NAMED = {('lucia', 's_f_x_pg_stripclubdancers_00_face8'): 'Cleo', ('lucia', 'jacki'): 'Jackie',
+              ('jason', 'dwnply'): 'Downplay'}
 
 
 def look_note(p):

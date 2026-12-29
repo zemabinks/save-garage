@@ -1,4 +1,5 @@
 """Wardrobe regressions using synthetic Three.js meshes and disposable outfit slots."""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -62,7 +63,8 @@ function Viewer(_, options) {
 }
 const host = {models3d: () => ({manifest}), quality: () => 'hd',
   viewerModule: () => ({...V, Viewer, fetchModel: src => files.get(src.url)})};
-const wardrobe = create({host, bus: {emit(n, data) { if (n === 'error') errors.push(data); }}});
+const stage = {host, bus: {emit(n, data) { if (n === 'error') errors.push(data); }}};
+const wardrobe = create(stage);
 wardrobe.mount({});
 await wardrobe.setCharacter('lucia');
 assert.deepEqual(errors, []);
@@ -72,6 +74,21 @@ async function finishFades() {
   v.onTick(performance.now() + 2000);
   await drain();
 }
+"""
+
+VARIANTS = r"""
+const id = '0000a0b0', a = '00000001', b = '00000002', c = '00000003', d = '00000004';
+const low = source('low.glb', model('low')), high = source('high.glb', model('high', -.08));
+const variants = {
+  [a]: {web: low, tint: '#ff0000', layer: '11111111'},
+  [b]: {web: high, tint: '#0000ff', layer: '22222222', hides: [['33333333', '01']]},
+  [c]: {web: high, tint: '#00ff00', layer: '22222222', hides: [['33333333', '01']]},
+  [d]: {web: high, tint: '#00ff00', layer: '22222222', hides: [['33333333', '01']]},
+};
+items[id] = {slot: 'feet', src: {web: low}, variants};
+const dress = (state, hidden = false) => wardrobe.dress([{id, state, hidden}]);
+const worn = () => v.slots.get(id);
+const report = () => wardrobe.stats().variants.find(x => x.id === id);
 """
 
 LAYERS = r"""
@@ -131,6 +148,82 @@ const current = async () => (await looks.list('save'))[0];
 
 @unittest.skipUnless(NODE, 'Node.js is not installed')
 class WardrobeShelf(unittest.TestCase):
+    def test_downplay_search_finds_the_existing_jason_look(self):
+        sys.path.insert(0, str(TESTS.parent / 'engine'))
+        try:
+            import charlooks
+        finally:
+            sys.path.pop(0)
+        preset = charlooks.PRESETS['jason', 'dwnply']
+        self.assertEqual(preset['model'], 'cs_dwnply')
+        row = {k: preset[k] for k in ('id', 'name', 'model')}
+        row.update(charlooks.look_note(preset))
+        self.assertNotIn('aka', charlooks.look_note(dict(preset, who='lucia')))
+        sheet = (WD / 'index.js').read_text(encoding='utf-8')
+        result = node(sheet[sheet.index('const CHARS_PAGE'):sheet.index('let charsTimer')] + """
+const list = [%s, {id: 'other', name: 'Other', model: 'cs_other'}];
+console.log(JSON.stringify(['Downplay', 'DWNPLY', 'cs_dwnply', 'downPLAY  cs_DWNPLY', 'Downplay other']
+  .map(q => charsFind(list, q).map(p => p.id))));
+""" % json.dumps(row))
+        self.assertEqual(result, [['dwnply']] * 4 + [[]])
+
+    def test_explicit_wear_states_survive_full_and_split_catalogues(self):
+        from tools import split_wardrobe_manifest as split
+
+        # A wearable name, an item code and a row's position never identify a style.
+        first = dict(character='lucia', item_id='0000a0b0', slot='feet', file='low.glb', wear_state='00000001')
+        high = dict(first, file='high.glb', wear_state='00000002', hd={'file': 'hd/high.glb'},
+                    drawable_hash='aabbccdd', layer='11111111', hides=[['22222222', '0f']],
+                    colours_baked=False, preset_rgb='#224466')
+        rows = [first, high, dict(high, character='jason', file='other.glb'),
+                dict(first, wear_state='00000003', file='../escape.glb'),
+                dict(first, wear_state='00000004'), dict(high, wear_state='00000004'),
+                dict(first, wear_state='00000005', stand_in=True), dict(first, wear_state='bad'),
+                dict(first, wear_state='00000006', slot='top'),
+                dict(high, wear_state='00000007', preset_rgb=[240, 175, 199]),
+                dict(first, wear_state='00000008', kind='body'), dict(first, wear_state='00000009')]
+        manifest = dict(format='save-garage-web3d/1', garments=rows,
+                        garments_by_item={'lucia:0000a0b0': list(range(len(rows) - 1)) + [str(len(rows) - 1)],
+                                          'lucia:0000a0b0:extra': [len(rows) - 1]})
+        docs, _ = split.build(manifest, split.engine_tables(), {}, 'test')
+        app = (WD.parent / 'app.js').read_text(encoding='utf-8')
+        start = app.index('  async function m3dManifest(base) {')
+        reader = app[start:app.index('\n  }\n', start) + 4]
+        checks = '\n'.join(line for line in app.splitlines() if line.startswith(('  const M3D_FILE =', '  const M3D_HEX =')))
+        result = node(checks + reader + """
+const raw = %s, split = %s, base = 'https://models.invalid/';
+const m3dFetchJson = async url => url === base + 'manifest.json' ? raw : null;
+const m3dErr = kind => Error(kind);
+const full = await m3dManifest(base);
+const {create} = await import(%s);
+const results = [];
+split.items['0000a0b0'].variants['000000ab'] = {w: ['../escape.glb', 10]};
+split.items['0000a0b0'].variants['000000ac'] = {w: ['stand-in.glb', 10], sim: 1};
+for (const mode of ['full', 'split', 'both']) {
+  globalThis.fetch = async () => ({ok: mode !== 'full', status: 404, json: () => split});
+  const host = {models3d: () => ({assets: {base}, manifest: mode === 'split' ? null : full})};
+  const data = create({host});
+  await data.load('lucia');
+  const piece = data.item('0000a0b0', 'lucia');
+  results.push([piece.states, piece.m3d.web.url, piece.m3d.variants]);
+  data.dispose();
+}
+console.log(JSON.stringify(results));
+""" % (json.dumps(manifest), json.dumps(docs['lucia']), json.dumps((WD / 'data.js').as_uri())))
+        for states, url, variants in result:
+            self.assertEqual(states, [], 'preview files must not become wearable save choices')
+            self.assertEqual(url, 'https://models.invalid/low.glb')
+            self.assertEqual(set(variants), {'00000001', '00000002', '00000007'})
+            self.assertEqual(variants['00000001']['web']['url'], url)
+            detail = variants['00000002']
+            self.assertEqual(detail['web']['url'], 'https://models.invalid/high.glb')
+            self.assertEqual(detail['hd']['url'], 'https://models.invalid/hd/high.glb')
+            self.assertEqual(detail['drawable'], 'aabbccdd')
+            self.assertEqual(detail['layer'], '11111111')
+            self.assertEqual(detail['hides'], [['22222222', '0f']])
+            self.assertEqual(detail['tint'], '#224466')
+            self.assertEqual(variants['00000007']['tint'], '#f0afc7')
+
     def test_open_garment_uses_new_quality_when_retried(self):
         app = (WD.parent / 'app.js').read_text(encoding='utf-8')
         tier = app[app.index('  const m3dTier ='):].splitlines()[0]
@@ -227,6 +320,323 @@ class WardrobePreview(unittest.TestCase):
             (d / 'wardrobe').symlink_to(WD, target_is_directory=True)
             errors = node(STAGE + script + '\nwardrobe.dispose(); console.log(JSON.stringify(errors));', cwd=d)
         self.assertEqual(errors, [])
+
+    def test_changed_state_replaces_only_the_requested_item(self):
+        self.check_stage(VARIANTS + """
+const {dressPlan} = await import('./wardrobe/viewer.js');
+const from = {id, state: a}, to = {id, state: b};
+assert.deepEqual(dressPlan([from], [], [to]).add, [id]);
+assert.deepEqual(dressPlan([], [from], [to]).stop, [id]);
+assert.deepEqual(dressPlan([], [from], [to]).wait, []);
+assert.deepEqual(dressPlan([], [to], [to]).wait, [id]);
+await dress(a);
+const original = worn().root;
+assert.ok(original.getObjectByName('low'));
+await dress(b);
+assert.ok(worn().root.getObjectByName('high'));
+assert.equal(original.parent, null);
+assert.equal(worn().layer, '22222222');
+assert.deepEqual(worn().hides, [['33333333', '01']]);
+assert.equal(worn().root.getObjectByName('high').material.color.getHexString(), '0000ff');
+const pos = worn().root.getObjectByName('high').geometry.getAttribute('position');
+const beforeTint = worn().root;
+await dress(c);
+assert.equal(worn().root.getObjectByName('high').material.color.getHexString(), '00ff00');
+assert.ok(worn().root === beforeTint, 'a colour change should keep the piece and its skeleton');
+assert.equal(worn().root.getObjectByName('high').geometry.getAttribute('position'), pos);
+const shared = worn().root;
+await dress(d, true);
+assert.equal(worn().root, shared);
+assert.equal(worn().hidden, true);
+assert.equal(report().shown, d);
+assert.equal(report().requested, d);
+await dress(a);
+assert.ok(worn().root.getObjectByName('low'));
+assert.deepEqual(worn().hides, []);
+""")
+
+    def test_unknown_state_keeps_last_valid_model_and_reports_the_difference(self):
+        self.check_stage(VARIANTS + """
+const missing = '00000005';
+await dress(b);
+const last = worn().root;
+await dress(missing);
+assert.equal(worn().root, last);
+assert.equal(report().requested, missing);
+assert.equal(report().shown, b);
+assert.equal(report().status, 'unavailable');
+await wardrobe.dress([]);
+await dress(missing);
+assert.equal(worn(), undefined);
+assert.equal(report().shown, null);
+await dress(a);
+assert.equal(report().status, 'exact');
+delete items[id].variants;
+await dress(b);
+assert.equal(report().shown, null);
+assert.equal(report().status, 'unverified');
+assert.ok(worn().root.getObjectByName('low'));
+""")
+
+    def test_default_style_tracks_the_builder_without_staging_a_write(self):
+        self.check_stage(VARIANTS + """
+let state = b;
+stage.builder = {target(who) {
+  assert.equal(who, 'lucia');
+  return {kits: [[id, state]]};
+}};
+const pieces = [{id, state: null}];
+await wardrobe.dress(pieces);
+assert.ok(worn().root.getObjectByName('high'));
+assert.equal(report().shown, b);
+state = a;
+await wardrobe.dress(pieces);
+assert.ok(worn().root.getObjectByName('low'));
+assert.equal(report().requested, a);
+assert.deepEqual(pieces, [{id, state: null}]);
+delete items[id].variants;
+await wardrobe.dress(pieces);
+assert.deepEqual(report(), {id, requested: a, shown: null, status: 'unverified'});
+""")
+
+    def test_failed_replacement_preserves_the_original_and_can_retry(self):
+        self.check_stage(VARIANTS + """
+await dress(a);
+const original = worn().root;
+let fail = true;
+v.parse = obj => {
+  if (fail && obj === files.get('high.glb')) throw Error('unreadable synthetic shoe');
+  return obj;
+};
+await dress(b);
+assert.equal(errors.length, 1);
+assert.equal(errors.shift().garment, true);
+assert.equal(worn().root, original);
+assert.deepEqual(report(), {id, requested: b, shown: a, status: 'failed'});
+fail = false;
+await dress(b);
+assert.deepEqual(report(), {id, requested: b, shown: b, status: 'exact'});
+""")
+
+    def test_new_colour_wins_during_the_shared_web_load_and_hd_fade(self):
+        self.check_stage(VARIANTS + """
+const hd = source('high-hd.glb', model('hd'));
+variants[b].hd = variants[c].hd = hd;
+let release;
+files.set('high.glb', new Promise(resolve => { release = resolve; }));
+const first = dress(b);
+await drain();
+const next = dress(c);
+release(model('high'));
+await Promise.all([first, next]);
+await drain();
+assert.equal(worn().root.getObjectByName('high').material.color.getHexString(), '00ff00');
+const detailed = v.slots.get(id + '#hd').root;
+assert.equal(detailed.getObjectByName('hd').material.color.getHexString(), '00ff00');
+await dress(b);
+assert.equal(detailed.getObjectByName('hd').material.color.getHexString(), '0000ff');
+await finishFades();
+assert.ok(worn().root === detailed);
+assert.equal(report().shown, b);
+assert.equal(wardrobe.stats().hd.done, wardrobe.stats().hd.total);
+""")
+
+    def test_switch_does_not_import_a_state_from_the_other_wearer(self):
+        self.check_stage(VARIANTS + """
+manifest.chars.jason = {base: {web: source('other.glb', model('second-body'))}};
+manifest.items.jason = {[id]: {slot: 'feet', src: {web: high}, variants: {[a]: {web: high}}}};
+await dress(a);
+await wardrobe.setCharacter('jason');
+assert.equal(wardrobe.stats().char, 'jason');
+assert.deepEqual(wardrobe.stats().pieces, []);
+assert.deepEqual(wardrobe.stats().variants, []);
+await dress(a);
+assert.ok(worn().root.getObjectByName('high'));
+await wardrobe.setCharacter('lucia');
+assert.deepEqual(wardrobe.stats().pieces, []);
+""")
+
+    def test_a_failed_or_unmapped_style_never_leaves_a_hover_model_on_stage(self):
+        self.check_stage(VARIANTS + """
+v.parse = obj => { if (obj === files.get('high.glb')) throw Error('unreadable synthetic shoe'); return obj; };
+await wardrobe.preview(id);
+assert.ok(v.slots.has('preview'));
+await dress(b);
+assert.equal(errors.shift().garment, true);
+assert.equal(report().status, 'failed');
+assert.equal(v.slots.has('preview'), false);
+await wardrobe.dress([]);
+await wardrobe.preview(id);
+await dress('00000005');
+assert.equal(report().status, 'unavailable');
+assert.equal(v.slots.has('preview'), false);
+await dress(a);
+assert.ok(worn().root.getObjectByName('low'));
+""")
+
+    def test_cancelled_hover_settles_without_touching_the_new_style(self):
+        self.check_stage(VARIANTS + """
+const pending = wardrobe.preview(id, {delay: 1000});
+wardrobe.endPreview();
+await dress(b);
+assert.equal(await Promise.race([pending.then(() => 'done'), drain().then(() => 'waiting')]), 'done');
+assert.equal(report().shown, b);
+assert.equal(v.slots.has('preview'), false);
+""")
+
+    def test_missing_player_base_clears_the_previous_character_and_recovers(self):
+        self.check_stage(VARIANTS + """
+await dress(a);
+await wardrobe.setCharacter('jason');
+assert.equal(wardrobe.stats().char, '');
+assert.deepEqual(wardrobe.stats().variants, []);
+assert.equal(wardrobe.readyFor('jason'), false);
+manifest.chars.jason = {base: {web: source('other.glb', model('second-body'))}};
+await wardrobe.setCharacter('jason');
+assert.equal(wardrobe.readyFor('jason'), true);
+assert.equal(wardrobe.stats().char, 'jason');
+assert.deepEqual(wardrobe.stats().pieces, []);
+await wardrobe.setCharacter('lucia');
+assert.equal(wardrobe.readyFor('lucia'), true);
+""")
+
+    def test_slow_state_cannot_displace_a_newer_pick_or_undo(self):
+        self.check_stage(VARIANTS + """
+let release;
+files.set('high.glb', new Promise(resolve => { release = resolve; }));
+await dress(a);
+const original = worn().root, old = dress(b);
+await drain();
+assert.deepEqual(wardrobe.stats().loading, [id]);
+assert.equal(worn().root, original);
+await dress(a);
+release(model('stale'));
+await old;
+await drain();
+assert.equal(worn().root, original);
+assert.equal(report().shown, a);
+assert.deepEqual(wardrobe.stats().loading, []);
+""")
+
+    def test_change_during_guard_never_overwrites_the_latest_load(self):
+        self.check_stage(VARIANTS + """
+let release;
+host.guard = () => new Promise(resolve => { release = resolve; });
+const first = dress(a);
+await drain();
+delete host.guard;
+await dress(b);
+release(() => {});
+await first;
+assert.ok(worn().root.getObjectByName('high'));
+assert.equal(report().shown, b);
+""")
+
+    def test_web_only_replacement_does_not_leave_the_old_hd_mesh_over_it(self):
+        self.check_stage(VARIANTS + """
+variants[a].hd = source('old-detail.glb', model('old-detail'));
+await dress(a);
+await drain();
+assert.ok(v.slots.has(id + '#hd'));
+await dress(b);
+assert.ok(worn().root.getObjectByName('high'));
+assert.deepEqual([...v.slots.keys()], [id], 'no old style over the new one during the fade');
+await finishFades();
+assert.equal(report().shown, b);
+assert.deepEqual(wardrobe.stats().hd, {done: 0, total: 0});
+""")
+
+    def test_hiding_a_style_also_hides_the_copy_fading_in(self):
+        self.check_stage(VARIANTS + """
+variants[a].hd = source('low-hd.glb', model('low-hd'));
+await dress(a);
+await drain();
+const detail = v.slots.get(id + '#hd');
+assert.ok(detail.root.visible);
+wardrobe.setHidden(id, true);
+assert.equal(worn().root.visible, false);
+assert.equal(detail.root.visible, false);
+wardrobe.setHidden(id, false);
+assert.ok(detail.root.visible);
+await dress(a, true);
+assert.equal(detail.root.visible, false);
+await finishFades();
+assert.equal(worn().root.visible, false);
+""")
+
+    def test_old_hd_finish_cannot_replace_the_new_style(self):
+        self.check_stage(VARIANTS + """
+variants[a].hd = source('low-hd.glb', model('low-hd'));
+variants[b].hd = source('high-hd.glb', model('high-hd'));
+await dress(a);
+await drain();
+assert.ok(v.slots.get(id + '#hd')?.root.getObjectByName('low-hd'));
+await dress(b);
+await drain();
+await finishFades();
+await finishFades();
+assert.deepEqual([...v.slots.keys()], [id]);
+assert.ok(worn().root.getObjectByName('high-hd'));
+assert.equal(report().shown, b);
+""")
+
+    def test_missing_and_mixed_npc_use_the_player_and_recover(self):
+        self.check_stage("""
+const baseURL = 'https://models.invalid/';
+host.models3d = () => ({manifest, assets: {base: baseURL}});
+const npc = model('npc-body');
+bone(npc.getObjectByName('SKEL_ROOT'), 'SKEL_Head', 0, 1.8, 0);
+source(baseURL + 'npc/known.glb', npc);
+globalThis.fetch = async url => {
+  assert.equal(url, baseURL + 'npc/index.json');
+  return {ok: true, json: () => ({format: 'save-garage-npc3d/1',
+    looks: {lucia: {known: {base: {file: 'npc/known.glb'}, skin: ['upper']}}}})};
+};
+const select = async choice => { host.npcLook = () => choice; await wardrobe.setCharacter('lucia'); };
+for (const choice of [{id: 'missing'}, {mixed: true}, {own: true}]) {
+  await select(choice);
+  assert.ok(v.base.root.getObjectByName('skin'));
+  assert.equal(wardrobe.stats().model, '');
+  assert.equal(wardrobe.stats().requestedModel, choice.id || (choice.mixed ? 'mixed' : ''));
+}
+await select({id: 'known'});
+assert.ok(v.base.root.getObjectByName('npc-body'));
+assert.equal(wardrobe.stats().model, 'known');
+assert.equal(wardrobe.stats().requestedModel, 'known');
+await select({mixed: true});
+assert.ok(v.base.root.getObjectByName('skin'));
+assert.equal(wardrobe.stats().model, '');
+""")
+
+    def test_unreadable_npc_model_uses_the_players_hair_and_skin_until_recovery(self):
+        self.check_stage("""
+const baseURL = 'https://models.invalid/', id = '0000b0b0';
+host.models3d = () => ({manifest, assets: {base: baseURL}});
+manifest.chars.lucia.hair = {web: source('hair.glb', model('player-hair'))};
+items[id] = {slot: 'body upper', body: true, src: {web: source('layer.glb', model('upper'))}};
+const npc = model('npc-body');
+source(baseURL + 'npc/known.glb', npc);
+source(baseURL + 'npc/hair.glb', model('npc-hair'));
+let fail = true;
+v.parse = obj => { if (fail && obj === npc) throw Error('unreadable synthetic body'); return obj; };
+globalThis.fetch = async () => ({ok: true, json: () => ({format: 'save-garage-npc3d/1',
+  looks: {lucia: {known: {base: {file: 'npc/known.glb'}, hair: {file: 'npc/hair.glb'}, skin: ['upper']}}}})});
+host.npcLook = () => ({id: 'known'});
+await wardrobe.setCharacter('lucia');
+await wardrobe.dress([{id}]);
+assert.equal(wardrobe.stats().model, '');
+assert.match(wardrobe.stats().modelNote, /Showing Lucia/);
+assert.ok(v.base.root.getObjectByName('skin'));
+assert.ok(v.slots.has(id));
+assert.ok(v.slots.get('base-hair').root.getObjectByName('player-hair'));
+fail = false;
+await wardrobe.setCharacter('lucia');
+assert.equal(wardrobe.stats().model, 'known');
+assert.equal(wardrobe.stats().modelNote, '');
+assert.ok(v.slots.get('base-hair').root.getObjectByName('npc-hair'));
+assert.equal(v.slots.has(id), false);
+assert.equal(wardrobe.stats().variants[0].status, 'covered');
+""")
 
     def test_close_beard_retains_fine_strands_and_motion_budget(self):
         self.check_stage("""

@@ -687,8 +687,15 @@ export function create(ctx = {}) {
     };
     return `<div class="wdx-seg-row"><span class="wdx-seg-l" id="wdx-seg-l">How it’s worn</span><div class="wdx-seg" role="group" aria-labelledby="wdx-seg-l">${list.map(b).join('')}</div></div>`;
   }
-  // a way of wearing picked that the 3D export has no model of (it has one per piece: the usual way)
-  const shownUsual = (p, w) => HEX8.test(p.state || '') && p.state !== gameState(p.id, w) && !(item(p.id, w)?.m3d?.states || []).includes(p.state);
+  // The list of save choices and the list of models have different sources. An older library has one
+  // unlabelled model. A newer one can explicitly lack the way selected, including the game's default.
+  function styleNote(p, w) {
+    const m = item(p.id, w)?.m3d, state = stateOf(p, w);
+    if (!state) return '';
+    if (m?.variants) return m.variants[state]?.web ? '' : 'No 3D preview for this style.';
+    if (p.state && p.state !== gameState(p.id, w) && !m?.states?.includes(state)) return 'Usual way in 3D';
+    return m && wearStates(p, w).length > 1 ? 'Approximate preview' : '';
+  }
   // a piece's name for its chip and the details: a piece nobody has named yet (not in the catalogue, the save or the
   // game's lists) says so in words; its code is only in the details (1.60.0: no raw codes on the chips)
   function nameHtml(id, w, cls, title = true) {
@@ -718,9 +725,9 @@ export function create(ctx = {}) {
   // pointer (the keyboard has Delete on the chip and "Take it off" in the details)
   function chip(p, w, sel, tab) {
     const d = detailOf(p.id, w), nm = esc(nameOf(p.id, w)), list = ways(p, w), cur = stateOf(p, w);
-    const way = list.length > 1 ? list.find(x => x.h === cur) : null;
+    const way = list.length > 1 ? list.find(x => x.h === cur) : null, note = styleNote(p, w);
     const flags = (p.pinned ? flag('pin', 'Kept when you randomise or clear') : '') + (p.hidden ? flag('eyeoff', 'Hidden in the 3D view') : '')
-      + (shownUsual(p, w) ? flag('info', 'Usual way in 3D') : '');
+      + (note ? flag('info', note) : '');
     return `<li class="wdx-chip wdx-is-${d.s}${sel ? ' wdx-is-sel' : ''}${p.hidden ? ' wdx-is-hidden' : ''}" data-wdx-piece="${p.id}">
       <button type="button" class="wdx-chip-main" data-wdx-b="select" data-wdx-id="${p.id}" aria-pressed="${sel}" aria-keyshortcuts="Delete" tabindex="${tab ? 0 : -1}">${pic(p.id, w)}<span class="wdx-chip-txt">${nameHtml(p.id, w, 'wdx-chip-name')}<span class="wdx-chip-sub">${badge(d.s)}${way ? `<span class="wdx-chip-way">${wayHtml(way, w)}</span>` : ''}${flags}</span></span></button>
       <button type="button" class="wdx-chip-x" data-wdx-b="off" data-wdx-id="${p.id}" tabindex="-1" title="Take it off">${ic('x')}<span class="vh">Take it off</span> ${named(p.id, w) ? `<span class="vh" data-no-i18n>${nm}</span>` : `<span class="vh">${NONAME}</span>`}</button></li>`;
@@ -805,7 +812,8 @@ export function create(ctx = {}) {
         fix = (d.code === 'slot_clash' ? '' : '<p class="wdx-note">No option can let this piece through.</p>') + back + off;
       }
     }
-    return {text, fix, three: p && shownUsual(p, w) ? 'The 3D view shows the usual way of wearing it.' : ''};
+    const note = p && styleNote(p, w);
+    return {text, fix, three: note === 'Usual way in 3D' ? 'The 3D view shows the usual way of wearing it.' : note};
   }
   // a piece's row under the strip: what needs attention, and for the selected piece always (its whole name, kind and
   // colour, which the chip cuts short)

@@ -275,6 +275,13 @@ the triangle budget per file (viewer-hair.js `HAIR_TRIS`: fewer child strands fi
 random share of the strands is drawn, each as much wider, so a style covers what all its strands would; close up every
 strand at its own width; while the view moves a file draws at most `LIVE_SEGS` segments (the still picture draws them
 all). Sub-pixel coverage is cut per strand, so dense hair fills up.
+
+The fork's preview also reports the requested look in `stats().requestedModel` and the displayed NPC in `model`
+(empty for the player's body). `modelNote` explains any fallback in the current language. Each entry in
+`stats().variants` has `id`, `requested`, `shown` and `status`. Only a uniquely mapped style drawn on the stage
+is `exact`. A library without a mapping is `unverified`. A piece may instead be `loading`, `missing`, `covered`
+by a character skin, `unavailable` for the requested style or `failed` during loading. The last two can leave
+the previous style on screen. These fields describe preview assets only and grant no permission to write.
 Studio pass (wdx-studio-157): the character stands in one still frame of the game's own idle clip (viewer-stances.js,
 made by tools/gen_wardrobe_stances.py; Lucia's heels idle while a mid or high heeled shoe is on), with the feet on the
 floor and what isn't skinned (strand hair) carried by the head; the camera bar's "Arms out" switch (`ctx.prefs`
@@ -410,7 +417,8 @@ Item   = {id: hex8, who, name: string|null, cat: CATEGORIES key, sub: string, sl
           part: string (the 3D slot word: top, bottom, feet, hat, hair...), model: string (colour group key),
           colours: [hex8] (the group, in order), colour: {name, rgb: '#rrggbb'|null, family: FACETS colour|null},
           fits: 'own'|'kit'|'npc'|'story', owned: bool|null, states: [hex8],
-          m3d: {web: Src, hd: Src|null, hdp: Src|null, tint, layer: hex8|'', hides: [[hex8, hex]], hair: bool} | null,
+          m3d: {web: Src, hd: Src|null, hdp: Src|null, tint, layer: hex8|'', hides: [[hex8, hex]], hair: bool,
+                variants?: {hex8 state: {web, hd, hdp?, tint, layer, hides, hair, drawable}}} | null,
           thumb: {url}|{sheet, x, y, w, h, sw, sh}|null, isNew: bool}
 Src    = {url, size, meshopt: true}                                           // as app.js m3dManifest's src()
 // Item.m3d.hdp: the HD+ file (04-hdplus-contract.md), only while the manifest has that tier; a character's default hair
@@ -782,6 +790,9 @@ breaks a caller.
   beside the pieces), the Looks rail 208 to 264 px, the stage row `100dvh - 27.75rem`. On a phone the bar takes two
   rows (Quick mode as its icon, its words for screen readers). Lanes A, B, D, E and F's stylesheets were edited in
   this pass (viewer.css styling only). No new words.
+
+- Contract 1, fork preview reporting. Optional garment style mappings and additive viewer statistics distinguish
+  the chosen look and clothes from what loaded. No new bridge members, events, state keys or save fields.
 
 ## 16. Switch-over plan (later; not done in the preview)
 

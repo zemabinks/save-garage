@@ -541,6 +541,12 @@ proxy `GET /api/models3d/file`, its setting and `POST /api/models3d/settings`):
                                                        "hair": {"file": "hd/looks/lucia/217_hair.glb"}}}]}}
 ```
 
+  The fork's Outfit Editor also understands an optional `wear_state` on a garment row. Use eight lowercase hex digits
+  and list the row in `garments_by_item` for the same character and item. Only a single matching, usable export of the
+  same kind and slot can identify the selected style. Stand-ins and ambiguous matches cannot. Each style can specify
+  its own model tiers, tint, layer, hide masks and drawable. The split catalogue preserves these in `variants`.
+  Libraries without this field keep the existing preview. The editor still gets wearable states from the game data.
+
   `<base>thumbs/manifest.json` (`{"format": "save-garage-thumbs/1", "size": 256, "items": {"lucia": [item ids], …}}`)
   lists the garments with a picture at `<base>thumbs/<character>/<item id>.webp`, rendered offline from the models by
   `tools/thumbs3d/render.mjs` for the 3D editor's catalogue cards (the page's `img-src` allows the assets origin).
