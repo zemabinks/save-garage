@@ -2299,6 +2299,11 @@
         selector.tabIndex = -1;
         selector.addEventListener('blur', () => selector.removeAttribute('tabindex'), {once: true});
       }
+    } else if (act === 'gg3-editor') {
+      // The header precedes the picker in DOM order. Prefer the actual
+      // search; a preview still loading will take focus once mounted.
+      selector = ['[data-w3e="q"]', '[data-wdx-q]', '[data-act="w3e-sheet"]', '#z-wd-tab-editor']
+        .map(q => $(q, main)).find(el => el?.getClientRects().length && !el.closest('[inert]'));
     } else if (act === 'mc-add' && previous.closest('.mc-ntats')) {
       const fold = $('.mc-ntats', main);
       if (fold) fold.open = true;
@@ -2314,7 +2319,6 @@
       'wd-clear-all': '[data-act="wd-everything"]',
       'wd-tt-all': '[data-act="wd-tt-off"]',
       'gg3-who': '[data-wd-q]',
-      'gg3-editor': '[data-w3e="q"], [data-act="w3e-sheet"], #z-wd-tab-editor',
       'oe-from-current': '.w3e-slot.is-on',
       'oe-goto': '.w3e-slot.is-on',
       'oe-allow-goto': '.w3e-slot.is-on',

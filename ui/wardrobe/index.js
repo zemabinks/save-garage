@@ -1355,6 +1355,12 @@ export async function mount(root, host = {}) {
     me.offs.push(() => { if (revealFrame) cancelAnimationFrame(revealFrame); });
   }
   if (ctx.prefs.get('quick', false) === true) setQuick(ctx, true, false);   // Quick mode as this browser left it: no 3D load at all
+  // Open the requested catalogue as soon as the controls exist, even if
+  // the character and outfit models still need to load.
+  if (host.initialSearch) {
+    ctx.browse.focusSearch(host.initialSearch);
+    goArea(ctx, 'browse');
+  }
   await setWho(ctx, ctx.store.get().who || who0);
   syncBar(ctx);
   drawFooter(ctx);

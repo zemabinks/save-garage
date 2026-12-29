@@ -2966,6 +2966,10 @@
     const newView = view !== S.shownView;
     const had = main.contains(document.activeElement) && document.activeElement !== main ? focusKey(document.activeElement) : null;
     const previous = had && !newView && document.documentElement.dataset.design === 'zema' ? document.activeElement : null;
+    // The preview moves its existing controls into the refreshed page.
+    // Preserve the actual focused node, including a search in progress.
+    const wardrobeFocus = !newView && document.documentElement.dataset.design === 'zema' &&
+      NW3.root?.contains(document.activeElement) ? document.activeElement : null;
     // Choosing an entire list can insert several rows above the control.
     const gunFocus = had && !newView && document.documentElement.dataset.design === 'zema' &&
       document.activeElement.closest('[data-gun-scope]');
@@ -2975,7 +2979,7 @@
     const cardFocus = had && !newView && (gunFocus || repairHeading || hairChoice || previous?.closest('.mc-find, .mc-hits') || document.activeElement.closest('[data-ga-standout-card]'))
       ? document.activeElement.getBoundingClientRect() : null;
     // a text box with focus gets its caret (or selection) back on the new drawing (sendv4-161: the PS5's IP address field)
-    const caret = had && document.activeElement.matches?.('input:not([type]), input[type="text"], input[type="search"], textarea')
+    const caret = (had || wardrobeFocus) && document.activeElement.matches?.('input:not([type]), input[type="text"], input[type="search"], textarea')
       ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     S.mainKey = key; S.shownView = view;
     const scroll = window.scrollY, inner = keepScrolls(), editor = view === 'edit' ? keepEditor(newView) : null;
@@ -3023,6 +3027,10 @@
     if (!kept) pickerBack();
     if (S.refocus) { main.querySelector('.round[aria-selected="true"]')?.focus({preventScroll: true}); S.refocus = false; }   // keyboard: stay on the section buttons
     else if (stripFocus?.isConnected && !newView) stripFocus.focus({preventScroll: true});
+    else if (wardrobeFocus?.isConnected && document.activeElement === document.body) {
+      wardrobeFocus.focus({preventScroll: true});
+      if (caret) wardrobeFocus.setSelectionRange(...caret);
+    }
     else if (had && !newView && !(kept && main.querySelector('.w3e')?.contains(document.activeElement))) {
       try {
         let back = main.querySelector(had);
@@ -7980,7 +7988,7 @@
   // element is made once and moved into each drawing (as the 3D outfit view's is), and let go when the part isn't
   // shown. nw3Host is the one bridge it has to the page; everything else about it lives in ui/wardrobe/.
   const NW3_KEY = 'sg-wdx-preview';
-  const NW3 = {on: null, root: null, run: null, inst: null, failed: '', reveal: false, again: false, edit: null};   // edit: oeOpen's request (1.60.0)
+  const NW3 = {on: null, root: null, run: null, inst: null, failed: '', reveal: false, again: false, edit: null, query: ''};   // edit: oeOpen's request (1.60.0)
   function nw3On() {
     if (NW3.on == null) { try { NW3.on = localStorage.getItem(NW3_KEY) === '1'; } catch { NW3.on = false; } }
     return NW3.on;
@@ -8001,7 +8009,10 @@
   }
   function nw3Host() {
     const file = () => slotOf(S.slot)?.file || '';
+    const initialSearch = NW3.query;
+    NW3.query = '';
     return {contract: 1, version: PAGE_VERSION || '', demo: !!window.SG_DEMO, file, who: () => (S.wd.who === 'jason' ? 'jason' : 'lucia'),
+      initialSearch,
       api, garmentSearch, T, esc, lang: () => document.documentElement.lang || 'en', experimental: () => wdExp(),
       // 1.64.0 (xboxwarn): the platform this save is for. 'xbox' when it was opened as an Xbox save (state.platform.source),
       // or the Xbox cloud console was chosen on Windows (SGPlatformChoice); else the save's own source, 'ps5' by default.
@@ -8123,6 +8134,7 @@
     card?.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   }
   function nw3Close() {
+    NW3.query = '';
     try { NW3.inst?.unmount?.(); } catch (e) { console.error('New Wardrobe:', e); }
     NW3.root?.remove();
     NW3.root = null; NW3.inst = null;
@@ -15137,7 +15149,11 @@
     if (OE.data[file] && !force) return;
     OE.data[file] = {loading: true};
     try { OE.data[file] = await api('/api/outfit-editor?file=' + encodeURIComponent(file)); npcFrom(OE.data[file]); } catch (e) { OE.data[file] = {failed: e.code || 'request_failed'}; }
+    // The costume shortcut can open before the picker has loaded. Only
+    // follow it if the user is still waiting on that editor tab.
+    const search = document.activeElement?.hasAttribute('data-z-await-picker') && slotOf(S.slot)?.file === file;
     wdRender(true);
+    if (search) $('[data-w3e="q"]')?.focus();
   }
   const oeChar = (file, who) => OE.data[file]?.characters?.find(c => c.key === who);
   const oeDraft = (file, who) => { const d = draftOf(file); d.outfitEditor ||= {}; return d.outfitEditor[who] ||= {slots: {}}; };
@@ -39773,7 +39789,34 @@
     if (a.startsWith('w3d-')) { w3dAct(a, b); return; }
     if (a === 'gg3-try') { gg3Try(b); return; }
     if (a === 'gg3-who') { S.wd.who = b.dataset.who === 'jason' ? 'jason' : 'lucia'; wdRender(true); return; }   // the search stays
-    if (a === 'gg3-editor') { W3E.q = S.wd.q.slice(0, 80); W3E.cat = 'all'; W3E.sub = 'all'; W3E.typed = true; w3eRemember(); S.wd.sub = 'editor'; wdRender(true); $('[data-w3e="q"]')?.focus({preventScroll: true}); return; }
+    if (a === 'gg3-editor') {
+      // Take the search to the visible catalogue, even if the last visit
+      // was in NPC clothes or the phone's Add clothes sheet is closed.
+      const query = S.wd.q.slice(0, 80), zema = document.documentElement.dataset.design === 'zema';
+      const preview = zema && nw3On();
+      if (preview) NW3.query = query;
+      else {
+        if (zema) {
+          W3E.npc = false; W3E.fav = false; W3E.limit = 36;
+          W3E.sheet = matchMedia('(max-width: 760px)').matches;
+        }
+        W3E.q = query; W3E.cat = 'all'; W3E.sub = 'all'; W3E.typed = true; w3eRemember();
+      }
+      S.wd.sub = 'editor'; wdRender(true);
+      if (!preview) {
+        const field = $('[data-w3e="q"]');
+        if (field) field.focus({preventScroll: !zema});
+        else if (zema && $('.w3e.is-loading')) {
+          const tab = $('#z-wd-tab-editor');
+          if (tab) {
+            tab.setAttribute('data-z-await-picker', '');
+            tab.addEventListener('blur', () => tab.removeAttribute('data-z-await-picker'), {once: true});
+            tab.focus({preventScroll: true});
+          }
+        }
+      }
+      return;
+    }
     if (a === 'gg3-more') {
       (S.wd.gg3Open ||= new Set()).add(b.dataset.key);
       const m = $('#wd-items'), sl = slotOf(S.slot);

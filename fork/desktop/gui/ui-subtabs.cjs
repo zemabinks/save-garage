@@ -507,7 +507,15 @@ async function phoneBrowse(page, full) {
     await full.locator('[data-wdx-reload][aria-disabled=true]').waitFor({timeout:3000});
     release();
     await full.locator('[data-wdx-try]').first().waitFor({timeout:5000});
-    await focused(full.locator('[data-wdx-q]'));
+    const search = full.locator('[data-wdx-q]');
+    await focused(search);
+    await search.fill('zzzz-no-such-piece');
+    await search.press('Escape');
+    // Let the pending search debounce expire. A stale query would
+    // replace the grid with "Nothing matches" on the next resize.
+    await page.waitForTimeout(180);
+    assert.equal(await search.inputValue(), '');
+    assert(await full.locator('[data-wdx-try]').first().isVisible());
     for (const [width, height] of [[390,844],[320,488]]) {
       await page.setViewportSize({width,height});
       const fold = full.locator('[data-wdx-fold]');
