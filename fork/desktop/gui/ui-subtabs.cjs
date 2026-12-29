@@ -304,6 +304,24 @@ async function phoneActions(page, full) {
       }).map(btn => btn.textContent.trim()));
       assert.deepEqual(failures, [], 'Phone editor labels and actions at ' + (zoom || 100) + '%');
     }
+    // Both popovers start on the current choice, which may be well down
+    // the list after translated labels wrap. Check focus without auto-scroll.
+    for (const [command, popup] of [['cam-menu','cam-pop'], ['lt-main','lt-pop']]) {
+      const trigger = full.locator('[data-wdx-' + command + ']');
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      await full.locator('[data-wdx-' + popup + ']').waitFor();
+      if (command === 'cam-menu') await page.keyboard.press('End');
+      await page.waitForFunction(key => {
+        const el = document.activeElement;
+        if (!el.closest('[data-wdx-' + key + ']')) return false;
+        const b = el.getBoundingClientRect();
+        return b.height && [b.y + 2, b.bottom - 2].every(y =>
+          el.contains(document.elementFromPoint(b.x + b.width / 2, y)));
+      }, popup, {timeout:3000});
+      await page.keyboard.press('Escape');
+      await focused(trigger);
+    }
   } finally {
     await setSize(scale);
     await page.setViewportSize(size);

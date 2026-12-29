@@ -1754,6 +1754,16 @@
       // restored control behind the header or footer after layout.
       const target = e.target;
       if (target.matches('.w3e-sw, .w3e-swmore')) revealOutfitColour(target);
+      // The preview menus open on the current preset. Translated labels
+      // can reflow after focus. Scroll only the menu, keeping the model still.
+      const menu = target.closest('.wdx-cam-pop, .wdx-lt-pop');
+      if (menu) requestAnimationFrame(() => {
+        if (document.activeElement !== target || !menu.isConnected || menu.hidden) return;
+        const view = menu.getBoundingClientRect(), item = target.getBoundingClientRect();
+        if (item.top < view.top + 3 || item.bottom > view.bottom - 3) {
+          menu.scrollTop += item.top - view.top + (item.height - view.height) / 2;
+        }
+      });
       if (target.matches('[data-act="wd-partkind"][aria-pressed="true"], [data-act="wd-offilter"][aria-pressed="true"]')) {
         // The parts list follows the search controls and fitting notes. Keep
         // the selected filter in view, with room for its first matching item.

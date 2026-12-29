@@ -236,8 +236,8 @@
 }
 /* At high text sizes the names matter more than a second row of icons.
    Keep the count with Wearing and every action in reach above the safe area. */
-@container wdx-actions (max-width: 17rem) {
-  :root[data-z-outfit] .wdx-root .wdx-shell[data-wdx-layout=phone] .wdx-tab {
+@container wdx-actions (max-width: 23rem) {
+  :root[data-z-outfit][data-text-size] .wdx-root .wdx-shell[data-wdx-layout=phone] .wdx-tab {
     display: flex; align-items: center; justify-content: center; min-block-size: 44px;
     padding: 3px 4px; font-size: .84rem;
     & .icon { display: none; }
@@ -349,7 +349,7 @@
 @media (max-height: 570px) {
   :root[data-z-outfit] .wdx-shell[data-wdx-full=true][data-wdx-layout=phone]:not([data-wdx-photo=true],[data-wdx-quick=true]) {
     --wdx-sheet-h: 25dvh;
-    grid-template-rows: auto minmax(min(5.5rem, 19dvh), 1fr) auto minmax(3rem, var(--wdx-sheet-drag, var(--wdx-sheet-h))) auto;
+    grid-template-rows: auto minmax(min(88px, 24dvh), 1fr) auto minmax(min(48px, 12dvh), var(--wdx-sheet-drag, var(--wdx-sheet-h))) auto;
     &[data-wdx-sheet=peek] { --wdx-sheet-h: 14dvh; }
     &[data-wdx-sheet=full] { --wdx-sheet-h: 48dvh; }
     & .wdx-grip:focus-visible { outline-offset: -2px; }
@@ -603,6 +603,55 @@
 }
 @media (forced-colors: active) {
   :root[data-z-outfit] .wdx-root :is(button,.wdx-lk-card,.wdx-chip) { border: 1px solid ButtonText; }
+}
+
+/* Use the preview's dimensions, including when a drawer is pulled up.
+   The editor's sticky footer is outside both of these scrolling menus. */
+:root[data-z-outfit][data-z-medium] .wdx-root {
+  & .wdx-view:has(.wdx-cam-pop:not([hidden])) { z-index: 4; }
+  & .wdx-cam-pop {
+    max-block-size: calc(100cqh - 72px); overflow: auto; overscroll-behavior: contain;
+    padding: 6px; gap: 4px;
+  }
+  & :is(.wdx-cam-pop, .wdx-lt-pop) :focus { scroll-margin: 4px; }
+  & .wdx-cams-presets, & .wdx-lt-chips { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+  & :is(.wdx-cam-b, .wdx-lt-chip, .wdx-lt-tab) { padding: 5px 7px; gap: 6px; min-block-size: 44px; }
+  & .wdx-cams-turn { flex-wrap: wrap; }
+}
+@container wdx-booth (max-width: 34rem) or (max-height: 270px) {
+  :root[data-z-outfit][data-z-medium] .wdx-root {
+    & .wdx-cams { padding: 4px; }
+    & .wdx-cams-tools, & .wdx-lt-bar { gap: 1px; border-radius: 0; }
+    & .wdx-lt { inset-block: 4px; inset-inline: 4px auto; row-gap: 4px; max-inline-size: calc(100% - 8px); }
+    & .wdx-lt-pop { inline-size: min(360px, 100cqi - 8px); padding: 6px; }
+    & .wdx-lt-btn, & .wdx-cams .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 0; gap: 3px; inline-size: 44px; min-block-size: 44px; border-radius: 0;
+      & .icon { inline-size: min(1.25rem, 25px); block-size: min(1.25rem, 25px); }
+    }
+    & .wdx-cam-m.btn { inline-size: 56px; }
+    & .wdx-cam-m.btn .icon:last-child { inline-size: 14px; }
+    & :is(.wdx-lt-t, [data-wdx-cam-now]) {
+      position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    & .wdx-cams-sep { margin-inline: 3px; }
+  }
+}
+/* A landscape preview may be shorter than two buttons. Open alongside
+   the trigger so the current option and the way back both stay visible. */
+@container wdx-booth (max-height: 210px) {
+  :root[data-z-outfit][data-z-medium] .wdx-root {
+    & .wdx-cams { justify-content: end; }
+    & .wdx-cams:has(.wdx-cam-pop:not([hidden])) { justify-content: start; }
+    & .wdx-cam-pop {
+      inset: auto; inset-block-end: 4px; inset-inline-end: 4px; translate: none;
+      inline-size: calc(100cqi - 75px); max-block-size: calc(100cqh - 8px); animation: none;
+    }
+    & .wdx-lt:has(.wdx-lt-pop:not([hidden])) {
+      grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); column-gap: 4px;
+      & .wdx-lt-pop { grid-area: 1 / 2; inline-size: min(390px, 100cqi - 107px); }
+    }
+  }
 }
 
 /* Keep missing garment feedback with the model even when the drawer scrolls off screen. */
