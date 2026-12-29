@@ -114,6 +114,25 @@ module.exports = async function checkVehicles(page) {
     });
     assert(reached, 'Jump to the visible heading and move keyboard focus with it');
   }
+  // A search covers all five lists. Clearing it should reveal the same
+  // previews, including their disabled state and any picked configurations.
+  const standoutQuery = page.locator('#ga-standout-query');
+  const cards = page.locator('#ga-standouts [data-ga-standout-card]');
+  const original = await page.evaluateHandle(() => [...document.querySelectorAll('#ga-standouts [data-ga-standout-card]')]);
+  const total = await cards.count();
+  assert(total > 0);
+  const name = await cards.first().locator('.nm').innerText();
+  await standoutQuery.fill('zzzz-no-such-standout-123');
+  assert.equal(await page.locator('#ga-standout-cards .empty').isVisible(), true);
+  assert.equal(await page.locator('#ga-standouts [data-ga-standout-card]:visible').count(), 0);
+  await standoutQuery.fill(name);
+  assert.equal(await cards.first().isVisible(), true);
+  await standoutQuery.fill('');
+  assert.equal(await page.locator('#ga-standouts [data-ga-standout-card]:visible').count(), total);
+  assert(await original.evaluate(nodes => nodes.every(node => node.isConnected)),
+    'Filtering retains the vehicle previews');
+  await original.dispose();
+  assert(await standoutQuery.evaluate(el => document.activeElement === el));
   await page.setViewportSize(previous);
   await sub('mine').press('Enter');
   await page.waitForSelector('#ga-stage[aria-labelledby="ga-tab-mine"]', {state:'attached'});

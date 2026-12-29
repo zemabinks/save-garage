@@ -7226,6 +7226,10 @@
         return;
       }
     }
+    // Standouts already show the local pictures while the model list loads.
+    // A failed first request adds neither pictures nor 3D buttons.
+    if (!force && !S.models3d.manifest && S.tab === 'garage' && S.manualView !== 'help' &&
+        document.documentElement.dataset.design === 'zema' && $('#ga-standouts')) return;
     const usesModels = S.tab === 'wardrobe' ? wardrobeReady() : ['garage', 'npcswap', 'body'].includes(S.tab);
     if (S.manualView === 'help' || (usesModels && viewFor(S.state) === 'edit')) { S.mainKey = ''; renderMain(); }
   }
@@ -21041,6 +21045,34 @@
   }
   const gaListBody = (X, list, n, can) => `<div class="ga-meta"><span class="ga-count">${esc(list.length === 1 ? '1 vehicle' : `${nf.format(list.length)} vehicles`)}</span></div>
       <ul class="ga-grid so-grid">${list.map(([id, v]) => gaStandoutCard(X, id, v, n[id] || 0, can)).join('')}</ul>`;
+  // Keep the five sorted lists and their decoded previews while typing.
+  // A full redraw with an active query may have rendered just a subset.
+  // Leave that case to the normal renderer until every variant is present.
+  function gaFilterStandouts(cards, X, query) {
+    const grids = $$('.so-grid', cards.parentElement);
+    if (!grids.length || grids.reduce((sum, grid) => sum + grid.childElementCount, 0) !== X.standouts.size) return false;
+    const {list} = gaStandoutList(X, query, () => true, false);
+    const matches = new Set(list.map(([id]) => id));
+    for (const grid of grids) {
+      let n = 0;
+      for (const card of grid.children) {
+        const hidden = !matches.has(card.dataset.gaStandoutCard);
+        if (!hidden) n++;
+        if (card.hidden !== hidden) card.hidden = hidden;
+      }
+      const section = grid.parentElement;
+      const count = $('.ga-count', section);
+      if (section === cards) {
+        grid.hidden = !n;
+        if (count) count.parentElement.hidden = !n;
+      } else section.hidden = !n;
+      if (count && n) count.textContent = n === 1 ? '1 vehicle' : `${nf.format(n)} vehicles`;
+    }
+    const empty = $('.empty', cards);
+    if (matches.size) empty?.remove();
+    else if (!empty) cards.insertAdjacentHTML('beforeend', '<div class="empty"><p>No vehicles match. Clear the search.</p></div>');
+    return true;
+  }
   function gaCalledStandouts(s, query, can) {
     const X = gaIndex(S.garage[s.file]), n = gaStandoutPicked(gaDraft(s.file));
     const {all, list} = gaStandoutList(X, query, v => v.called);
@@ -41331,6 +41363,7 @@
       S.ga.standoutQuery = el.value;
       const cards = $('#ga-standout-cards');
       if (G && cards) {
+        if (document.documentElement.dataset.design === 'zema' && gaFilterStandouts(cards, gaIndex(G), el.value)) return;
         const plan = gaPlan(s.file);
         const can = gaExpOn(s.file) && !!$('#ga-standout-spot')?.value && gaVehicles(s.file, plan) < (G.maxVehicles || 40);
         cards.innerHTML = gaStandoutCards(s, plan, el.value, can);
