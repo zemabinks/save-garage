@@ -388,22 +388,53 @@
     if (data) describe('garage', tr(data.count === 1 ? '1 vehicle' : `${data.count} vehicles`) + ', ' +
       tr(data.free === 1 ? '1 free spot' : `${data.free} free spots`), data.names.join(', ') || tr('Add a car'));
   }
+  function crewSummary(c) {
+    const tile = $('#z-home-crew', deck);
+    if (!tile) return;
+    const skills = [['muscle', tr('Strength')], ['cardio', tr('Cardio')], ['focus', tr('Focus')]];
+    const people = [];
+    for (const x of c.levels || []) {
+      const scores = skills.map(([key]) => {
+        const saved = x.levels?.[key], value = c.changedLevels?.[x.key]?.[key] ?? saved?.value;
+        return Number.isFinite(value) && Number.isFinite(saved?.max) ? (value + 1) + '/' + (Math.max(saved.value, saved.max) + 1) : '';
+      });
+      if (scores.every(Boolean)) people.push({name: x.key === 'lucia' ? 'Lucia' : 'Jason', scores});
+    }
+    let grid = $('.z-levels', tile);
+    if (!people.length) {
+      if (grid) {
+        grid.remove();
+        tile.removeAttribute('aria-label');
+        describe('crew', tr('Lucia and Jason'), tr('Body sliders'));
+      }
+      return;
+    }
+    // Keep the compact summary on a stacked menu. A spoken score always
+    // includes the character and skill, independent of the visual layout.
+    const label = [tr('Crew'), ...people.map(p => p.name + ' · ' +
+      skills.map(([, skill], i) => skill + ' ' + p.scores[i]).join(', '))].join('. ');
+    if (tile.getAttribute('aria-label') === label) return;
+    tile.setAttribute('aria-label', label);
+    const lines = people.map(p => p.name + '  ' + p.scores.join(' · '));
+    describe('crew', lines[0], lines[1] || tr('Strength, cardio and focus'));
+    if (!grid) {
+      grid = make('span', 'z-levels');
+      grid.setAttribute('aria-hidden', 'true');
+      $('.z-expanded', tile).append(grid);
+    }
+    grid.replaceChildren(make('span'), ...skills.map(([, skill]) => make('span', '', skill)));
+    for (const p of people) grid.append(make('b', '', p.name), ...p.scores.map(score => make('bdi', '', score)));
+  }
   function populateHome(c) {
     if (!deck) return;
     if (Number.isFinite(c.bank) || Number.isFinite(c.savings))
       describe('money', tr('Bank') + ' ' + cash(c.bank), tr('Family Savings') + ' ' + cash(c.savings));
     if (c.progress != null) describe('progress', tr(`${amounts.format(c.progress)}% complete`), [tr('Missions'), tr('Trophies'), tr('Stats')].join(' · '));
     if (c.ammo != null) describe('guns', tr('Ammo') + ' · ' + c.ammo, c.weapons == null ? tr('Add guns') : tr('Weapons carried') + ' · ' + c.weapons);
-    const levels = c.levels?.map(x => {
-      const parts = ['muscle', 'cardio', 'focus'].map(k => {
-        const saved = x.levels?.[k], value = c.changedLevels?.[x.key]?.[k] ?? saved?.value;
-        return Number.isFinite(value) && Number.isFinite(saved?.max) ? (value + 1) + '/' + (Math.max(saved.value, saved.max) + 1) : '';
-      });
-      return parts.every(Boolean) ? (x.key === 'lucia' ? 'Lucia' : 'Jason') + '  ' + parts.join(' · ') : '';
-    }).filter(Boolean);
-    if (levels?.length) describe('crew', levels[0], levels[1] || tr('Strength, cardio and focus'));
-    if (c.items?.lucia?.items != null) describe('closet', 'Lucia · ' + amounts.format(c.items.lucia.items),
-      c.items.jason?.items == null ? tr('Saved outfits') : 'Jason · ' + amounts.format(c.items.jason.items));
+    crewSummary(c);
+    const pieces = n => tr(n === 1 ? '1 piece' : `${amounts.format(n)} pieces`);
+    if (c.items?.lucia?.items != null) describe('closet', 'Lucia · ' + pieces(c.items.lucia.items),
+      c.items.jason?.items == null ? tr('Saved outfits') : 'Jason · ' + pieces(c.items.jason.items));
     if (lastGarage?.revision === c.revision && lastGarage.file === c.file && lastGarage.summary === c.garageEdits) {
       garageSummary(lastGarage.value);
       return;
@@ -576,7 +607,9 @@
         n + (/[\u3000-\u9fff\uac00-\ud7ff]/.test(ch) ? 1.88 : /[^\u0000-\u024f]/.test(ch) ? 1.65 : 1), 0);
       if (units > 6) tile.style.setProperty('--z-word-scale', (index === 0 ? 5.55 : 5.72) / units);
       expanded.append(make('strong', 'z-word', headline), make('span', 'z-brief', tr(line)), make('span', 'z-sub', tr(sub)));
-      tile.append(artwork, label, expanded);
+      const face = make('span', 'z-face');
+      face.append(artwork, label, expanded);
+      tile.append(face);
       track.append(tile);
       return tile;
     });

@@ -258,6 +258,20 @@ async function run(base) {
     // neighbour and cannot serve as a reliable pointer target.
     await require('./zema-closet.cjs')(page);
     await checkPlayAs(page);
+    const crew = page.locator('#z-home-crew');
+    await crew.focus();
+    await crew.locator('.z-levels').waitFor();
+    assert.match(await crew.getAttribute('aria-label'), /Lucia .*Strength \d+\/\d+.*Cardio.*Focus.*Jason .*Strength/);
+    assert(await crew.locator('.z-levels > *').evaluateAll(cells => cells.length === 12 &&
+      cells.every(n => n.scrollWidth <= n.clientWidth + 1)), 'Skill names and both scores fit the tile');
+    const face = page.locator('#z-home-garage .z-face');
+    assert(await face.evaluate(n => getComputedStyle(n).pointerEvents === 'none' &&
+      parseFloat(getComputedStyle(n).transitionDuration) > 0));
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.locator('#z-home-garage').focus();
+    assert(await face.evaluate(n => n.parentElement.matches('.is-picked:focus') &&
+      !n.getAnimations({subtree: true}).length), 'Reduced motion switches the whole panel immediately');
+    await page.emulateMedia({reducedMotion: 'no-preference'});
     for (const key of ['extras', 'crew', 'progress', 'garage']) {
       const point = await page.waitForFunction(key => {
         const y = Math.floor(document.querySelector('.z-deck').getBoundingClientRect().bottom / 2);

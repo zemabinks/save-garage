@@ -347,8 +347,8 @@
 .z-track { position: absolute; inset: 0; transform: skewX(calc(-1 * var(--z-tilt))); }
 .z-tile {
   position: absolute; left: 0; top: 0; height: 100%; width: var(--z-open); padding: 0;
-  display: block; border: 0; border-radius: 0; outline: 0; overflow: hidden;
-  text-align: start; color: #fff; background: #180e21; cursor: pointer;
+  display: block; border: 0; border-radius: 0; outline: 0; overflow: visible;
+  text-align: start; color: #fff; background: transparent; cursor: pointer;
   transform: translateX(calc(var(--z-index) * var(--z-span) + var(--z-push, 0px)));
   /* The hit area must be stable as soon as the user points or advances.
      Ease the picture, shade and captions inside it, never the buttons. */
@@ -357,16 +357,35 @@
 .z-tile.is-after { --z-push: var(--z-jump); }
 .z-tile:first-child { left: calc(-1 * var(--z-inset)); width: calc(var(--z-open) + var(--z-inset)); }
 .z-tile:last-child { width: calc(var(--z-open) + var(--z-inset)); }
-.z-tile:not(:first-child)::after {
+.z-face {
+  position: absolute; inset: 0; overflow: hidden; background: #180e21; pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Cancel the immediate button offset on the artwork alone. Only the
+     return transform eases, including a change of direction mid-slide. */
+  :root:not([data-z-stack]) .z-face {
+    translate: calc(-1 * var(--z-push, 0px)) 0;
+    transform: translateX(var(--z-push, 0px));
+    transition: transform 190ms var(--z-motion);
+  }
+  /* Hand the caption over once the previous lettering has cleared the seam. */
+  :root:not([data-z-stack]) .z-tile .z-spine { transition: opacity 85ms ease-out 42ms; }
+  :root:not([data-z-stack]) .z-tile.is-picked .z-spine { transition: opacity 42ms ease-out; }
+  :root:not([data-z-stack]) .z-tile .z-expanded { transition: transform .18s var(--z-motion), opacity 42ms ease-out; }
+  :root:not([data-z-stack]) .z-tile.is-picked .z-expanded {
+    transition: transform .22s var(--z-motion), opacity .12s ease-out 42ms;
+  }
+}
+.z-tile:not(:first-child) .z-face::after {
   content: ""; pointer-events: none; position: absolute; inset: 0 auto 0 0;
   width: var(--z-seam); background: #10091a;
 }
-.z-tile::before {
+.z-face::before {
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: linear-gradient(0deg, #160e21f5 0, #190e29ad 20%, #12091d56 58%, #130b1929);
   transition: opacity .17s ease-out;
 }
-.z-tile.is-picked::before { opacity: .14; }
+.z-tile.is-picked .z-face::before { opacity: .14; }
 .z-cover {
   position: absolute; inset: 0 calc(-1 * var(--z-inset)); pointer-events: none; background-color: #3f324b;
   background-position: center; background-size: cover; background-repeat: no-repeat;
@@ -386,7 +405,7 @@
   background-image: url("art/weapons/duke-556-192.webp"), url("art/weapons/duke-1922-192.webp"), url("art/weapons/adb-fra-192.webp");
   background-position: 76% 10%, 51% 43%, 48% 55%; background-size: 58% auto, 40% auto, 62% auto;
 }
-.z-tile[data-z-key="guns"]::before { opacity: .25; }
+.z-tile[data-z-key="guns"] .z-face::before { opacity: .25; }
 .z-tile[data-z-key="money"] .z-cover { background-image: url("art/texture-sunset-palms-1600.webp"); background-position: 73% 50%; }
 .z-tile[data-z-key="progress"] .z-cover { background-image: url("art/place-mount-kalaga-1600.webp"); }
 .z-tile[data-z-key="map"] .z-cover { background-image: url("art/place-leonida-keys-1600.webp"); background-position: 66% center; }
@@ -413,6 +432,25 @@
 .z-brief, .z-sub {
   font: 440 clamp(.9rem, 1.17vw, 1.35rem)/1.3 var(--sg-font-text);
   display: block; max-width: 98%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.z-levels { display: none; }
+:root:not([data-z-stack]) .z-expanded:has(.z-levels) {
+  bottom: 5.8%;
+  & .z-word { font-size: calc(min(9.3vw, 16vh) * var(--z-word-scale, 1)); }
+  & :is(.z-brief, .z-sub) { display: none; }
+  & .z-levels {
+    display: grid; grid-template-columns: max-content repeat(3, auto);
+    width: min(91%, 23em); margin-block-start: .25rem; margin-inline-start: 3.5%;
+    font: 520 clamp(.9rem, 1.17vw, 1.35rem)/1.28 var(--sg-font-text);
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+    & > * { padding-block: .12em; border-block-end: 1px solid #ffffff3d; text-align: center; }
+    & > span {
+      align-content: end; padding-inline: .2em;
+      font: 690 1.04em/1.26 var(--sg-font-display); font-stretch: 65%; text-transform: uppercase;
+    }
+    & > b { min-width: 3.65em; text-align: start; font-weight: 570; }
+    & > bdi { direction: ltr; }
+  }
 }
 .z-tile.is-picked .z-expanded { transform: skewX(var(--z-tilt)); opacity: 1; transition: transform .22s var(--z-motion), opacity .15s ease-out; }
 .z-tile.is-picked .z-spine { opacity: 0; }
@@ -712,7 +750,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-design="zema"] :is(.z-tile, .z-cover, .z-tile::before, .z-expanded, .z-spine, .z-tab, .z-pick) {
+  :root[data-design="zema"] :is(.z-tile, .z-cover, .z-face::before, .z-expanded, .z-spine, .z-tab, .z-pick) {
     animation: none; transition: none;
   }
 }
@@ -851,7 +889,7 @@
   transform: none; flex: 1 1 2.65rem; min-height: 2.65rem; transition: none;
 }
 :root[data-z-stack] .z-tile.is-picked { flex: 3 0 9.5rem; }
-:root[data-z-stack] .z-tile::after { display: none; }
+:root[data-z-stack] .z-tile .z-face::after { display: none; }
 :root[data-z-stack] .z-tile .z-cover {
   inset: -3vw 0; transform: skewY(2deg); transition: none; background-size: cover;
   background-position: center 42%;
@@ -884,7 +922,7 @@
 :root[lang=ar][data-z-view] :is(.z-word, .z-spine, .z-title, .z-tab, .z-pick, .z-call strong) { line-height: 1.28; letter-spacing: normal; }
 :root[lang=ar] :is(.z-balances b, .z-info b) { unicode-bidi: isolate; direction: ltr; }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-design="zema"] .z-tile::before, :root[data-design="zema"] .z-tile.is-picked .z-expanded,
+  :root[data-design="zema"] .z-face::before, :root[data-design="zema"] .z-tile.is-picked .z-expanded,
   :root[data-design="zema"] .z-cover, :root[data-design="zema"] .z-tile, :root[data-design="zema"] .z-spine {
     transition: none;
   }
