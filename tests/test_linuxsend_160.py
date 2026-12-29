@@ -270,6 +270,9 @@ class App(unittest.TestCase):
             for name, value in dict(DT_PORTS={'command': 1004, 'data': 1005, 'discovery': 1006}, DT_ANNOUNCE=False,
                                     DT_ANNOUNCE_AFTER=0, DT_ADVERTISE='', CFG={}).items():
                 stack.enter_context(patch.object(app, name, value))
+            # Simulate the listener without scanning real processes. Importing psutil for
+            # the first time under a fake Linux platform breaks later adapter tests on Mac.
+            stack.enter_context(patch.object(app, 'leftover_send_tools', return_value=[]))
             stack.enter_context(patch.object(app.sys, 'platform', platform))
             spawn = stack.enter_context(patch.object(app, 'spawn', return_value=SimpleNamespace(stdout=list(lines))))
             with self.assertRaises(app.Fail):
