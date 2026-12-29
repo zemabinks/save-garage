@@ -7057,6 +7057,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "В сохранении пока нет ни одного места, которое можно прочитать (кольца, золотые дублоны и трюки под мостами и полёт ножом).",
 "Zoom": "Масштаб",
 "{0} floors": "{0} этажей",
+"Loaded one place marked as found.": "Загружено одно место, отмеченное как найденное.",
 "{0} found places loaded.": "Загружено найденных мест: {0}.",
 "{0} more: type a little more of the name.": "Ещё {0}: введи название подробнее.",
 "{0} of {1} found, {2} left in this category.": "Найдено {0} из {1}, в категории осталось {2}.",

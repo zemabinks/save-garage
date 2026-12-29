@@ -361,6 +361,49 @@ async function unavailableMap(browser, base, zema) {
   await finish();
 }
 
+// The same space at the bottom of a small map holds the place card
+// and the filters. Test actual pointer hits as well as keyboard return.
+async function checkMapSheet(page) {
+  const saved = page.viewportSize();
+  const map = page.locator('#panel [data-tpm-host] .lm3');
+  const card = map.locator('.lm3-card');
+  const menu = map.locator('.lm3-menu');
+  try {
+    await page.setViewportSize({width:390, height:844});
+    const search = map.locator('.lm3-q');
+    await search.fill('#@467,219,640,0,0&p=6gui5p&d=2');
+    await map.locator('.lm3-result[aria-selected=true]').waitFor();
+    await search.press('Enter');
+    const title = card.locator('.lm3-ctitle h3');
+    await title.waitFor();
+    const name = await title.textContent();
+    await menu.click();
+    assert(!await card.isVisible(), 'The current place blocked the filters');
+    await map.locator('.lm3-handle').click();
+    assert.equal(await map.getAttribute('data-sheet'), 'full');
+    // The built-in example disables all file inputs. Read its own
+    // progress to exercise the same live feedback and card refresh.
+    assert(await map.locator('.lm3-file input').isDisabled());
+    const read = map.locator('[data-act="read-found"]');
+    await read.focus();
+    await page.keyboard.press('Enter');
+    const message = map.locator('.lm3-pfoot .lm3-pnote[aria-live]');
+    await message.filter({hasText:/places ticked|none of the places/}).waitFor();
+    assert(await message.evaluate(el => {
+      const box = el.getBoundingClientRect(), list = el.closest('.lm3-pbody').getBoundingClientRect();
+      return box.top >= list.top && box.bottom <= list.bottom;
+    }), 'Progress feedback was clipped by the end of the list');
+    assert(await read.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Escape');
+    assert(await menu.evaluate(el => el === document.activeElement));
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert(await card.isVisible());
+    assert.equal(await title.textContent(), name);
+    await page.keyboard.press('Escape');
+    assert(!await card.isVisible());
+  } finally { await page.setViewportSize(saved); }
+}
+
 async function mapGroups(page, zema) {
   const map = page.locator('#panel [data-tpm-host] .lm3');
   await map.locator('.lm3-wait[hidden]').waitFor({state:'attached'});
@@ -563,6 +606,7 @@ async function audit(browser, base, zema, originals, plate, rails, map) {
     if (!zema) originals[tab] = {...originals[tab], items, disclosures};
     else result[tab] = {...compareControls(tab, originals[tab].items, items),
       helpTested: {Default:originals[tab].disclosures, Zema:disclosures}};
+    if (zema && tab === 'teleport') await checkMapSheet(page);
   }
   await finish();
   return result;

@@ -7057,6 +7057,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "Kaydınızda henüz bunun okuyabildiği yerlerden hiçbiri yok (potalar, altın dublonlar ve köprü altı ile bıçak uçuşu akrobasileri).",
 "Zoom": "Yakınlaştırma",
 "{0} floors": "{0} kat",
+"Loaded one place marked as found.": "Bulundu olarak işaretlenen bir yer yüklendi.",
 "{0} found places loaded.": "Bulunan {0} yer yüklendi.",
 "{0} more: type a little more of the name.": "{0} tane daha: adın biraz daha fazlasını yazın.",
 "{0} of {1} found, {2} left in this category.": "{1} içinden {0} bulundu, bu kategoride {2} kaldı.",

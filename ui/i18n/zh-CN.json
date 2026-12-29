@@ -7060,6 +7060,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "你的存档中还没有可读取的地点（篮筐、金币以及桥下和侧飞特技）。",
 "Zoom": "缩放",
 "{0} floors": "{0} 层",
+"Loaded one place marked as found.": "已加载 1 个标记为已发现的地点。",
 "{0} found places loaded.": "已载入 {0} 个已找到的地点。",
 "{0} more: type a little more of the name.": "还有 {0} 个：再多输入一点名称。",
 "{0} of {1} found, {2} left in this category.": "已找到 {0}/{1}，此类别还剩 {2} 个。",

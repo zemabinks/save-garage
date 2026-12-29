@@ -435,6 +435,20 @@
   color: var(--sg-text-3); text-decoration: none; cursor: not-allowed;
 }
 :root[data-design="zema"] .lm3 .lm3-file:focus-within { outline-offset: 3px; }
+:root[data-design="zema"] .lm3 .lm3-pfoot {
+  & .lm3-prow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .38rem; }
+  & .lm3-link {
+    display: grid; place-items: center; min-block-size: max(44px, 2.6rem);
+    padding: .38rem .55rem; background: var(--m-over); color: var(--m-text);
+    text-decoration: none; text-align: center; text-wrap: balance; overflow-wrap: anywhere;
+  }
+  & [data-act="reset"] { grid-column: 1 / -1; color: var(--sg-text-accent); }
+  & .lm3-link:not(:disabled):is(:hover, :focus-within) { background: var(--m-strong); }
+  & .lm3-pnote:not(:empty) {
+    padding: .4rem .65rem; border-inline-start: .18rem solid var(--sg-text-accent);
+    background: var(--m-over); color: var(--m-text);
+  }
+}
 :root[data-design="zema"] .lm3 :is(.lm3-shown,.lm3-count,.lm3-credit,.lm3-cpath,.lm3-pnote,.lm3-cprog,.lm3-link) { font-size: var(--sg-text-label); }
 :root[data-design="zema"] .lm3 .lm3-tree { gap: 0; }
 :root[data-design="zema"] .lm3 :is(.lm3-ghead,.lm3-result,.lm3-help tr) { border-bottom: 1px solid var(--z-line); }
@@ -3174,6 +3188,17 @@
     & .lm3-rail .lm3-compass { display: block; }
     & .lm3-rail :is(.lm3-zoom,.lm3-tilts) { display: grid; }
     & .lm3-panel:has(.lm3-pbody :focus-visible) { z-index: 8; }
+    /* A place and the filters share the bottom of the map. Only the
+       front layer should take taps, keyboard focus or screen reader focus. */
+    & .lm3-card { background: var(--m-raised); }
+    &.has-card[data-sheet="peek"] .lm3-rail {
+      max-height: max(3.75rem, calc(38% - var(--sg-control-h) - 24px));
+      scrollbar-width: thin;
+    }
+    &.has-card[data-sheet="peek"] .lm3-panel,
+    &.has-card:is([data-sheet="half"], [data-sheet="full"]) .lm3-card { visibility: hidden; }
+    & .lm3-menu[aria-expanded="true"] { background: var(--z-selected); color: var(--z-ink); }
+    & .lm3-rail:has(:focus-visible) { z-index: 8; }
   }
 }
 @media (pointer: coarse) {

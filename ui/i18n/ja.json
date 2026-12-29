@@ -7057,6 +7057,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "このセーブには、今読める場所（ゴール、金のダブロン、橋くぐりとナイフフライトのスタント）がまだありません。",
 "Zoom": "ズーム",
 "{0} floors": "{0}階建て",
+"Loaded one place marked as found.": "発見済みの場所を1件読み込みました。",
 "{0} found places loaded.": "見つけた場所{0}か所を読み込みました。",
 "{0} more: type a little more of the name.": "ほかに{0}件: 名前をもう少し入力してください。",
 "{0} of {1} found, {2} left in this category.": "{1}件中{0}件発見、このカテゴリーの残りは{2}件。",

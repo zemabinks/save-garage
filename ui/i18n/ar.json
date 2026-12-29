@@ -7057,6 +7057,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "لا يحتوي حفظك على أي من الأماكن التي يمكن قراءتها حتى الآن (السلال والدبلونات الذهبية وحركات الجسور والطيران بين المباني).",
 "Zoom": "التكبير",
 "{0} floors": "{0} طوابق",
+"Loaded one place marked as found.": "تم تحميل مكان واحد مُعلَّم بأنه مكتشف.",
 "{0} found places loaded.": "حُمّلت {0} أماكن موجودة.",
 "{0} more: type a little more of the name.": "{0} أخرى: اكتب جزءًا أكبر من الاسم.",
 "{0} of {1} found, {2} left in this category.": "وُجد {0} من {1}، وبقي {2} في هذه الفئة.",
