@@ -1115,8 +1115,47 @@
     }
     stopJumps = stop;
   }
+  // The original status may follow Undo and a long help paragraph. Move
+  // that same live region next to the field being edited, then put it back
+  // on a theme change. The app still owns validation and the message text.
+  function plateFeedback(panel) {
+    const homes = new Map();
+    let frame;
+    function show(e) {
+      const field = e.target;
+      if (!field.matches('.ga-plate input') || e.isComposing) return;
+      const status = document.getElementById(field.getAttribute('aria-describedby')?.split(' ').pop());
+      const row = field.closest('.ga-plate-row, .ga-plate-x');
+      if (!row || !status?.matches('.ga-plate-err')) return;
+      if (!homes.has(status)) {
+        const home = document.createComment('plate status');
+        status.before(home);
+        homes.set(status, home);
+      }
+      if (row.nextElementSibling !== status) row.after(status);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (status.hidden || document.activeElement !== field || !status.isConnected) return;
+        const rect = status.getBoundingClientRect();
+        const gap = rect.top + Math.min(rect.height, 72) - foot.getBoundingClientRect().top + 8;
+        const top = field.getBoundingClientRect().top - 8;
+        if (gap > 0 && top > 0) window.scrollBy({top: Math.min(top, gap), behavior: 'instant'});
+      });
+    }
+    panel.addEventListener('focusin', show);
+    panel.addEventListener('input', show);
+    panel.addEventListener('compositionend', show);
+    header.clearPlates = () => {
+      cancelAnimationFrame(frame);
+      panel.removeEventListener('focusin', show);
+      panel.removeEventListener('input', show);
+      panel.removeEventListener('compositionend', show);
+      for (const [status, home] of homes) if (home.isConnected) home.replaceWith(status);
+    };
+  }
   function removeHeader() {
     stopJumps?.();
+    header?.clearPlates?.();
     header?.clearStandouts?.();
     header?.clearIllustrations?.();
     header?.clearIndex?.();
@@ -1227,6 +1266,7 @@
       }
       header = headerFor(c, panel, group);
       main.prepend(header);
+      if (c.tab === 'garage' && !c.studio) plateFeedback(panel);
       if (catalogue) {
         const groups = all(':scope > :is(.ga-eds, .ga-standouts, .ga-specials)', catalogue);
         sectionIndex(groups, catalogue, groups[0], 'garage', $('#z-section-title')?.textContent || tr('Garage'));

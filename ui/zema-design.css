@@ -185,6 +185,18 @@
   & :is(a, button) { color: var(--sg-text-1); text-underline-offset: .17em; }
 }
 :root[data-z-view] #pending { max-height: min(60vh, calc(100vh - var(--z-footer) - 5rem)); }
+:root[data-z-view] #pending > .pending-fold:focus-visible { outline-offset: -4px; }
+/* A folded draft shares the full width of the shortcut strip on a phone.
+   The floating desktop badge can otherwise wrap to three lines at 200%. */
+:root[data-z-small][data-z-view] #pending:has(> .pending-fold) {
+  inset-inline: 0; width: auto; max-width: 100%; border-radius: 0;
+  & > .pending-fold {
+    width: 100%; min-height: 44px; padding: .35rem var(--z-edge);
+    justify-content: space-between; overflow-wrap: anywhere; text-wrap: balance;
+    font: 680 1rem/1.14 'Archivo SG', sans-serif; font-stretch: 67%;
+    &:is(:hover, :focus-visible) { color: var(--sg-text-accent); }
+  }
+}
 /* A short, uncomplicated draft fits in two lines at the minimum Mac size.
    Keep the destination and all actions visible. Allow each group to wrap
    for translations, zoom and narrower phones. Warnings use the full bar. */
@@ -211,6 +223,9 @@
     min-height: 44px;
     max-width: 100%;
     overflow-wrap: anywhere;
+  }
+  :root[data-z-tiny][data-z-view] #pending > .sum > .pending-fold {
+    font-size: 1.08rem; line-height: 1.12;
   }
   :root[data-z-view] #pending > .sum:has(> .pending-fold) > small { grid-column: 1 / -1; }
   :root[data-z-view] #pending > .sum .slot-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

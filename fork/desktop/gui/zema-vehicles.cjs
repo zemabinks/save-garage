@@ -157,7 +157,24 @@ module.exports = async function checkVehicles(page) {
       return document.documentElement.scrollWidth <= innerWidth + 1 &&
         [b.top + 3, b.bottom - 3].every(y => el.contains(document.elementFromPoint(b.x + b.width / 2, y)));
     });
-    await page.keyboard.press('Enter');
+    const folded = page.locator('#pending > .pending-fold');
+    if (await folded.count()) {
+      await folded.focus();
+      assert(await folded.evaluate(el => el.offsetHeight <= 100 && parseFloat(getComputedStyle(el).outlineOffset) < 0),
+        'The folded draft should leave room for editing with its focus ring inside the window');
+    }
+    const plate = page.locator('.ga-eds .is-new input[data-exact]').first();
+    await plate.fill('ABC 123 ');
+    await page.waitForFunction(() => {
+      const el = document.activeElement;
+      const error = document.getElementById(el.getAttribute('aria-describedby')?.split(' ').pop());
+      const edge = document.querySelector('.z-foot').getBoundingClientRect().top;
+      return el.getAttribute('aria-invalid') === 'true' && error && !error.hidden &&
+        error.getBoundingClientRect().top + 24 <= edge && el.getBoundingClientRect().top >= 0;
+    });
+    await plate.fill('AB 12C3D');
+    assert.equal(await plate.getAttribute('aria-invalid'), 'false');
+    await page.locator('.ga-eds [data-act="ga-ed-undo"]').press('Enter');
     assert.equal(await page.locator('.ga-eds [data-act="ga-ed"]:focus').getAttribute('data-id'), model);
     assert(visible, 'Keep the focused Undo above the pending bar and fit the plate fields');
   });

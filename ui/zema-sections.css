@@ -791,6 +791,12 @@
   }
 }
 
+:root[data-z-view=garage] #panel .ga-plate > .ga-plate-err:not([hidden]) {
+  grid-column: 1 / -1; flex-basis: 100%; padding: .42rem .55rem;
+  background: var(--z-rail-bg); border-inline-start: .2rem solid currentColor;
+  overflow-wrap: anywhere; line-height: 1.3;
+}
+
 /* Property checklists and trunk slots share a continuous ruled surface.
    The native checkboxes and all stock, warning and availability labels stay. */
 :root[data-z-view=garage] #panel #ga-stage .ga-prop-grid {
