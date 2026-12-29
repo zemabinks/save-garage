@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "لإرجاع ملف حفظ، سجّل الدخول أولًا: «التحقق من حساب Xbox» ثم «استخدام هذا الحساب» (الخطوة {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "تبقى تنزيلات حسابات Xbox الأخرى على هذا الكمبيوتر أيضًا: سجّل الدخول بذلك الحساب لتراها.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "تعود ملفات الحفظ هذه إلى Xbox، لتحل محل ملفات الحفظ في الخانات نفسها هناك:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "هذه ميزة تجريبية. يصنع Save Garage أولًا نسخة احتياطية من ملفات حفظك السحابية، لذا يمكن لـ«استعادة النسخة الاحتياطية» التراجع عنها.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "يصنع Save Garage أولًا نسخة احتياطية من ملفات حفظك السحابية، لذا يمكن لـ«استعادة النسخة الاحتياطية» التراجع عنها.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "تمت الإعادة والتحقق: في السحابة ملفات الحفظ التي اخترتها. شغّل GTA VI على Xbox لتحميلها.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "لم تعد تلك النسخة الاحتياطية على هذا الكمبيوتر. تُقرأ قائمتها من جديد الآن: اختر ملفات الحفظ مرة أخرى.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "تلك النسخة الاحتياطية لحساب Xbox آخر. سجّل الدخول بذلك الحساب لإرجاع ملفات حفظها.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "اللون الثالث",
 "Tertiary finish": "تشطيب الطبقة الثالثة",
 "Tertiary highlight colour": "لون لمعة الطبقة الثالثة",
-"Unset values use the model defaults. Keep a backup before saving.": "تُستخدم القيم الافتراضية للطراز عند ترك الحقول دون تحديد. احتفظ بنسخة احتياطية قبل الحفظ."
+"Unset values use the model defaults. Keep a backup before saving.": "تُستخدم القيم الافتراضية للطراز عند ترك الحقول دون تحديد. احتفظ بنسخة احتياطية قبل الحفظ.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "هذه القائمة للرجوع إلى الوراء فقط: ملف الحفظ المأخوذ منها يصل إلى Xbox كما كان وقتها، ولا يتضمن التعديلات التي لم ترسلها بعد. لوضع تعديلاتك على Xbox، اختر «فتح المحرر» في خطوة «تعديل»، واحفظ تعديلاتك، ثم اختر «إرسال إلى Xbox» في خطوة «إرجاع».",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage غير متصل بحساب Xbox الخاص بك الآن، لذلك لم يُرسَل أو يُنزَّل أي شيء.",
+"Go back to the step you were on and try again.": "ارجع إلى الخطوة التي كنت فيها وحاول مرة أخرى.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage غير متصل بحساب Xbox الخاص بك الآن.",
+"Choose Check Xbox account, then Use this account.": "اختر «التحقق من حساب Xbox» ثم «استخدام هذا الحساب».",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage غير متصل بحساب Xbox الخاص بك الآن، لذلك لم يُرسَل أو يُنزَّل أي شيء. ما زالت تعديلاتك على هذا الحاسوب.",
+"Connecting to Xbox…": "جارٍ الاتصال بـ Xbox…",
+"Backing up your Xbox saves…": "جارٍ نسخ ملفات حفظ Xbox احتياطيًا…",
+"Checking the saves on Xbox…": "جارٍ التحقق من ملفات الحفظ على Xbox…",
+"Refreshing your download…": "جارٍ تحديث النسخة المنزّلة…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "ربما استلم Xbox بعض التغييرات. احتفظ بنسختك الاحتياطية وتحقق من ملفات الحفظ قبل الإرسال مجددًا.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "تعذر تحديث النسخة المحلية. نزّل ملفات الحفظ مرة أخرى قبل إجراء المزيد من التعديلات."
 }

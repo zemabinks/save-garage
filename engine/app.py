@@ -2557,7 +2557,8 @@ def start_job(kind, fn, slots=None, target=None):
     outcome and its error for those saves only, and never for another save opened since (1.57.0, pendslot-157: a manual
     save's bar said the Autosave's "Edits saved and ready to send" while the manual save's edits weren't saved yet).
     None for every other job. target (retrydec-161): what a redecrypt job decrypts (state.job.target, {'backup': the
-    download's "<console>/<date>", 'save': the story save asked for or None}), so the page shows it by that download."""
+    download's "<console>/<date>", 'save': the story save asked for or None}), so the page shows it by that download.
+    An Xbox transfer can set {'xboxRequest': id} so the page can find its job if the reply was lost."""
     with LOCK:
         if JOB['status'] == 'running' or RESTART.is_set():      # nothing new starts while Save Garage restarts
             raise Fail('busy')

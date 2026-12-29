@@ -8855,7 +8855,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "Để đặt lại tệp đã lưu, trước tiên hãy đăng nhập: Kiểm tra tài khoản Xbox, sau đó Sử dụng tài khoản này (bước {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "Các nội dung tải xuống từ các tài khoản Xbox khác của bạn cũng vẫn nằm trên PC này: đăng nhập bằng tài khoản đó để xem chúng.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "Các bản lưu này sẽ quay trở lại Xbox của bạn, thay cho các tệp lưu trong cùng một vị trí ở đó:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Đây là thử nghiệm. Save Garage sao lưu các tệp lưu trên đám mây của bạn trước tiên, vì vậy, bản sao lưu Khôi phục có thể hoàn tác nó.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage sao lưu các tệp lưu trên đám mây của bạn trước, nên bạn có thể hoàn tác bằng “Khôi phục bản sao lưu”.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "Đặt lại và kiểm tra: đám mây có các tệp lưu bạn đã chọn. Khởi động GTA VI trên Xbox để tải chúng.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "Bản sao lưu đó không còn trên PC này nữa. Danh sách của nó bây giờ được đọc lại: chọn lại các tệp lưu.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "Bản sao lưu đó là của một tài khoản Xbox khác. Đăng nhập bằng tài khoản đó để khôi phục các khoản đã lưu.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "Màu thứ ba",
 "Tertiary finish": "Bề mặt lớp thứ ba",
 "Tertiary highlight colour": "Ánh màu lớp thứ ba",
-"Unset values use the model defaults. Keep a backup before saving.": "Giá trị chưa đặt sẽ dùng mặc định của mẫu xe. Hãy sao lưu trước khi lưu."
+"Unset values use the model defaults. Keep a backup before saving.": "Giá trị chưa đặt sẽ dùng mặc định của mẫu xe. Hãy sao lưu trước khi lưu.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "Danh sách này chỉ dùng để quay lại: bản lưu lấy từ đây sẽ lên Xbox đúng như lúc đó. Những chỉnh sửa bạn chưa gửi không có trong đó. Để đưa chỉnh sửa lên Xbox, hãy chọn “Mở trình chỉnh sửa” ở bước “Chỉnh sửa”, lưu chỉnh sửa, rồi chọn “Gửi lên Xbox” ở bước “Gửi lại”.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage hiện chưa kết nối với tài khoản Xbox của bạn nên chưa có gì được gửi hay tải xuống.",
+"Go back to the step you were on and try again.": "Quay lại bước bạn đang làm và thử lại.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage hiện chưa kết nối với tài khoản Xbox của bạn.",
+"Choose Check Xbox account, then Use this account.": "Chọn Kiểm tra tài khoản Xbox, sau đó chọn Sử dụng tài khoản này.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage hiện chưa kết nối với tài khoản Xbox của bạn nên chưa có gì được gửi hay tải xuống. Các chỉnh sửa của bạn vẫn còn trên máy tính này.",
+"Connecting to Xbox…": "Đang kết nối với Xbox…",
+"Backing up your Xbox saves…": "Đang sao lưu các bản lưu Xbox của bạn…",
+"Checking the saves on Xbox…": "Đang kiểm tra các bản lưu trên Xbox…",
+"Refreshing your download…": "Đang cập nhật bản tải xuống…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "Xbox có thể đã nhận một số thay đổi. Hãy giữ bản sao lưu và kiểm tra các bản lưu trước khi gửi lại.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "Không cập nhật được bản sao trên máy. Hãy tải lại các bản lưu trước khi chỉnh sửa tiếp."
 }

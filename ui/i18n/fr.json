@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "Pour remettre une sauvegarde, connecte-toi d’abord : Vérifier le compte Xbox, puis Utiliser ce compte (étape {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "Les téléchargements de tes autres comptes Xbox restent aussi sur ce PC : connecte-toi avec ce compte pour les voir.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "Ces sauvegardes reviennent sur ta Xbox, à la place des sauvegardes des mêmes emplacements :",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "C’est expérimental. Save Garage copie d’abord tes sauvegardes cloud, donc Restaurer la sauvegarde peut l’annuler.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage copie d’abord tes sauvegardes cloud, donc Restaurer la sauvegarde peut l’annuler.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "Remises et vérifiées : le cloud a les sauvegardes que tu as choisies. Lance GTA VI sur la Xbox pour les charger.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "Cette copie n’est plus sur ce PC. Sa liste est relue maintenant : choisis à nouveau les sauvegardes.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "Cette copie est d’un autre compte Xbox. Connecte-toi avec ce compte pour remettre ses sauvegardes.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "Couleur tertiaire",
 "Tertiary finish": "Finition tertiaire",
 "Tertiary highlight colour": "Reflet de la couleur tertiaire",
-"Unset values use the model defaults. Keep a backup before saving.": "Les valeurs non définies reprennent celles du modèle. Gardez une copie de secours avant d’enregistrer."
+"Unset values use the model defaults. Keep a backup before saving.": "Les valeurs non définies reprennent celles du modèle. Gardez une copie de secours avant d’enregistrer.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "Cette liste sert seulement à revenir en arrière : une sauvegarde prise ici arrive sur ta Xbox telle qu’elle était à ce moment-là. Les modifications que tu n’as pas envoyées n’y sont pas. Pour mettre tes modifications sur ta Xbox, choisis « Ouvrir l’éditeur » à l’étape « Modifier », enregistre tes modifications, puis choisis « Envoyer vers Xbox » à l’étape « Renvoyer ».",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage n’est pas connecté à ton compte Xbox pour le moment, donc rien n’a été envoyé ni téléchargé.",
+"Go back to the step you were on and try again.": "Reviens à l’étape où tu étais et réessaie.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage n’est pas connecté à ton compte Xbox pour le moment.",
+"Choose Check Xbox account, then Use this account.": "Choisis Vérifier le compte Xbox, puis Utiliser ce compte.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage n’est pas connecté à ton compte Xbox pour le moment, donc rien n’a été envoyé ni téléchargé. Tes modifications sont toujours sur cet ordinateur.",
+"Connecting to Xbox…": "Connexion à Xbox…",
+"Backing up your Xbox saves…": "Création d’une copie de secours de tes sauvegardes Xbox…",
+"Checking the saves on Xbox…": "Vérification des sauvegardes sur Xbox…",
+"Refreshing your download…": "Mise à jour de ton téléchargement…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "Xbox a peut-être reçu certaines modifications. Garde ta copie de secours et vérifie tes sauvegardes avant de les renvoyer.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "La copie locale n’a pas pu être mise à jour. Télécharge à nouveau tes sauvegardes avant de les modifier."
 }

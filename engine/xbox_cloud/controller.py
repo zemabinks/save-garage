@@ -286,7 +286,23 @@ class Controller:
                 pass
             self.show(save, shown)
             saves.append(save)
+        self.own_slots(saves)
         return saves
+
+    @staticmethod
+    def own_slots(saves):
+        """An Xbox tool may have copied a slot, header and all (NotHGM 7f46ce2a).
+        Only disambiguate when the source has its own container and the copy has an
+        unclaimed, exact slot name. An ambiguous pair still fails closed in open_editor.
+        Reading the download never changes the backup or prepares a write."""
+        taken = {s['slot'] for s in saves}
+        owners = {s['slot'] for s in saves if s['container'] == s['slot'] + ',savedGame'}
+        for save in saves:
+            match = re.fullmatch(r'(SARC[0-9]{4}),savedGame', save['container'])
+            if match and save['slot'] in owners and match[1] not in taken:
+                save['copiedFrom'] = save['slot']
+                save['slot'] = match[1]
+                taken.add(save['slot'])
 
     @staticmethod
     def show(save, h):
@@ -382,6 +398,8 @@ class Controller:
                         # 1.58.0 (#306): its own name and note follow the Xbox account's slot (slotnotes.py)
                         noteKey=self.app.slotnotes.key_for('xbox', xuid, save['slot']) if xuid else
                         self.app.slotnotes.key_for('file', 'xbox/' + self.batch.name, save['slot']))
+            if save.get('copiedFrom'):
+                slot['xboxCopiedFrom'] = save['copiedFrom']
             slots.append(slot)
             base = session / BASE_DIR
             base.mkdir(exist_ok=True)
@@ -425,6 +443,12 @@ class Controller:
                     raw = base.read_bytes()             # the edits were undone: the save it opened with
                 else:
                     continue
+                # An edited copy belongs to its own container. Undo before the first send
+                # restores the exact original bytes. After a send, the saved base may still
+                # have the source's old header. Never retarget an arbitrary prepared file.
+                copied = slot.get('xboxCopiedFrom')
+                if copied and (slot['modified'] or not save.get('copiedFrom')) and X.parse_header(raw).slot == copied:
+                    raw = self.app.platforms.fit_slot(raw, keys, save['slot'])
                 if data.read_bytes() != raw:
                     self._write(data, raw)
                     safe_file(self.batch, save['headerPath']).write_bytes(X.save_game_header(raw))
@@ -664,7 +688,27 @@ class Controller:
         self.transfer = {'id': operation, 'status': 'running', 'restore': restore}
         if point:
             self.transfer['putBack'] = point[2]
+        # Journal events describe completed work. Show what is happening next, without
+        # exposing a filename, an account or a cloud URL. A second save can start a new upload.
+        stages = {'Preflight': 'xbox_connecting', 'AcquireLock': 'xbox_backing_up',
+                  'IndependentBackupVerified': 'xbox_uploading', 'GetBlobUri': 'xbox_uploading',
+                  'BeforeUpdateSavedGame': 'xbox_uploading', 'UpdateSavedGame': 'xbox_verifying',
+                  'CloudReadbackVerified': 'xbox_finishing'}
+        current = 'xbox_preparing'
+
+        def progress(event):
+            nonlocal current, remaining
+            if event == 'CloudReadbackVerified':
+                remaining -= 1
+                if remaining:
+                    return  # the next save still has to be uploaded and checked
+            stage = stages.get(event)
+            if stage and stage != current:
+                current = stage
+                self.app.stage(stage)
+
         try:
+            self.app.stage(current)
             if restore:
                 if not (point or self.restore_point):
                     raise ToolError('xbox_no_restore')
@@ -678,26 +722,32 @@ class Controller:
                     raise ToolError('xbox_sent_already' if self.sent else 'xbox_no_changes')
                 root = self.batch
             directory = self.root / 'transfers' / operation
-            uploads.prepare(root, selected, 'restore' if restore else 'edited', directory)
+            plan = uploads.prepare(root, selected, 'restore' if restore else 'edited', directory)
+            remaining = len(plan['containers'])
             journal = uploads.execute(self.storage, directory, directory / 'after-upload',
-                                      progress=lambda s: self.app.stage('xbox_uploading'), wait=self.lock_wait)
+                                      progress=progress, wait=self.lock_wait)
             if not journal['cloud_verified']:
                 raise ToolError('xbox_readback_failed')
             if not restore or point:                # a put-back is undone by Restore backup, as a send is
                 self.restore_point = (Path(journal['before']), selected)
+            refreshed = False
             try:
-                self.adopt(journal, restore)
+                refreshed = self.adopt(journal, restore)
             except Exception as e:                  # the send itself is done and checked: only the next one needs a download
                 self.app.log('The download could not be updated to the saves just sent (%s). Download saves again before '
                              'you send more edits.' % (getattr(e, 'detail', None) or str(e) or type(e).__name__))
-            # Never permit a stale local snapshot to overwrite a newer cloud revision on the next send.
+            # The cloud write is already verified. Don't offer the stale local edits as another send.
+            if not refreshed and self.batch:
+                self.transfer['refreshFailed'] = True
             self.transfer.update(status='verified')
             self.app.stage('xbox_restored' if restore else 'xbox_uploaded')
         except Exception:
             self.transfer.update(status='error')
-            if (not restore or point) and 'directory' in locals() and (directory / 'journal.json').exists():
+            if 'directory' in locals() and (directory / 'journal.json').exists():
                 journal = read_json(directory / 'journal.json')
                 if journal.get('containers'):
+                    self.transfer['uncertain'] = True
+                if journal.get('containers') and (not restore or point):
                     before = Path(journal['before'])
                     backup.verify(before)
                     self.restore_point = (before, selected)
@@ -877,6 +927,14 @@ class Controller:
             try:
                 if os.name != 'nt':
                     raise ToolError('xbox_windows_required')
+                # Check inside the serial job, after the editor's patch. A second window
+                # could have opened a different download since the user confirmed.
+                if action in ('upload', 'restore'):
+                    if 'batch' in body and body['batch'] != (self.batch.name if self.batch else None):
+                        raise self.app.Fail('selection_changed')
+                    if 'selectionId' in body and (body['selectionId'] != self.app.STATE.get('selectionId')
+                                                  or self.app.STATE.get('xboxCloudSession') != body.get('batch')):
+                        raise self.app.Fail('selection_changed')
                 operations[action]()
             except ToolError as e:
                 # The broker's and the service's common failures get their own codes and messages (errors.py);
@@ -891,4 +949,11 @@ class Controller:
                 raise self.app.Fail(*errors.classify(e)) from None
             except self.app.xboxsave.XboxSaveError as e:
                 raise self.app.Fail(e.code, e.detail) from None
+        # If the page lost the POST response it can identify its own transfer in /api/state.
+        # This is only a local correlation ID, never a confirmation, credential or cloud field.
+        if action in ('upload', 'restore', 'putback') and 'requestId' in body:
+            request_id = body['requestId']
+            if not isinstance(request_id, str) or not re.fullmatch(r'[0-9a-f]{32}', request_id):
+                raise self.app.Fail('bad_request')
+            return {'job': self.app.start_job('xbox-' + action, run, target={'xboxRequest': request_id})}
         return {'job': self.app.start_job('xbox-' + action, run)}

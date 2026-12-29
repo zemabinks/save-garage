@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "セーブを戻すには、先にサインインしてください：「Xbox アカウントを確認」、次に「このアカウントを使う」（ステップ{0}）。",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "ほかの Xbox アカウントのダウンロードもこの PC に残ります。見るには、そのアカウントでサインインしてください。",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "次のセーブが Xbox に戻り、そこの同じスロットのセーブと置き換わります：",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "これは実験的な機能です。Save Garage は先にクラウドセーブをバックアップするので、「バックアップを復元」で元に戻せます。",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage は先にクラウドセーブをバックアップするので、「バックアップを復元」で元に戻せます。",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "戻して確認しました：クラウドには選んだセーブがあります。Xbox で GTA VI を起動して読み込んでください。",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "そのバックアップはもうこの PC にありません。一覧を読み直しています。もう一度セーブを選んでください。",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "そのバックアップは別の Xbox アカウントのものです。そのセーブを戻すには、そのアカウントでサインインしてください。",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "3番目の色",
 "Tertiary finish": "3番目の仕上げ",
 "Tertiary highlight colour": "3番目の光沢色",
-"Unset values use the model defaults. Keep a backup before saving.": "未設定の項目にはモデルの初期値を使います。保存前にバックアップを取ってください。"
+"Unset values use the model defaults. Keep a backup before saving.": "未設定の項目にはモデルの初期値を使います。保存前にバックアップを取ってください。",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "この一覧は以前の状態に戻すためのものです。ここから選んだセーブは、当時のまま Xbox に入ります。まだ送信していない編集は含まれません。編集を Xbox に反映するには、「編集」のステップで「エディターを開く」を選び、編集を保存してから、「送り返す」のステップで「Xbox に送信」を選んでください。",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage は現在 Xbox アカウントに接続していないため、何も送信もダウンロードもされていません。",
+"Go back to the step you were on and try again.": "元のステップに戻って、もう一度お試しください。",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage は現在 Xbox アカウントに接続していません。",
+"Choose Check Xbox account, then Use this account.": "「Xbox アカウントを確認」を選び、次に「このアカウントを使う」を選んでください。",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage は現在 Xbox アカウントに接続していないため、何も送信もダウンロードもされていません。編集はこのコンピューターに残っています。",
+"Connecting to Xbox…": "Xbox に接続中…",
+"Backing up your Xbox saves…": "Xbox のセーブデータをバックアップ中…",
+"Checking the saves on Xbox…": "Xbox 上のセーブデータを確認中…",
+"Refreshing your download…": "ダウンロードしたデータを更新中…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "一部の変更が Xbox に届いている可能性があります。バックアップを保管し、再送信する前にセーブデータを確認してください。",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "ローカルのコピーを更新できませんでした。編集を続ける前に、セーブデータをもう一度ダウンロードしてください。"
 }

@@ -36,7 +36,11 @@
   let kept = {state: '', list: [], others: 0}, ticked = {}, keptMore = false, keptRev = '', keptScroll = false;
   const KEPT_SHOWN = 5;
   const cloud = () => state.xboxCloud || {};
-  const busy = () => requestPending || state.job?.status === 'running';
+  // A lost status response never authorises another write. The normal state poll can
+  // reconnect to that same job even if the transfer request has stopped waiting.
+  let missingStatus = null;
+  const sendingJob = job => /^xbox-(upload|restore|putback)$/.test(job?.kind||'');
+  const busy = () => requestPending || missingStatus!==null || state.job?.status === 'running';
   function button(action, text, disabled=false) {
     return `<button type="button" class="btn${['next','signin','confirm','download','editor','upload'].includes(action)?' primary':''}" data-xbox-action="${action}" ${disabled?'disabled':''}>${text}</button>`;
   }
@@ -114,6 +118,7 @@
       : `<ol class="sgxb-kept-list">${list.slice(0,keptMore?list.length:KEPT_SHOWN).map(keptItem).join('')}</ol>${list.length>KEPT_SHOWN&&!keptMore?`<button type="button" class="btn quiet" data-xbox-action="kept-more">Show older backups</button>`:''}`;
     return `<section class="panel sgxb-kept" id="sgxb-kept" aria-labelledby="sgxb-kept-h"><h2 id="sgxb-kept-h">Restore an older save</h2>
       <p>Every download stays on this PC, and so does the backup Save Garage makes of your cloud saves before each send. Tick the saves to put back, in place of the saves in the same slots on your Xbox. Newest first.</p>
+      <p class="note">This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.</p>
       ${c.connected?'':`<p class="sgxb-status sgxb-hint">${ic('info')}To put a save back, sign in first: Check Xbox account, then Use this account (step 2).</p>`}
       ${body}${kept.others?'<p class="note">Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.</p>':''}</section>`;
   }
@@ -138,10 +143,10 @@
     const which=b.saves.filter(s=>names.includes(s.container)).map(s=>`${T(slotName(s.slot)||s.slot)}: ${s.note?.name||s.title||''}${s.percent==null?'':' ('+s.percent+'%)'}`).join('\n');
     if(!window.confirm(T('These saves go back on your Xbox, in place of the saves in the same slots there:')+'\n'+which+'\n\n'+T(UPLOAD_WARNING)+'\n\n'+T(PUTBACK_EXTRA)))return;
     message='';failure=null;step='send';lastAction='put-back';
-    requestPending=true;bridge.refresh();
+    requestPending=true;
     try {
-      const out=await bridge.request('/api/xbox-cloud/putback',{confirmed:true,backup:id,containers:names});
-      await waitJob(out.job);
+      bridge.refresh();
+      await submitTransfer('putback',{confirmed:true,backup:id,containers:names});
       ticked[id]=[];
     } catch(e){message=errors[e.code]||e.message;failure=fail(e);}
     finally{requestPending=false;keptRev='';bridge.refresh();}
@@ -197,30 +202,52 @@
   }
   // Why Send to Xbox has nothing to send, in plain words, or '' when it has (1.53.0; Discord, 6 Dec 2026: "FAIL
   // xbox_no_changes", and how to fix it). pending: the saves the engine would write; drafts not saved yet go first
+  const uncertainNotice = 'Xbox may have received some changes. Keep your backup and check your saves before sending again.';
   function nothingToSend() {
     const c=cloud();
     if(!c.batch)return 'Download Xbox saves first (step 3), then edit them.';
+    if(c.transfer?.refreshFailed)return 'Your local copy couldn’t be updated. Download your saves again before making more edits.';
+    if(c.transfer?.uncertain)return uncertainNotice;
     if(c.pending||(c.editorActive&&bridge?.hasDrafts?.()))return '';
     return errors[c.sent?'xbox_sent_already':'xbox_no_changes'];
   }
+  const transferSteps = {
+    xbox_preparing:'Preparing the transfer',
+    xbox_connecting:'Connecting to Xbox…',
+    xbox_backing_up:'Backing up your Xbox saves…',
+    xbox_uploading:'Sending to Xbox…',
+    xbox_verifying:'Checking the saves on Xbox…',
+    xbox_finishing:'Refreshing your download…'
+  };
+  function transferStatus(job) {
+    const running=job.status==='running';
+    const label=running&&job.kind==='patch' ? 'Saving…'
+      : running&&transferSteps[job.stage] || 'Preparing the transfer';
+    return `<p class="sgxb-status" role="status">${ic('spinner')}<span>${esc(label)}</span><span class="sgxb-elapsed" data-no-i18n aria-hidden="true"></span></p>`;
+  }
   function sendPage() {
     const c=cloud(), t=c.transfer, job=state.job||{};
-    const sending = busy() && (requestPending || /^xbox-(upload|restore|putback)$/.test(job.kind||''));
+    const sending = (requestPending&&['upload','restore','put-back'].includes(lastAction)) ||
+      (job.status==='running'&&sendingJob(job)&&missingStatus===null);
+    const failed = !sending&&(message||failure||t?.status==='error'||(sendingJob(job)&&job.status==='error'));
+    const why = sending ? '' : nothingToSend();
+    // A previous verified transfer cannot stand in for today's edits, especially
+    // when a new draft failed before the upload job could start.
+    const verified = !failed&&t?.status==='verified'&&(t.restore||!!why);
+    const needDownload = !sending&&(t?.refreshFailed||t?.uncertain);
     // 1.57.0: another device holds the cloud's lock, and the send waits to ask again (job.wait: the seconds left)
     const lockWait = sending && job.stage==='xbox_lock_wait' && t?.lockWait;
-    const status = lockWait ? `<div class="sgxb-status" role="status">${ic('spinner')}<p>Another device is using this save. Save Garage asks again in ${esc(job.wait ?? 0)} s (try ${esc(t.lockWait.try)} of ${esc(t.lockWait.tries)}).</p><p>Close GTA VI on your Xbox and on any PC now, and the send goes on by itself.</p>${button('stop-wait','Stop waiting')}</div>`
-      : sending ? `<p class="sgxb-status">${ic('spinner')}Sending to Xbox…</p>`
-      : t?.status==='verified' ? `<p class="sgxb-status sgxb-status--done">${ic('check-circle')}${t.putBack?'Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.':t.restore?'Restored and checked: the cloud has your saves from before the send.':'Sent and checked: the cloud has your edited saves. Start GTA VI on the Xbox to load them.'}</p>${t.putBack||t.restore?'':`<p class="sgxb-pct-note">${esc(PCT_NOTE)}</p>`}`
-      : t?.status==='error' || message ? `${problemHtml()||problemHtml({code:'xbox_cloud_failed'})}${c.canRestore?'<p>If anything was written, Restore backup puts back the saves from before this send.</p>':''}`
+    const status = lockWait ? `<div class="sgxb-status" role="status">${ic('spinner')}<div class="sgxb-wait"><p>Another device is using this save. Save Garage asks again in ${esc(job.wait ?? 0)} s (try ${esc(t.lockWait.try)} of ${esc(t.lockWait.tries)}).</p><p>Close GTA VI on your Xbox and on any PC now, and the send goes on by itself.</p></div>${button('stop-wait','Stop waiting')}</div>`
+      : sending ? transferStatus(job)
+      : failed ? `${problemHtml()||problemHtml({code:'xbox_cloud_failed'})}${t?.uncertain&&!window.SGProblem?`<p role="alert">${esc(uncertainNotice)}</p>`:''}${c.canRestore?'<p>If anything was written, Restore backup puts back the saves from before this send.</p>':''}`
+      : verified ? `<p class="sgxb-status sgxb-status--done">${ic('check-circle')}${t.putBack?'Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.':t.restore?'Restored and checked: the cloud has your saves from before the send.':'Sent and checked: the cloud has your edited saves. Start GTA VI on the Xbox to load them.'}</p>${t.putBack||t.restore?'':`<p class="sgxb-pct-note">${esc(PCT_NOTE)}</p>`}`
       : `<p class="sgxb-status">Nothing sent yet.</p>`;
-    // TODO(pb-): use the shared problem card (pb- classes) once it lands; this hint line is the stopgap
-    const why = sending||message ? '' : nothingToSend();
-    const hint = why ? `<p class="sgxb-status sgxb-hint" role="status">${ic('info')}${esc(why)}</p>` : '';
+    const hint = why&&!failed ? `<p class="sgxb-status sgxb-hint" role="status">${ic('info')}${esc(why)}</p>` : '';
     return `<section class="title-card st3-head"><span class="step-chips st3-xwhere"><span class="st3-here">You are here:</span> <span class="chip">Step 6 of 6</span></span><h1>Send back to Xbox</h1>
       <p>Save Garage checks that the cloud saves haven’t changed since your download, keeps a fresh backup, replaces only the saves you edited, then reads them back to check them.</p></section>
       ${uploadNotice()}
       <div class="panel sgxb-send">${status}${hint}
-        <div class="row">${t?.status==='verified'&&!t.restore&&!c.pending?'':button('upload','Send to Xbox',busy()||!!why)}${c.canRestore?button('restore','Restore backup',busy()):''}${button('kept-open','Restore an older save',busy())}<button type="button" class="btn quiet" data-xbox-go="platform">Choose your console</button></div>
+        <div class="row">${needDownload?'<button type="button" class="btn primary" data-xbox-go="download">Download Xbox saves</button>':verified&&!t.restore?'':button('upload','Send to Xbox',busy()||!!why)}${c.canRestore?button('restore','Restore backup',busy()):''}${button('kept-open','Restore an older save',busy())}<button type="button" class="btn quiet" data-xbox-go="platform">Choose your console</button></div>
       </div>`;
   }
   function pageBody() {
@@ -234,6 +261,15 @@
   }
   function update(st) {
     state=st;
+    if(missingStatus&&st.job) {
+      const {id,kind,requestId}=missingStatus;
+      if(st.job.kind===kind&&(id!=null?st.job.id===id:requestId&&st.job.target?.xboxRequest===requestId)) {
+        message='';failure=null;  // the engine can report progress or the actual result again
+        missingStatus=null;
+      } else if(id==null||st.job.id>=id||st.job.status==='idle') {
+        missingStatus=null;  // a different job or a restarted engine, retain the warning
+      }
+    }
     const c=cloud();
     revision=JSON.stringify([c,st.job?.id,st.job?.status,st.job?.stage,st.job?.stage==='xbox_lock_wait'?st.job?.wait:null,requestPending,message,understood]);
     if(!active()&&st.xboxCloudSession&&st.job?.status!=='running'&&!leaving){
@@ -266,10 +302,11 @@
     if(ACCOUNT_CODES.includes(e.code)&&cloud().identity?.gamertag)e={...e,account:cloud().identity.gamertag};
     // Try again: what failed, again (the action that set failure, else the failed job's kind); never for a place error
     const act = err ? null : failure ? lastAction : jobErr ? j.kind.slice(5) : null;
-    const retry = RETRYABLE.includes(act) ? [act, 'Try again'] : null;
+    const xboxUncertain = step==='send'&&!!cloud().transfer?.uncertain;
+    const retry = RETRYABLE.includes(act)&&!busy()&&!xboxUncertain ? [act, 'Try again'] : null;
     if(!P)return `<p class="sgxb-status sgxb-status--error" role="alert">${ic('danger')}${esc(errors[e.code]||message||errors.xbox_cloud_failed)}</p>${errorDetails()}${keys}`;
     // os: the engine's (the Xbox flow runs only on Windows: cloud().supported), for the steps only Windows has (#264)
-    return P.card(e,{level,ctx:{kind:'xbox',retry,os:cloud().supported?'win':'',errText:c=>errors[c]||bridge?.errText?.(c)||(c==='xbox_cloud_failed'&&message)||errors.xbox_cloud_failed}})+keys;
+    return P.card(e,{level,ctx:{kind:'xbox',retry,xboxUncertain,os:cloud().supported?'win':'',errText:c=>errors[c]||bridge?.errText?.(c)||(c==='xbox_cloud_failed'&&message)||errors.xbox_cloud_failed}})+keys;
   }
   // whether what failed was the key file: an action that downloaded it (failure.keys, set in perform and loadKeys), a
   // key file code, or an editor job whose key download Windows stopped, while the key file still isn't set up
@@ -289,10 +326,19 @@
     if(step==='download')keptCheck();
     const key=[step,step==='connect'?!!bridge.vodka?.():'',revision,understood,requestPending,message,JSON.stringify(place),JSON.stringify([kept,ticked,keptMore])].join('|');
     if(main.dataset.xboxKey!==key || !main.querySelector('[data-sgxb-screen]')) {
+      const stopFocused=document.activeElement?.matches?.('[data-xbox-action="stop-wait"]')&&main.contains(document.activeElement);
       main.dataset.xboxKey=key;
       const problem = step==='send'||step==='connect' ? '' : problemHtml();
       const note = step==='send'||step==='connect' ? '' : problem || `<p class="sgxb-message" role="status">${esc(errorText()||(busy()?'Working…':''))}</p>`;
       main.innerHTML=`<div class="sgxb-page" data-sgxb-screen="${step}">${navMarkup()}${pageBody()}${step==='operations'&&cloud().batch?placePanel():''}${note}</div>`;
+      if(stopFocused)main.querySelector('[data-xbox-action="stop-wait"]')?.focus({preventScroll:true});
+    }
+    // Update the clock in place. Replacing the whole page each second loses keyboard focus.
+    const clock=main.querySelector('.sgxb-elapsed');
+    const elapsed=state.job?.elapsed;
+    if(clock&&Number.isFinite(elapsed)&&elapsed>=0) {
+      const text=Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
+      if(clock.textContent!==text)clock.textContent=text;
     }
   }
   async function perform(action, data) {
@@ -311,8 +357,9 @@
       &&!window.confirm(T('Open another save? Edits you haven’t saved here are lost.')))return;
     // the key file is downloaded by Download the key file, and by Download format keys and open editor when it is missing
     const fetchesKeys = action==='keys' || (action==='editor'&&!cloud().keys);
-    requestPending=true;message='';failure=null;lastAction=action;bridge.refresh();
+    requestPending=true;message='';failure=null;lastAction=action;
     try {
+      bridge.refresh();
       if(action==='keys'){await bridge.request('/api/xbox/keys',{fetch:true});return;}
       let body={};
       if(action==='confirm')body.titleId=document.querySelector('#xbox-title')?.value||cloud().games?.[0]?.id;
@@ -334,9 +381,10 @@
   // next, as it does when the step is reached with the key file set up
   async function loadKeys(file) {
     if(busy()||!bridge?.loadKeys)return;
-    requestPending=true;message='';failure=null;lastAction='keys';bridge.refresh();
+    requestPending=true;message='';failure=null;lastAction='keys';
     let ok=false;
     try {
+      bridge.refresh();
       await bridge.loadKeys(file);
       message=step==='send'?'':'Key file ready';ok=true;   // on Send back a message is that step's error
       update(await bridge.request('/api/state').catch(()=>state));   // cloud.keys now, not at the next poll
@@ -347,8 +395,9 @@
   // a file, or a folder made into one zip as the PS5 flow does (bridge.zipFolder): kept and read by /api/platform/inspect
   async function placeOpen(blob, name) {
     if(busy()||place.busy)return;
-    place={container:place.container,busy:true};message='';failure=null;bridge.refresh();
+    place={container:place.container,busy:true};message='';failure=null;
     try {
+      bridge.refresh();
       if(!blob||!blob.size)throw Object.assign(new Error(''),{code:'platform_no_saves'});
       const info=await bridge.request('/api/platform/inspect?'+new URLSearchParams({name}),blob);
       if(!info.supported)throw Object.assign(new Error(''),{code:info.why||'platform_no_saves'});
@@ -368,8 +417,9 @@
     const c=cloud(), target=(c.saves||[]).find(s=>s.container===place.container);
     if(!place.info||place.save==null||!target||busy())return;
     if(!window.confirm(T('This slot will be replaced:')+' '+(target.title||target.slot)+' · '+target.slot+'\n\n'+T('The save there is replaced when you choose Send to Xbox. Your download stays as it was, and Send to Xbox downloads a fresh backup first, so Restore backup can put the old save back.')))return;
-    requestPending=true;message='';failure=null;bridge.refresh();
+    requestPending=true;message='';failure=null;
     try {
+      bridge.refresh();
       const out=await bridge.request('/api/xbox-cloud/place',{upload:place.info.id,save:place.save,container:target.container});
       await waitJob(out.job);
       place={container:place.container};message='The save is in the slot. Choose Send to Xbox to put it on your Xbox.';
@@ -378,14 +428,51 @@
   }
   // a code's text: the Xbox flow's own, else the page's (bridge.errText: the platform and file errors of Open a save)
   const errText = e => errors[e?.code] || bridge?.errText?.(e?.code) || e?.message || errors.xbox_cloud_failed;
-  async function waitJob(id) {
+  const changed = () => Object.assign(new Error('The operation changed. Check its result before retrying.'),{code:'selection_changed'});
+  async function submitTransfer(action,body) {
+    const requestId=window.crypto?.randomUUID?.().replaceAll('-','');
+    if(requestId)body.requestId=requestId;
+    let reply;
+    try {
+      reply=await bridge.request('/api/xbox-cloud/'+action,body);
+    } catch(e) {
+      // A transport failure can hide an accepted POST. Look up the job, never post again.
+      // An explicit rejection (busy, changed selection, etc.) is already the answer.
+      if(!requestId||(e.code&&e.code!=='slow_answer'))throw e;
+    }
+    await waitJob(reply?.job,'xbox-'+action,requestId);
+  }
+  async function waitJob(id,kind,requestId) {
+    if(id==null&&!requestId)throw changed();
     while(true) {
       await new Promise(r=>setTimeout(r,300));
-      const st=await bridge.request('/api/state');update(st);
-      if(st.job.id!==id)throw new Error('The operation changed. Check its result before retrying.');
-      if(st.job.status==='running')continue;
-      if(st.job.status!=='done'){const e=new Error(errors[st.job.error?.code]||errors.xbox_cloud_failed);e.code=st.job.error?.code;e.detail=st.job.error?.detail;e.log=st.job.log;throw e;}
-      return;
+      let st;
+      try {
+        st=await bridge.request('/api/state');
+        // Another poll may have been in flight before the POST. Take one fresh
+        // read when it predates our job. Never accept another job's success.
+        if((Number.isInteger(id)&&st.job?.id<id)||(id==null&&st.job?.target?.xboxRequest!==requestId))
+          st=await bridge.request('/api/state');
+      } catch(e) {
+        if(kind&&kind!=='patch')missingStatus={id,kind,requestId};
+        throw e;
+      }
+      const before=revision;
+      update(st);
+      const job=st.job;
+      if(id==null&&job?.target?.xboxRequest===requestId)id=job.id;
+      if(id==null||job?.id!==id||(kind&&job.kind!==kind))throw changed();
+      if(job.status==='running') {
+        if(step==='send'&&before!==revision)bridge.refresh();
+        continue;
+      }
+      const err=job.error||(kind==='patch'&&job.skipped?.[0]);
+      if(job.status!=='done'||err) {
+        const e=new Error(errText(err));
+        e.code=err?.code;e.detail=err?.detail;e.log=job.log;
+        throw e;
+      }
+      return st;
     }
   }
   async function send(restore) {
@@ -393,12 +480,23 @@
     // nothing to send: said on the Send back step, next to the button, before the warning about closing the game
     if(!restore&&nothingToSend()){message='';step='send';bridge.refresh();return;}
     if(!window.confirm(T(UPLOAD_WARNING)+'\n\n'+T(CONFIRM_EXTRA)))return;
+    const {batch,editorActive}=cloud(), selectionId=state.selectionId;
     message='';failure=null;step='send';lastAction=restore?'restore':'upload';
-    requestPending=true;bridge.refresh();
+    requestPending=true;
     try {
-      if(!restore&&cloud().editorActive)await bridge.save();
-      const out=await bridge.request('/api/xbox-cloud/'+(restore?'restore':'upload'),{confirmed:true});
-      await waitJob(out.job);
+      bridge.refresh();
+      const body={confirmed:true,batch};
+      if(!restore&&editorActive) {
+        body.selectionId=selectionId;
+        const hadDrafts=bridge.hasDrafts();
+        const patch=await bridge.save();
+        if(hadDrafts&&patch?.job==null)throw changed();
+        if(patch) {
+          const saved=await waitJob(patch.job,'patch');
+          if(!active()||!cloud().editorActive||cloud().batch!==batch||saved.selectionId!==selectionId)throw changed();
+        }
+      }
+      await submitTransfer(restore?'restore':'upload',body);
     } catch(e){message=errors[e.code]||e.message;failure=fail(e);}
     finally{requestPending=false;bridge.refresh();}
   }
@@ -406,7 +504,7 @@
     xbox_windows_required:'Xbox cloud saves need Windows and the Xbox app.',
     xbox_game_missing:'Save Garage hasn’t checked an Xbox account for GTA VI yet. Choose Check Xbox account, then Use this account.',
     xbox_game_not_played:'GTA VI isn’t in this Xbox account’s game history, and its cloud has no GTA VI saves. Check that the Xbox app is signed in to the account you play GTA VI on, then choose Check Xbox account again. Downloads you already made stay on this PC.',
-    xbox_not_connected:'Confirm your Xbox account first.',
+    xbox_not_connected:'Save Garage isn’t connected to your Xbox account right now. Choose Check Xbox account, then Use this account.',
     xbox_no_download:'Download Xbox saves first.',
     xbox_no_story_saves:'No editable GTA VI story saves were found in this download.',
     xbox_save_file_missing:'One of this download’s save files is missing from your computer, so that save couldn’t be opened. Nothing was sent, and no save was changed. Download your Xbox saves again, then try again. If it keeps happening, check whether your antivirus is removing files from the download.',

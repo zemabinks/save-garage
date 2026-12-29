@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "Meld je eerst aan om een save terug te zetten: Xbox-account controleren, dan Dit account gebruiken (stap {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "Downloads van je andere Xbox-accounts blijven ook op deze pc: meld je aan met dat account om ze te zien.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "Deze saves gaan terug naar je Xbox, in plaats van de saves in dezelfde slots daar:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Dit is experimenteel. Save Garage maakt eerst een back-up van je cloudsaves, zodat Back-up herstellen het ongedaan kan maken.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage maakt eerst een back-up van je cloudsaves, zodat Back-up herstellen het ongedaan kan maken.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "Teruggezet en gecontroleerd: de cloud heeft de saves die je koos. Start GTA VI op de Xbox om ze te laden.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "Die back-up staat niet meer op deze pc. De lijst wordt nu opnieuw gelezen: kies de saves nog een keer.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "Die back-up is van een ander Xbox-account. Meld je aan met dat account om de saves ervan terug te zetten.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "Tertiaire kleur",
 "Tertiary finish": "Tertiaire afwerking",
 "Tertiary highlight colour": "Glans van de tertiaire kleur",
-"Unset values use the model defaults. Keep a backup before saving.": "Niet-ingestelde waarden volgen de standaard van het model. Maak een reservekopie voordat je opslaat."
+"Unset values use the model defaults. Keep a backup before saving.": "Niet-ingestelde waarden volgen de standaard van het model. Maak een reservekopie voordat je opslaat.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "Deze lijst is alleen om terug te gaan: een save hieruit komt op je Xbox zoals die toen was. Bewerkingen die je nog niet hebt verstuurd, zitten er niet in. Wil je je bewerkingen op je Xbox zetten, kies dan ‘Editor openen’ bij de stap ‘Bewerken’, sla je bewerkingen op en kies daarna ‘Naar Xbox sturen’ bij de stap ‘Terugsturen’.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage is nu niet verbonden met je Xbox-account, dus er is niets verzonden of gedownload.",
+"Go back to the step you were on and try again.": "Ga terug naar de stap waar je was en probeer het opnieuw.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage is nu niet verbonden met je Xbox-account.",
+"Choose Check Xbox account, then Use this account.": "Kies Xbox-account controleren en daarna Dit account gebruiken.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage is nu niet verbonden met je Xbox-account, dus er is niets verzonden of gedownload. Je wijzigingen staan nog op deze computer.",
+"Connecting to Xbox…": "Verbinding maken met Xbox…",
+"Backing up your Xbox saves…": "Een back-up maken van je Xbox-opslagbestanden…",
+"Checking the saves on Xbox…": "Opgeslagen spellen op Xbox controleren…",
+"Refreshing your download…": "Je download bijwerken…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "Xbox heeft mogelijk al enkele wijzigingen ontvangen. Bewaar je back-up en controleer je opgeslagen spellen voordat je ze opnieuw verstuurt.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "Je lokale kopie kon niet worden bijgewerkt. Download je opgeslagen spellen opnieuw voordat je verdergaat met bewerken."
 }

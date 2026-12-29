@@ -163,6 +163,47 @@ class SavedEditsReachTheDownload(Base):
         finally:
             srv.shutdown(); srv.server_close()
 
+    def test_a_copied_slot_opens_and_only_the_selected_copy_changes(self):
+        # A previous tool copied slot 15, header and all, into the container for slot 7.
+        source, copy_name = 'SARC0015,savedGame', 'SARC0007,savedGame'
+        raw = X.encode(TX.story_jsav(30), template(X.XBOX, slot='SARC0015'), KEYS)
+        self.c.storage.add(copy_name, {X.BLOB_DATA: raw, X.BLOB_HEADER: X.save_game_header(raw)})
+        untouched = copy.deepcopy(self.c.storage.entries[source])
+        self.c.download()
+        self.c.open_editor()
+        by_name = {s['xboxContainer']: s for s in app.STATE['slots']}
+        self.assertEqual(len(by_name), 3)
+        slot = by_name[copy_name]
+        self.assertEqual(slot['inner'], 'SARC0007')
+        self.assertEqual(by_name[source]['inner'], 'SARC0015')
+        self.assertEqual(self.c.public()['pending'], 0)
+        app.job_patch(slot['file'], self.cash_edit(slot, 55))
+        self.undo(slot['file'])
+        self.assertEqual(self.c.public()['pending'], 0)
+        slot = next(s for s in app.STATE['slots'] if s['xboxContainer'] == copy_name)
+        app.job_patch(slot['file'], self.cash_edit(slot, 75))
+        for value in (75, 30):
+            if value == 30:
+                self.undo(slot['file'])
+            self.c.upload()
+            self.assertEqual(self.c.public()['pending'], 0)
+            self.assertEqual(self.c.storage.entries[source], untouched)
+            blob = next(a for a in self.c.storage.entries[copy_name]['atoms'] if a['name'] == X.BLOB_DATA)
+            edited, header = X.decode(self.c.storage.download(blob['atom']), KEYS)
+            self.assertEqual(header.slot, 'SARC0007')
+            self.assertEqual(app.money.scan(edited)['items'][0]['value'], value)
+        self.assertEqual(self.c.storage.writes, [copy_name, copy_name])
+
+    def test_dont_guess_between_unidentified_or_conflicting_slots(self):
+        for name in ('unmapped,savedGame', 'SARC00150,savedGame', 'SARC0007-other,savedGame'):
+            raw = X.encode(TX.story_jsav(30), template(X.XBOX, slot='SARC0015'), KEYS)
+            self.c.storage.add(name, {X.BLOB_DATA: raw, X.BLOB_HEADER: X.save_game_header(raw)})
+            self.c.download()
+            with self.assertRaisesRegex(ToolError, 'xbox_slot_mismatch'):
+                self.c.open_editor()
+            del self.c.storage.entries[name]
+        self.assertEqual(self.c.storage.writes, [])
+
     def test_a_prepared_file_put_in_by_hand_stays(self):
         self.c.download()
         self.c.open_editor()
@@ -291,6 +332,7 @@ class AfterASend(Base):
             self.c.upload()
         self.assertEqual(self.c.transfer['status'], 'verified')
         self.assertEqual(self.c.batch, first)
+        self.assertTrue(self.c.transfer['refreshFailed'])
         self.assertFalse(self.c.public()['sent'])
 
 

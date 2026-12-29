@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "Żeby odesłać zapis, najpierw się zaloguj: Sprawdź konto Xbox, potem Użyj tego konta (krok {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "Pobrania z innych kont Xbox też zostają na tym PC: zaloguj się na to konto, żeby je zobaczyć.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "Te zapisy wrócą na Xbox i zastąpią tam zapisy w tych samych slotach:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "To funkcja eksperymentalna. Save Garage najpierw robi kopię zapisów z chmury, więc Przywróć kopię może to cofnąć.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage najpierw robi kopię zapisów z chmury, więc Przywróć kopię może to cofnąć.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "Odesłane i sprawdzone: chmura ma wybrane zapisy. Uruchom GTA VI na Xbox, żeby je wczytać.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "Tej kopii nie ma już na tym PC. Lista jest teraz odczytywana na nowo: wybierz zapisy jeszcze raz.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "Ta kopia jest z innego konta Xbox. Zaloguj się na to konto, żeby odesłać jej zapisy.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "Trzeci kolor",
 "Tertiary finish": "Trzecie wykończenie",
 "Tertiary highlight colour": "Połysk trzeciego koloru",
-"Unset values use the model defaults. Keep a backup before saving.": "Brakujące wartości zastępują ustawienia domyślne modelu. Przed zapisaniem wykonaj kopię zapasową."
+"Unset values use the model defaults. Keep a backup before saving.": "Brakujące wartości zastępują ustawienia domyślne modelu. Przed zapisaniem wykonaj kopię zapasową.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "Ta lista służy tylko do cofania się: zapis z niej trafia na Xboxa taki, jaki był wtedy. Nie ma w nim zmian, których jeszcze nie wysłano. Aby przenieść swoje zmiany na Xboxa, wybierz „Otwórz edytor” w kroku „Edytuj”, zapisz zmiany, a potem wybierz „Wyślij na Xbox” w kroku „Odeślij”.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage nie jest teraz połączony z twoim kontem Xbox, więc nic nie zostało wysłane ani pobrane.",
+"Go back to the step you were on and try again.": "Wróć do kroku, na którym byłeś, i spróbuj ponownie.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage nie jest teraz połączony z twoim kontem Xbox.",
+"Choose Check Xbox account, then Use this account.": "Wybierz Sprawdź konto Xbox, a potem Użyj tego konta.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage nie jest teraz połączony z twoim kontem Xbox, więc nic nie zostało wysłane ani pobrane. Twoje zmiany nadal są na tym komputerze.",
+"Connecting to Xbox…": "Łączenie z Xbox…",
+"Backing up your Xbox saves…": "Tworzenie kopii zapasowej zapisów gry z Xbox…",
+"Checking the saves on Xbox…": "Sprawdzanie zapisów gry na Xbox…",
+"Refreshing your download…": "Aktualizowanie pobranej kopii…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "Niektóre zmiany mogły już dotrzeć do Xbox. Zachowaj kopię zapasową i sprawdź zapisy gry przed ponownym wysłaniem.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "Nie udało się zaktualizować lokalnej kopii. Pobierz zapisy gry ponownie przed wprowadzeniem kolejnych zmian."
 }

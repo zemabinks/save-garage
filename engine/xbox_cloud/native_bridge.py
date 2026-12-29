@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
@@ -504,6 +505,11 @@ def link_kind(exc):
 
 
 class NativeBroker:
+    # Each request can spend 30 s getting the Xbox app's sign-in and 30 s on HTTP.
+    # Neither timeout covers a stalled local pipe. Closing needs no network round trip.
+    exchange_seconds = 90
+    close_seconds = 3
+
     def __init__(self, target=None, *, data_dir, scripts_dir):
         if target:
             self.target = require_gta6(target_metadata(target))
@@ -627,22 +633,57 @@ class NativeBroker:
             time.sleep(0.1)
         raise CodedError('xbox_broker_timeout', 'Native broker startup timed out; no app login state inferred')
 
+    def _round_trip(self, raw, seconds):
+        """One exchange on this pipe. A stuck buffered read or flush also holds its I/O lock,
+        so only its worker may close it after timeout. A late reply cannot reach a new session."""
+        stream = self.stream
+        done = threading.Condition()
+        expired = False
+        result = None
+
+        def talk():
+            nonlocal result
+            sent = False
+            line = error = None
+            try:
+                if not expired:
+                    stream.write(raw)
+                    stream.flush()
+                    sent = True
+                    if not expired:
+                        line = stream.readline()
+            except Exception as exc:
+                error = exc
+            with done:
+                if not expired:
+                    result = line, error, sent
+                    done.notify()
+                    return
+            try:
+                stream.close()
+            except (OSError, ValueError):
+                pass
+
+        threading.Thread(target=talk, name='Xbox pipe', daemon=True).start()
+        with done:
+            if not done.wait_for(lambda: result is not None, seconds):
+                expired = True
+                self.stream = None
+                # Even a timed-out flush could have delivered the command. Transport may
+                # retry safe reads on a fresh broker, never an uncertain lock or save update.
+                raise LinkLost('Xbox app link timed out after %g s' % seconds, sent=True)
+        line, error, sent = result
+        if isinstance(error, (OSError, ValueError)):
+            raise LinkLost(link_kind(error) + self.loss_note(), sent=sent) from None
+        if error is not None:
+            raise error
+        return line
+
     def exchange(self, payload):
         if self.stream is None:
             raise ToolError('Native broker connection is closed')
         raw = json.dumps(payload, ensure_ascii=True, separators=(',', ':')).encode() + b'\n'
-        # 1.57.0 (#264, bacon.24): a broker that stopped makes the write fail (on Windows a pipe whose other end closed
-        # gives a bare OSError, errno 22): the request never left. A failure after it, or no answer, may follow a request
-        # the broker did send. Transport tells the two apart (LinkLost.sent) and starts a new broker.
-        try:
-            self.stream.write(raw)
-            self.stream.flush()
-        except (OSError, ValueError) as exc:
-            raise LinkLost(link_kind(exc) + self.loss_note(), sent=False) from None
-        try:
-            line = self.stream.readline()
-        except (OSError, ValueError) as exc:
-            raise LinkLost(link_kind(exc) + self.loss_note(), sent=True) from None
+        line = self._round_trip(raw, self.close_seconds if payload.get('command') == 'close' else self.exchange_seconds)
         if not line:
             raise LinkLost('the broker closed the pipe' + self.loss_note(), sent=True)
         try:
@@ -699,11 +740,12 @@ class NativeBroker:
                 self.exchange({'command': 'close'})
             except (OSError, ValueError, ToolError):
                 pass
-            try:
-                self.stream.close()
-            except (OSError, ValueError):
-                pass
-            self.stream = None
+            if self.stream is not None:  # an expired exchange retired its own pipe
+                try:
+                    self.stream.close()
+                except (OSError, ValueError):
+                    pass
+                self.stream = None
         self.dropped = False            # closed on purpose: not started again
         # target.json and state.json hold the account's XUID and gamertag: they go with the session.
         if getattr(self, 'job', None) is not None:

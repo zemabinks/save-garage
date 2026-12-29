@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "要放回存檔，請先登入：「檢查 Xbox 帳號」，然後「使用此帳號」（第 {0} 步）。",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "你其他 Xbox 帳號的下載也會保留在這台電腦上：用那個帳號登入即可看到。",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "這些存檔會放回你的 Xbox，取代那裡相同槽位中的存檔：",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "這是實驗性功能。Save Garage 會先備份你的雲端存檔，所以「恢復備份」可以撤銷這項操作。",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage 會先備份你的雲端存檔，所以「恢復備份」可以撤銷這項操作。",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "已放回並檢查：雲端現在是你選的存檔。在 Xbox 上啟動 GTA VI 即可載入。",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "那個備份已經不在這台電腦上。現在會重新讀取清單：請重新選擇存檔。",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "那個備份屬於另一個 Xbox 帳號。用那個帳號登入才能放回它的存檔。",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "第三種顏色",
 "Tertiary finish": "第三層漆面",
 "Tertiary highlight colour": "第三層高光色",
-"Unset values use the model defaults. Keep a backup before saving.": "未設定的項目會使用模型預設值。儲存前請先備份。"
+"Unset values use the model defaults. Keep a backup before saving.": "未設定的項目會使用模型預設值。儲存前請先備份。",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "此清單僅用於恢復到以前：從這裡選的存檔會以當時的樣子放回你的 Xbox，不包含你尚未傳送的修改。要把修改放到 Xbox 上，請在「修改」步驟選擇「開啟編輯器」，儲存修改，然後在「傳回」步驟選擇「傳送至 Xbox」。",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage 目前沒有連接到你的 Xbox 帳號，所以沒有傳送或下載任何內容。",
+"Go back to the step you were on and try again.": "回到剛才的步驟，再試一次。",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage 目前沒有連接到你的 Xbox 帳號。",
+"Choose Check Xbox account, then Use this account.": "請選擇「檢查 Xbox 帳號」，然後選擇「使用此帳號」。",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage 目前沒有連接到你的 Xbox 帳號，所以沒有傳送或下載任何內容。你的修改仍在這台電腦上。",
+"Connecting to Xbox…": "正在連線至 Xbox…",
+"Backing up your Xbox saves…": "正在備份你的 Xbox 存檔…",
+"Checking the saves on Xbox…": "正在檢查 Xbox 上的存檔…",
+"Refreshing your download…": "正在更新已下載的副本…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "Xbox 可能已收到部分變更。請保留備份，並在再次傳送前檢查存檔。",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "無法更新本機副本。請重新下載存檔後再繼續編輯。"
 }

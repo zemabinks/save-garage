@@ -1278,6 +1278,9 @@
         PB_KEPT], fix: {xboxAct: 'app', label: 'Open Xbox app'}},
     xbox_game_missing: {tone: 'warn', title: 'Check your Xbox account first', why: 'Save Garage hasn’t checked an Xbox account for GTA VI yet.',
       steps: ['Choose Check Xbox account.', 'Then choose Use this account.'], fix: {xbox: 'signin', label: 'Go to Sign in'}},
+    // 1.70.0 (robloxbossees, Discord): sending without a connected account said "Confirm your Xbox account first", then only Try again
+    xbox_not_connected: {tone: 'warn', title: 'Check your Xbox account first', why: 'Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.',
+      steps: ['Choose Check Xbox account.', 'Then choose Use this account.', 'Go back to the step you were on and try again.'], fix: {xbox: 'signin', label: 'Go to Sign in'}},
     // 1.57.0 (jaycippedits, Discord: Open Xbox app gave "Problem: internal ... FileNotFoundError(2, 'The system cannot
     // find the file specified')"): Windows has no Xbox app for this Windows user; Show details names what it couldn't open
     xbox_app_not_found: {title: 'Windows couldn’t find the Xbox app', why: 'Save Garage asked Windows to open the Xbox app, and Windows couldn’t find it for your Windows account. It isn’t installed, or its install is broken. Save Garage needs the Xbox app to reach your Xbox cloud saves.',
@@ -1641,6 +1644,14 @@
     // ... and how long the send waited for it first (uploads.take_lock, 1.57.0)
     const lockWaited = raw === 'xbox_cloud_locked' && /still locked after waiting (\d+) min/.exec(e.detail || '');
     if (lockWaited) p.why += ` Save Garage waited ${lockWaited[1]} minutes for it, and it stayed locked.`;
+    if (raw === 'xbox_broker_closed' && /Xbox app link timed out/.test(xbHistory))
+      p.why = 'The Xbox app didn’t answer in time. Open the Xbox app, check that you’re signed in, then try again.';
+    // A missing response to a write can mean it actually reached Xbox. A second send is unsafe.
+    if (ctx.kind === 'xbox' && ctx.xboxUncertain) {
+      p.why = 'Xbox may have received some changes. Keep your backup and check your saves before sending again.';
+      p.steps = [];
+      p.fix = p.fix2 = null;
+    }
     // the fix: the action that failed, again (the Xbox flow says which one in ctx.retry, [its action, the label])
     if (p.fix?.retry) { const r = ctx.kind === 'xbox' ? ctx.retry : PB_RETRY[ctx.kind]; p.fix = r ? (ctx.kind === 'xbox' ? {xboxAct: r[0], label: r[1]} : {act: r[0], label: r[1]}) : null; }
     if (p.fix?.back) p.fix = {...p.fix, data: {back: SIGNIN_BACK[ctx.kind] || ''}};
@@ -3047,14 +3058,8 @@
       if (running()) throw new Error(T('Wait for the current operation to finish.'));
       const items = dirtySlots(S.state).map(s => ({slot: s.file, ...draftList(draftOf(s.file))}));
       if (!items.length) return;
-      await api('/api/patch-many', {selectionId: S.state.selectionId, items});
-      while (true) {
-        await new Promise(r => setTimeout(r, 250));
-        const st = await api('/api/state');
-        if (st.job.status === 'running') continue;
-        if (st.job.status !== 'done') throw new Error(T(ERR[st.job.error?.code] || ERR.internal));
-        return;
-      }
+      // The Xbox page follows this exact patch job before it can request an upload.
+      return api('/api/patch-many', {selectionId: S.state.selectionId, items});
     }
   });
   Object.assign(ERR, window.SGXboxFlow.errors);

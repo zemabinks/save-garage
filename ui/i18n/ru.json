@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "Чтобы вернуть сохранение, сначала войди: Проверить учётную запись Xbox, затем Использовать эту запись (шаг {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "Загрузки других твоих учётных записей Xbox тоже остаются на этом ПК: войди с этой записью, чтобы их увидеть.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "Эти сохранения вернутся на Xbox и заменят там сохранения в тех же слотах:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Это экспериментально. Save Garage сначала делает копию облачных сохранений, поэтому Восстановить копию может это отменить.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage сначала делает копию облачных сохранений, поэтому Восстановить копию может это отменить.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "Возвращено и проверено: в облаке выбранные сохранения. Запусти GTA VI на Xbox, чтобы загрузить их.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "Этой копии больше нет на этом ПК. Список сейчас читается заново: выбери сохранения ещё раз.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "Эта копия другой учётной записи Xbox. Войди с этой записью, чтобы вернуть её сохранения.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "Третий цвет",
 "Tertiary finish": "Третья отделка",
 "Tertiary highlight colour": "Блик третьего цвета",
-"Unset values use the model defaults. Keep a backup before saving.": "Если значение не задано, используется стандартное значение модели. Перед сохранением сделайте резервную копию."
+"Unset values use the model defaults. Keep a backup before saving.": "Если значение не задано, используется стандартное значение модели. Перед сохранением сделайте резервную копию.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "Этот список нужен только для возврата: сохранение из него попадёт на Xbox таким, каким оно было тогда. Неотправленных правок в нём нет. Чтобы перенести свои правки на Xbox, выберите «Открыть редактор» на шаге «Изменить», сохраните правки, затем выберите «Отправить на Xbox» на шаге «Отправить обратно».",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage сейчас не подключён к твоей учётной записи Xbox, поэтому ничего не отправлено и не скачано.",
+"Go back to the step you were on and try again.": "Вернись к шагу, на котором ты был, и попробуй ещё раз.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage сейчас не подключён к твоей учётной записи Xbox.",
+"Choose Check Xbox account, then Use this account.": "Выбери «Проверить учётную запись Xbox», затем «Использовать эту запись».",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage сейчас не подключён к твоей учётной записи Xbox, поэтому ничего не отправлено и не скачано. Твои правки остались на этом компьютере.",
+"Connecting to Xbox…": "Подключение к Xbox…",
+"Backing up your Xbox saves…": "Создание резервной копии сохранений Xbox…",
+"Checking the saves on Xbox…": "Проверка сохранений на Xbox…",
+"Refreshing your download…": "Обновление загруженной копии…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "Часть изменений могла попасть на Xbox. Не удаляйте резервную копию и проверьте сохранения перед повторной отправкой.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "Не удалось обновить локальную копию. Скачайте сохранения заново, прежде чем продолжать редактирование."
 }

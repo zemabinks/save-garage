@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "Bir kaydı geri koymak için önce oturum açın: Xbox hesabını denetle, sonra Bu hesabı kullan (adım {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "Diğer Xbox hesaplarınızın indirmeleri de bu bilgisayarda kalır: görmek için o hesapla oturum açın.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "Bu kayıtlar Xbox’unuza geri döner ve oradaki aynı yuvalardaki kayıtların yerine geçer:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Bu deneyseldir. Save Garage önce bulut kayıtlarınızı yedekler, böylece Yedeği geri yükle bunu geri alabilir.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage önce bulut kayıtlarınızı yedekler, böylece Yedeği geri yükle bunu geri alabilir.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "Geri koyuldu ve denetlendi: bulutta seçtiğiniz kayıtlar var. Yüklemek için Xbox’ta GTA VI’ı başlatın.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "O yedek artık bu bilgisayarda değil. Listesi şimdi yeniden okunuyor: kayıtları yeniden seçin.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "O yedek başka bir Xbox hesabına ait. Kayıtlarını geri koymak için o hesapla oturum açın.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "Üçüncü renk",
 "Tertiary finish": "Üçüncü kaplama",
 "Tertiary highlight colour": "Üçüncü rengin parıltısı",
-"Unset values use the model defaults. Keep a backup before saving.": "Ayarlanmayan değerler için modelin varsayılanları kullanılır. Kaydetmeden önce yedek al."
+"Unset values use the model defaults. Keep a backup before saving.": "Ayarlanmayan değerler için modelin varsayılanları kullanılır. Kaydetmeden önce yedek al.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "Bu liste yalnızca geri dönmek içindir: buradaki bir kayıt Xbox’ınıza o zamanki hâliyle gider. Henüz göndermediğiniz düzenlemeler içinde yoktur. Düzenlemelerinizi Xbox’a aktarmak için “Düzenle” adımında “Düzenleyiciyi aç” seçeneğini seçin, düzenlemelerinizi kaydedin, sonra “Geri gönder” adımında “Xbox’a gönder” seçeneğini seçin.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage şu anda Xbox hesabınıza bağlı değil, bu yüzden hiçbir şey gönderilmedi veya indirilmedi.",
+"Go back to the step you were on and try again.": "Bulunduğunuz adıma geri dönüp yeniden deneyin.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage şu anda Xbox hesabınıza bağlı değil.",
+"Choose Check Xbox account, then Use this account.": "Xbox hesabını denetle’yi, sonra Bu hesabı kullan’ı seçin.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage şu anda Xbox hesabınıza bağlı değil, bu yüzden hiçbir şey gönderilmedi veya indirilmedi. Düzenlemeleriniz hâlâ bu bilgisayarda.",
+"Connecting to Xbox…": "Xbox’a bağlanılıyor…",
+"Backing up your Xbox saves…": "Xbox kayıtların yedekleniyor…",
+"Checking the saves on Xbox…": "Xbox’taki kayıtlar kontrol ediliyor…",
+"Refreshing your download…": "İndirdiğin kopya güncelleniyor…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "Bazı değişiklikler Xbox’a ulaşmış olabilir. Yedeğini sakla ve tekrar göndermeden önce kayıtlarını kontrol et.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "Yerel kopya güncellenemedi. Başka düzenlemeler yapmadan önce kayıtlarını tekrar indir."
 }

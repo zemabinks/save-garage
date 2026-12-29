@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "Per rimettere un salvataggio, prima accedi: Verifica account Xbox, poi Usa questo account (passaggio {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "Anche i download degli altri tuoi account Xbox restano su questo PC: accedi con quell’account per vederli.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "Questi salvataggi tornano sulla tua Xbox, al posto dei salvataggi negli stessi slot:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "È sperimentale. Save Garage fa prima un backup dei tuoi salvataggi nel cloud, così Ripristina backup può annullarlo.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage fa prima un backup dei tuoi salvataggi nel cloud, così Ripristina backup può annullarlo.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "Rimessi e verificati: il cloud ha i salvataggi che hai scelto. Avvia GTA VI sulla Xbox per caricarli.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "Quel backup non è più su questo PC. Il suo elenco viene riletto ora: scegli di nuovo i salvataggi.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "Quel backup è di un altro account Xbox. Accedi con quell’account per rimettere i suoi salvataggi.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "Colore terziario",
 "Tertiary finish": "Finitura terziaria",
 "Tertiary highlight colour": "Riflesso del colore terziario",
-"Unset values use the model defaults. Keep a backup before saving.": "Per i valori non impostati si usano quelli predefiniti del modello. Conserva una copia di sicurezza prima di salvare."
+"Unset values use the model defaults. Keep a backup before saving.": "Per i valori non impostati si usano quelli predefiniti del modello. Conserva una copia di sicurezza prima di salvare.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "Questo elenco serve solo per tornare indietro: un salvataggio preso da qui arriva sulla tua Xbox com’era allora. Le modifiche che non hai inviato non ci sono. Per mettere le tue modifiche sulla Xbox, scegli «Apri editor» nel passaggio «Modifica», salva le modifiche, poi scegli «Invia a Xbox» nel passaggio «Reinvia».",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage al momento non è connesso al tuo account Xbox, quindi non è stato inviato né scaricato nulla.",
+"Go back to the step you were on and try again.": "Torna al passaggio in cui eri e riprova.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage al momento non è connesso al tuo account Xbox.",
+"Choose Check Xbox account, then Use this account.": "Scegli Verifica account Xbox, poi Usa questo account.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage al momento non è connesso al tuo account Xbox, quindi non è stato inviato né scaricato nulla. Le tue modifiche sono ancora su questo computer.",
+"Connecting to Xbox…": "Connessione a Xbox…",
+"Backing up your Xbox saves…": "Backup dei tuoi salvataggi Xbox…",
+"Checking the saves on Xbox…": "Verifica dei salvataggi su Xbox…",
+"Refreshing your download…": "Aggiornamento del download…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "Xbox potrebbe aver ricevuto alcune modifiche. Conserva il backup e controlla i salvataggi prima di inviarli di nuovo.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "Non è stato possibile aggiornare la copia locale. Scarica di nuovo i salvataggi prima di modificarli ancora."
 }

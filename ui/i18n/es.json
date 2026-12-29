@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "Para devolver una partida, primero inicia sesión: Comprobar cuenta de Xbox y luego Usar esta cuenta (paso {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "Las descargas de tus otras cuentas de Xbox también se quedan en este PC: inicia sesión con esa cuenta para verlas.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "Estas partidas vuelven a tu Xbox, en lugar de las partidas de las mismas ranuras allí:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Esto es experimental. Save Garage hace primero una copia de tus partidas en la nube, así que Restaurar copia puede deshacerlo.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage hace primero una copia de tus partidas en la nube, así que Restaurar copia puede deshacerlo.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "Devueltas y comprobadas: la nube tiene las partidas que elegiste. Inicia GTA VI en la Xbox para cargarlas.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "Esa copia ya no está en este PC. Su lista se vuelve a leer ahora: elige las partidas otra vez.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "Esa copia es de otra cuenta de Xbox. Inicia sesión con esa cuenta para devolver sus partidas.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "Color terciario",
 "Tertiary finish": "Acabado terciario",
 "Tertiary highlight colour": "Reflejo del color terciario",
-"Unset values use the model defaults. Keep a backup before saving.": "Si no eliges un valor, se usa el predeterminado del modelo. Haz una copia de seguridad antes de guardar."
+"Unset values use the model defaults. Keep a backup before saving.": "Si no eliges un valor, se usa el predeterminado del modelo. Haz una copia de seguridad antes de guardar.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "Esta lista es solo para volver atrás: una partida de aquí llega a tu Xbox tal como estaba entonces. No incluye los cambios que aún no has enviado. Para poner tus cambios en la Xbox, elige «Abrir editor» en el paso «Editar», guarda tus cambios y luego elige «Enviar a Xbox» en el paso «Enviar de vuelta».",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage no está conectado a tu cuenta de Xbox ahora mismo, así que no se envió ni se descargó nada.",
+"Go back to the step you were on and try again.": "Vuelve al paso en el que estabas e inténtalo de nuevo.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage no está conectado a tu cuenta de Xbox ahora mismo.",
+"Choose Check Xbox account, then Use this account.": "Elige Comprobar cuenta de Xbox y luego Usar esta cuenta.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage no está conectado a tu cuenta de Xbox ahora mismo, así que no se envió ni se descargó nada. Tus cambios siguen en este equipo.",
+"Connecting to Xbox…": "Conectando con Xbox…",
+"Backing up your Xbox saves…": "Creando una copia de seguridad de tus partidas de Xbox…",
+"Checking the saves on Xbox…": "Comprobando las partidas en Xbox…",
+"Refreshing your download…": "Actualizando tu descarga…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "Es posible que Xbox haya recibido algunos cambios. Conserva tu copia de seguridad y revisa tus partidas antes de volver a enviarlas.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "No se pudo actualizar la copia local. Vuelve a descargar las partidas antes de hacer más cambios."
 }

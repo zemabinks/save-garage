@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "Para devolver um save, entre primeiro: Verificar conta Xbox, depois Usar esta conta (etapa {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "Os downloads das suas outras contas Xbox também ficam neste PC: entre com essa conta para vê-los.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "Estes saves voltam para o seu Xbox, no lugar dos saves dos mesmos slots lá:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Isto é experimental. O Save Garage faz primeiro um backup dos seus saves na nuvem, então Restaurar backup pode desfazer.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "O Save Garage faz primeiro um backup dos seus saves na nuvem, então Restaurar backup pode desfazer.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "Devolvidos e verificados: a nuvem tem os saves que você escolheu. Inicie GTA VI no Xbox para carregá-los.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "Esse backup não está mais neste PC. A lista é lida de novo agora: escolha os saves outra vez.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "Esse backup é de outra conta Xbox. Entre com essa conta para devolver os saves dele.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "Cor terciária",
 "Tertiary finish": "Acabamento terciário",
 "Tertiary highlight colour": "Reflexo da cor terciária",
-"Unset values use the model defaults. Keep a backup before saving.": "Valores não definidos usam o padrão do modelo. Faça uma cópia de segurança antes de salvar."
+"Unset values use the model defaults. Keep a backup before saving.": "Valores não definidos usam o padrão do modelo. Faça uma cópia de segurança antes de salvar.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "Esta lista serve só para voltar atrás: um save daqui vai para o seu Xbox como estava naquele momento. As edições que você ainda não enviou não estão nele. Para colocar suas edições no Xbox, escolha “Abrir editor” na etapa “Editar”, salve suas edições e depois escolha “Enviar ao Xbox” na etapa “Enviar de volta”.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "O Save Garage não está conectado à sua conta Xbox agora, então nada foi enviado nem baixado.",
+"Go back to the step you were on and try again.": "Volte para a etapa em que você estava e tente de novo.",
+"Save Garage isn’t connected to your Xbox account right now.": "O Save Garage não está conectado à sua conta Xbox agora.",
+"Choose Check Xbox account, then Use this account.": "Escolha Verificar conta Xbox e depois Usar esta conta.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "O Save Garage não está conectado à sua conta Xbox agora, então nada foi enviado nem baixado. Suas edições continuam neste computador.",
+"Connecting to Xbox…": "Conectando ao Xbox…",
+"Backing up your Xbox saves…": "Fazendo backup dos seus jogos salvos no Xbox…",
+"Checking the saves on Xbox…": "Verificando os jogos salvos no Xbox…",
+"Refreshing your download…": "Atualizando seu download…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "O Xbox pode ter recebido algumas alterações. Guarde o backup e confira seus jogos salvos antes de enviar de novo.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "Não foi possível atualizar a cópia local. Baixe seus jogos salvos novamente antes de fazer outras alterações."
 }

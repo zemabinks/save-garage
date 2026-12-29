@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "Um einen Spielstand zurückzulegen, melde dich zuerst an: Xbox-Konto prüfen, dann Dieses Konto verwenden (Schritt {0}).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "Downloads deiner anderen Xbox-Konten bleiben auch auf diesem PC: Melde dich mit dem Konto an, um sie zu sehen.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "Diese Spielstände kommen zurück auf deine Xbox und ersetzen dort die Spielstände in denselben Slots:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Das ist experimentell. Save Garage sichert zuerst deine Cloud-Spielstände, damit Sicherung wiederherstellen es rückgängig machen kann.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage sichert zuerst deine Cloud-Spielstände, damit Sicherung wiederherstellen es rückgängig machen kann.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "Zurückgelegt und geprüft: Die Cloud hat die Spielstände, die du gewählt hast. Starte GTA VI auf der Xbox, um sie zu laden.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "Diese Sicherung ist nicht mehr auf diesem PC. Ihre Liste wird jetzt neu gelesen: Wähle die Spielstände noch einmal.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "Diese Sicherung gehört zu einem anderen Xbox-Konto. Melde dich mit diesem Konto an, um ihre Spielstände zurückzulegen.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "Tertiärfarbe",
 "Tertiary finish": "Tertiäres Finish",
 "Tertiary highlight colour": "Glanzlicht der Tertiärfarbe",
-"Unset values use the model defaults. Keep a backup before saving.": "Ohne eigene Einstellung gelten die Modellvorgaben. Erstelle vor dem Speichern eine Sicherungskopie."
+"Unset values use the model defaults. Keep a backup before saving.": "Ohne eigene Einstellung gelten die Modellvorgaben. Erstelle vor dem Speichern eine Sicherungskopie.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "Diese Liste ist nur zum Zurückgehen da: Ein Spielstand daraus kommt so auf deine Xbox, wie er damals war. Änderungen, die du noch nicht gesendet hast, sind nicht dabei. Um deine Änderungen auf die Xbox zu bringen, wähle im Schritt „Bearbeiten“ „Editor öffnen“, speichere deine Änderungen und wähle dann im Schritt „Zurücksenden“ „An Xbox senden“.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage ist gerade nicht mit deinem Xbox-Konto verbunden, daher wurde nichts gesendet oder heruntergeladen.",
+"Go back to the step you were on and try again.": "Geh zurück zu dem Schritt, bei dem du warst, und versuch es noch einmal.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage ist gerade nicht mit deinem Xbox-Konto verbunden.",
+"Choose Check Xbox account, then Use this account.": "Wähle Xbox-Konto prüfen und dann Dieses Konto verwenden.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage ist gerade nicht mit deinem Xbox-Konto verbunden, daher wurde nichts gesendet oder heruntergeladen. Deine Änderungen sind noch auf diesem Computer.",
+"Connecting to Xbox…": "Verbindung mit Xbox wird hergestellt…",
+"Backing up your Xbox saves…": "Xbox-Spielstände werden gesichert…",
+"Checking the saves on Xbox…": "Spielstände auf der Xbox werden geprüft…",
+"Refreshing your download…": "Dein Download wird aktualisiert…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "Xbox hat möglicherweise einige Änderungen erhalten. Behalte deine Sicherung und prüfe deine Spielstände vor dem erneuten Senden.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "Deine lokale Kopie konnte nicht aktualisiert werden. Lade deine Spielstände vor weiteren Änderungen erneut herunter."
 }

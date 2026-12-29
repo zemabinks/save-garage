@@ -8829,7 +8829,7 @@
 "To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).": "세이브를 되돌리려면 먼저 로그인하세요: Xbox 계정 확인, 그다음 이 계정 사용({0}단계).",
 "Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.": "다른 Xbox 계정의 다운로드도 이 PC에 남습니다. 보려면 그 계정으로 로그인하세요.",
 "These saves go back on your Xbox, in place of the saves in the same slots there:": "이 세이브들이 Xbox로 돌아가 그곳의 같은 슬롯에 있는 세이브를 대신합니다:",
-"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "실험적인 기능입니다. Save Garage가 먼저 클라우드 세이브를 백업하므로 백업 복원으로 되돌릴 수 있습니다.",
+"Save Garage backs up your cloud saves first, so Restore backup can undo it.": "Save Garage가 먼저 클라우드 세이브를 백업하므로 백업 복원으로 되돌릴 수 있습니다.",
 "Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.": "되돌리고 확인했습니다: 클라우드에 선택한 세이브가 있습니다. Xbox에서 GTA VI를 시작해 불러오세요.",
 "That backup isn’t on this PC any more. Its list is read again now: choose the saves again.": "그 백업은 더 이상 이 PC에 없습니다. 목록을 지금 다시 읽습니다. 세이브를 다시 선택하세요.",
 "That backup is of another Xbox account. Sign in with that account to put its saves back.": "그 백업은 다른 Xbox 계정의 것입니다. 세이브를 되돌리려면 그 계정으로 로그인하세요.",
@@ -11229,5 +11229,17 @@
 "Tertiary colour": "세 번째 색상",
 "Tertiary finish": "세 번째 마감",
 "Tertiary highlight colour": "세 번째 광택색",
-"Unset values use the model defaults. Keep a backup before saving.": "설정하지 않은 값에는 모델 기본값이 적용됩니다. 저장하기 전에 백업하세요."
+"Unset values use the model defaults. Keep a backup before saving.": "설정하지 않은 값에는 모델 기본값이 적용됩니다. 저장하기 전에 백업하세요.",
+"This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.": "이 목록은 이전 상태로 되돌릴 때만 쓰세요. 여기서 고른 세이브는 그때 상태 그대로 Xbox에 들어갑니다. 아직 보내지 않은 편집은 들어 있지 않습니다. 편집한 내용을 Xbox에 넣으려면 ‘편집’ 단계에서 ‘편집기 열기’를 선택하고 편집을 저장한 다음, ‘보내기’ 단계에서 ‘Xbox로 보내기’를 선택하세요.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded.": "Save Garage가 지금 Xbox 계정에 연결되어 있지 않아서 아무것도 보내거나 내려받지 않았어요.",
+"Go back to the step you were on and try again.": "하던 단계로 돌아가 다시 시도하세요.",
+"Save Garage isn’t connected to your Xbox account right now.": "Save Garage가 지금 Xbox 계정에 연결되어 있지 않아요.",
+"Choose Check Xbox account, then Use this account.": "Xbox 계정 확인을 누른 다음 이 계정 사용을 누르세요.",
+"Save Garage isn’t connected to your Xbox account right now, so nothing was sent or downloaded. Your edits are still on this computer.": "Save Garage가 지금 Xbox 계정에 연결되어 있지 않아서 아무것도 보내거나 내려받지 않았어요. 수정 사항은 아직 이 컴퓨터에 있어요.",
+"Connecting to Xbox…": "Xbox에 연결하는 중…",
+"Backing up your Xbox saves…": "Xbox 저장 데이터를 백업하는 중…",
+"Checking the saves on Xbox…": "Xbox의 저장 데이터를 확인하는 중…",
+"Refreshing your download…": "다운로드한 데이터를 갱신하는 중…",
+"Xbox may have received some changes. Keep your backup and check your saves before sending again.": "일부 변경 사항이 Xbox에 전송되었을 수 있습니다. 백업을 보관하고 다시 보내기 전에 저장 데이터를 확인하세요.",
+"Your local copy couldn’t be updated. Download your saves again before making more edits.": "로컬 사본을 업데이트하지 못했습니다. 더 수정하기 전에 저장 데이터를 다시 다운로드하세요."
 }
