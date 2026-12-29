@@ -24,12 +24,13 @@
     "about": ".mx-head"
   },
   "npcswap": {
-    "wd3-cl-how": "details[data-keep=wd3-cl-how][open]",
     "ns-pick-h": ".ns-pick",
     "nsPierceFold": "details[data-keep=nsPierceFold][open]",
     "nsHashFold": "details[data-keep=nsHashFold][open]",
     "nsAddcFold": "details[data-keep=nsAddcFold][open]",
-    "nsAdvFold": "details[data-keep=nsAdvFold][open]"
+    "nsAdvFold": "details[data-keep=nsAdvFold][open]",
+    "wd3-cl-how": "details[data-keep=wd3-cl-how][open]",
+    "about": ".ns-head"
   },
   "wardrobe": {
     "cat-tops": ".wd-layout:has(.wd-cat[data-cat=tops][aria-pressed=true]) #wd-main",

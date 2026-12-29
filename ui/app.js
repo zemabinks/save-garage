@@ -7216,6 +7216,11 @@
     for (const o of G.outfits || []) outfits.set(o.id, o);
     return (GMX = {byId, outfits, slots: G.slots || {}, states: G.states || {}});
   }
+  // The clothing grid uses item families and 3D thumbnails. Outfit photos
+  // and garment notes belong to other views, including the plain item list.
+  // Keep the user's swatch, search and scroll position when they arrive late.
+  const wdClothingGrid = () => S.wd.sub === 'clothing' && document.documentElement.dataset.design === 'zema' &&
+    $('#wd-main .gg3-wtile');
   async function gmLoad() {
     if (S.garments) return;
     S.garments = {loading: true};
@@ -7223,7 +7228,9 @@
       S.garments = await api('/api/garments');
       GMX = null;
       gmIndex();
-      if (S.tab === 'wardrobe' && wardrobeReady() && viewFor(S.state) === 'edit') { S.mainKey = ''; renderMain(); }
+      if (S.tab === 'wardrobe' && wardrobeReady() && viewFor(S.state) === 'edit' && !wdClothingGrid()) {
+        S.mainKey = ''; renderMain();
+      }
     } catch (e) { S.garments = {failed: e.code || 'request_failed'}; }
   }
   async function oaLoad(force = false) {
@@ -7232,7 +7239,9 @@
       const r = await api('/api/outfit-art');
       S.outfitArt = r && typeof r.items === 'object' ? r : {items: {}};
     } catch (e) { S.outfitArt = {items: {}, failed: e.code || 'request_failed'}; }
-    if (S.tab === 'wardrobe' && wardrobeReady() && viewFor(S.state) === 'edit') { S.mainKey = ''; renderMain(); }
+    if (S.tab === 'wardrobe' && wardrobeReady() && viewFor(S.state) === 'edit' && !wdClothingGrid()) {
+      S.mainKey = ''; renderMain();
+    }
     return S.outfitArt;
   }
   const gmNote = id => gmIndex()?.byId.get(id)?.note || '';
@@ -8049,7 +8058,10 @@
       npcWearInfo: () => { const R = S.items[file()]; return R && typeof R.npcWear === 'object' ? R.npcWear : null; },
       npcWearStage: (who, kits) => { const f = file(); if (!f) return []; const kept = nwStage(f, who, kits); dkSchedule(); wdRender(false); return kept; },
       npcWearGet: who => nwGet(file(), who),
-      close: () => { nw3Set(false); wdRender(true); }};
+      close: () => {
+        nw3Set(false); wdRender(true);
+        if (document.documentElement.dataset.design === 'zema') $('[data-wdx-preview]')?.focus();
+      }};
   }
   function nw3CharLooks(f) {
     const R = f && S.items[f]?.charLooks;
@@ -15641,8 +15653,11 @@
       if (!t?.kits.some(k => k[0] === id)) return;
       oeSet(s.file, who, sel, {...t, kits: t.kits.filter(k => k[0] !== id)});
       W3.hidden.delete(id);
-      wdRender(true);
-      toast(`Taken off: ${w3eNice(w3dName(id, who), who, id)}`, 'info', {act: 'oe-undo', label: T('Undo')});
+      const message = `Taken off: ${w3eNice(w3dName(id, who), who, id)}`;
+      if (!inWear || !globalThis.SGZema?.outfitAdded?.(b, T(message), () => wdRender(true))) {
+        wdRender(true);
+        toast(message, 'info', {act: 'oe-undo', label: T('Undo')});
+      }
       if (inWear) { const next = list.filter(x => x !== id)[Math.min(at, list.length - 2)];
         ($(next ? `.w3e-wearing [data-w3d-row="${CSS.escape(next)}"] .w3e-wpic` : '#w3e-wear-h') || $('#w3e-wear-h'))?.focus?.({preventScroll: true}); }
       else $(`.w3e-picker [data-id="${CSS.escape(id)}"]`)?.focus({preventScroll: true});
@@ -15651,8 +15666,11 @@
     else if (a === 'oe-add') { await oeAddHash(s, who, sel, b.dataset.id); return; }
     else if (a === 'oe-allow-on') {                           // a refused piece's Allow it for this outfit (OE_ALLOW)
       if (!t?.kits.length) return;
-      oeSet(s.file, who, sel, {...t, allowUnwritten: true}); wdRender(true);
-      toast(T('Allowed for this outfit. Pieces the game hasn’t given can now be saved in it (experimental).'), 'ok', {act: 'oe-undo', label: T('Undo')});
+      oeSet(s.file, who, sel, {...t, allowUnwritten: true});
+      const message = T('Allowed for this outfit. Pieces the game hasn’t given can now be saved in it (experimental).');
+      if (globalThis.SGZema?.outfitAdded?.(b, message, () => wdRender(true))) return;
+      wdRender(true);
+      toast(message, 'ok', {act: 'oe-undo', label: T('Undo')});
       return;
     }
     else if (a === 'oe-complete') {                           // the rest of the game outfit a costume piece comes with

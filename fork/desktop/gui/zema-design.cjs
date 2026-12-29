@@ -12,6 +12,13 @@ async function checkDraftLayout(page) {
   const previous = page.viewportSize();
   await page.setViewportSize({width: 520, height: 392});
   await page.waitForSelector('html[data-z-tiny]');
+  // The earlier 200% phone checks can leave the pending edits folded.
+  // Reopen them with the keyboard before measuring the expanded actions.
+  const folded = page.locator('#pending > .pending-fold[aria-expanded="false"]');
+  if (await folded.isVisible()) {
+    await folded.press('Enter');
+    await page.waitForSelector('#pending .pending-fold[aria-expanded="true"]:focus');
+  }
   const result = await page.evaluate(async () => {
     const errors = [], heights = [];
     const onError = e => errors.push(e.message);
@@ -48,7 +55,8 @@ async function checkDraftLayout(page) {
   // actions fit on one row here. Longer translations may wrap as needed.
   assert(restored[0] <= result.limit, 'Keep at least two thirds of the minimum window above the draft');
   assert(result.buttons.length >= 3 && result.buttons.every(b =>
-    b.height >= 44 && b.inside && Math.abs(b.top - result.buttons[0].top) <= 1));
+    b.height >= 44 && b.inside && Math.abs(b.top - result.buttons[0].top) <= 1),
+    'Check the expanded actions at 520px: ' + JSON.stringify(result));
   await page.setViewportSize(previous);
   await page.waitForSelector('html:not([data-z-tiny])');
 }

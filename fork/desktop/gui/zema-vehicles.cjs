@@ -288,10 +288,13 @@ module.exports = async function checkVehicles(page) {
   await second.press('Enter');
   assert(await second.evaluate(el => document.activeElement === el && el.getAttribute('aria-pressed') === 'true'),
     'Keep focus on the chosen vehicle when rebuilding its trunk');
-  const size = page.locator('.gtr-sz.is-on');
+  // The example can start with no trunk. Give it space for the slot checks below.
+  const size = page.locator('.gtr-sz[data-size="4"]');
   await size.press('Enter');
   assert(await size.evaluate(el => document.activeElement === el && el.getAttribute('aria-pressed') === 'true'),
     'Keep the selected size focused instead of returning to None');
+  assert.equal(await page.locator('.gtr-slot').count(), 4);
+  assert(await page.locator('.gtr-slot.is-empty').count(), 'Expected room for a preset in the example trunk');
   const preset = page.locator('.gtr-slot.is-empty').last().locator('.gtr-pre').first();
   const slot = await preset.getAttribute('data-slot');
   await preset.press('Enter');

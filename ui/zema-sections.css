@@ -1590,6 +1590,11 @@
     grid-column: 1 / -1; max-width: none; padding: .4rem .7rem;
     & > span { flex: 1 1 16rem; }
     & button { min-height: 2.4rem; }
+    &[data-source="oe-remove"], &[data-source="oe-allow-on"] {
+      flex-basis: 100%; align-self: stretch; gap: .4rem;
+      & span { flex-basis: 9rem; }
+      & button { min-height: 44px; }
+    }
   }
   & .wd3-bulk > .wd3-fold > summary {
     margin: .3rem 0; padding: .5rem .85rem;
@@ -2175,6 +2180,9 @@
       & .w3e-viewset > summary { max-width: 100%; }
       & .w3e-cams button.is-turn:not([hidden]) { display: inline-flex; }
       & .w3e-picker:not(.is-open) { bottom: calc(var(--z-footer) + var(--z-pending)); }
+      & :is(.w3e-wearing, .w3e-save, .osh-bar) .btn { min-height: 44px; }
+      & .w3e-save-acts { align-items: center; }
+      & .w3e-save-acts > .btn:not(.primary) { flex: 0 1 auto; padding-inline: .5rem; }
       & .w3e-picker.is-open { max-height: 100dvh; grid-template-rows: auto minmax(0, 1fr); }
       & .w3e-picker.is-open .w3e-picker-body { height: min(78dvh, 100dvh - 4.5rem); max-height: 100%; }
     }
@@ -3337,8 +3345,8 @@
 :root[data-z-view] #panel :is(input[type=checkbox],input[type=radio],input[type=range]) {
   accent-color: var(--sg-text-accent);
 }
-:root[data-design=zema]:not([data-cv]) #main .toggle input[role=switch] + .track { border-radius: 2rem; }
-:root[data-design=zema]:not([data-cv]) #main .toggle input[role=switch]:checked + .track {
+:root[data-design=zema]:not([data-cv]) #main .toggle input:is([role=switch],[type=checkbox]) + .track { border-radius: 2rem; }
+:root[data-design=zema]:not([data-cv]) #main .toggle input:is([role=switch],[type=checkbox]):checked + .track {
   background: var(--sg-text-accent); border-color: var(--z-ink); box-shadow: none;
   &::after { background: var(--sg-shell); box-shadow: 0 0 0 1px var(--z-ink); }
 }

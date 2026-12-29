@@ -70,6 +70,37 @@ assert.deepEqual(starts.map(s=>s.key), [9,10], 'leaving the page cancels queued 
 """, str(UI / 'zema-vehicle.js')], check=True, timeout=15)
 
     @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_outfit_metadata_arriving_after_category_change_keeps_the_clothing_grid(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        loaders = js[js.index('  function gmIndex()'):js.index('  const gmNote =')]
+        subprocess.run(['node', '--input-type=module', '-e', loaders + r"""
+import assert from 'node:assert/strict';
+const S = {tab:'wardrobe', wd:{sub:'clothing'}};
+const document = {documentElement:{dataset:{design:'zema'}}};
+let GMX, grid = true, paints = 0;
+const $ = selector => grid && selector === '#wd-main .gg3-wtile';
+const wardrobeReady = () => true, viewFor = () => 'edit', renderMain = () => paints++;
+const api = async () => ({garments:[{id:'a',note:'loaded'}],items:{a:'picture'}});
+const load = async () => {
+  S.garments = S.outfitArt = null;
+  paints = 0;
+  await Promise.all([gmLoad(), oaLoad()]);
+  assert.equal(gmIndex().byId.get('a').note, 'loaded');
+  assert.equal(S.outfitArt.items.a, 'picture');
+  return paints;
+};
+assert.equal(await load(), 0, 'unrelated requests must leave the grid in place');
+grid = false;
+assert.equal(await load(), 2, 'the plain item list still receives garment notes');
+grid = true;
+S.wd.sub = 'outfits';
+assert.equal(await load(), 2, 'the outfits panel still receives artwork');
+S.wd.sub = 'clothing';
+document.documentElement.dataset.design = 'default';
+assert.equal(await load(), 2, 'preserve Default updates');
+"""], check=True, timeout=15)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
     def test_closet_reads_once_per_revision_even_if_models_finish_first(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')
         editor = js[js.index('  const needsDetail ='):js.index('  function renderCounts()')]
@@ -367,21 +398,23 @@ assert.equal(saveReturn(opener), undefined);
 const assert = require('node:assert/strict');
 const calls = [];
 const undo = {focus() { calls.push('focus'); }, scrollIntoView() { calls.push('reveal undo'); }};
-const note = {contains: el => el === undo, scrollIntoView() { calls.push('reveal notice'); }};
+const note = {contains: el => el === undo, remove() { calls.push('detach'); },
+  scrollIntoView() { calls.push('reveal notice'); }};
 const document = {activeElement: undo}, main = {};
 let available = true;
 const enabled = () => true, $ = () => note;
 function placeOutfitNotice(n) { assert.equal(n, note); return available && undo; }
 const restore = keepOutfitNotice();
+assert.deepEqual(calls, ['detach'], 'Keep the notice out of the editor’s positional DOM patch');
 document.activeElement = {};  // the transient fallback while replacing the previous controls
 restore();
-assert.deepEqual(calls, ['focus', 'reveal undo', 'reveal notice']);
+assert.deepEqual(calls, ['detach', 'focus', 'reveal undo', 'reveal notice']);
 calls.length = 0;
 keepOutfitNotice()();  // the user already tabbed out of the notice
 document.activeElement = undo;
 available = false;
 keepOutfitNotice()();  // the edited slot is no longer visible
-assert.deepEqual(calls, []);
+assert.deepEqual(calls, ['detach', 'detach']);
 """], check=True, timeout=30)
 
     @unittest.skipUnless(shutil.which('node'), 'Needs Node')

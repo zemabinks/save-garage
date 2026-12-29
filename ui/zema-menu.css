@@ -259,9 +259,27 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 }
 :root[data-z-view="stats"] #panel .pp3-sgroup h3 { font-size: var(--z-menu-title); }
 :root[data-z-view="stats"] #panel .pp3-stats .pp3-sgroup .section-head > h3 { font-size: var(--z-menu-title); }
+/* Share the label, control and previous-value rows across both people
+   and the total. An edit or a two-line translation must not lift one input. */
+@media (max-width: 600px) {
+  @supports (grid-template-rows: subgrid) {
+    :root[data-z-view="stats"] #panel .pp3-stat-vals {
+      row-gap: .2rem;
+      & > .cell { display: grid; grid-row: span 3; grid-template-rows: subgrid; min-width: 0; }
+      & > .cell > :is(.toggle, .with-unit) { align-self: stretch; min-height: 44px; align-items: center; }
+      & .was { overflow-wrap: anywhere; }
+    }
+  }
+}
 :root[data-z-view="stats"] #panel .pp3-stat-vals input { text-align: end; border-radius: 0; font-variant-numeric: tabular-nums; }
 :root[data-z-view="stats"] #panel .pp3-stat-vals input:not(:disabled,:focus,.bad,[aria-invalid=true]) {
   background: color-mix(in srgb, var(--sg-input-bg) 32%, transparent);
+}
+:root[data-z-view="stats"] #panel .pp3-stat-vals .cell.changed {
+  & input[type="number"]:not(.bad,[aria-invalid=true]) {
+    border-bottom: 2px solid var(--sg-text-accent); box-shadow: none; background-image: none;
+  }
+  & .was:not(:empty) { padding: .08rem 0; border-radius: 0; background: none; }
 }
 :root[data-z-view="stats"] #panel .pp3-stats :is(.pp3-adv,.pp3-tools,.pp3-boost) {
   border: 0; border-bottom: 1px solid var(--z-line); border-radius: 0; background: transparent;
@@ -1150,6 +1168,9 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-design="zema"] :is(.character-presets,.creations) :is(.row, .lib-filter, label) > * { min-width: 0; }
 :root[data-design="zema"] :is(.character-presets,.creations) :is(.btn, select, input:not([type="checkbox"]), textarea) {
   border-radius: 0; font-size: 1rem; max-width: 100%;
+}
+@media (max-width: 600px), (any-pointer: coarse) {
+  :root[data-design="zema"] :is(.character-presets,.creations) :is(.btn, select) { min-height: 44px; }
 }
 :root[data-design="zema"] :is(.character-presets,.creations) .btn:not(.primary,.danger) {
   background: color-mix(in srgb, var(--sg-surface-1) 76%, transparent); border: 1px solid transparent;

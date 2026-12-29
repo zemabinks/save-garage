@@ -202,12 +202,43 @@
    Keep the destination and all actions visible. Allow each group to wrap
    for translations, zoom and narrower phones. Warnings use the full bar. */
 @media (max-width: 600px) {
+  :root[data-z-view] .shell-main > .foot .credit .link {
+    display: inline-flex; align-items: center; min-height: 44px; padding-inline: .35rem;
+  }
+  /* Keep the Autosave warning, its alternatives and the current destination
+     together. Let long translations wrap without crowding out the editor. */
+  :root[data-z-view] #pending:has(> .autosave-hint) {
+    padding: .5rem var(--z-edge); row-gap: .4rem;
+    & > .row, & .autosave-hint > .row { gap: .3rem; }
+    & > .row .btn, & .autosave-hint .btn {
+      flex: 1 1 auto; min-height: 44px; padding-inline: .35rem; white-space: normal;
+    }
+    & > .row .btn.primary { flex-basis: 100%; }
+    @media (max-height: 660px) {
+      /* Leave room above the drawer for a complete row and its explanation.
+         The warning and alternatives remain in the scrollable save region. */
+      max-height: 42dvh;
+      & > .row .btn:not(.primary) { flex: 1 1 3.8rem; }
+      & > .row .btn[data-act="copy-open"] { flex-grow: 3; }
+    }
+    & .autosave-hint {
+      padding: .6rem; font-size: var(--sg-text-small); line-height: 1.35;
+      background-position: left .55rem top .68rem, 0 0;
+      &:dir(rtl) { background-position: right .55rem top .68rem, 0 0; }
+      & > strong { display: block; padding-inline-start: 1.5rem; margin-block-end: .15rem; }
+      & > .row { margin-top: .4rem; }
+    }
+  }
   :root[data-z-view] #pending:has(> .sum > .pending-fold) {
     padding-block: .5rem;
     row-gap: .5rem;
   }
-  :root[data-z-view] #pending:has(> .sum > .pending-fold) > .row .btn.primary {
-    flex: 1 1 auto;
+  :root[data-z-view] #pending:has(> .sum > .pending-fold) > .row {
+    gap: .35rem;
+    & .btn { flex: 1 1 auto; padding-inline: .4rem; min-height: 44px; }
+    @media (max-width: 375px) {
+      & .btn.primary { flex-basis: 100%; }
+    }
   }
   :root[data-z-view] #pending > .sum:has(> .pending-fold) {
     display: flex;

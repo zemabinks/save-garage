@@ -7,6 +7,20 @@
   const all = (selector, parent = document) => Array.from(parent?.querySelectorAll(selector) || []);
   const main = $('#main'), mast = $('#mast');
   const enabled = () => root.dataset.design === 'zema';
+  // The classic editor rebuilds its controls after each change. A replacement
+  // can receive focus while the save bar and Add clothes drawer are moving.
+  const classicField = field => field.matches('#panel :is([data-act="oe-undo"], [data-act="oe-takeoff"], [data-act="oe-keepon"], [data-act="osh-open"], #osh-code, .w3e-save-txt, [data-wdx-preview])')
+    && !field.closest('.w3e-picker.is-open');
+  function showClassicField(field) {
+    if (document.activeElement !== field || !foot?.isConnected || !enabled()) return;
+    const handle = $('.w3e-picker:not(.is-open) .w3e-sheetb', main);
+    const edge = Math.min(innerHeight, foot.getBoundingClientRect().top,
+      handle?.offsetHeight ? handle.getBoundingClientRect().top : innerHeight) - 8;
+    const box = field.getBoundingClientRect();
+    if (box.height && edge > 8 && (box.top < 8 || box.bottom > edge)) {
+      window.scrollBy({top: box.top - Math.max(8, (edge - box.height) / 2), behavior: 'instant'});
+    }
+  }
   // Keep the loaded sheets in memory. An inactive design should not add
   // selector invalidation work when the original editor redraws its lists.
   const layoutSheets = ['menu', 'panels', 'sections', 'studio'].map(
@@ -595,7 +609,9 @@
             // The first edit can raise the pending bar across its new Undo button
             // or a field. Reapply the page's scroll padding once the bar has a size.
             const field = document.activeElement;
-            if (field?.matches('#panel :is(input, select, textarea, [role="textbox"], button)')) {
+            if (field && classicField(field)) {
+              showClassicField(field);
+            } else if (field?.matches('#panel :is(input, select, textarea, [role="textbox"], button)')) {
               const box = field.getBoundingClientRect();
               // Keep the first newly picked piece visible beside Random glitch.
               const pick = field.closest('.mc > .mm-oncar')?.querySelector('.mm-chip');
@@ -1576,6 +1592,18 @@
   // action row between the compact navigation and the pending strip.
   function placeOutfitNotice(note) {
     const {source, item} = note.dataset;
+    if (source === 'oe-allow-on') {
+      const slot = $('.w3e-slot.is-on', main);
+      if (!slot) return null;
+      slot.closest('.w3e-slots').after(note);
+      return slot;
+    }
+    if (source === 'oe-remove') {
+      const head = $('.w3e-wearing .w3e-sec-h', main);
+      if (!head) return null;
+      head.after(note);
+      return $('button', note);
+    }
     if (source === 'oe-bare') {
       const row = $('#wd-stage [data-act="oe-bare"]', main)?.closest('.w3e-adv-row');
       if (!row) return null;
@@ -1594,6 +1622,8 @@
 
   function outfitAdded(button, message, render) {
     if (!enabled() || !button.closest('#wd-stage')) return false;
+    const removing = button.dataset.act === 'oe-remove';
+    if ((removing || button.dataset.act === 'oe-allow-on') && !root.hasAttribute('data-z-small')) return false;
     render();
     const note = make('div', 'z-wardrobe-notice z-outfit-added');
     note.dataset.source = button.dataset.act;
@@ -1607,9 +1637,10 @@
     const target = placeOutfitNotice(note);
     if (!target) return false;
     status.textContent = message;
+    if (removing) return true; // Keep the next worn piece as the keyboard target.
     target.focus({preventScroll: true});
     target.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
-    note.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    if (button.dataset.act !== 'oe-allow-on') note.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
     return true;
   }
 
@@ -1620,6 +1651,9 @@
     if (!note) return null;
     const active = document.activeElement;
     const hadFocus = note.contains(active);
+    // The classic editor patches children by position. Keep the inserted
+    // status out of that pass so it cannot become the next garment row.
+    note.remove();
     return () => {
       if (!placeOutfitNotice(note) || !hadFocus) return;
       // The old Undo disappeared during the check. The fallback target
@@ -1633,7 +1667,20 @@
   function returnToOutfit(button) {
     if (!enabled()) return false;
     const from = button.closest('.z-outfit-added')?.dataset;
-    const target = from?.source === 'oe-bare' ? $('#wd-stage [data-act="oe-bare"]', main)
+    // At the end of the Undo stack both editor buttons are disabled. Focus
+    // the result in the same panel instead of the dismissed toast's action.
+    if (!from && button.closest('.w3e-save') && button.dataset.act === 'oe-undo'
+      && !$('.w3e-save [data-act="oe-undo"]:enabled', main)) {
+      const status = $('.w3e-save-txt', main);
+      if (status) {
+        status.tabIndex = -1;
+        status.focus({preventScroll: true});
+        return true;
+      }
+    }
+    const target = from?.source === 'oe-remove' ? $(`.w3e-wearing [data-w3d-row="${CSS.escape(from.item)}"] .w3e-wpic`, main)
+      : from?.source === 'oe-allow-on' ? $('.w3e-slot.is-on', main)
+      : from?.source === 'oe-bare' ? $('#wd-stage [data-act="oe-bare"]', main)
       : from ? $(`#wd-stage [data-act="${from.source}"][data-id="${CSS.escape(from.item)}"]`, main)
       : button.dataset.act === 'of-none' && $('#wd-stage [data-act="of-all"]:enabled', main);
     if (!target || target.matches(':disabled, [aria-disabled=true]')) return false;
@@ -2083,6 +2130,9 @@
       const vehicle = target.matches('.ga-eds [data-act="ga-ed"], .ga-eds [data-act="ga-ed-undo"], .ga-vcard-pic:focus-visible, .ga3-gcard:focus-visible, .ga-loose-filters .ga-pill:focus-visible');
       const carEdit = target.closest('#ga-mine-body :is(.ga-mod-panel, .ga-up-bar, .ga-lmore), .ga-bulk-d, .gtr-wrap');
       const saveChoice = target.matches('.saves > [data-act="return-pick"], .saves > [data-act="slot"]');
+      if (classicField(target) || target.matches('.w3e-wearing .w3e-wpic, .w3e-save [data-wd3-problem] button, .w3e-slot.is-on')) {
+        requestAnimationFrame(() => showClassicField(target));
+      }
       if (picture || vehicle || carEdit || saveChoice || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
         requestAnimationFrame(() => {
           if (document.activeElement !== target) return;

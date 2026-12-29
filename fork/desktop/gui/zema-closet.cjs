@@ -119,6 +119,21 @@ async function checkClassic(page) {
   await jump.press('Enter');
   assert(await inView(slots.nth(1)));
 
+  // Both ends of the import flow rebuild the sheet. Focus needs to survive
+  // the rebuild and fit between the viewport edge and the Add clothes handle.
+  const command = '.wd3-imp [data-act="osh-open"]';
+  const visibleFocus = selector => page.waitForFunction(s => {
+    const el = document.activeElement;
+    if (!el.matches(s)) return false;
+    const rect = el.getBoundingClientRect();
+    return [rect.top + 3, rect.bottom - 3].every(y =>
+      el.contains(document.elementFromPoint(rect.x + rect.width / 2, y)));
+  }, selector);
+  await page.locator(command).press('Enter');
+  await visibleFocus('#osh-code');
+  await page.locator('[data-act="osh-close"]').press('Enter');
+  await visibleFocus('[data-act="osh-open"]');
+
   await page.locator('[data-act=w3e-sheet][aria-expanded=false]').press('Enter');
   const search = page.locator('[data-w3e=q]');
   const field = await search.elementHandle();

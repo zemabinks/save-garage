@@ -463,6 +463,35 @@ async function completionIndex(page) {
   return checked;
 }
 
+// Play As moves the original notes and parts behind disclosures. Verify
+// their contents and keyboard access before counting the original controls.
+async function characterDisclosures(page) {
+  const parts = page.locator('#panel .ns-pick details.z-ns-parts');
+  const notes = page.locator('#panel .ns-card details.z-ns-note');
+  assert.equal(await parts.count(), 1);
+  const count = await notes.count();
+  assert(count > 0, 'Expected example character notes');
+  const checked = [];
+  for (let i = -1; i < count; ++i) {
+    const fold = i < 0 ? parts : notes.nth(i);
+    const summary = fold.locator(':scope > summary');
+    const detail = fold.locator(i < 0 ? ':scope > fieldset.cl-parts' : ':scope > .ns-card-note');
+    assert.equal((await summary.textContent()).trim(), i < 0 ? 'What to change' : 'Details');
+    await reachable(summary);
+    const open = await fold.evaluate(el => el.open);
+    if (open) await summary.press('Enter');
+    assert(await detail.isHidden());
+    await summary.press('Enter');
+    assert(await detail.isVisible());
+    assert((await detail.textContent()).trim().length > 0);
+    if (!open) await summary.press('Enter');
+    assert.equal(await fold.evaluate(el => el.open), open);
+    assert(await summary.evaluate(el => document.activeElement === el));
+    checked.push(await summary.elementHandle());
+  }
+  return checked;
+}
+
 async function audit(browser, base, zema, originals, plate, rails, map) {
   const {page, enter, finish} = await start(browser, base, zema), result = {};
   const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -484,8 +513,16 @@ async function audit(browser, base, zema, originals, plate, rails, map) {
       assert.deepEqual(names, expected, 'Review the complete section map');
     }
     const shortcuts = zema && tab === 'completion' ? await completionIndex(page) : [];
+    if (tab === 'npcswap') {
+      const notes = await page.locator('#panel .ns-card .ns-card-note').evaluateAll(nodes =>
+        nodes.map(n => [n.closest('.ns-card').dataset.nsid, n.textContent.trim()]));
+      if (zema) {
+        assert.deepEqual(notes, originals[tab].notes, 'Preserve every character warning and its owner');
+        shortcuts.push(...await characterDisclosures(page));
+      } else originals[tab] = {notes};
+    }
     const items = await page.evaluate(inventory, shortcuts), disclosures = await checkHelp(page);
-    if (!zema) originals[tab] = {items, disclosures};
+    if (!zema) originals[tab] = {...originals[tab], items, disclosures};
     else result[tab] = {...compareControls(tab, originals[tab].items, items),
       helpTested: {Default:originals[tab].disclosures, Zema:disclosures}};
   }
