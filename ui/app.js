@@ -7214,6 +7214,16 @@
     M3X = null;
     if (!force && S.tab === 'wardrobe' && S.wd.sub === 'outfits' && S.manualView !== 'help' &&
         document.documentElement.dataset.design === 'zema' && ofAttachPictures()) return;
+    // A failed catalogue adds a reason and a Retry action to the static fallback. Leave a
+    // search in progress, its caret and the rest of the editor alone when that is all that changed.
+    if (!force && S.models3d.error && S.tab === 'wardrobe' && S.wd.sub === 'editor' &&
+        S.manualView !== 'help' && document.documentElement.dataset.design === 'zema') {
+      const empty = $('#wd-stage .w3e-view.is-flat .w3e-flat-empty');
+      if (empty && !empty.querySelector('[data-act=m3d-retry]')) {
+        empty.insertAdjacentHTML('beforeend', m3dFailNote());
+        return;
+      }
+    }
     const usesModels = S.tab === 'wardrobe' ? wardrobeReady() : ['garage', 'npcswap', 'body'].includes(S.tab);
     if (S.manualView === 'help' || (usesModels && viewFor(S.state) === 'edit')) { S.mainKey = ''; renderMain(); }
   }
@@ -8947,7 +8957,7 @@
     const mosaic = ids => { const xs = ids.slice(0, 4); return `<span class="w3e-mos n${xs.length}" aria-hidden="true">${xs.length ? xs.map(id => w3ePic(who, id, 'w3e-mimg')).join('') : `<span class="w3e-mempty">${ic('hanger')}</span>`}</span>`; };
     const card = (val, title, ids, sub, flags = '') => `<li><button type="button" class="w3e-slot${sel === val ? ' is-on' : ''}" data-act="oe-pick" data-slot="${esc(val)}" aria-pressed="${sel === val}">
         ${mosaic(ids)}<span class="w3e-slot-txt"><span class="w3e-slot-nm">${title}</span><span class="w3e-slot-sub">${esc(sub)}</span>${flags}</span>
-        <span class="w3e-slot-go">${sel === val ? 'Editing' : val === 'current' ? 'View' : 'Change'}</span></button></li>`;
+        <span class="w3e-slot-go">${val === 'current' ? 'View' : sel === val ? 'Editing' : 'Change'}</span></button></li>`;
     const pieces = n => (n === 1 ? '1 piece' : `${nf.format(n)} pieces`);
     const cur = c.current?.kits || [];
     const now = card('current', esc(T('Wearing now')), [...cur.map(k => k.id), ...(c.current?.wornElsewhere || [])], `${pieces(cur.length + (c.current?.wornElsewhere?.length || 0))}, can’t be changed`);
@@ -9021,7 +9031,16 @@
     // 1.53.0: a search looks through the other character's clothes too, shown as theirs ("Jason only") and not wearable
     // here, so nothing is missing from a search because it is the other one's
     const other = who === 'jason' ? 'lucia' : 'jason';
-    const all = W3E.q.trim() ? [...mine, ...w3eItems(other, null).map(x => ({...x, other, model: 'o:' + x.model, hay: x.hay}))] : mine;
+    let all = mine;
+    if (W3E.q.trim()) {
+      // The other character's catalogue changes identity when names, language or models change.
+      // Keep its prepared search text between keystrokes, just as we do for the current character.
+      const source = w3eItems(other, null);
+      if (W3E.other?.source !== source || W3E.other.who !== other) {
+        W3E.other = {source, who: other, items: source.map(x => ({...x, other, model: 'o:' + x.model}))};
+      }
+      all = mine.concat(W3E.other.items);
+    }
     const ok = id => w3dWritable(c, who, id), m3 = !!S.models3d?.manifest?.web3d;
     if (W3E.cat !== 'all' && !all.some(x => w3eIn(x, W3E.cat))) { W3E.cat = 'all'; W3E.sub = 'all'; }
     // the search (ui/garmentsearch.js): every word, in any order, in the name (in the page's language or English), the
@@ -9182,11 +9201,26 @@
       ${adv}
     </div>`;
   }
+  // Filtering and browsing do not change the outfit. Keep the 3D stage, search field and the
+  // rest of the page connected. The NPC catalogue and full editor still own their own redraws.
+  function w3eRefreshPicker() {
+    const picker = globalThis.document?.documentElement?.dataset?.design === 'zema' && $('#w3e-picker');
+    if (!picker || W3E.npc || !picker.querySelector('[data-w3e="q"]')) return wdRender(true);
+    const who = picker.dataset.keep, file = slotOf(S.slot)?.file;
+    const c = file && oeChar(file, who);
+    if (!c || c.problem || !c.current) return wdRender(true);
+    const sel = OE.sel[file]?.[who] || 'current', current = sel === 'current';
+    const outfit = current ? null : oeNow(file, who, c, sel);
+    const kits = current ? (c.current.kits || []).map(k => [k.id, k.state]) : outfit?.kits || [];
+    const template = document.createElement('template');
+    template.innerHTML = w3ePicker(who, c, kits, current, !!outfit?.allowUnwritten, sel);
+    morph(picker, template.content.firstElementChild);
+  }
   function w3eAct(a, b) {
     const k = b.dataset.k;
     if (a === 'w3e-fav' || a.startsWith('w3e-fav-') || a === 'w3e-favbk') { w3eFavAct(a, b); return; }
     if (a === 'w3e-favs') {                      // the Favourites chip (or Show everything under an empty Favourites)
-      W3E.fav = k === 'on'; W3E.limit = 36; w3eRemember(); wdRender(true); w3eToList();
+      W3E.fav = k === 'on'; W3E.limit = 36; w3eRemember(); w3eRefreshPicker(); w3eToList();
       $('.w3e-picker [data-act="w3e-favs"]')?.focus({preventScroll: true}); return;
     }
     if (a === 'w3e-cat') { W3E.cat = k; W3E.sub = 'all'; W3E.limit = 36; w3eRemember(); }
@@ -9201,7 +9235,7 @@
       sm?.scrollIntoView({block: 'start', behavior: motionOK() ? 'smooth' : 'auto'}); sm?.focus({preventScroll: true}); return;
     }
     else if (a === 'w3e-sheet') {
-      W3E.sheet = !W3E.sheet; wdRender(true);
+      W3E.sheet = !W3E.sheet; w3eRefreshPicker();
       (W3E.sheet ? $('[data-w3e="q"]') : $('[data-act="w3e-sheet"]'))?.focus({preventScroll: true}); return;
     }
     else if (a === 'w3e-src') {                  // Your wardrobe | NPC clothes: show the normal picker or the NPC clothes catalogue
@@ -9209,7 +9243,7 @@
       $(`.w3e-picker [data-act="w3e-src"][data-k="${CSS.escape(k || '')}"]`)?.focus({preventScroll: true}); return;
     }
     const afterPage = a === 'w3e-more' && globalThis.SGZema?.beforeListPage?.(b);
-    wdRender(true);
+    w3eRefreshPicker();
     if (afterPage) { afterPage(); return; }
     if (a === 'w3e-cat' || a === 'w3e-sub') w3eToList();
     const f = $(`.w3e-picker [data-act="${a}"][data-k="${CSS.escape(k || '')}"]`) || (a === 'w3e-cat' ? $(`.w3e-picker [data-act="w3e-cat"][data-k="${CSS.escape(k || '')}"]`) : null);
@@ -9228,7 +9262,7 @@
     if (a === 'w3e-fav') {
       const id = b.dataset.id, on = F.toggle(L, id, who);
       if (on === null) { toast(T('This browser has no room left for more favourites.'), 'error'); return; }
-      wdRender(true);
+      w3eRefreshPicker();
       ($(`.w3e-picker [data-act="w3e-fav"][data-id="${CSS.escape(id)}"]`) || $('.w3e-picker [data-act="w3e-favs"]'))?.focus({preventScroll: true});
       return;
     }
@@ -9262,7 +9296,7 @@
     W3E.q = q; W3E.limit = 36; W3E.typed = true; w3eRemember();
     const n = $('[data-w3e="q"]');
     if (n && n.value !== q) n.value = q;
-    wdRender(true);
+    w3eRefreshPicker();
     w3eToList();
   }
   // a new list (category, subcategory or search): its first tiles in view, under the search box; no scroll otherwise
@@ -13451,11 +13485,13 @@
   const WD_EXP_GO = 'Turn on Experimental options at the top of Wardrobe and gear to use it.';
   function wdExpPanel() {
     const on = wdExp(), go = (sub, label) => `<button type="button" class="link" data-act="wd-sub" data-sub="${sub}">${esc(label)}</button>`;
+    const shortcuts = html => document.documentElement.dataset.design === 'zema'
+      ? wd3Fold('wd3-exp-links', 'Shortcuts', html, 'z-exp-links') : html;
     // 1.53.1: the bar of the Garage's and the Guns' switch (.ga-exp-top), at the top of the section, lit when on
     return `<div class="ga-exp-top wd-exp-top${on ? ' is-on' : ''}">
       <label class="toggle exp-switch"><input type="checkbox" role="switch" data-wd-exp aria-describedby="wd-exp-help" ${on ? 'checked' : ''}><span class="track" aria-hidden="true"></span> ${sign('caution')}<strong>Experimental options</strong></label>
       <p class="note${on ? ' warn' : ''}" id="wd-exp-help">Shows extra options that haven’t been tested on a PS5 yet. They can make the game hide an outfit or drop a piece of clothing, so keep a backup of your save.</p>
-      ${on ? `<ul class="wd-exp-list">
+      ${on ? shortcuts(`<ul class="wd-exp-list">
         <li><span>Save clothes the game hasn’t given the character, one outfit at a time:</span> ${go('editor', 'Outfit editor')} <span>(Advanced options)</span></li>
         <li><span>Save pieces marked “Not tested yet”, worn an untested way:</span> ${go('editor', 'Outfit editor')} <span>(Advanced options)</span></li>
         <li><span>Save untested ways of wearing a piece, and untested outfit names:</span> ${go('editor', 'Outfit editor')} <span>(Advanced options)</span></li>
@@ -13467,7 +13503,7 @@
         <li><span>Play as Mandy, Vicki, Sexyy Red or Valentina: Lucia takes on their face, hair, body and clothes:</span> <button type="button" class="link" data-act="pa-open">Play as another character</button></li>
         <li><span>Put another character’s face, hair and body on Lucia or Jason, or swap the player model:</span> <button type="button" class="link" data-act="ns-open">NPC swap</button></li>
         <li><span>Put any look piece on a character, or swap the player model:</span> ${go('tools', 'Tools & hair')} <span>(Character glitches)</span></li>
-        <li><span>Add guns a character doesn’t have (they go to the car’s trunk):</span> ${go('weapons', 'Weapons & gear')}</li></ul>` : ''}
+        <li><span>Add guns a character doesn’t have (they go to the car’s trunk):</span> ${go('weapons', 'Weapons & gear')}</li></ul>`) : ''}
     </div>`;
   }
 
@@ -15325,7 +15361,19 @@
     const s = slotOf(S.slot); if (!s) return;
     const who = S.wd.who, c = oeChar(s.file, who); if (!c) return;
     const sel = OE.sel[s.file]?.[who] || 'current';
-    if (a === 'oe-pick') { (OE.sel[s.file] ||= {})[who] = b.dataset.slot; OE.q = ''; W3.hidden.clear(); wdRender(true); $(`[data-act="oe-pick"][data-slot="${b.dataset.slot}"]`)?.focus({preventScroll: true}); return; }
+    if (a === 'oe-pick') {
+      (OE.sel[s.file] ||= {})[who] = b.dataset.slot;
+      OE.q = ''; W3.hidden.clear(); wdRender(true);
+      const current = $(`[data-act="oe-pick"][data-slot="${b.dataset.slot}"]`);
+      current?.focus({preventScroll: true});
+      if (current && document.documentElement.dataset.design === 'zema') {
+        // Localized instructions above the slot can change height after the render.
+        requestAnimationFrame(() => {
+          if (current === document.activeElement) current.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+        });
+      }
+      return;
+    }
     if (a === 'oe-copy') {                                     // a garment's hash to the clipboard, as Help's commands
       const text = b.dataset.hash, done = () => toast('Copied.', 'ok');
       const select = () => { const r = document.createRange(); r.selectNodeContents(b); const x = getSelection(); x.removeAllRanges(); x.addRange(r);
@@ -41039,8 +41087,18 @@
     if (el.dataset?.w3e === 'favtext') { W3E.favText = el.value.slice(0, 600000); return; }   // favourites pasted: kept across redraws
     if (el.dataset?.w3e === 'q') {                   // the 3D editor's catalogue search
       clearTimeout(oeTimer);
-      oeTimer = setTimeout(() => { const pos = el.selectionStart; w3eSearch(el.value);    // the box itself stays (renderMain keeps the picker)
-        const n = $('[data-w3e="q"]'); if (n && n !== document.activeElement) { n.focus({preventScroll: true}); n.setSelectionRange(pos, pos); } }, 250);
+      if (e.isComposing) return;
+      const query = el.value;
+      // A late catalogue can refresh the slot before this short delay expires.
+      // Save the user's input now so a refresh cannot put the previous text back.
+      W3E.q = query;
+      oeTimer = setTimeout(() => {
+        if (!el.isConnected) return;
+        const focused = document.activeElement === el, pos = el.selectionStart;
+        w3eSearch(query);
+        const n = $('[data-w3e="q"]');
+        if (focused && n && n !== document.activeElement) { n.focus({preventScroll: true}); n.setSelectionRange(pos, pos); }
+      }, document.documentElement.dataset.design === 'zema' ? 32 : 250);
       return;
     }
     if (el.dataset?.oe !== 'q') return;

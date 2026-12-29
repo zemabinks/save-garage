@@ -19,6 +19,7 @@ module.exports = async function checkCloset(page) {
   assert.equal(await firstItem(), first);
   await main.dispose();
   await checkOutfits(page);
+  await checkClassic(page);
   await page.click('.z-back');
   await page.waitForSelector('.z-deck');
 };
@@ -79,6 +80,61 @@ async function checkOutfits(page) {
   assert.deepEqual(translated.find(([id]) => id === value), [value, expected]);
   await page.evaluate(() => window.SGI18N.setLang('en', false));
   assert.deepEqual(await labels(), [selected, keep, ...choices]);
+  await page.locator('#z-wd-tab-clothing').press('Enter');
+  await page.setViewportSize(size);
+  await page.locator('#z-pick-cat-tops').waitFor();
+}
+
+async function checkClassic(page) {
+  const size = page.viewportSize();
+  await page.setViewportSize({width: 390, height: 844});
+  await page.locator('#z-wd-tab-editor').press('Enter');
+  const toggle = page.locator('input[data-wd-exp]');
+  const enabled = await toggle.isChecked();
+  if (!enabled) await toggle.press('Space');
+  await page.waitForSelector('#wd-exp-help');
+  const help = page.locator('.z-exp-links summary');
+  await help.press('Enter');
+  await page.waitForSelector('.wd-exp-list button:visible');
+  assert.equal(await page.locator('.wd-exp-list button:visible').count(), 12);
+  await help.press('Enter');
+  const jump = page.locator('#z-outfit-slots');
+  const slots = page.locator('.w3e-slots .w3e-slot');
+  await jump.press('Enter');
+  await page.waitForSelector('.w3e-slot[aria-pressed=true]:focus');
+  const before = await page.locator('.w3e-slot[aria-pressed=true]').getAttribute('data-slot');
+  const inView = button => button.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return el === document.activeElement && [r.left + 4, r.right - 4].every(
+      x => el.contains(document.elementFromPoint(x, r.top + r.height / 2)));
+  });
+  await page.keyboard.press('End');
+  assert(await inView(slots.last()));
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  assert(await inView(slots.nth(1)));
+  assert.equal(await page.locator('.w3e-slot[aria-pressed=true]').getAttribute('data-slot'), before);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.w3e-slots li:nth-child(2) [aria-pressed=true]:focus');
+  await jump.press('Enter');
+  assert(await inView(slots.nth(1)));
+
+  await page.locator('[data-act=w3e-sheet][aria-expanded=false]').press('Enter');
+  const search = page.locator('[data-w3e=q]');
+  const field = await search.elementHandle();
+  const editor = await page.locator('.w3e-main').elementHandle();
+  await search.fill('zzzz-missing-99999');
+  await page.keyboard.press('Tab');
+  await page.waitForSelector('.w3e-picker .w3e-empty:visible');
+  assert(await field.evaluate(el => el.isConnected && document.activeElement !== el));
+  await search.fill('');
+  await page.waitForSelector('.w3e-picker .w3e-tile:visible');
+  assert(await field.evaluate(el => el === document.activeElement));
+  assert(await editor.evaluate(el => el.isConnected));
+  await editor.dispose();
+  await field.dispose();
+  await page.locator('[data-act=w3e-sheet][aria-expanded=true]').press('Enter');
+  if (!enabled) await toggle.press('Space');
   await page.locator('#z-wd-tab-clothing').press('Enter');
   await page.setViewportSize(size);
   await page.locator('#z-pick-cat-tops').waitFor();

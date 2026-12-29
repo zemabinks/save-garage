@@ -1274,6 +1274,12 @@
   & #panel > .wd-exp-top .toggle { min-width: 0; margin: 0; }
   & #panel > .wd-exp-top .track { border-radius: .1rem; }
   & #panel .wd-exp-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .45rem 1.75rem; }
+  & #panel .z-exp-links {
+    flex: 1 1 100%; margin: 0; min-width: 0;
+    & > summary { min-height: 2.5rem; border-radius: 0; color: var(--sg-text-1); }
+    & > summary .icon { color: var(--sg-text-accent); }
+    & .wd3-fold-body { margin-block: .4rem; }
+  }
   & #panel > .row { margin: 0 0 .85rem; gap: .5rem; }
   & #panel > .wd3-foot { margin-block-start: 1.25rem; padding-block-start: .9rem; }
   & #panel .wd3-foot .ga-hud { gap: 0 1rem; }
@@ -1602,7 +1608,24 @@
     & .w3e-whos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .18rem; }
     & .w3e-whob { min-width: 0; padding: .45rem; gap: .5rem; min-height: 3.4rem; border-radius: 0; }
     & .w3e-whob img { width: 2.25rem; height: 2.25rem; }
-    & .w3e-slots { padding: .3rem; scroll-padding-inline: .3rem; }
+    & .w3e-slots { padding: .35rem; scroll-padding-inline: .35rem; gap: .4rem; grid-auto-columns: min(12.5rem, 86%); }
+    & .w3e-slots:focus-within { scroll-snap-type: none; }
+    @media (max-width: 760px) {
+      & .w3e-slot { scroll-margin-block-end: 4.5rem; }
+    }
+    & .w3e-slot {
+      padding: .55rem; gap: .2rem .65rem; background: var(--z-panel); border-color: transparent;
+      grid-template-columns: min(32%, 3.8rem) minmax(0, 1fr);
+      & :is(.w3e-slot-sub, .w3e-slot-go, .w3e-slot-gn) { font-size: .86rem; overflow-wrap: anywhere; }
+      & .w3e-mos { width: 100%; height: auto; aspect-ratio: 1; border-radius: 0; background: var(--tb3-sweep); }
+      & .w3e-mos.n0 { color: var(--sg-text-2); background: transparent; }
+      & .w3e-mempty { color: inherit; }
+      & .w3e-mempty .icon { width: 1.9rem; height: 1.9rem; }
+      &.is-on {
+        background: var(--z-selected); color: var(--z-ink);
+        & :is(.w3e-slot-nm, .w3e-slot-sub, .w3e-slot-gn, .w3e-slot-go, .w3e-mos.n0) { color: inherit; }
+      }
+    }
     & :is(.w3e-slot-gn, .w3e-lnm) { white-space: normal; overflow-wrap: anywhere; }
     & .w3e-slot.is-on { border-color: var(--sg-text-1); box-shadow: inset 0 0 0 1px var(--sg-text-1); }
     & :is(.wd3-imp, .wd3-step3) { margin: 0; }
@@ -1616,6 +1639,23 @@
       background: linear-gradient(140deg, #5f4466, #352940 58%, #241e31);
     }
     & .w3e-img.is-ic { color: #e4d7e8; }
+    & .w3e-view.is-flat:has(.w3e-flat-empty) {
+      min-height: 0; border: 0; background: linear-gradient(110deg, #6d3f61a3, #31223955);
+      & .w3e-flat-empty {
+        display: flex; align-items: center; flex-wrap: wrap; text-align: start;
+        padding: .9rem 1rem; gap: .75rem; color: var(--sg-text-1);
+        & > span { flex: 1 1 9rem; min-width: 0; }
+        & > .w3e-fine { flex-basis: 100%; max-width: 100%; overflow-wrap: anywhere; }
+        & > .icon { flex: none; width: 1.65rem; height: 1.65rem; color: var(--sg-text-accent); }
+      }
+    }
+    & :is(.w3e-wearing, .w3e-save) { background: transparent; border: 0; padding: .8rem 0 0; border-top: 1px solid var(--z-line); }
+    & .w3e-empty { border: 0; padding: .25rem 0; }
+    & .w3e-save-acts { min-width: 0; max-width: 100%; }
+    & .w3e-save-acts .btn { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; padding-inline: .8rem; }
+    & .w3e-adv-sec { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+    & .w3e-adv-sec h5 { flex-wrap: wrap; }
+    & .w3e-adv .exp-mark { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
     & :is(.w3e-tpic, .w3e-wpic, .w3e-save, .w3e-view, .w3e-viewset, .w3e-adv, .w3e-adv-body, .w3e-favbk,
            .w3e-slot, .w3e-catb, .w3e-chip, .w3e-picker-body, .w3e-wearing, .w3e-head, .w3e-tile) {
       border-radius: 0; box-shadow: none; min-width: 0;
@@ -1630,7 +1670,7 @@
       border-radius: 0; font: 680 1rem/1.1 var(--sg-font-display); font-stretch: 67%;
       text-transform: uppercase; color: var(--z-ink); background: var(--z-selected);
     }
-    & .w3e-fav { border-radius: 0; background: rgb(21 17 31 / .78); color: #fff; }
+    & .w3e-fav { border-radius: 0; background: rgb(21 17 31 / .78); color: #fff; min-height: 2.15rem; min-width: 2.15rem; }
     & :is(.w3e-favb, .w3e-swmore) { min-height: var(--z-action-h); font-size: var(--z-action-type); }
     & .w3e-fav.is-on { color: #ff9cbf; }
     & .wd3-problem {

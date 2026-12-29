@@ -849,6 +849,19 @@
       });
       tools.append(jump);
     }
+    // Keep the preview switch and risk notices available, with a direct route to the live slot strip.
+    if (c.tab === 'wardrobe' && $('#wd-stage .w3e-slots', panel)) {
+      const jump = action(tr('Pick an outfit slot'), 'z-outfit-slots');
+      jump.id = 'z-outfit-slots';
+      jump.addEventListener('click', () => {
+        const current = $('#wd-stage .w3e-slot[aria-pressed=true]', panel);
+        if (!current) return;
+        current.focus({preventScroll: true});
+        current.closest('.w3e-head')?.scrollIntoView({block: 'start', behavior: 'instant'});
+        current.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      });
+      tools.append(jump);
+    }
     // On a phone the generic introduction and step list can fill a whole
     // screen before the first choice. Keep the specific instructions,
     // limits and Experimental warning in place, with the full guide nearby.
@@ -1613,6 +1626,18 @@
       const at = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
       entries[at].focus({preventScroll: true});
       entries[at].scrollIntoView({block: 'nearest'});
+      return;
+    }
+    const outfit = e.target.closest?.('.w3e-slots .w3e-slot');
+    if (outfit && ['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      const items = all('.w3e-slot:enabled', outfit.closest('.w3e-slots'));
+      const i = items.indexOf(outfit), last = items.length - 1;
+      if (i < 0) return;
+      e.preventDefault();
+      const by = (e.key === 'ArrowLeft' ? -1 : 1) * (root.dir === 'rtl' ? -1 : 1);
+      const at = e.key === 'Home' ? 0 : e.key === 'End' ? last : Math.max(0, Math.min(last, i + by));
+      items[at].focus({preventScroll: true});
+      items[at].scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
       return;
     }
     const slot = e.target.closest?.('.saves > .save[data-act="slot"]');
