@@ -197,6 +197,75 @@ const base = 'http://127.0.0.1:8123';
     assert.equal(await page.inputValue('#slider'),'5');
     await page.keyboard.press('Tab');
     assert(await page.locator('.cl-sl-x:focus').count());
+    // A real builder with one synthetic colour family. Opening or moving
+    // around its palette must leave the outfit unchanged until a choice.
+    await page.setViewportSize({width:390,height:844});
+    for (const href of ['wardrobe/builder.css','zema-design.css','zema-outfit.css']) {
+      await page.addStyleTag({url:'/'+href});
+    }
+    await page.evaluate(async () => {
+      const [Store, Builder] = await Promise.all([import('/wardrobe/store.js'), import('/wardrobe/builder.js')]);
+      const root = document.documentElement;
+      root.style.fontSize = '16px';
+      root.dataset.zOutfit = 'studio';
+      root.setAttribute('data-z-medium','');
+      document.body.innerHTML = '<div class="wdx wdx-root"><div class="wdx-shell" data-wdx-full="true">' +
+        '<div class="wdx-wearing"></div></div></div>';
+      const events = new EventTarget();
+      const bus = {
+        emit: (name, detail) => events.dispatchEvent(new CustomEvent(name, {detail})),
+        on(name, fn) {
+          const cb = e => fn(e.detail);
+          events.addEventListener(name, cb);
+          return () => events.removeEventListener(name, cb);
+        }
+      };
+      const store = Store.create({bus,session:null});
+      const ids = Array.from({length:19},(_,i)=>String(i+1).padStart(8,'0'));
+      const data = {item: id => ({id, model:'tee',slot:'top',name:'Shirt',
+        colour:{name:'Colour '+id,rgb:'#685884'},colours:ids})};
+      store.seed('lucia',{pieces:[Store.piece(ids[0])]});
+      const builder = Builder.create({bus,store,data,host:{demo:true,previewShapes:()=>[['fit','Fit']]}});
+      builder.mount(document.querySelector('.wdx-wearing'));
+      window.chosenColour = () => store.outfit('lucia').pieces[0]?.id;
+      window.undoChoice = () => builder.undo('lucia');
+      window.redraw = () => builder.refresh();
+      window.disposeBuilder = () => builder.dispose();
+    });
+    const colours = page.locator('[data-wdx-b=colours]');
+    const swatch = page.locator('[data-wdx-b=colour]:focus');
+    assert(await page.locator('[data-wdx-b=shape][data-i18n-options]').count());
+    assert.match(await colours.getAttribute('aria-label'), /Colours/);
+    for (const dir of ['ltr','rtl']) {
+      await page.evaluate(dir=>document.documentElement.dir=dir,dir);
+      await colours.press('Enter');
+      assert.equal(await colours.getAttribute('aria-expanded'), 'true');
+      await page.keyboard.press('Home');
+      const first = await swatch.getAttribute('data-wdx-state');
+      const top = (await swatch.boundingBox()).y;
+      await page.keyboard.press('ArrowDown');
+      assert((await swatch.boundingBox()).y>top);
+      await page.keyboard.press('ArrowUp');
+      assert.equal(await swatch.getAttribute('data-wdx-state'),first);
+      await page.keyboard.press(dir==='ltr'?'ArrowRight':'ArrowLeft');
+      assert.notEqual(await swatch.getAttribute('data-wdx-state'),first);
+      await page.evaluate(()=>window.redraw());
+      assert.equal(await colours.getAttribute('aria-expanded'), 'true', 'A delayed check closed the palette');
+      assert.equal(await swatch.count(),1);
+      await page.keyboard.press('Escape');
+      assert.equal(await colours.getAttribute('aria-expanded'),'false');
+      assert(await colours.evaluate(el=>el===document.activeElement));
+      assert.equal(await page.evaluate(()=>window.chosenColour()),'00000001');
+    }
+    await colours.press('Enter');
+    await page.keyboard.press('End');
+    const chosen = await swatch.getAttribute('data-wdx-state');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(()=>window.chosenColour()),chosen);
+    assert.equal(await swatch.getAttribute('aria-pressed'),'true');
+    assert(await page.evaluate(()=>window.undoChoice()));
+    assert.equal(await page.evaluate(()=>window.chosenColour()),'00000001');
+    await page.evaluate(()=>window.disposeBuilder());
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(err=>{ console.error(err); process.exitCode = 1; });

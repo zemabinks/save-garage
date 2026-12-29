@@ -113,11 +113,17 @@
   }
   // Include Display's text scale in breakpoints. Browser zoom already reduces
   // the CSS viewport, whereas the application's own scale changes the root em.
+  function setMedium(em = .16 * (Number(root.dataset.textSize) || 100)) {
+    // At 1024px the outfit editor swaps its drawer for a permanent sidebar.
+    // Its two rails and centre preview need 62rem, including gutters.
+    const studio = root.dataset.zOutfit === 'studio' && innerWidth >= 1024;
+    root.toggleAttribute('data-z-medium', innerWidth / em < (studio ? 62 : 67));
+  }
   function adapt() {
     if (!active && !stage) return;
     const em = .16 * (Number(root.dataset.textSize) || 100);
     const w = innerWidth / em, h = innerHeight / em;
-    root.toggleAttribute('data-z-medium', w < 67);
+    setMedium(em);
     root.toggleAttribute('data-z-small', w < 50);
     root.toggleAttribute('data-z-tiny', w < 32 || h < 28);
     root.toggleAttribute('data-z-narrow', w < 20);
@@ -1074,6 +1080,7 @@
     const outfit = c.tab === 'wardrobe' && !!$('[data-wdx-host]', panel);
     if (outfit) root.dataset.zOutfit = fullTab === c.tab ? 'full' : 'studio';
     else root.removeAttribute('data-z-outfit');
+    setMedium();
     if (c.tab !== 'garage' && turntable) { turntable.close(); turntable = null; }
     if (home) {
       buildDeck(c);

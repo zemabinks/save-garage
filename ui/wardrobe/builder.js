@@ -921,7 +921,7 @@ export function create(ctx = {}) {
         const selected = ctx.viewer?.shape?.(w) || '';
         head.querySelector('.wdx-wear-n')?.insertAdjacentHTML('afterend',
           `<label class="wdx-z-shape"><span>${ic('user')}<span>Body shape</span></span>
-          <select data-wdx-b="shape" aria-describedby="wdx-z-purpose"><option value="">Story default</option>
+          <select data-wdx-b="shape" data-i18n-options aria-describedby="wdx-z-purpose"><option value="">Story default</option>
           ${poses.map(([k, l]) => `<option value="${esc(k)}" ${selected === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
           </label><span id="wdx-z-purpose">Preview only</span>`);
       }
@@ -979,7 +979,8 @@ export function create(ctx = {}) {
         expand.dataset.wdxB = 'colours'; expand.dataset.wdxId = id;
         expand.setAttribute('aria-expanded', 'false');
         expand.textContent = '+' + (choices.length - shown.length);
-        expand.title = label;
+        expand.title = tt('Show all colours') + ' · ' + label;
+        expand.setAttribute('aria-label', tt('Colours') + ' · ' + label);
         group.append(expand);
       } else if (active.colour.name) {
         const name = document.createElement('span');
@@ -990,6 +991,25 @@ export function create(ctx = {}) {
       li.append(group);
     }
   }
+  function showColours(button, open) {
+    const group = button.parentElement;
+    const extra = [...group.querySelectorAll('[data-wdx-b="colour"][aria-pressed=false]')].slice(4);
+    for (const x of extra) x.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    button.textContent = open ? '−' : '+' + extra.length;
+    button.title = tt(open ? 'Hide list' : 'Show all colours') + ' · ' + group.getAttribute('aria-label');
+    return open ? extra[0] : button;
+  }
+  function focusColour(choice) {
+    if (!choice) return;
+    choice.focus({preventScroll: true});
+    // Translated status lines and the delayed save check can change the
+    // row's height after focus moves. Only follow the still-focused swatch.
+    requestAnimationFrame(() => {
+      if (disposed || !choice.isConnected || choice.ownerDocument.activeElement !== choice) return;
+      choice.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    });
+  }
   function render() {
     if (!el || disposed || !store) return;
     const box = el.querySelector('[data-wdx-wear]');
@@ -999,6 +1019,7 @@ export function create(ctx = {}) {
     langWas = lang();
     // the chips' pictures are kept across drawings (a new <img> can flash empty for a frame while it decodes)
     const all = sel => (typeof box.querySelectorAll === 'function' ? [...box.querySelectorAll(sel)] : []);
+    const expanded = new Set(all('[data-wdx-b="colours"][aria-expanded=true]').map(b => b.dataset.wdxId));
     const pics = new Map(all('[data-wdx-piece]').map(li => [li.dataset.wdxPiece, li.querySelector('.wdx-chip-pic')]));
     box.innerHTML = html();
     for (const li of all('[data-wdx-piece]')) {
@@ -1006,9 +1027,15 @@ export function create(ctx = {}) {
       if (o && n && typeof n.replaceWith === 'function' && o.outerHTML === n.outerHTML) n.replaceWith(o);
     }
     swatches();
+    if (expanded.size) for (const b of all('[data-wdx-b="colours"]')) {
+      if (expanded.has(b.dataset.wdxId)) showColours(b, true);
+    }
     if (keep?.b) {
       const q = `[data-wdx-b="${keep.b}"]${keep.id ? `[data-wdx-id="${keep.id}"]` : ''}${keep.s ? `[data-wdx-state="${keep.s}"]` : ''}`;
-      (box.querySelector(q) || (keep.id ? box.querySelector(`[data-wdx-b="select"][data-wdx-id="${keep.id}"]`) : null) || (keep.b === 'off' ? box.querySelector('[data-wdx-b="select"]') : null))?.focus({preventScroll: true});
+      const target = box.querySelector(q) || (keep.id ? box.querySelector(`[data-wdx-b="select"][data-wdx-id="${keep.id}"]`) : null)
+        || (keep.b === 'off' ? box.querySelector('[data-wdx-b="select"]') : null);
+      if (keep.b === 'colour' || keep.b === 'colours') focusColour(target);
+      else target?.focus({preventScroll: true});
     }
   }
   function select(id) {
@@ -1028,12 +1055,7 @@ export function create(ctx = {}) {
       return;
     }
     if (k === 'colours') {
-      const group = b.parentElement, opening = b.getAttribute('aria-expanded') !== 'true';
-      const extra = [...group.querySelectorAll('[data-wdx-b="colour"][aria-pressed=false]')].slice(4);
-      for (const x of extra) x.hidden = !opening;
-      b.setAttribute('aria-expanded', String(opening));
-      b.textContent = opening ? '−' : '+' + extra.length;
-      if (opening) extra[0]?.focus();
+      focusColour(showColours(b, b.getAttribute('aria-expanded') !== 'true'));
       return;
     }
     if (k === 'colour') {
@@ -1041,7 +1063,8 @@ export function create(ctx = {}) {
       if (apply({type: k, id, to})) {
         if (focusId === id) focusId = to;
         if (selected) { store.set({selected: to}); bus?.emit('item:select', {id: to}); }
-        el.querySelector(`[data-wdx-b="colour"][data-wdx-id="${to}"][aria-pressed=true]`)?.focus({preventScroll: true});
+        const chosen = el.querySelector(`[data-wdx-b="colour"][data-wdx-id="${to}"][aria-pressed=true]`);
+        focusColour(chosen);
       }
       return;
     }
@@ -1083,6 +1106,11 @@ export function create(ctx = {}) {
   }
   // the chips' keys: arrows go to the next or previous piece (mirrored right to left), Delete takes it off
   function onKey(e) {
+    const palette = e.target.closest?.('.wdx-z-colours');
+    if (e.key === 'Escape' && palette) {
+      const collapse = palette.querySelector('[data-wdx-b="colours"][aria-expanded=true]');
+      if (collapse) { e.preventDefault(); collapse.click(); return; }
+    }
     if (e.key === 'Escape' && store.get().selected && el?.contains(e.target) && !e.target.closest?.('select')) {
       e.preventDefault();                                   // Esc closes the details, focus back on its chip
       const id = store.get().selected;
@@ -1095,7 +1123,19 @@ export function create(ctx = {}) {
     if (swatch && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const buttons = [...swatch.parentElement.querySelectorAll('[data-wdx-b="colour"]:not([hidden])')];
       const index = buttons.indexOf(swatch), forward = getComputedStyle(swatch).direction === 'rtl' ? -1 : 1;
-      const next = {Home: 0, End: buttons.length - 1, ArrowLeft: index - forward, ArrowRight: index + forward}[e.key];
+      let next = {Home: 0, End: buttons.length - 1, ArrowLeft: index - forward, ArrowRight: index + forward}[e.key];
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        // The group wraps according to available space. Use the actual rows,
+        // including a partial last row and right-to-left layouts.
+        const step = e.key === 'ArrowUp' ? -1 : 1;
+        const row = swatch.offsetTop, x = swatch.offsetLeft;
+        for (let i = index + step; buttons[i]; i += step) {
+          if (buttons[i].offsetTop === row) continue;
+          if (next != null && buttons[i].offsetTop !== buttons[next].offsetTop) break;
+          if (next == null || Math.abs(buttons[i].offsetLeft - x) < Math.abs(buttons[next].offsetLeft - x)) next = i;
+        }
+        if (next == null) { e.preventDefault(); return; }
+      }
       if (Number.isInteger(next)) {
         e.preventDefault();
         buttons[(next + buttons.length) % buttons.length]?.focus();

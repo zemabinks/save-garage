@@ -1249,13 +1249,28 @@ export async function mount(root, host = {}) {
     me.offs.push(() => ro.disconnect());
   }
   if (typeof window !== 'undefined') {
+    let revealFrame = 0;
     const onResize = () => {
       setLayout(ctx, window.innerWidth);
       const w = Number(ctx.prefs.get('browseW', null));
       if (w > 0) setSplit(ctx, w);
       revealDrawer(ctx);
+      // Reflow can move the same swatch from a vertical rail to a horizontal
+      // strip. The browser does not scroll a button that already has focus.
+      const doc = sh?.ownerDocument, active = doc?.activeElement;
+      if (doc?.documentElement?.dataset?.zOutfit !== 'studio' || !sh.contains(active) ||
+          !active?.closest('.wdx-wearbox, .wdx-bar')) return;
+      if (revealFrame) cancelAnimationFrame(revealFrame);
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = 0;
+        if (doc.activeElement !== active || !active.isConnected) return;
+        const r = active.getBoundingClientRect();
+        if (!r.width || !r.height || active.contains(doc.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) return;
+        active.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+      });
     };
     window.addEventListener('resize', onResize, {signal: abort.signal});
+    me.offs.push(() => { if (revealFrame) cancelAnimationFrame(revealFrame); });
   }
   if (ctx.prefs.get('quick', false) === true) setQuick(ctx, true, false);   // Quick mode as this browser left it: no 3D load at all
   await setWho(ctx, ctx.store.get().who || who0);

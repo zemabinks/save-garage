@@ -199,10 +199,11 @@
   background: linear-gradient(90deg, #0d0a11b8, #0d0a1121 40% 62%, #0d0a11b8),
               url("art/zema-wardrobe.jpg") center 48% / cover no-repeat, var(--z-room);
 }
-/* The editor's own dock sits above the app footer in the embedded view.
-   The stacked Wearing row scrolls with the content on narrow windows. */
+/* Keep the action bar above the app footer. Wearing stays in its own grid
+   cell, including when a long palette or enlarged text adds another row. */
 :root[data-z-outfit] .wdx-root .wdx-shell:not([data-wdx-full=true],[data-wdx-photo=true]) {
-  & :is(.wdx-foot, .wdx-wearbox) { inset-block-end: calc(var(--z-footer) + var(--z-pending)); }
+  & .wdx-foot, &[data-wdx-quick=true] .wdx-wearbox { inset-block-end: calc(var(--z-footer) + var(--z-pending)); }
+  &:not([data-wdx-quick=true]) .wdx-wearbox { position: static; }
   &:is([data-wdx-layout=phone], [data-wdx-layout=tablet]) .wdx-wearbox { position: static; }
 }
 :root[data-z-outfit] .wdx-shell[data-wdx-layout=phone]:not([data-wdx-full=true], [data-wdx-photo=true], [data-wdx-quick=true]) {
@@ -389,9 +390,25 @@
   border: 1px solid #fff4; forced-color-adjust: none;
 }
 :root[data-z-outfit] .wdx-root .wdx-z-colour[aria-pressed=true]::before { outline: 2px solid white; box-shadow: inset 0 0 0 1px #14121f; }
+/* A column snap can otherwise move a focused colour past the right edge
+   after a resize. Restore snapping as soon as the strip loses focus. */
+:root[data-z-outfit] .wdx-root .wdx-chips:focus-within { scroll-snap-type: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-z-outfit] .wdx-z-colours:has(.wdx-z-more[aria-expanded=true]) { animation: z-reveal .13s var(--z-motion); }
+}
+@media (max-height: 570px) {
+  :root[data-z-outfit=studio] .wdx-root .wdx-shell[data-wdx-layout=tablet]:not([data-wdx-full=true],[data-wdx-photo=true]) {
+    & .wdx-foot { position: static; }
+    &:not([data-wdx-drawer=true]) { --wdx-main-h: clamp(14rem, 100dvh - var(--z-footer) - 4.5rem, 24rem); }
+  }
+}
 :root[data-z-outfit] .wdx-root button.wdx-z-colour:hover::before { border-color: white; }
 :root[data-z-outfit] .wdx-root .wdx-z-tone { flex: 1 1 2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .78rem; }
 :root[data-z-outfit=studio][data-z-medium] .wdx-root {
+  & .wdx-shell:not([data-wdx-full=true]) .wdx-acts {
+    flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%;
+    & .btn { flex: 1 1 auto; padding-inline: .5rem; }
+  }
   & .wdx-wear-head { gap: .38rem .55rem; }
   & .wdx-z-shape { margin: 0; min-width: 0; max-width: 100%; }
   & .wdx-z-shape select { text-align: start; font-size: .92rem; min-height: 2rem; }
@@ -462,7 +479,7 @@
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-chars-b .wdx-exp-tag { padding: .12rem; }
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-bar-end { margin-inline-start: auto; }
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-quick=true]) .wdx-wearbox {
-    position: relative; align-self: stretch; min-block-size: 0; max-block-size: none; align-items: flex-start;
+    position: relative; inset: auto; align-self: stretch; min-block-size: 0; max-block-size: none; align-items: flex-start;
     display: block; background: none; padding: 0 .2rem; border: 0; margin: 0; scrollbar-width: thin; z-index: auto;
   }
   :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-root .wdx-shell:not([data-wdx-quick=true]) .wdx-wear-head { gap: .4rem; }
