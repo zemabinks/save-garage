@@ -2210,8 +2210,19 @@
       if (act.startsWith('ga-up-car-')) selector += attr('key', previous.dataset.key);
     } else if (act === 'stunt-pick-none' && group) {
       selector = attr('sp-group', group) + ' input[data-sp-q]';
-    } else if ((act === 'world-fill' || act === 'world-undo') && previous.dataset.what === 'armour') {
-      selector = attr('act', act === 'world-fill' ? 'world-undo' : 'world-fill') + '[data-what="armour"]';
+    } else if (act === 'world-fill' || act === 'world-undo') {
+      const {what, who, q, mode, to} = previous.dataset;
+      if (what === 'levelsFix' || what === 'levels') {
+        selector = '.lvl.changed input[data-world]' + attr('who', who);
+      } else {
+        // The two map reveals share an Undo. Radio choices, capacity bars
+        // and body levels also need their original option on the way back.
+        const undo = act === 'world-undo';
+        const part = what === 'fogLeave' ? 'fog' : what === 'fog' && mode === 'leave' ? 'fogLeave' : what;
+        selector = attr('act', undo ? 'world-fill' : 'world-undo') + attr('what', part) +
+          attr('who', who) + attr('q', q);
+        if (undo) selector += attr('to', to) + (what === 'radio' ? attr('mode', mode) : '');
+      }
     } else if (act === 'eq-none') {
       selector = '#eq-hash';
     } else if (act === 'ga-tr-reset') {
@@ -2288,8 +2299,8 @@
       !el.matches(':disabled') && el.getClientRects().length) : selector;
     target?.focus({preventScroll: true});
     // Let the first pick mount the draft bar and update scroll padding
-    // before bringing the vehicle or wardrobe edit into view.
-    if ((act === 'ic-add' || act === 'ga-standout-add') && target) {
+    // before bringing the new action into view.
+    if ((act === 'ic-add' || act === 'ga-standout-add' || act === 'world-fill' || act === 'world-undo') && target) {
       queueMicrotask(() => {
         if (document.activeElement === target) target.scrollIntoView({block: 'nearest', inline: 'nearest'});
       });

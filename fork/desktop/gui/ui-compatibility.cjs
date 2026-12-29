@@ -510,6 +510,25 @@ async function characterDisclosures(page) {
   return checked;
 }
 
+// A Crew action can replace the whole panel. Keyboard focus belongs to
+// the same character and the exact option, including the return from Undo.
+async function checkCrewFocus(page) {
+  const fill = page.locator('[data-act="world-fill"][data-what="meter"][data-who="lucia"]');
+  const undo = page.locator('[data-act="world-undo"][data-what="meter"][data-who="lucia"]');
+  await fill.press('Enter');
+  assert(await undo.evaluate(el => el === document.activeElement), 'Meter action must focus its own Undo');
+  await undo.press('Enter');
+  assert(await fill.evaluate(el => el === document.activeElement), 'Undo must focus the same character’s meter');
+
+  const skills = page.locator('input[data-world="skills"][data-who="lucia"]');
+  const initial = await skills.inputValue();
+  const high = page.locator('[data-act="world-fill"][data-what="skills"][data-who="lucia"][data-to="99"]');
+  await high.press('Enter');
+  assert.equal(await skills.inputValue(), '99');
+  assert(await high.evaluate(el => el === document.activeElement), 'Keep focus on 99 instead of the first preset');
+  await skills.fill(initial);
+}
+
 async function audit(browser, base, zema, originals, plate, rails, map) {
   const {page, enter, finish} = await start(browser, base, zema), result = {};
   const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -529,6 +548,7 @@ async function audit(browser, base, zema, originals, plate, rails, map) {
       const expected = Object.keys(screens).sort();
       const names = await page.locator('#editor-sections [data-tab]').evaluateAll(nodes => nodes.map(n => n.dataset.tab).sort());
       assert.deepEqual(names, expected, 'Review the complete section map');
+      if (zema) await checkCrewFocus(page);
     }
     const shortcuts = zema && tab === 'completion' ? await completionIndex(page) : [];
     if (tab === 'npcswap') {

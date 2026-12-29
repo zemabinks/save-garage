@@ -3126,6 +3126,8 @@
     if (document.documentElement.dataset.design === 'zema') {
       if (el.dataset.act === 'sd-open') keys.push('section', 'path');
       if (el.dataset.act === 'rc-pick') keys.push('item');
+      if (el.dataset.act === 'world-fill' || el.dataset.act === 'world-undo') keys.push('to', 'q', 'mode');
+      if (el.dataset.act === 'world-time') keys.push('hour');
       if (el.dataset.act === 'ga-pfilter' || el.dataset.act === 'ga-lfilter') keys.push('filter');
       if (el.closest('.gtr-wrap')) {
         // A removed commodity's index may now refer to the next item.
@@ -34690,7 +34692,7 @@
       const named = F.namedRegions || [], open = named.filter(r => r.visited === false && !r.revealed);
       const lhelp = 'For the trophy The Goodtime State. Reveals the map and marks every named region visited except the one you pick. Go there in the game, and the game uncovers the last region itself. Tested on a PS5 by .88888: entering the region left popped The Goodtime State. It only works on a save where that region isn’t revealed yet: a region already on the map can’t be covered again. The region you pick keeps its fog: only the map’s smaller areas known to lie outside it are uncovered, so a little fog can stay nearby too. Saint Attaway, Frampton and Zephyr Islands always turned up together, so leaving one keeps all three covered. Keeping the fog is new and not tested on a PS5 yet.';
       const left = d.fog?.leave && named.find(r => r.key === d.fog.leave);
-      const lctl = left ? `<span class="note">Will be revealed except one region. Save edits to apply it.</span> <span class="note">Left for the game:</span> <b data-no-i18n>${esc(left.name)}</b> ${left.keptCovered ? `<span class="note">${nf.format(left.keptCovered)} of the map’s smaller areas stay covered.</span> ` : ''}<button class="btn small" data-act="world-undo" data-what="fog">Undo</button>`
+      const lctl = left ? `<span class="note">Will be revealed except one region. Save edits to apply it.</span> <span class="note">Left for the game:</span> <b data-no-i18n>${esc(left.name)}</b> ${left.keptCovered ? `<span class="note">${nf.format(left.keptCovered)} of the map’s smaller areas stay covered.</span> ` : ''}<button class="btn small" data-act="world-undo" data-what="fog" data-mode="leave">Undo</button>`
         : open.length ? `<label class="vh" for="w-fog-leave">Region to leave</label><select id="w-fog-leave">${open.map(r => `<option value="${esc(r.key)}" ${r.key === F.leaveDefault ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`
           + ` <button class="btn small" data-act="world-fill" data-what="fogLeave">Reveal all but this region</button>`
         : `<button class="btn small" disabled>Reveal all but this region</button> <span class="note">${named.some(r => r.visited === false)
@@ -34710,7 +34712,7 @@
     const W = S.world[s.file], R = W.radio, P = W.contacts, d = draftOf(s.file).world;
     let rctl, rhelp = 'Story-gated radio tracks unlock as the story goes on. This turns on the ones this save lists as locked, the way the game turns one on. Ordinary songs have nothing to unlock in the save. VCRR’s talk episodes are locked again by the game after they air, so they are only unlocked if you ask. Experimental: not tested on a PS5, so keep a backup of your save.';
     if (!R || R.problem) rctl = `<span class="note">${esc(R?.problem ? ERR['save_' + R.problem] || ERR.save_layout_changed : 'This part of the save can’t be read yet.')}</span>`;
-    else if (d.radio?.unlock) rctl = pp3Waiting(esc(`Tracks to unlock: ${d.radio.unlock === 'all' ? R.lockedMusic + R.lockedTalk : R.lockedMusic}.`), 'data-act="world-undo" data-what="radio"');
+    else if (d.radio?.unlock) rctl = pp3Waiting(esc(`Tracks to unlock: ${d.radio.unlock === 'all' ? R.lockedMusic + R.lockedTalk : R.lockedMusic}.`), `data-act="world-undo" data-what="radio" data-mode="${d.radio.unlock === 'all' ? 'all' : 'music'}"`);
     else rctl = `<button class="btn small" data-act="world-fill" data-what="radio" data-mode="music" ${R.lockedMusic ? '' : 'disabled'}>${esc(R.lockedMusic ? `Unlock locked music tracks (${R.lockedMusic})` : 'No music tracks locked')}</button>`
       + (R.lockedTalk ? ` <button class="btn small quiet" data-act="world-fill" data-what="radio" data-mode="all">${esc(`Also unlock VCRR talk episodes (${R.lockedTalk})`)}</button>` : '');
     const radio = worldField('Radio tracks', 'experimental', rhelp, rctl, R && !R.problem ? `<span>${esc(`Music tracks locked: ${R.lockedMusic}.`)}</span> <span>${esc(`VCRR talk episodes locked: ${R.lockedTalk}.`)}</span>` : '');
@@ -35188,7 +35190,7 @@
     const help = `Weight level ${x.value + 1} of ${top + 1}. Choosing a level writes it with strength, the body value and the body fat and muscle values the game works out from them, so every copy agrees. The game still moves the weight up or down over time, from what they eat and how much they train. A weight at the top can’t go higher in the game.`
       + (atTop ? ' At the top strength level the game’s own saves always hold the lowest weight, so a higher one isn’t offered there. Lower the strength first to choose a higher weight.' : '')
       + ' Not tested on a PS5 yet.';
-    const note = pick != null ? ` <span class="note">Will be set to ${pick + 1}. Save edits to apply it.</span> <button class="btn small" data-act="world-undo" data-what="weight" data-who="${key}">Undo</button>` : '';
+    const note = pick != null ? ` <span class="note">Will be set to ${pick + 1}. Save edits to apply it.</span> <button class="btn small" data-act="world-undo" data-what="weight" data-who="${key}" data-to="${esc(pick)}">Undo</button>` : '';
     return worldField('Weight', 'experimental', help, `<div class="world-acts">${opts}${note}</div>`);
   }
 
@@ -35211,7 +35213,7 @@
       + ' At the top strength level the weight is set to the lowest, as in the game’s own saves.'
       + (topWeight && B.pick < c.levels.muscle.max ? ` Suggested: strength level ${B.pick + 1}, which keeps the weight and leaves the gym room to raise strength again.` : '')
       + ' A strength at the top can’t go higher in the game, so pick a lower level if the gym should still raise it. Not tested on a PS5 yet.';
-    const note = pick != null ? ` <span class="note">Will be repaired at strength level ${pick + 1}. Save edits to apply it.</span> <button class="btn small" data-act="world-undo" data-what="body" data-who="${key}">Undo</button>` : '';
+    const note = pick != null ? ` <span class="note">Will be repaired at strength level ${pick + 1}. Save edits to apply it.</span> <button class="btn small" data-act="world-undo" data-what="body" data-who="${key}" data-to="${esc(pick)}">Undo</button>` : '';
     return worldField(name, 'experimental', help, `<div class="world-acts"><span class="note">Strength</span> ${opts}${note}</div>`);
   }
 
