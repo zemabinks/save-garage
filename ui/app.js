@@ -21060,6 +21060,7 @@
         if (!hidden) n++;
         if (card.hidden !== hidden) card.hidden = hidden;
       }
+      grid.style.setProperty('--z-vehicles', n);
       const section = grid.parentElement;
       const count = $('.ga-count', section);
       if (section === cards) {

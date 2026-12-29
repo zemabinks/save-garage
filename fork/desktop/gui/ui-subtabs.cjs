@@ -66,9 +66,9 @@ async function focused(control) {
   assert.fail('Expected focus on ' + control + ', found ' + active);
 }
 
-// A late model catalogue redraws Garage even when the user has already
-// reached the end of the Standouts list. Keep the same vehicle in view.
-async function delayedCatalogue(stage, release) {
+// A late model catalogue must keep the same vehicle in view, whether
+// the list gains 3D controls or the fallback previews stay in place.
+async function delayedCatalogue(stage, release, retained = false) {
   const page = stage.page();
   const images = stage.locator('.so-grid .ga-card [data-act="art-preview"]');
   assert(await images.count() > 1, 'Need repeated image actions for the focus check');
@@ -83,8 +83,13 @@ async function delayedCatalogue(stage, release) {
   const top = () => last.evaluate(el => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.getBoundingClientRect().top)))));
   const before = await top();
+  const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/models3d');
   release();
-  await page.waitForFunction(el => !el.isConnected, prior);
+  await (await response).finished();
+  if (retained) {
+    await top(); // let the reply and the following paint finish
+    assert(await prior.evaluate(el => el.isConnected), 'A failed first catalogue keeps the Zema previews');
+  } else await page.waitForFunction(el => !el.isConnected, prior);
   await focused(last);
   assert.equal(await vehicle(), id);
   assert(Math.abs(await top() - before) <= 2, 'The same Standout must stay under the pointer');
@@ -180,7 +185,7 @@ async function walk(page, section, zema, release) {
           await focused(button);
         }
         if (sub === 'special') {
-          await delayedCatalogue(stage, release);
+          await delayedCatalogue(stage, release, zema);
           await button.focus();
           await focused(button);
         }
@@ -580,6 +585,37 @@ async function browseFilters(page) {
   }
 }
 
+async function withVehicleModel(start, browser, base) {
+  let release, model;
+  const held = new Promise(resolve => { release = resolve; });
+  const assets = new URL('/standout-test/', base);
+  const {page, enter, finish} = await start(browser, base, true, false, async pg => {
+    await pg.route(new URL('/api/models3d', base).href, async route => {
+      await held;
+      await route.fulfill({json:{assets:{base:assets.href}}});
+    });
+    await pg.route(new URL('manifest.json', assets).href, route =>
+      route.fulfill({json:{vehicles:{[model]:{file:'preview.glb'}}}}));
+  });
+  try {
+    await page.evaluate(() => sessionStorage.setItem('mm-hq-ask', '0'));
+    await enter('garage');
+    await page.locator('#z-ga-tab-special').press('Enter');
+    const stage = page.locator('#ga-stage');
+    const card = stage.locator('#ga-standout-cards [data-ga-standout-card]').first();
+    model = await card.evaluate(el => el.dataset.gaStandoutCard.split(':')[0]);
+    assert.match(model, /^[0-9a-f]{8}$/);
+    const preview = card.locator('[data-act=m3d]');
+    assert.equal(await preview.count(), 0);
+    await delayedCatalogue(stage, release);
+    assert.equal(await preview.getAttribute('data-key'), model, 'A real catalogue update enables the 3D preview');
+    await finish();
+  } finally {
+    release();
+    if (!page.isClosed()) await page.context().close();
+  }
+}
+
 module.exports = async function subtabs(start, browser, base) {
   const results = {};
   for (const design of ['Default', 'Zema']) {
@@ -612,5 +648,6 @@ module.exports = async function subtabs(start, browser, base) {
     }
   }
   assert.deepEqual(results.Zema, results.Default);
+  await withVehicleModel(start, browser, base);
   return results;
 };

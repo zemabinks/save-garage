@@ -2658,7 +2658,24 @@
 }
 /* The standout list can span hundreds of cars. Keep all three destinations
    close at hand, with room for a focused heading below the strip. */
-:root[data-z-view=garage] #ga-stage[aria-labelledby=ga-tab-special] {
+:root[data-z-view=garage] #panel #ga-stage[aria-labelledby=ga-tab-special] {
+  /* The largest collection has over 180 cars. Reserve its grid rows before
+     laying out distant previews. Keep the same 14rem minimum and 1rem gap
+     when estimating column counts at larger text sizes. */
+  @supports (height: round(up, 1px, 1px)) and (container-type: inline-size) {
+    & .ga-standouts { container: z-standouts / inline-size; }
+    & .so-grid[style] {
+      --z-cols: 1;
+      @container z-standouts (min-width: 29rem) { --z-cols: 2; }
+      @container z-standouts (min-width: 44rem) { --z-cols: 3; }
+      @container z-standouts (min-width: 59rem) { --z-cols: 4; }
+      @container z-standouts (min-width: 74rem) { --z-cols: 5; }
+      @container z-standouts (min-width: 89rem) { --z-cols: 6; }
+      column-gap: 1rem; overflow-clip-margin: .5rem;
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto calc(round(up, var(--z-vehicles) / var(--z-cols), 1) * 20.65rem);
+    }
+  }
   & .z-garage-index {
     margin: 0; padding: .3rem; background: var(--z-rail-bg);
     & a { flex: 1 0 auto; justify-content: center; padding: .4rem .6rem; }
@@ -2672,7 +2689,7 @@
   }
   @media (min-height: 34rem) {
     & .z-garage-index { position: sticky; top: 0; z-index: 3; max-height: 4rem; }
-    & > .group, & > .group :is(button,input,select,summary,a[href]) { scroll-margin-block-start: 4rem; }
+    & > .group, & .so-tools, & > .group :is(button,input,select,summary,a[href]) { scroll-margin-block-start: 4rem; }
   }
 }
 :root[data-z-view=completion] #panel [id^=z-completion-section-],

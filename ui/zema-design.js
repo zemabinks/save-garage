@@ -1117,14 +1117,19 @@
     } else {
       lastGarage = null;
       chosen = group[0];
+      // Size distant collections before reading the native tabs. Reading
+      // their visibility can already trigger layout of the new page.
+      const catalogue = c.tab === 'garage' && $('#ga-stage[aria-labelledby="ga-tab-special"]', panel);
+      if (catalogue) {
+        for (const grid of all('.so-grid', catalogue)) {
+          grid.style.setProperty('--z-vehicles', grid.childElementCount);
+        }
+      }
       header = headerFor(c, panel, group);
       main.prepend(header);
-      if (c.tab === 'garage') {
-        const catalogue = $('#ga-stage[aria-labelledby="ga-tab-special"]', panel);
-        if (catalogue) {
-          const groups = all(':scope > :is(.ga-eds, .ga-standouts, .ga-specials)', catalogue);
-          sectionIndex(groups, catalogue, groups[0], 'garage', $('#z-section-title')?.textContent || tr('Garage'));
-        }
+      if (catalogue) {
+        const groups = all(':scope > :is(.ga-eds, .ga-standouts, .ga-specials)', catalogue);
+        sectionIndex(groups, catalogue, groups[0], 'garage', $('#z-section-title')?.textContent || tr('Garage'));
       }
       if (c.tab === 'stats') watchSections(all('.pp3-jump [data-pp3-jump]', panel));
       if (c.tab === 'completion') {
