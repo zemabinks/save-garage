@@ -2765,14 +2765,54 @@
   & .mc > .mm-oncar .mm-chip.is-new {
     background: var(--z-selected); color: var(--z-ink); border-color: transparent;
   }
-  & .mc > .mm-oncar .mm-chip { min-height: 2rem; max-width: 100%; overflow-wrap: anywhere; }
-  & .mc > .mm-oncar .mm-chip button { min-width: 2rem; min-height: 1.75rem; color: inherit; }
+  & .mc :is(.mm-oncar, .mc-now) .mm-chip {
+    max-width: 100%; padding-block: 0; padding-inline-end: 0; overflow-wrap: anywhere;
+    & button {
+      flex: none; min-width: var(--z-action-h); min-height: var(--z-action-h);
+      border-inline-start: 1px solid var(--z-line); color: inherit; opacity: 1;
+    }
+    & button:is(:hover, :focus-visible) { background: var(--z-ink); color: var(--sg-text-1); }
+  }
+  & .mc .mc-find:has([data-mc-q]) {
+    & input { flex-basis: 21rem; text-overflow: ellipsis; }
+    & button { min-height: var(--z-action-h); margin-inline-start: auto; }
+  }
   & .mc-npc { padding: .5rem 0; border: 0; border-block: 1px solid var(--z-line); }
-  & .mc-npc > summary, & .mc-ntats > summary {
+  & .mc-hits { border: 0; scrollbar-color: var(--z-line) transparent; }
+  & .mc-nsws, & .mc-ntiles:not(:has(img)) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0 1rem;
+  }
+  & :is(.mc-hit, .mc-nsw), & .mc-ntile:has(.mc-nnone) {
+    display: flex; align-items: center; flex-direction: row; gap: .6rem;
+    min-width: 0; padding: .55rem .65rem; min-height: var(--z-action-h);
+    color: inherit; background: none; border: 0; border-block-end: 1px solid var(--z-line);
+    font: 520 1rem/1.35 var(--sg-font-text); overflow-wrap: anywhere;
+    & .ge-fine { font-size: .86em; color: inherit; }
+    &:is(:hover, :focus-visible) { background: var(--z-panel); }
+    &[aria-pressed=true] {
+      outline: none; background: var(--z-selected); color: var(--z-ink);
+      &::after { content: ""; flex: none; inline-size: .6rem; block-size: .6rem;
+        margin-inline-start: auto; border-radius: 50%; background: var(--sg-text-accent); border: 1px solid currentColor; }
+    }
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+  }
+  & .mc-nnone { width: 1.65rem; flex: none; background: none; color: inherit; }
+  & .mc-nsw i { border-radius: 50%; border-color: var(--z-line); }
+  & .mc-ntile:has(img) {
+    border: 0; padding: 0; gap: 0; background: var(--z-panel); font-size: .9rem; line-height: 1.25;
+    & > span { padding: .5rem; overflow-wrap: anywhere; }
+    &[aria-pressed=true] { color: var(--z-ink); background: var(--z-selected); }
+  }
+  & .mc-ntats .mm-chip { padding: 0; }
+  & .mc-ntats .mc-ntat {
+    min-height: var(--z-action-h); font-size: .95rem !important; padding: .4rem .7rem !important;
+    &[aria-pressed=true] { background: var(--z-selected); color: var(--z-ink); }
+  }
+  & :is(.mc-npc, .mc-ntats, .mc-now) > summary {
     padding: .5rem .65rem; background: var(--z-panel);
     font: 680 1.1rem/1.2 var(--sg-font-display); font-stretch: 65%; text-transform: uppercase;
   }
-  & .mc-npc > summary:focus-visible, & .mc-ntats > summary:focus-visible {
+  & :is(.mc-npc, .mc-ntats, .mc-now) > summary:focus-visible {
     color: var(--z-ink); background: var(--z-selected);
   }
   & .wd-rmclothes .rc-list {

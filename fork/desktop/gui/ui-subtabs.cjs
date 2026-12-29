@@ -174,6 +174,11 @@ async function walk(page, section, zema, release) {
           await button.focus();
           await focused(button);
         }
+        if (zema && sub === 'tools') {
+          await lookSearch(page);
+          await button.focus();
+          await focused(button);
+        }
         if (sub === 'special') {
           await delayedCatalogue(stage, release);
           await button.focus();
@@ -186,6 +191,37 @@ async function walk(page, section, zema, release) {
     }
   }
   return visited;
+}
+
+// The example has a local, read-only catalogue. Exercise an empty search
+// and a typed custom piece independently of its contents.
+async function lookSearch(page) {
+  const exp = page.locator('#panel input[data-wd-exp]');
+  assert(!await exp.isChecked());
+  await exp.press('Space');
+  const input = page.locator('#wd-stage [data-mc-q]');
+  const typed = page.locator('#wd-stage [data-act=mc-hash]');
+  await input.waitFor();
+  const field = await input.elementHandle();
+  await input.fill('does-not-exist-demo-204');
+  await page.keyboard.press('Tab');
+  await page.locator('[data-mc-results] > .note').waitFor();
+  assert(await field.evaluate(e => e.isConnected), 'Filtering look pieces replaced the search field');
+  await focused(typed);
+  await input.fill('f0700001');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  const undo = page.locator('#wd-stage [data-act=mc-unadd][data-id=f0700001]');
+  await undo.waitFor();
+  // Let any search queued before Enter finish before checking focus.
+  await page.waitForTimeout(300);
+  await focused(typed);
+  await undo.press('Enter');
+  await undo.waitFor({state:'detached'});
+  await input.fill('');
+  await page.locator('#wd-stage [data-mc-results] > *').waitFor({state:'detached'});
+  await exp.press('Space');
+  assert(!await exp.isChecked());
 }
 
 // Offscreen collections can change the height above a shortcut. Exercise

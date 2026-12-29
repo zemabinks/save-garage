@@ -2943,7 +2943,7 @@
     // A Tools & hair search can land before the gallery above it is ready.
     const repairHeading = previous?.matches('.sh-fix-h, .wd-rmclothes > h3, .mc.is-standalone > .section-head > h3');
     const hairChoice = previous?.matches('input[data-sh-style], input[data-sh-colour], input[data-bb-id], input[data-nl-id], input[data-eye-kit]');
-    const cardFocus = had && !newView && (gunFocus || repairHeading || hairChoice || document.activeElement.closest('[data-ga-standout-card]'))
+    const cardFocus = had && !newView && (gunFocus || repairHeading || hairChoice || previous?.closest('.mc-find, .mc-hits') || document.activeElement.closest('[data-ga-standout-card]'))
       ? document.activeElement.getBoundingClientRect() : null;
     // a text box with focus gets its caret (or selection) back on the new drawing (sendv4-161: the PS5's IP address field)
     const caret = had && document.activeElement.matches?.('input:not([type]), input[type="text"], input[type="search"], textarea')
@@ -3111,7 +3111,7 @@
       if (el.matches('.sh-fix-h')) return '#wd-stage .sh-fix-h';
       if (el.matches('.wd-rmclothes > h3')) return '#wd-stage .wd-rmclothes > h3';
       if (el.matches('.mc.is-standalone > .section-head > h3')) return '#wd-stage .mc.is-standalone > .section-head > h3';
-      keys.push('slot', 'oe', 'w3e', 'ndModel', 'w3dLights', 'shStyle', 'shColour',
+      keys.push('slot', 'oe', 'w3e', 'ndModel', 'w3dLights', 'shStyle', 'shColour', 'mcQ',
         'bb', 'bbWho', 'bbId', 'nl', 'nlWho', 'nlId', 'eyeWho', 'eyeKit');
     }
     const attrs = keys.filter(k => el.dataset[k] != null).map(k => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(el.dataset[k])}"]`);
@@ -11736,6 +11736,19 @@
     const drop = Object.entries(m.drop || {}).map(([h, n]) => `<li class="mm-chip is-off"><s data-no-i18n>${esc(mcLabel(f, h, n))}</s><button type="button" data-act="mc-undrop" data-id="${esc(h)}" data-who="${who}" title="Keep it" aria-label="Keep it">↺</button></li>`);
     return {add, drop, model: mp ? `<div class="mm-oncar"><span>Player model swap:</span> <b data-no-i18n>${esc(mcLabel(f, mp.id, mp.name))}</b><button type="button" class="btn small quiet" data-act="mc-unmodel">${ic('restore')}Undo the model swap</button></div>` : ''};
   }
+  function mcResults(R, who, add) {
+    const q = MC.q.trim().toLowerCase();
+    if (!q) return '';
+    const hits = [];
+    for (const x of R.catalogue || []) {
+      if (x.n.toLowerCase().includes(q) || x.id === q || x.k === q) hits.push(x);
+      if (hits.length === 80) break;
+    }
+    const kindName = {tattoo: 'Tattoo', hair: 'Hair', piercing: 'Piercing', clothing: 'Clothing', colour: 'Hair colour'};
+    const whose = c => c === 'L' ? 'Lucia’s' : c === 'J' ? 'Jason’s' : c === 'LJ' ? 'Both' : c === 'npc' ? 'Not in the story' : 'Game';
+    const list = hits.map(x => `<li><button type="button" class="mc-hit${add[x.id] ? ' is-on' : ''}" data-act="mc-add" data-id="${esc(x.id)}" data-n="${esc(x.n)}" data-who="${who}" aria-pressed="${!!add[x.id]}"><span data-no-i18n>${esc(x.n)}</span><span class="ge-fine"><span>${kindName[x.k] || esc(x.k)}</span> · <span>${whose(x.c)}</span></span></button></li>`).join('');
+    return list ? `<ul class="mc-hits">${list}</ul>` : '<p class="note">Nothing found.</p>';
+  }
   function mcBlock(s, who) {
     const f = s.file, d = draftOf(f), exp = wdExp(), has = !!mcCount(d.mmChar);
     const head = `<div class="section-head"><h3>Character glitches</h3> ${MC_BADGE} ${riskTag('experimental')}</div>`;
@@ -11755,11 +11768,6 @@
     const st = mcStaged(s, who);
     const cur = (ch.kits || []).filter(k => !add[k.id] && !drop[k.id]);
     const wearing = cur.map(k => `<li class="mm-chip"><span data-no-i18n>${esc(k.name || k.id)}</span><button type="button" data-act="mc-drop" data-id="${esc(k.id)}" data-who="${who}" title="Take off" aria-label="Take off">✕</button></li>`).concat(st.drop);
-    const q = MC.q.trim().toLowerCase(), cat = R.catalogue || [];
-    const hits = q ? cat.filter(x => x.n.toLowerCase().includes(q) || x.id === q || x.k === q).slice(0, 80) : [];
-    const kindName = {tattoo: 'Tattoo', hair: 'Hair', piercing: 'Piercing', clothing: 'Clothing', colour: 'Hair colour'};
-    const whose = c => c === 'L' ? 'Lucia’s' : c === 'J' ? 'Jason’s' : c === 'LJ' ? 'Both' : c === 'npc' ? 'Not in the story' : 'Game';
-    const list = hits.map(x => `<li><button type="button" class="mc-hit${add[x.id] ? ' is-on' : ''}" data-act="mc-add" data-id="${esc(x.id)}" data-n="${esc(x.n)}" data-who="${who}" aria-pressed="${!!add[x.id]}"><span data-no-i18n>${esc(x.n)}</span><span class="ge-fine"><span>${kindName[x.k] || esc(x.k)}</span> · <span>${whose(x.c)}</span></span></button></li>`).join('');
     const intro = who === 'jason' ? 'Puts any look piece on Jason: Lucia’s tattoos and clothes, hair other characters wear. It goes into every one of his looks. A hairstyle added replaces his hair (not tested in the game yet).'
       : 'Puts any look piece on Lucia: Jason’s tattoos and clothes, hair other characters wear. It goes into every one of her looks. A hairstyle added replaces her hair (not tested in the game yet).';
     const nowSum = who === 'jason' ? `What Jason wears now (${nf.format(cur.length)})` : `What Lucia wears now (${nf.format(cur.length)})`;
@@ -11768,8 +11776,8 @@
       ${ch.error ? `<p class="note">${esc(who === 'jason' ? 'Jason’s looks can’t be read in this save, so nothing can be put on him.' : 'Lucia’s looks can’t be read in this save, so nothing can be put on her.')} <span data-no-i18n>(${esc(ch.error)})</span></p>` : `
       <div class="mm-oncar"><button type="button" class="btn small" data-act="mc-rand" data-who="${who}" title="Clear what you added and put 3 random pieces on">${ic('sparkles')}Random glitch</button><button type="button" class="btn small quiet" data-act="mc-randmore" data-who="${who}" title="Keep what is added and put 2 more on">${ic('plus')}More random</button>
         ${st.add.length ? `<ul class="mm-chips">${st.add.join('')}</ul>` : '<span class="ge-fine">Nothing added yet</span>'}</div>
-      <div class="mc-find"><input type="search" data-mc-q placeholder="Search: tattoo, hair, jacket, a name, or type a hash" aria-label="Search the look pieces" value="${esc(MC.q)}" autocomplete="off" spellcheck="false"><button type="button" class="btn small quiet" data-act="mc-hash" data-who="${who}" title="Put the typed name or 8-digit hash on as it is">${ic('plus')}Add as typed</button></div>
-      ${q ? (list ? `<ul class="mc-hits">${list}</ul>` : '<p class="note">Nothing found.</p>') : ''}
+      <div class="mc-find"><input type="search" data-mc-q placeholder="${document.documentElement?.dataset?.design === 'zema' ? 'Search by name, type or hash' : 'Search: tattoo, hair, jacket, a name, or type a hash'}" aria-label="Search the look pieces" value="${esc(MC.q)}" autocomplete="off" spellcheck="false"><button type="button" class="btn small quiet" data-act="mc-hash" data-who="${who}" title="Put the typed name or 8-digit hash on as it is">${ic('plus')}Add as typed</button></div>
+      <div data-mc-results>${mcResults(R, who, add)}</div>
       ${mcNpc(s, who, add)}
       <details class="mc-now"${MC.nowOpen ? ' open' : ''}><summary>${esc(nowSum)}</summary><p class="note">✕ takes a piece off; ↺ keeps it.</p><ul class="mm-chips">${wearing.join('')}</ul></details>`}
       <h4 class="mc-h">Player model swap</h4>
@@ -11912,6 +11920,20 @@
     if (!e.target.matches?.('[data-mc-q]')) return;
     MC.q = e.target.value;
     clearTimeout(MC.t);
+    // Keep the search, native caret and the user's next focus target alive.
+    // A redraw or character switch already renders the latest MC.q itself.
+    if (document.documentElement?.dataset?.zClosetPage === 'tools') {
+      const field = e.target, results = field.closest('.mc')?.querySelector('[data-mc-results]');
+      if (results) {
+        MC.t = setTimeout(() => {
+          const s = slotOf(S.slot), who = S.wd?.who;
+          if (!s || !field.isConnected || !results.isConnected || !MC_WHO.includes(who)) return;
+          const R = MC.data[s.file];
+          if (R) results.innerHTML = mcResults(R, who, draftOf(s.file).mmChar?.[who]?.add || {});
+        }, 65);
+        return;
+      }
+    }
     MC.t = setTimeout(() => {
       const pos = e.target.selectionStart;
       wdRender(true);
