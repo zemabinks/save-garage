@@ -195,6 +195,33 @@ console.log(JSON.stringify(['Downplay', 'DWNPLY', 'cs_dwnply', 'downPLAY  cs_DWN
 """ % json.dumps(row))
         self.assertEqual(result, [['dwnply']] * 4 + [[]])
 
+    def test_npc_outfit_rows_match_the_style_and_search_the_character_model(self):
+        js = (WD.parent / 'app.js').read_text(encoding='utf-8')
+        helpers = '\n'.join(line for line in js.splitlines() if line.startswith(
+            ('  const AH_BASE =', '  const clFold =', '  const clModelKey =', '  const clModelHit =', '  const clAka =')))
+        result = node(helpers + '\n' + js[js.index('  const NSW_KIND ='):js.index('  const nsBareOn =')] + """
+const T = name => name;
+const p = {id: 'actor', name: 'Actor', aka: 'Guest', model: 'cs_test_actor', wears: [
+  'low|Café|||00000001.00000002:00000005 00000003',
+  'high|Stage|||00000001.00000004:00000005 00000003',
+  'plain|Standard|||00000001:00000005 00000003',
+  'repeat|Repeated|||00000001.44e21c90:00000005 00000003'
+]};
+const matches = custom => nsWears(p).map(o => nsWearOn(o, {custom}));
+const [low, high, plain, base] = nsWears(p).map(o => o.custom);
+const find = q => nsWearList([p], null, '', q).map(o => o.id);
+console.log(JSON.stringify({low: matches(low), high: matches([...high].reverse()), plain: matches(plain),
+  base: matches(base), partial: matches([low[0]]), unrelated: matches([{...low[0], part: 'hair'}, low[1]]),
+  queries: ['cs_TEST_actor guest', 'Actor cafe', 'guest stage', 'cs_test_actor absent'].map(find)}));
+""")
+        self.assertEqual(result['low'], [True, False, False, False])
+        self.assertEqual(result['high'], [False, True, False, False])
+        self.assertEqual(result['plain'], [False, False, True, True])
+        self.assertEqual(result['base'], result['plain'])
+        self.assertEqual(result['partial'], [False] * 4)
+        self.assertEqual(result['unrelated'], [False] * 4)
+        self.assertEqual(result['queries'], [['low', 'high', 'plain'], ['low'], ['high'], []])
+
     def test_explicit_wear_states_survive_full_and_split_catalogues(self):
         from tools import split_wardrobe_manifest as split
 

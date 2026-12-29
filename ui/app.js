@@ -13941,7 +13941,13 @@
       return custom.length ? [{key: p.id + '|' + id, p, id, name, by, missing: [...new Set((missing || '').split(',').filter(k => NSW_KIND[k]))], custom}] : [];
     });
   }
-  const nsWearOn = (o, pick) => { const has = new Set((pick?.custom || []).filter(e => e.part === 'piece').map(e => e.hash)); return o.custom.every(e => has.has(e.hash)); };
+  // An omitted state is the base style in the outfit list and in the custom picks (ahList).
+  const nsWearKey = e => `${e.hash}.${e.state || AH_BASE}`;
+  function nsWearOn(o, pick) {
+    if (!pick?.custom?.length) return false;
+    const has = new Set(pick.custom.filter(e => e.part === 'piece').map(nsWearKey));
+    return o.custom.every(e => has.has(nsWearKey(e)));
+  }
   function nsWearRow(o, who, pick, on) {
     const worn = nsWearOn(o, pick), title = o.name || 'Usual clothes';
     const kinds = o.custom.map(e => AH_SLOTS.find(([k]) => k === e.slot)?.[1]).filter(Boolean), more = o.custom.length - kinds.length;
@@ -13952,12 +13958,14 @@
   }
   // the outfits to show: the picked look's, the look in the save, then the search's hits, or without one the mission outfits
   function nsWearList(list, pick, nowId, q) {
-    const words = q.toLowerCase().trim().split(/\s+/).filter(Boolean), all = list.flatMap(nsWears);
-    const first = all.filter(o => o.p.id === pick?.preset || nsWearOn(o, pick)), now = all.filter(o => o.p.id === nowId);
-    const hit = words.length ? all.filter(o => { const t = `${o.p.name} ${clAka(o.p)} ${o.name} ${o.name ? T(o.name) : ''}`.toLowerCase(); return words.every(w => t.includes(w)); }) : [...first, ...now, ...all.filter(o => o.name)];
+    const words = clFold(q).split(/\s+/).filter(Boolean), all = list.flatMap(nsWears);
+    const hit = words.length ? all.filter(o => {
+      const t = clFold(`${o.p.name} ${clAka(o.p)} ${o.p.model || ''} ${o.name} ${o.name ? T(o.name) : ''}`);
+      return words.every(w => t.includes(w) || clModelHit(o.p.model, w));
+    }) : [...all.filter(o => o.p.id === pick?.preset || nsWearOn(o, pick)), ...all.filter(o => o.p.id === nowId), ...all.filter(o => o.name)];
     if (words.length) hit.sort((a, b) => a.missing.length - b.missing.length);   // whole outfits first, in the looks' order
     const same = new Set();                        // looks numbered #2, #3 often wear the very same clothes: one row
-    return [...new Map(hit.map(o => [o.key, o])).values()].filter(o => { const k = o.custom.map(e => `${e.hash}.${e.state || ''}`).join(' '); return !same.has(k) && same.add(k); });
+    return [...new Map(hit.map(o => [o.key, o])).values()].filter(o => { const k = o.custom.map(nsWearKey).join(' '); return !same.has(k) && same.add(k); });
   }
   // whether the own clothes come off: the pick's own answer once it has clothes, else the last one ticked (on at first)
   const nsBareOn = pick => (pick?.custom || []).some(e => e.part === 'piece') ? !!pick.bare : S.wd.nsBare !== false;
