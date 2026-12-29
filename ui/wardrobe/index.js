@@ -346,6 +346,27 @@ function setQuality(ctx, choice) {
   try { ctx.host.setQuality?.(quality); } catch (e) { ctx.bus.emit('error', {module: 'index', code: 'quality', detail: String(e?.message || e)}); }
 }
 
+// Keep the original dock intact in Default and in the phone tab strip.
+function outfitActions(ctx, sh, count) {
+  const bar = sh?.querySelector('.wdx-acts');
+  if (!bar) return;
+  if (!sideFirst(sh)) {
+    for (const b of bar.querySelectorAll('[data-wdx-shortcut]')) b.remove();
+    return;
+  }
+  if (!bar.querySelector('[data-wdx-shortcut]')) {
+    bar.insertAdjacentHTML('afterbegin', `
+        <button type="button" class="btn quiet" data-wdx-shortcut="save">${icon('plus')}<span>Save this look</span></button>
+        <button type="button" class="btn quiet" data-wdx-shortcut="code" aria-haspopup="dialog">${icon('copy')}<span>Outfit code</span></button>
+        <button type="button" class="btn quiet" data-wdx-shortcut="import" aria-haspopup="dialog">${icon('upload')}<span>Import</span></button>
+    `);
+  }
+  const empty = !(count ?? ctx.store.outfit(ctx.store.get().who).pieces.length);
+  for (const b of bar.querySelectorAll('[data-wdx-shortcut]')) {
+    b.disabled = b.dataset.wdxShortcut !== 'import' && empty;
+  }
+}
+
 // the footer: what is on, the check's words per status, and whether Write to save can go
 function drawFooter(ctx) {
   const me = current;
@@ -362,6 +383,7 @@ function drawFooter(ctx) {
     list.innerHTML = n && check ? statusCounts(o, check).map(([s, k]) => `<li class="wdx-st wdx-st-${s}">${icon(STATUS_ICON[s])}<span>${STATUS_TEXT[s].replace('{0}', k)}</span></li>`).join('') : '';
   }
   const demo = !!ctx.host.demo, file = ctx.host.file?.() || '';
+  outfitActions(ctx, shell(ctx), n);
   for (const b of qa(ctx, '[data-wdx-write]')) {
     b.classList.toggle('wdx-is-demo', demo);
     if (!b.classList.contains('wdx-tab')) b.classList.toggle('primary', !demo && !!file && n > 0);
@@ -430,8 +452,9 @@ function applyUi(ctx) {
   sh.dataset.wdxCompare = ui.compare || '';
   sh.dataset.wdxDrawer = String(L === 'tablet' && me.ui.drawer);
   sh.dataset.wdxFull = String(L === 'phone' && me.ui.full);
+  outfitActions(ctx, sh);
   const stage = ctx.region('stage');
-  if (stage) stage.setAttribute('aria-busy', String((ui.busy || 0) > 0));
+  if (stage) stage.setAttribute('aria-busy', String(!!stage.dataset?.wdxChanging || (ui.busy || 0) > 0));
   // the side panel's tabs: Browse unless Looks is picked (the phone's Wearing panel is the strip elsewhere)
   const side = sh.dataset.wdxPanel === 'looks' ? 'looks' : 'browse';
   for (const b of qa(ctx, '[data-wdx-side-tab]')) b.setAttribute('aria-selected', String(b.dataset.wdxSideTab === side));
@@ -474,6 +497,7 @@ function setLayout(ctx, width) {
   const active = doc?.documentElement?.dataset?.design === 'zema' ? doc.activeElement : null;
   const wearing = active && sh.contains(active) && areaOf(ctx, active) === 'wearing';
   const tab = active && sh.contains(active) && active.closest?.('[data-wdx-tab]');
+  const action = active && sh.contains(active) && active.closest?.('[data-wdx-shortcut],[data-wdx-share],[data-wdx-write]');
   sh.dataset.wdxLayout = L;
   if (L !== 'tablet' && current) current.ui.drawer = false;
   else if (current && active && sh.contains(active) && active.closest?.('[data-wdx-side]')) current.ui.drawer = true;
@@ -482,7 +506,14 @@ function setLayout(ctx, width) {
   ctx.bus.emit('layout:change', {layout: L});
   // On a phone the Wearing strip becomes a tab behind the current sheet.
   // Keep the sheet open and leave its neighbour one keystroke away.
-  if (wearing && L === 'phone' && sh.dataset.wdxFull === 'true' && sh.dataset.wdxPanel !== 'wearing') {
+  if (action && !action.getClientRects().length) {
+    // The phone's tab strip replaces the desktop actions. Keep the next
+    // keystroke on the corresponding control, including the return trip.
+    const target = action.dataset.wdxShortcut === 'save'
+      ? L === 'phone' ? '[data-wdx-tab="looks"]' : '[data-wdx-drawer-toggle]'
+      : (L === 'phone' ? '.wdx-tabs ' : '.wdx-acts ') + (action.hasAttribute('data-wdx-write') ? '[data-wdx-write]' : '[data-wdx-share]');
+    q(ctx, target)?.focus({preventScroll: true});
+  } else if (wearing && L === 'phone' && sh.dataset.wdxFull === 'true' && sh.dataset.wdxPanel !== 'wearing') {
     q(ctx, '[data-wdx-tab="wearing"]')?.focus({preventScroll: true});
   } else if (tab && L !== 'phone') {
     const k = tab.dataset.wdxTab;
@@ -505,6 +536,22 @@ function openPanel(ctx, panel) {
   const ui = ctx.store.get().ui;
   setUi(ctx, {panel, sheet: ui.sheet === 'peek' ? 'half' : ui.sheet});
   if (panel === 'browse' || panel === 'looks') revealDrawer(ctx);
+}
+
+// These are entrances to the existing forms, never a second write path.
+function outfitShortcut(ctx, action) {
+  if (action === 'save') {
+    openPanel(ctx, 'looks');
+    const name = q(ctx, '[data-wdx-lk-name]');
+    if (name) name.focus();
+    else q(ctx, '[data-wdx-lk-act="save-open"]')?.click();
+  } else if (action === 'import') ctx.share.open({tab: 'import'});
+  else if (action === 'code') {
+    ctx.share.open({tab: 'share'});
+    const code = q(ctx, 'textarea[data-wdx-share-sel]');
+    code?.focus();
+    code?.select();
+  }
 }
 
 // ---- the bar's More menu (1.62.0, wardroberedo): 3D quality, Quick mode, the keyboard shortcuts, the classic editor (and
@@ -952,37 +999,57 @@ function splitHandlers(ctx, el) {
 
 async function setWho(ctx, who) {
   if (!['lucia', 'jason'].includes(who)) return;
-  const request = ctx.dressing = {};
+  // A second press during a handoff must not cancel the model in flight.
+  if (ctx.dressing?.pending && ctx.dressing.who === who) return ctx.dressing.ready;
+  const request = ctx.dressing = {who, pending: true};
   // The tabs update immediately. A picture requested from the new shelf
   // needs both the selected model and the first outfit on that model.
-  request.ready = dressCharacter(ctx, who, request);
+  request.ready = dressCharacter(ctx, who, request).finally(() => { request.pending = false; });
   return request.ready;
 }
 
 async function dressCharacter(ctx, who, request) {
   const current = () => ctx.dressing === request && !ctx.signal?.aborted && ctx.store.get().who === who;
   const changed = ctx.store.get().who !== who;
+  const stage = changed && ctx.region('stage')?.closest?.(':root[data-z-outfit] .wdx-stage');
+  const message = who === 'jason' ? 'Dressing Jason.' : 'Dressing Lucia.';
+  if (stage) {
+    stage.dataset.wdxChanging = ctx.t(message);
+    stage.setAttribute('aria-busy', 'true');
+  }
   ctx.store.set({who, selected: null, hover: null});
   ctx.bus.emit('char:change', {who});
-  if (changed) ctx.announce(who === 'jason' ? 'Dressing Jason.' : 'Dressing Lucia.');
+  if (changed) ctx.announce(message);
   syncBar(ctx);
   drawFooter(ctx);
   charsCard(ctx);
   try {
-    await ctx.data.load(who);
-    if (!current()) return;
-    // The first pass may have used only manifest IDs while the character's
-    // catalogue, names and colour groups were still on their way.
-    ctx.builder.refresh?.();
-    await ctx.viewer.setCharacter(who);
-    if (!current()) return;
+    // The base model uses the 3D manifest. Let it load alongside the
+    // catalogue, then dress it once with this character's current pieces.
+    const catalogue = Promise.resolve(ctx.data.load(who)).then(() => {
+      if (!current()) return;
+      ctx.builder.refresh?.();
+      if (stage) ctx.browse.refresh();
+    });
+    if (stage) await Promise.all([catalogue, ctx.viewer.setCharacter(who, {deferDress: true})]);
+    else {
+      await catalogue;
+      if (!current()) return false;
+      await ctx.viewer.setCharacter(who);
+    }
+    if (!current()) return false;
     await ctx.viewer.dress(ctx.store.outfit(who).pieces, {reframe: changed});
   } catch (e) {
     if (current()) ctx.bus.emit('error', {module: 'index', code: 'load', detail: String(e?.message || e)});
     if (current()) ctx.browse.refresh();
     return false;
+  } finally {
+    if (stage && ctx.dressing === request) {
+      delete stage.dataset.wdxChanging;
+      stage.setAttribute('aria-busy', String((ctx.store.get().ui.busy || 0) > 0));
+    }
   }
-  if (current()) ctx.browse.refresh();
+  if (current() && !stage) ctx.browse.refresh();
   return current();
 }
 
@@ -1062,6 +1129,12 @@ export async function mount(root, host = {}) {
   ctx.store.restore();
   // a phone opens on Browse at half height; a desktop with the rail as the person left it
   applyUi(ctx);
+  // Only choose an initial fitting view on a fresh wide studio. A later
+  // resize, character or theme switch keeps the user's camera.
+  if (sideFirst(sh)) {
+    const camera = ctx.store.get().camera;
+    if (camera.auto && camera.preset === 'three-quarter') ctx.store.set({camera: {...camera, preset: 'upper'}});
+  }
   for (const [region, mods] of Object.entries(REGIONS)) {
     for (const mod of [mods].flat()) {
       if (mod === 'index') continue;
@@ -1114,7 +1187,13 @@ export async function mount(root, host = {}) {
     if (t.closest?.('[data-wdx-redo]')) { ctx.builder.redo(); return; }
     if (t.closest?.('[data-wdx-snack-undo]')) { ctx.builder.undo(); hideSnack(ctx, q(ctx, '[data-wdx-snack]')); return; }
     if (t.closest?.('[data-wdx-snack-close]')) { hideSnack(ctx, q(ctx, '[data-wdx-snack]')); return; }
-    if (t.closest?.('[data-wdx-share]')) { B.emit('share:open', {}); return; }          // the Share module opens its sheet
+    const shortcut = t.closest?.('[data-wdx-shortcut]');
+    if (shortcut) { outfitShortcut(ctx, shortcut.dataset.wdxShortcut); return; }
+    if (t.closest?.('[data-wdx-share]')) {
+      if (sh.ownerDocument?.documentElement?.dataset?.design === 'zema') ctx.share.open({tab: 'share'});
+      else B.emit('share:open', {});
+      return;
+    }
     if (t.closest?.('[data-wdx-write]')) { openWrite(ctx); return; }
     if (t.closest?.('[data-wdx-write-go]')) { writeGo(ctx); return; }
     if (t.closest?.('[data-wdx-write-allow]')) { writeAllow(ctx); return; }

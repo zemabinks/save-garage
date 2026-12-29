@@ -487,6 +487,9 @@ export function create(ctx = {}) {
     const keep = dlg.querySelector('[data-wdx-share-in]');
     if (keep) S.text = keep.value;
     const at = typeof document !== 'undefined' ? document.activeElement : null;
+    // Finishing the preview card replaces the fields below it. Preserve
+    // the selection only if the user is still on the same code or link.
+    const field = at && dlg.contains(at) && at.matches('[data-wdx-share-sel]') ? at : null;
     const key = at && dlg.contains(at) ? (at.dataset.wdxShareAct || at.dataset.wdxShareTab || (at.matches('[data-wdx-share-in]') ? 'in' : '')) : '';
     dlg.innerHTML = sheetHtml();
     // The remake button is disabled while rendering. Keep keyboard focus on
@@ -494,6 +497,14 @@ export function create(ctx = {}) {
     const zema = document.documentElement.dataset.design === 'zema';
     if (!zema || tab !== 'share') notice = null;
     else if (notice?.text) showNotice();
+    if (zema && !focus && field && tab === 'share') {
+      const next = dlg.querySelector(field.tagName + '[data-wdx-share-sel]');
+      if (next && next.value === field.value) {
+        next.focus({preventScroll: true});
+        next.setSelectionRange(field.selectionStart, field.selectionEnd, field.selectionDirection);
+        return;
+      }
+    }
     const back = focus || (zema && at?.matches('.wdx-share-wait') ? 'remake' : key);
     const el2 = back === 'in' ? dlg.querySelector('[data-wdx-share-in]') : back === 'msg' ? dlg.querySelector('[data-wdx-share-msg]')
       : back ? dlg.querySelector(`[data-wdx-share-act="${back}"], [data-wdx-share-tab="${back}"]`) : null;

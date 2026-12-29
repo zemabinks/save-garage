@@ -715,9 +715,9 @@ export function create(ctx = {}) {
     const cj = ++charJob;
     try { return await makeCharacter(w, opts, cj); } finally { if (charBusy === cj) charBusy = 0; }
   }
-  async function makeCharacter(w, {shape: sh = ''} = {}, cj = charJob) {
+  async function makeCharacter(w, {shape: sh = '', deferDress = false} = {}, cj = charJob) {
     if (w !== 'lucia' && w !== 'jason') return;
-    const same = w === who && sh === shape && base && view?.renderer && npcNow(w) === npcWant;
+    const same = w === who && sh === shape && base?.who === w && view?.renderer && npcNow(w) === npcWant;
     who = w; shape = sh;
     if (same) { emit('viewer:ready', {who}); return; }
     if (!el || paused) return;
@@ -730,7 +730,7 @@ export function create(ctx = {}) {
     }
     waitModels = null;
     charBusy = cj;
-    if (!(await ensureView())) return;
+    if (!(await ensureView()) || cj !== charJob) return;
     // the NPC's own model in place of the player's, when the assets have it
     const nid = npcWant = npcNow(w);
     if (nid) {
@@ -759,7 +759,8 @@ export function create(ctx = {}) {
       const U = L.pieceUniforms(THREE);
       const obj = instance(eb, U, {base: true});
       v.useBase(obj, {meshLayers: C.layers || {}});
-      base = {key: eb.key, tier: 'web', uniforms: U, src: C.base};
+      base = {who: w, key: eb.key, tier: 'web', uniforms: U, src: C.base};
+      if (dom.view?.dataset) dom.view.dataset.wdxModel = w;
       if (eh) putBaseHair([{slot: 'base-hair', entry: eh, tier: 'web'}], {fade: false});
       if (sh) await applyShape(sh);
       stance.key = null; stance.feet = ''; stance.floor = v.ground ? v.ground.position.y : null; stance.y0 = v.base.root.position.y;
@@ -770,7 +771,7 @@ export function create(ctx = {}) {
       ghost(false);
       emit('viewer:ready', {who});
       charBusy = 0;
-      if (want.length) await dressNow(want, ++dressJob);         // the list as it is now
+      if (!deferDress && want.length) await dressNow(want, ++dressJob);
       requestAnimationFrame(() => requestAnimationFrame(() => done()));
       startHd();
     } catch (e) {
@@ -868,7 +869,7 @@ export function create(ctx = {}) {
   async function dress(pieces = [], {reframe = false} = {}) {
     const seen = new Set();
     want = (Array.isArray(pieces) ? pieces : []).filter(p => p && HEX8.test(p.id || '') && !seen.has(p.id) && seen.add(p.id)).map(p => ({id: p.id, hidden: !!p.hidden}));
-    if (!base || !view?.renderer || charBusy) return;           // a model being made dresses itself when drawn
+    if (!base || base.who !== who || !view?.renderer || charBusy) return;   // never put the new clothes on a stale model
     lookCtl?.abort(); hideLook();
     const job = ++dressJob;
     await dressNow(want, job);
@@ -1485,7 +1486,7 @@ export function create(ctx = {}) {
       const r = v.replaceBase(obj, {meshLayers: C.layers || {}});
       if (!r) { unpin(e.key); return; }
       const old = base;
-      base = {key: e.key, tier: j.tier, uniforms: U, src: C.base};
+      base = {who: base.who, key: e.key, tier: j.tier, uniforms: U, src: C.base};
       afterChange();
       await crossFade([U], [old.uniforms]);
       v.dropMeshes(r.old);
@@ -1727,7 +1728,7 @@ export function create(ctx = {}) {
       offset.applyAxisAngle(new THREE.Vector3(1, 0, 0), -.13);
       offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), .025);
       offset.multiplyScalar(1.075);
-      frame.target.y -= .061;
+      frame.target.y -= .018;
       frame.position.add(frame.target);
     }
     return frame;
@@ -1865,7 +1866,7 @@ export function create(ctx = {}) {
       if (e && current()) {
         const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
         const r = v.replaceBase(instance(e, U, {base: true}), {meshLayers: C.layers || {}});
-        const old = base; base = {key: e.key, tier: 'web', uniforms: U, src: C.base};
+        const old = base; base = {who: old.who, key: e.key, tier: 'web', uniforms: U, src: C.base};
         afterChange();
         await crossFade([U], [old.uniforms]);
         v.dropMeshes(r?.old || []);
@@ -2032,7 +2033,7 @@ export function create(ctx = {}) {
         wanted: !!M && idleWanted(), seen: idle.seen, shown: idle.shown, clock: Math.round(idle.clock * 10) / 10,
         rig: idle.rig?.stats?.() || null},
       // 1.61.0: the NPC look drawn ('' for the player's own model)
-      model: C?.npc || '', char: base ? who : '', making: !!charBusy,
+      model: C?.npc || '', char: base?.who || '', making: !!charBusy,
       // 1.60.0: what is drawn and loading, and the camera (the QA probe checks a piece change never moves it)
       pieces: [...slots.values()].map(x => ({id: x.id, hidden: !!x.hidden})), loading: [...loading.keys()], paused,
       camera: view?.camera ? {preset: cam.preset, moved: !!cam.moved, at: view.camera.position.toArray().map(x => Math.round(x * 1000) / 1000)} : null};

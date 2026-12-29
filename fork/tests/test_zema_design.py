@@ -383,6 +383,50 @@ assert.equal(status.textContent, 'Try again');
 assert.equal(notes.length, 2);
 """], check=True, timeout=30)
 
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_character_switch_only_dresses_the_last_request(self):
+        source = (UI / 'wardrobe' / 'index.js').read_text(encoding='utf-8')
+        helper = source[source.index('async function setWho('):source.index('// 1.60.0 (editpremade)', source.index('async function setWho('))]
+        subprocess.run(['node', '-e', helper + r"""
+const assert = require('node:assert/strict');
+const syncBar = () => {}, drawFooter = syncBar, charsCard = syncBar;
+const models = [], items = [], drawn = [], events = [];
+const stage = {dataset:{}, setAttribute(k,v) {this[k]=v;}};
+const state = {who:'lucia',ui:{busy:0}};
+const ctx = {
+  t: s => s, announce() {}, region: () => ({closest: () => stage}),
+  store: {get: () => state, set: patch => Object.assign(state,patch), outfit: who => ({pieces:[who]})},
+  bus: {emit: k => events.push(k)}, builder: {}, browse: {refresh(){}},
+  data: {load: () => new Promise(resolve => items.push(resolve))},
+  viewer: {
+    setCharacter: (who, opts) => new Promise(resolve => {assert(opts.deferDress); models.push(resolve);}),
+    dress: async pieces => drawn.push(...pieces)
+  }
+};
+(async () => {
+  const first = setWho(ctx,'jason'), duplicate = setWho(ctx,'jason');
+  assert.equal(models.length,1);
+  assert.equal(items.length,1);
+  const middle = setWho(ctx,'lucia'), last = setWho(ctx,'jason');
+  assert.equal(models.length,3);
+  models[1](); items[1](); await middle;
+  assert.equal(stage['aria-busy'],'true');
+  assert.equal(stage.dataset.wdxChanging,'Dressing Jason.');
+  items[2](); models[2]();
+  assert.equal(await last,true);
+  models[0](); items[0]();
+  assert.deepEqual(await Promise.all([first,duplicate]),[false,false]);
+  assert.deepEqual(drawn,['jason']);
+  assert.equal(stage['aria-busy'],'false');
+  assert.equal(stage.dataset.wdxChanging,undefined);
+  ctx.data.load = async () => { throw Error('missing catalogue'); };
+  assert.equal(await setWho(ctx,'lucia'),false);
+  assert.equal(events.at(-1),'error');
+  assert.equal(stage['aria-busy'],'false');
+  assert.deepEqual(drawn,['jason']);
+})().catch(err => {console.error(err); process.exitCode = 1;});
+"""], check=True, timeout=30)
+
     def test_browser(self):
         destination = os.environ.get('FORK_SYNC_OUTPUT')
         evidence = Path(destination) / 'paired-ui.json' if destination else None

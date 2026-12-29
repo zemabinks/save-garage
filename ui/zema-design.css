@@ -141,7 +141,7 @@
 /* Use the original mast and all its actions. The menu opens that same header. */
 :root[data-z-view] {
   scroll-padding-block: .75rem calc(var(--z-footer) + var(--z-pending) + .75rem);
-  --z-hud: 12.5rem;
+  --z-hud: 14.75rem;
 }
 :root[data-z-view] #mast {
   position: fixed; inset: 0 0 auto; z-index: 81; padding: 1rem var(--z-edge);
@@ -444,9 +444,9 @@
 }
 :root[data-z-view]:not([lang="en"], [data-z-small]) .z-options { padding-inline-end: 10.5rem; }
 .z-balances { grid-area: balances; text-align: end; color: white; text-shadow: 0 1px 5px #160c1e; line-height: 1.19; }
-.z-balances div { display: flex; justify-content: flex-end; align-items: baseline; gap: .6rem; }
+.z-balances div { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: .15rem .6rem; }
 .z-balances span { font: 730 .95rem/1 'Archivo SG', sans-serif; font-stretch: 66%; text-transform: uppercase; }
-.z-balances b { font: 700 1.45rem/1.32 var(--sg-font-text); overflow-wrap: anywhere; }
+.z-balances b { font: 700 1.45rem/1.32 var(--sg-font-text); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .z-tabs {
   grid-area: tabs; display: flex; align-items: stretch; gap: .15rem; overflow-x: auto; overscroll-behavior-x: contain;
   width: 100%; padding: .3rem .46rem; margin-top: 1rem; scrollbar-width: thin; scroll-padding-inline: .5rem;
