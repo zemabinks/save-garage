@@ -102,11 +102,43 @@ globalThis.setTimeout = cb => setImmediate(cb);
             raise AssertionError(result.stderr)
         cls.out = json.loads(result.stdout)
 
+    def test_reopening_during_a_send_shows_it_without_requesting_anything(self):
+        script = r"""
+const assert = require('node:assert/strict');
+function openPage(kind, status = 'running', platform = 'xbox') {
+  const window = {SGPlatformChoice:{getPlatform:()=>platform}}, document = {addEventListener(){}};
+  %s
+  const flow = window.SGXboxFlow, st = {job:{id:3, kind, status}, xboxCloud:{supported:true}};
+  flow.bind({refresh(){}, request(){throw Error('reopening must not submit a request')}});
+  flow.update(st);
+  const first = flow.getStep();
+  flow.go('operations');
+  flow.update(st);
+  assert.equal(flow.getStep(),'operations');
+  return first;
+}
+for (const kind of ['xbox-upload','xbox-restore','xbox-putback']) {
+  assert.equal(openPage(kind),'send');
+  assert.equal(openPage(kind,'done'),'connect');
+  assert.equal(openPage(kind,'running','ps5'),'connect');
+}
+for (const kind of ['patch','xbox-download','upload']) assert.equal(openPage(kind),'connect');
+""" % (UI / 'xbox-download.js').read_text('utf-8')
+        result = nodescript.run(['node', '-e', script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_percentage_note_is_on_a_verified_send_only(self):
         from test_xbox_helper_160 import PCT_NOTE
         self.assertIn(PCT_NOTE, self.out['sent'])
         for case in ('failed', 'restored', 'putBack', 'again'):
             self.assertNotIn(PCT_NOTE, self.out[case])
+
+    def test_send_is_the_last_step_and_success_is_not_a_second_warning(self):
+        for case in ('sent', 'failed', 'restored', 'putBack', 'again'):
+            self.assertNotIn('>Next</button>', self.out[case])
+            self.assertIn('>Previous</button>', self.out[case])
+        self.assertNotIn('Nothing new to send:', self.out['sent'])
+        self.assertIn('Your local copy couldn’t be updated.', self.out['refreshFailed'])
 
     def test_second_draft_can_be_sent(self):
         self.assertIn('data-xbox-action="upload" >', self.out['again'])

@@ -50,7 +50,12 @@
   const keysPicker = off => cloud().keys ? '' : bridge?.keysPicker?.(off) || '';
   function navMarkup() {
     const i=steps.findIndex(s=>s[0]===step);
-    return `<nav class="sgxb-nav" aria-label="Xbox steps"><button class="btn quiet" data-xbox-go="${i?steps[i-1][0]:'platform'}">Previous</button><button class="btn quiet" data-xbox-go="platform">Choose your console</button><button class="btn quiet" data-xbox-go="${steps[Math.min(i+1,5)][0]}" ${i===0&&!understood?'disabled':''}>Next</button></nav>`;
+    const next=steps[i+1];
+    return `<nav class="sgxb-nav" aria-label="Xbox steps">
+      <button class="btn quiet" data-xbox-go="${i?steps[i-1][0]:'platform'}">Previous</button>
+      <button class="btn quiet" data-xbox-go="platform">Choose your console</button>
+      ${next?`<button class="btn quiet" data-xbox-go="${next[0]}" ${i===0&&!understood?'disabled':''}>Next</button>`:''}
+    </nav>`;
   }
   function go(next) {
     if(next==='platform') {window.SGPlatformChoice.selectPlatform(null);return;}
@@ -242,7 +247,7 @@
       : failed ? `${problemHtml()||problemHtml({code:'xbox_cloud_failed'})}${t?.uncertain&&!window.SGProblem?`<p role="alert">${esc(uncertainNotice)}</p>`:''}${c.canRestore?'<p>If anything was written, Restore backup puts back the saves from before this send.</p>':''}`
       : verified ? `<p class="sgxb-status sgxb-status--done">${ic('check-circle')}${t.putBack?'Put back and checked: the cloud has the saves you chose. Start GTA VI on the Xbox to load them.':t.restore?'Restored and checked: the cloud has your saves from before the send.':'Sent and checked: the cloud has your edited saves. Start GTA VI on the Xbox to load them.'}</p>${t.putBack||t.restore?'':`<p class="sgxb-pct-note">${esc(PCT_NOTE)}</p>`}`
       : `<p class="sgxb-status">Nothing sent yet.</p>`;
-    const hint = why&&!failed ? `<p class="sgxb-status sgxb-hint" role="status">${ic('info')}${esc(why)}</p>` : '';
+    const hint = why&&!failed&&(!verified||needDownload) ? `<p class="sgxb-status sgxb-hint" role="status">${ic('info')}${esc(why)}</p>` : '';
     return `<section class="title-card st3-head"><span class="step-chips st3-xwhere"><span class="st3-here">You are here:</span> <span class="chip">Step 6 of 6</span></span><h1>Send back to Xbox</h1>
       <p>Save Garage checks that the cloud saves haven’t changed since your download, keeps a fresh backup, replaces only the saves you edited, then reads them back to check them.</p></section>
       ${uploadNotice()}
@@ -260,6 +265,9 @@
     return sendPage();
   }
   function update(st) {
+    // A reloaded window can observe an active send without starting it again.
+    // Once the first status arrives, keep the user's navigation intact.
+    if(!state.job&&step==='connect'&&active()&&sendingJob(st.job)&&st.job.status==='running')step='send';
     state=st;
     if(missingStatus&&st.job) {
       const {id,kind,requestId}=missingStatus;
