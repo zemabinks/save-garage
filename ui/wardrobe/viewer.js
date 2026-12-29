@@ -215,7 +215,13 @@ export function create(ctx = {}) {
       <div class="wdx-canvas" data-wdx-canvas tabindex="0" role="group" aria-roledescription="3D view" aria-label="3D view. Drag or use the arrow keys to turn, plus and minus to zoom, 1 to 7 for camera presets, R to reset."></div>
       <div class="wdx-ghost" data-wdx-ghost aria-hidden="true"></div>
       <p class="wdx-pill" data-wdx-pill hidden>Preview</p>
-      <p class="wdx-partial" data-wdx-partial role="status" hidden><span></span> <span></span></p>
+      <p class="wdx-partial" data-wdx-partial id="wdx-limit-note" role="status" hidden><span></span>
+        <span></span></p>
+      <button type="button" class="wdx-limit-open" aria-haspopup="dialog" aria-labelledby="wdx-limit-title wdx-limit-label" aria-describedby="wdx-limit-note" title="3D preview">${svg('info')}<span id="wdx-limit-label" data-no-i18n></span></button>
+      <dialog class="wdx-dlg wdx-limit-dlg" aria-labelledby="wdx-limit-title">
+        <div class="wdx-dlg-box"><h2 id="wdx-limit-title">3D preview</h2><p data-no-i18n></p>
+          <div class="wdx-dlg-acts"><button type="button" class="btn" data-wdx-dlg-close>Close</button></div></div>
+      </dialog>
       <p class="wdx-busy" data-wdx-busy hidden><span class="wdx-busy-s" aria-hidden="true"></span><span class="vh">Loading</span></p>
       <p class="wdx-hd" data-wdx-hd hidden><span class="wdx-hd-dot" aria-hidden="true"></span><span data-wdx-hd-text></span></p>
       <div class="wdx-msg" data-wdx-msg hidden><p data-wdx-msg-text></p><button type="button" class="btn small" data-wdx-retry hidden>Show in 3D</button></div>
@@ -235,6 +241,7 @@ export function create(ctx = {}) {
     const $ = s => el.querySelector(s);
     dom = {view: $('[data-wdx-view]'), canvas: $('[data-wdx-canvas]'), ghost: $('[data-wdx-ghost]'), pill: $('[data-wdx-pill]'), hd: $('[data-wdx-hd]'), busy: $('[data-wdx-busy]'),
       partial: $('[data-wdx-partial]'), hdText: $('[data-wdx-hd-text]'), msg: $('[data-wdx-msg]'), msgText: $('[data-wdx-msg-text]'), retry: $('[data-wdx-retry]'), perf: $('[data-wdx-perf]'),
+      limitOpen: $('.wdx-limit-open'), limitDlg: $('.wdx-limit-dlg'), limitCopy: $('.wdx-limit-dlg p'),
       camMenu: $('[data-wdx-cam-menu]'), camPop: $('[data-wdx-cam-pop]'), camNow: $('[data-wdx-cam-now]')};
     if (zemaStage()) {
       dom.msgText.setAttribute('role', 'status');
@@ -261,6 +268,10 @@ export function create(ctx = {}) {
       else if ('wdxArms' in b.dataset) setArmsOut(!armsOut);
       else if ('wdxReset' in b.dataset) camera('reset');
       else if ('wdxRetry' in b.dataset) retryView();
+      else if (b === dom.limitOpen) {
+        dom.limitCopy.textContent = dom.partial.textContent;
+        dom.limitDlg.showModal();
+      }
     });
     on(dom.canvas, 'keydown', onKey);
     on(dom.canvas, 'sg-3d-lost', onLost);
@@ -417,7 +428,11 @@ export function create(ctx = {}) {
   }
   function ghost(on) {
     if (dom.ghost) dom.ghost.hidden = !on;
-    if (on && dom.partial) dom.partial.hidden = true;
+    if (on) hideLimits();
+  }
+  function hideLimits() {
+    if (dom.partial) dom.partial.hidden = true;
+    if (dom.limitDlg?.open) dom.limitDlg.close();
   }
   function modelNote() {
     if (!base || base.model || !npcWant || lk || paused) return '';
@@ -428,8 +443,8 @@ export function create(ctx = {}) {
   function previewLimits() {
     const el = dom.partial;
     if (!el) return;
-    if (!base || lk || paused) { el.hidden = true; return; }
-    const notes = [modelNote()].filter(Boolean);
+    if (!base || lk || paused) { hideLimits(); return; }
+    const model = modelNote(), notes = [model].filter(Boolean);
     const visible = variantReport().filter(p => !selected.get(p.id).hidden);
     const missing = visible.filter(p => p.status === 'unavailable' || p.status === 'missing' || p.status === 'failed');
     const names = missing.map(p => selected.get(p.id).name).filter(Boolean);
@@ -438,13 +453,18 @@ export function create(ctx = {}) {
     if (missing.some(p => p.status === 'missing')) notes.push(t('No 3D preview for this one'));
     if (base.hairMissing || missing.some(p => p.status === 'failed')) notes.push(t('Some 3D models couldn’t load.'));
     if (missing.some(p => slots.has(p.id))) notes.push(t('Showing the previous style.'));
-    el.hidden = !notes.length;
-    if (el.hidden) return;
+    if (!notes.length) { hideLimits(); return; }
+    el.hidden = false;
     ctx.clearModelNote?.();
-    const main = notes.join(' '), detail = names.length ? names.join(' · ') : notes.length === 1 && !npcWant ? t('You can still edit the outfit.') : '';
+    const main = notes.join('\n'), detail = names.length ? names.join(' · ') : notes.length === 1 && !npcWant ? t('You can still edit the outfit.') : '';
     if (el.firstElementChild.textContent !== main) el.firstElementChild.textContent = main;
     if (el.lastElementChild.textContent !== detail) el.lastElementChild.textContent = detail;
     el.lastElementChild.toggleAttribute('data-no-i18n', !!names.length);
+    // On a short stage the complete explanation opens from a compact, keyboard-accessible control.
+    const label = model ? (base.who === 'jason' ? 'Jason' : 'Lucia') : names[0] || '3D';
+    const text = dom.limitOpen.lastElementChild;
+    if (text.textContent !== label) text.textContent = label;
+    if (dom.limitDlg.open && dom.limitCopy.textContent !== el.textContent) dom.limitCopy.textContent = el.textContent;
   }
 
   // ---- the view
@@ -2044,7 +2064,7 @@ export function create(ctx = {}) {
     if (view) { try { view.dispose(); } catch { /* gone already */ } }
     lookCtl?.abort(); lk = null;
     view = null; base = null; baseHair = []; slots.clear(); selected.clear(); lit = null;
-    if (dom.partial) dom.partial.hidden = true;
+    hideLimits();
     cache?.clear(); cache = null;
     perf.bytesDirty = true;
   }

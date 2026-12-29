@@ -792,7 +792,8 @@ breaks a caller.
   this pass (viewer.css styling only). No new words.
 
 - Contract 1, fork preview reporting. Optional garment style mappings and additive viewer statistics distinguish
-  the chosen look and clothes from what loaded. No new bridge members, events, state keys or save fields.
+  the chosen look and clothes from what loaded. Short and narrow stages keep the live status and open its
+  explanation from an information button in the viewer. No new bridge members, events, state keys or save fields.
 
 ## 16. Switch-over plan (later; not done in the preview)
 
