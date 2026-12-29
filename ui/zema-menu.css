@@ -660,6 +660,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & #lb-title {
     font: 690 var(--z-menu-title)/1.12 var(--sg-font-display);
     font-stretch: 67%; text-transform: uppercase; margin: 0;
+    hyphens: manual; text-wrap: balance;
   }
   & .lightbox-sub { font-size: 1rem; }
   & .lightbox-head .btn { margin-inline-start: auto; min-height: 2.75rem; }
@@ -672,6 +673,39 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   }
   &.lightbox--weapon .lightbox-stage { height: min(48dvh, 49vw); padding: 3%; }
   &.lightbox--weapon img { width: min(90%, 36rem); height: 100%; min-height: 0; max-height: min(42dvh, 43vw); }
+  /* At large text sizes, focusing Close used to scroll the entire photo
+     off the top of the dialog. Let the caption grow and keep Close in
+     view, with the picture alongside the text on a short landscape phone. */
+  @media (max-width: 28rem), (max-height: 30rem) {
+    width: min(100% - 1rem, 56rem); max-height: calc(100dvh - 1rem);
+    & .lightbox-box {
+      display: grid; grid-template: "art" "caption" "close" / minmax(0, 1fr);
+      background: var(--z-menu-top);
+    }
+    & .lightbox-stage { grid-area: art; background: var(--z-menu-scene); }
+    & .lightbox-stage img { max-height: 52dvh; }
+    & .lightbox-head { display: contents; }
+    & .lightbox-txt {
+      grid-area: caption; padding: .5rem .65rem;
+      border-block-start: 2px solid var(--sg-text-accent);
+    }
+    & #lb-title { font-size: 1.12rem; }
+    & .lightbox-sub { font-size: .9rem; line-height: 1.25; }
+    & .lightbox-head .btn {
+      grid-area: close; position: sticky; bottom: 0; margin: 0;
+      padding: .4rem .6rem; min-height: max(44px, 2.15rem);
+      border: none; border-top: 1px solid var(--z-line); border-radius: 0;
+      background: var(--z-rail-bg); color: var(--sg-text-1); overflow-wrap: anywhere;
+      &:is(:hover, :focus-visible) { color: var(--z-ink); background: var(--z-selected); outline-offset: -3px; }
+      &::after { inset: 0; }
+    }
+    @media (orientation: landscape) {
+      & .lightbox-box { grid-template: "art caption" 1fr "art close" auto / 52% minmax(0, 1fr); }
+      & .lightbox-stage { position: sticky; top: 0; max-height: calc(100dvh - 1rem); }
+      & .lightbox-stage img { max-height: calc(100dvh - 1rem); }
+      & .lightbox-txt { align-content: center; }
+    }
+  }
 }
 
 /* The interactive viewer has a stage, status region and several tool groups.

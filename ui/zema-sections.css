@@ -735,6 +735,7 @@
 }
 :root[data-z-view=garage] #panel #ga-stage .ga-ed-list {
   --zg-card: 16.8rem;
+  container: z-editions / inline-size;
   gap: 1.5rem 1rem;
   & > .ga-ed {
     display: flex; flex-direction: column; align-items: stretch; gap: 0;
@@ -745,27 +746,47 @@
   & .ga-ed > .pic {
     width: 100%; height: auto; aspect-ratio: 16 / 9;
     border-radius: 0; background: transparent; padding: 0; border: 0;
-    & img { outline: none; mask-image: linear-gradient(transparent, #000 7%, #000 75%, transparent); }
+    & img { outline: none; mask-image: linear-gradient(#000 58%, transparent 100%); }
     &.is-fallback .icon { width: 30%; height: 45%; }
-    &:focus-visible { outline-offset: -2px; }
+    /* The card already draws the focus ring. A second one across the
+       photo would strike through the name over its lower edge. */
+    &:focus-visible { outline: none; }
+    &:focus-visible + .ga-ed-txt .nm { text-decoration: underline; text-underline-offset: .18em; }
+    @container z-editions (max-width: 34.59rem) {
+      &.is-fallback { aspect-ratio: auto; height: 3.5rem; }
+      &.is-fallback .icon { height: 2.5rem; }
+      &.is-fallback + .ga-ed-txt { margin-block-start: 0; }
+    }
   }
   & .ga-ed-txt {
-    position: relative; margin-top: -1.6rem; padding: .55rem .7rem;
-    background: linear-gradient(var(--z-menu-axis), var(--z-rail-bg), var(--z-panel));
-    & > .nm { font-size: clamp(1.32rem, 1.54vw, 1.8rem); line-height: 1.12; }
+    position: relative; margin-block-start: max(-3.2rem, -14%); padding: .8rem .55rem .55rem;
+    background: linear-gradient(transparent, var(--z-rail-bg) 1.65rem, transparent 6.4rem);
+    text-shadow: 0 1px 3px var(--z-ink);
+    & > .nm { font-size: clamp(1.32rem, 1.54vw, 1.8rem); line-height: 1.12; hyphens: manual; }
     & > .sub { color: var(--sg-text-2); font-size: .9rem; }
   }
   & .ga-ed-act {
-    align-content: start; gap: 0; padding: 0;
+    align-content: start; gap: 0; padding: 0; margin-block-start: auto;
     background: none;
+    /* A delivered car adds the full plate editor inside this column.
+       Keep the plate in one piece and let the label take its own line. */
+    & .ga-pplate { grid-template-columns: minmax(0, 1fr); width: 100%; }
+    & .ga-plate-x { flex-wrap: wrap; }
+    & .ga-plate-x input { max-width: 100%; }
+    @container z-editions (max-width: 11rem) {
+      & .ga-plate-in { gap: .12rem; }
+      & .ga-plate-in input { width: 3rem; padding-inline: .18rem; }
+      & .ga-plate-in input.is-long { width: 4.35rem; }
+    }
     & > :is(.note, .wd-tag, .ga3-problem) { margin: .5rem .68rem; }
     & > .btn {
       flex: 1 1 100%; min-height: var(--z-action-h); font-size: var(--z-action-type);
       border: 0; border-top: 1px solid var(--z-line); border-radius: 0;
       justify-content: flex-start; text-align: start; padding-inline: .7rem;
-      color: var(--sg-text-1); background: var(--z-panel); box-shadow: none;
-      &:enabled:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
+      color: var(--sg-text-1); background: none; box-shadow: none;
     }
+    & > .btn:enabled:focus-visible,
+    &:not(:has(:focus-visible)) > .btn:enabled:hover { background: var(--z-menu-hilite); color: var(--z-ink); }
     & > .btn::after { inset: 0; }
   }
 }
@@ -2715,12 +2736,13 @@
       min-height: var(--z-action-h); display: flex; align-items: center; overflow-wrap: anywhere;
     }
   }
-  & .ga-looks h3[tabindex] {
+  & .ga-looks h3[tabindex], & :is(.ga-ed-list, .so-grid) :is(button,input,select) {
     /* With no sticky bar, the editor's usual 8.5rem offset can put an
        enlarged heading behind the footer on a short phone. */
-    scroll-margin-block-start: .5rem;
+    scroll-margin-block: .5rem;
     @media (min-height: 34rem) { scroll-margin-block-start: 4.8rem; }
   }
+  & .ga-ed-list .ga-ed > button.pic { scroll-margin-block-end: min(5rem, 24dvh); }
   & .ga-looks h3:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: .18rem; }
   /* The largest collection has over 180 cars. Reserve its grid rows before
      laying out distant previews. Keep the same 14rem minimum and 1rem gap

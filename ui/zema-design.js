@@ -1916,7 +1916,8 @@
       // The photo button's hit area includes its caption. Keyboard focus
       // must expose both, even when a pending bar sits over the list.
       const picture = target.matches('.vehicles li > .pic-btn:focus-visible, .weapons:not(.guns) li > .pic-btn:focus-visible');
-      if (picture || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
+      const delivery = target.matches('.ga-eds [data-act="ga-ed"], .ga-eds [data-act="ga-ed-undo"]');
+      if (picture || delivery || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
         requestAnimationFrame(() => {
           if (document.activeElement !== target) return;
           const item = picture ? target.parentElement : target;

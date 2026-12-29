@@ -7,6 +7,21 @@ module.exports = async function checkVehicles(page) {
   const sub = key => page.locator('.z-tab[data-z-sub="' + key + '"]');
   const view = key => page.locator('#ga-stage [data-act="ga-view"][data-value="' + key + '"]');
   const previous = page.viewportSize();
+  async function shortPhone(check) {
+    const root = page.locator('html'), size = await root.getAttribute('data-text-size');
+    const screen = page.viewportSize();
+    try {
+      await page.setViewportSize({width:320, height:488});
+      await root.evaluate(el => el.dataset.textSize = '200');
+      await check();
+    } finally {
+      await root.evaluate((el, old) => {
+        if (old == null) el.removeAttribute('data-text-size');
+        else el.dataset.textSize = old;
+      }, size);
+      await page.setViewportSize(screen);
+    }
+  }
   const reduced = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   assert.equal(await page.locator('.z-stage .z-vehicle').evaluate(el => getComputedStyle(el).mixBlendMode),
     'normal', 'The pink fallback must not tint the vehicle paint');
@@ -85,10 +100,24 @@ module.exports = async function checkVehicles(page) {
   await page.setViewportSize(previous);
   const preview = page.locator('#ga-models .ga-card .pic-btn').first();
   if (await preview.count()) {
-    await preview.press('Enter');
-    await page.waitForSelector('dialog.lightbox[open]');
-    await page.keyboard.press('Escape');
-    await page.waitForSelector('#ga-models .pic-btn:focus');
+    await shortPhone(async () => {
+      await preview.press('Enter');
+      const dialog = page.locator('dialog.lightbox[open]');
+      await dialog.waitFor();
+      const visible = await dialog.evaluate(async el => {
+        const img = el.querySelector('img');
+        await img.decode();
+        await Promise.all(el.getAnimations().map(anim => anim.finished));
+        const box = el.getBoundingClientRect(), art = img.getBoundingClientRect();
+        const close = el.querySelector('[data-act="lightbox-close"]'), b = close.getBoundingClientRect();
+        return document.activeElement === close && b.top >= box.top - 1 && b.bottom <= box.bottom + 1 &&
+          art.height >= 96 && art.top >= box.top - 1 && art.bottom <= box.bottom + 1 &&
+          el.scrollWidth <= el.clientWidth + 1;
+      });
+      assert(visible, 'Show the photo and focused Close button together on a short phone at 200% text');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#ga-models .pic-btn:focus');
+    });
   }
   await view('list').press('Enter');
   await page.waitForSelector('#ga-models .ga-list .ga-mrow');
@@ -115,6 +144,23 @@ module.exports = async function checkVehicles(page) {
     });
     assert(reached, 'Jump to the visible heading and move keyboard focus with it');
   }
+  await shortPhone(async () => {
+    const delivered = page.locator('.ga-eds [data-act="ga-ed"][data-value="donor"]:enabled').first();
+    if (!await delivered.count()) return;
+    const model = await delivered.getAttribute('data-id');
+    await delivered.press('Enter');
+    const undo = page.locator('.ga-eds [data-act="ga-ed-undo"]:focus');
+    await undo.waitFor();
+    const visible = await undo.evaluate(async el => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const b = el.getBoundingClientRect();
+      return document.documentElement.scrollWidth <= innerWidth + 1 &&
+        [b.top + 3, b.bottom - 3].every(y => el.contains(document.elementFromPoint(b.x + b.width / 2, y)));
+    });
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('.ga-eds [data-act="ga-ed"]:focus').getAttribute('data-id'), model);
+    assert(visible, 'Keep the focused Undo above the pending bar and fit the plate fields');
+  });
   // A search covers all five lists. Clearing it should reveal the same
   // previews, including their disabled state and any picked configurations.
   const standoutQuery = page.locator('#ga-standout-query');
