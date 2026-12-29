@@ -265,6 +265,7 @@ async function phoneEditor(page, zema) {
   await actionable(back);
   assert(!await tab.isVisible(), 'A Wardrobe tab is visible behind the phone editor');
   assert(!await preview.isVisible(), 'The preview switch is visible behind the phone editor');
+  if (zema) await phoneActions(page, full);
   await back.click();
   await focused(reopen);
   await actionable(reopen);
@@ -275,6 +276,38 @@ async function phoneEditor(page, zema) {
   await focused(reopen);
   await actionable(tab);
   if (zema) await browseFilters(page);
+}
+
+// A centred icon can be clickable while the word below it is split into
+// individual letters, or a later row of actions has fallen off the screen.
+async function phoneActions(page, full) {
+  const size = page.viewportSize(), root = page.locator('html');
+  const scale = await root.getAttribute('data-text-size');
+  const setSize = value => root.evaluate((el, size) => {
+    if (size == null) el.removeAttribute('data-text-size');
+    else el.setAttribute('data-text-size', size);
+  }, value);
+  try {
+    await page.setViewportSize({width:320, height:640});
+    for (const zoom of [null, '200']) {
+      await setSize(zoom);
+      const buttons = full.locator('.wdx-tab, .wdx-who-b');
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await buttons.count(), 7);
+      const failures = await buttons.evaluateAll(items => items.filter(btn => {
+        const r = btn.getBoundingClientRect(), label = btn.querySelector('span:not(.wdx-tube,.wdx-tab-n)');
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return r.width < 44 || r.height < 44 || r.left < -1 || r.right > innerWidth + 1 ||
+          r.bottom > innerHeight + 1 || !btn.contains(hit) || text.getClientRects().length > 1;
+      }).map(btn => btn.textContent.trim()));
+      assert.deepEqual(failures, [], 'Phone editor labels and actions at ' + (zoom || 100) + '%');
+    }
+  } finally {
+    await setSize(scale);
+    await page.setViewportSize(size);
+  }
 }
 
 // Browse has its own scrolling category list. Rebuilding the filter counts

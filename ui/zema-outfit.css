@@ -217,9 +217,39 @@
     & .wdx-bar-end { gap: 0; }
   }
 }
-:root[data-z-outfit] .wdx-shell .wdx-tab {
-  font: 645 .96rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
-  min-width: 0; overflow-wrap: anywhere; border-radius: 0;
+/* Available room depends on text size as well as the window width. Keep
+   names with their portraits until the pair would squeeze the history keys. */
+:root[data-z-outfit] .wdx-root .wdx-shell[data-wdx-layout=phone] {
+  & .wdx-bar { container: wdx-people / inline-size; min-block-size: 44px; }
+  & .wdx-who-b { min-inline-size: 44px; min-block-size: 44px; white-space: nowrap; justify-content: center; }
+  & .wdx-tabs { container: wdx-actions / inline-size; display: flex; flex-wrap: wrap; gap: 4px; }
+  &[data-wdx-full=true] {
+    gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    & .wdx-grip { margin-block-end: -6px; }
+    & .wdx-foot { padding: 5px; }
+  }
+  /* Let complete actions move to the next line, never part of a word. */
+  & .wdx-tab {
+    font: 645 .9rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
+    flex: 1 0 auto; min-inline-size: 44px; padding-inline: 4px; white-space: nowrap; border-radius: 0;
+  }
+}
+/* At high text sizes the names matter more than a second row of icons.
+   Keep the count with Wearing and every action in reach above the safe area. */
+@container wdx-actions (max-width: 17rem) {
+  :root[data-z-outfit] .wdx-root .wdx-shell[data-wdx-layout=phone] .wdx-tab {
+    display: flex; align-items: center; justify-content: center; min-block-size: 44px;
+    padding: 3px 4px; font-size: .84rem;
+    & .icon { display: none; }
+    & .wdx-tab-n:not(:empty) { position: static; min-inline-size: 1em; padding-inline: .2em; line-height: 1.15; }
+  }
+}
+@container wdx-people (max-width: calc(12rem + 176px)) {
+  :root[data-z-outfit] .wdx-root .wdx-shell[data-wdx-layout=phone] .wdx-who-b {
+    padding: 0 2px;
+    & .wdx-tube { inline-size: min(1.8rem, 38px); block-size: min(1.8rem, 38px); }
+    & > span:last-child { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
 }
 :root[data-z-outfit] .wdx-shell .wdx-tab[aria-pressed=true] {
   color: var(--sg-bg); background: var(--sg-text-1);
