@@ -106,13 +106,46 @@
     & button { min-block-size: 44px; }
     & [aria-disabled=true] { opacity: .65; cursor: progress; }
   }
-  & [data-wdx-layout=grid] .wdx-tile-name {
-    line-height: max(17px, 1.1rem); block-size: max(34px, 2.2rem);
+  & :is(.wdx-br-views, .wdx-br-view) { border-radius: 0; box-shadow: none; }
+  & .wdx-br-view[aria-pressed=true] { color: var(--z-ink); background: var(--z-selected); box-shadow: none; }
+  /* The virtual grid reserves a square, two caption lines and five
+     extra pixels. Use that space for one continuous picture and title. */
+  & .wdx-tile-b, & .wdx-tile-pic { border-radius: 0; }
+  & .wdx-tile-b .wdx-tile-pic {
+    translate: none; box-shadow: none;
+    background: radial-gradient(ellipse at 50% 34%, color-mix(in srgb, var(--wdx-tint, #947b95) 26%, #817389), #342a44 96%);
+  }
+  & [data-wdx-layout=grid] {
+    & .wdx-tile-b { gap: 0; background: var(--z-deep); }
+    & .wdx-tile-txt {
+      padding: 3px 5px 2px; background: var(--z-panel);
+      block-size: max(39px, 2.2rem + 5px); justify-content: center;
+    }
+    & .wdx-tile-name {
+      font: 625 1rem/max(17px, 1.1rem) 'Archivo SG', sans-serif; font-stretch: 65%;
+      block-size: auto; max-block-size: max(34px, 2.2rem); text-transform: uppercase;
+    }
+    & .wdx-tile-pills { inset-block-end: max(45px, 2.2rem + 11px); }
+    & .wdx-tile-b::before {
+      content: ""; position: absolute; inset: 0; z-index: 3;
+      border: 2px solid transparent; pointer-events: none;
+    }
+    & .wdx-is-worn .wdx-tile-b::before { border-color: var(--sg-text-accent); }
+    & .wdx-is-preview .wdx-tile-b::before, & .wdx-tile-b:focus-visible::before { border-color: var(--sg-text-1); }
+    @media (hover: hover) {
+      & .wdx-tile-b:hover::before { border-color: var(--sg-text-1); }
+      @media (prefers-reduced-motion: no-preference) {
+        & .wdx-tile-b::before { transition: border-color .12s var(--z-motion); }
+      }
+    }
   }
   /* At high text sizes the old enlarged favourite target covered the
      middle of the garment. Keep the corner and the picture independent. */
   & [data-wdx-layout=grid] .wdx-tile-fav {
     inset-block-start: 0; inset-inline-end: 0; inline-size: 44px; block-size: 44px;
+    background: radial-gradient(circle, rgb(22 18 36 / .78) 14px, transparent 15px);
+    box-shadow: none;
+    @media (hover: none) { display: grid; opacity: 1; transform: none; }
     &::after { content: none; }
     & .icon { inline-size: min(1rem, 24px); block-size: min(1rem, 24px); }
   }
@@ -158,13 +191,11 @@
       font: 645 1rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
     }
     & .wdx-br-tools > :is(.wdx-br-chip, .wdx-br-views) { flex: auto; justify-content: center; }
-    & .wdx-br-views { border-radius: 0; }
-    & .wdx-br-view { flex: auto; border-radius: 0; }
+    & .wdx-br-view { flex: auto; }
     & .wdx-br-count {
       flex: 1 0 auto; font: 600 .95rem/1.1 'Archivo SG', sans-serif;
       font-stretch: 65%; text-transform: uppercase; font-variant-numeric: tabular-nums;
     }
-    & .wdx-br-view[aria-pressed=true] { color: var(--z-ink); background: var(--z-selected); }
     & .wdx-br-tools :is(.wdx-br-view, .wdx-br-chip):focus-visible { outline-offset: -2px; }
     & .wdx-br-scroll { min-block-size: 130px; margin-inline: 0; }
     & .wdx-br-body { overflow-x: hidden; }
@@ -521,10 +552,14 @@
 @media (max-height: 570px) {
   :root[data-z-outfit] .wdx-shell[data-wdx-full=true][data-wdx-layout=phone]:not([data-wdx-photo=true],[data-wdx-quick=true]) {
     --wdx-sheet-h: 25dvh;
-    grid-template-rows: auto minmax(min(88px, 24dvh), 1fr) auto minmax(min(48px, 12dvh), var(--wdx-sheet-drag, var(--wdx-sheet-h))) auto;
+    grid-template-rows: auto minmax(min(100px, 30dvh), 1fr) auto minmax(min(48px, 12dvh), var(--wdx-sheet-drag, var(--wdx-sheet-h))) auto;
     &[data-wdx-sheet=peek] { --wdx-sheet-h: 14dvh; }
     &[data-wdx-sheet=full] { --wdx-sheet-h: 48dvh; }
     & .wdx-grip:focus-visible { outline-offset: -2px; }
+    & .wdx-foot { padding-block: 0; }
+    & .wdx-tab { min-block-size: 44px; padding-block: 2px; }
+    & .wdx-tab .icon { display: none; }
+    & .wdx-tab-n:not(:empty) { position: static; min-inline-size: 1em; padding-inline: .2em; }
   }
 }
 /* The existing drawer, camera, full screen and photo modes have their own
@@ -807,6 +842,24 @@
       position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
     }
     & .wdx-cams-sep { margin-inline: 3px; }
+  }
+}
+/* On the shortest stages the normal dock covers the character. Keep the
+   four view adjustments at the end and presets under the lighting tools. */
+@container wdx-booth (min-height: 100px) and (max-height: 180px) {
+  :root[data-z-outfit][data-z-medium] .wdx-root .wdx-view:not(:has(.wdx-msg:not([hidden]))) {
+    & .wdx-cams:not(:has(.wdx-cam-pop:not([hidden]))) {
+      inset-block: 0; align-items: center;
+      & .wdx-cams-tools {
+        display: grid; grid-template-columns: repeat(2, 44px);
+        padding: 1px; backdrop-filter: none; background: rgb(18 15 28 / .78);
+      }
+      & .wdx-cams-sep { display: none; }
+      & .wdx-cam-m {
+        position: absolute; inset-block-end: 2px; inset-inline-start: 4px;
+        background: rgb(18 15 28 / .78);
+      }
+    }
   }
 }
 /* A landscape preview may be shorter than two buttons. Open alongside
