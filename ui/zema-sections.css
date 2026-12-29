@@ -529,8 +529,11 @@
   }
 }
 
-:root[data-z-view] .z-options .z-guide { display: none; }
+:root[data-z-view] .z-options :is(.z-guide, .z-vehicle-search) { display: none; }
 :root[data-z-view=garage][data-z-medium]:not([data-z-mode]) {
+  & .z-options .z-vehicle-search { display: inline-flex; }
+  & .z-options:has(> .z-vehicle-search) > button { padding-inline: .5rem; }
+  & #ga-main .finder { scroll-margin-block-start: .65rem; }
   & .z-options .z-guide { display: inline-flex; gap: .55rem; }
   & .z-options .z-guide::after {
     content: ""; width: .44rem; height: .44rem;

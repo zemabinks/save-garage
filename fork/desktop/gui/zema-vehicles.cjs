@@ -31,9 +31,21 @@ module.exports = async function checkVehicles(page) {
   if (list) await view('grid').click();
   const tile = page.locator('#ga-models .ga-grid > .ga-card').first();
   await tile.waitFor();
+  const search = page.locator('#ga-q');
+  const jump = page.locator('.z-head .z-vehicle-search');
   for (const size of [{width: 1440, height: 900}, {width: 740, height: 550}, {width: 360, height: 600}]) {
     await page.setViewportSize(size);
     await page.mouse.move(1, 1);
+    if (size.width === 360) {
+      await sub('add').focus();
+      await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
+      assert(await jump.isVisible(), 'Vehicle search is reachable above the compact introduction');
+      const location = await jump.boundingBox();
+      assert(location.y >= 0 && location.y + location.height < size.height, 'Shortcut starts in view');
+      await jump.press('Enter');
+      assert(await search.evaluate(el => document.activeElement === el && el.getBoundingClientRect().top >= 0
+        && el.getBoundingClientRect().bottom < innerHeight / 2), 'Jump to the live vehicle filter with room for results');
+    }
     await tile.scrollIntoViewIfNeeded();
     const visible = await sub('add').evaluate(async el => {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -68,6 +80,7 @@ module.exports = async function checkVehicles(page) {
   await page.waitForSelector('#ga-models .ga-list .ga-mrow');
   if (!list) await view('grid').press('Enter');
   await sub('special').press('Enter');
+  assert.equal(await jump.count(), 0, 'Vehicle search leaves with Add a car');
   const sections = page.locator('#ga-stage > :is(.ga-eds, .ga-standouts, .ga-specials)');
   const links = page.locator('.z-garage-index a');
   const count = await sections.count();

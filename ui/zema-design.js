@@ -833,6 +833,19 @@
     more.id = 'z-all-controls';
     more.setAttribute('aria-pressed', String(fullTab === c.tab));
     tools.append(save, more);
+    // On compact screens the vehicle classes and safety notes can put the
+    // search field several screens away. Keep a single live filter and query.
+    if (c.tab === 'garage' && !c.studio && $('#ga-stage #ga-q', panel)) {
+      const jump = action(tr('Search vehicles'), 'z-vehicle-search');
+      jump.setAttribute('aria-controls', 'ga-q');
+      jump.addEventListener('click', () => {
+        const field = $('#ga-stage #ga-q', panel);
+        if (!field) return;
+        field.focus({preventScroll: true});
+        (field.closest('.finder') || field).scrollIntoView({block: 'start', behavior: 'instant'});
+      });
+      tools.append(jump);
+    }
     // On a phone the generic introduction and step list can fill a whole
     // screen before the first choice. Keep the specific instructions,
     // limits and Experimental warning in place, with the full guide nearby.
