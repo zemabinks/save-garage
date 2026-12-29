@@ -466,7 +466,7 @@
   }
   & :is(.ga-bulk-d, .ga-up-bar) { background: transparent; border: 0; border-block-end: 1px solid var(--z-line); }
   & .ga-bulk-d .ga-bulk { padding-inline: 0; gap: 1rem; }
-  & :is(.ga-bulk-d > summary, .ga-own > .btn[aria-haspopup=dialog], .ga3-free-btn) {
+  & :is(.ga-bulk-d > summary, .ga-own > .btn[aria-haspopup=dialog]) {
     min-width: 0; max-width: 100%; min-height: var(--z-menu-row); height: auto;
     white-space: normal; overflow-wrap: anywhere; text-align: start;
     border-radius: 0; padding: .6rem 1rem; background: var(--z-panel);
@@ -684,7 +684,7 @@
     transform: none; transition: none;
     border-block-end: 1px solid var(--z-line);
     &:is(.on, .is-sel) { border-block-end: .18rem solid var(--sg-text-projected); }
-    &:focus-within { outline: 2px solid var(--sg-focus); outline-offset: 3px; }
+    &:focus-within:not(:has(.nm:focus)) { outline: 2px solid var(--sg-focus); outline-offset: 3px; }
   }
   & .ga-card-media {
     width: 100%; aspect-ratio: 16 / 10; background: transparent;
@@ -704,13 +704,18 @@
     background: linear-gradient(transparent, var(--z-rail-bg) 1.8rem, transparent 6.5rem);
     text-shadow: 0 1px 3px var(--z-ink);
     & > .nm { font-size: clamp(1.33rem, 1.54vw, 1.8rem); line-height: 1.06; }
+    & > .nm:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: .15rem; }
+    & .ga-card-tags .wd-tag {
+      min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+      border-radius: 0; padding: .18rem .45rem; line-height: 1.25;
+    }
     & > .sub { font-size: .9rem; color: var(--sg-text-2); }
   }
   & .ga-card-foot {
     gap: .3rem; padding: 0; align-items: stretch;
     background: transparent; border-block-start: 0;
     & > :is(.btn, .wd-3d-link) {
-      border: 0; border-radius: 0; min-height: 2.45rem; min-width: 2.5rem;
+      border: 0; border-radius: 0; min-height: max(44px, 2.45rem); min-width: max(44px, 2.5rem);
       color: var(--sg-text-1); background: transparent; box-shadow: none;
       & + * { border-inline-start: 1px solid var(--z-line); }
       &:enabled:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
@@ -774,16 +779,6 @@
   & .ga-ed-act {
     align-content: start; gap: 0; padding: 0; margin-block-start: auto;
     background: none;
-    /* A delivered car adds the full plate editor inside this column.
-       Keep the plate in one piece and let the label take its own line. */
-    & .ga-pplate { grid-template-columns: minmax(0, 1fr); width: 100%; }
-    & .ga-plate-x { flex-wrap: wrap; }
-    & .ga-plate-x input { max-width: 100%; }
-    @container z-editions (max-width: 11rem) {
-      & .ga-plate-in { gap: .12rem; }
-      & .ga-plate-in input { width: 3rem; padding-inline: .18rem; }
-      & .ga-plate-in input.is-long { width: 4.35rem; }
-    }
     & > :is(.note, .wd-tag, .ga3-problem) { margin: .5rem .68rem; }
     & > .btn {
       flex: 1 1 100%; min-height: var(--z-action-h); font-size: var(--z-action-type);
@@ -797,6 +792,19 @@
   }
 }
 
+/* Both staged and delivered cars have an eight-position plate field. Keep
+   the halves together when its label needs a line of its own. */
+:root[data-z-view=garage] #panel #ga-stage :is(.ga-ed-act, .ga-pick-ctl) .ga-pplate {
+  container: z-plate / inline-size;
+  grid-template-columns: minmax(0, 1fr); width: 100%;
+  & .ga-plate-x { flex-wrap: wrap; }
+  & .ga-plate-x input { max-width: 100%; }
+  @container z-plate (max-width: 11rem) {
+    & .ga-plate-in { gap: .12rem; }
+    & .ga-plate-in input { width: 3rem; padding-inline: .18rem; }
+    & .ga-plate-in input.is-long { width: 4.35rem; }
+  }
+}
 :root[data-z-view=garage] #panel .ga-plate > .ga-plate-err:not([hidden]) {
   grid-column: 1 / -1; flex-basis: 100%; padding: .42rem .55rem;
   background: var(--z-rail-bg); border-inline-start: .2rem solid currentColor;
@@ -945,6 +953,30 @@
     & img { mask-image: linear-gradient(var(--z-menu-axis), #000 70%, transparent); }
   }
 }
+:root[data-z-view=garage] #ga-stage .z-standout-notice {
+  padding: .6rem .8rem; margin-block: .4rem; overflow-wrap: anywhere;
+  background: var(--z-panel); border-inline-start: .2rem solid var(--sg-lagoon);
+}
+:root[data-z-view=garage] #ga-mine-body :is(.ga-gsec-title, .ga-vcard-body) .ga-flag {
+  max-width: 100%; padding-inline: .35rem; white-space: normal; overflow-wrap: anywhere;
+  background: transparent; border: 0; border-radius: 0;
+}
+:root[data-z-view=garage] #ga-mine-body .ga3-frees {
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: .15rem 1rem;
+  & .ga3-free-btn {
+    gap: .15rem .5rem; min-height: max(44px, 3.25rem); padding: .48rem .6rem;
+    min-width: 0; max-width: 100%; height: auto; border-radius: 0;
+    white-space: normal; overflow-wrap: anywhere; text-align: start;
+    scroll-margin-block: .22rem; background: var(--z-panel);
+  }
+  & .ga3-free-ic { width: 1.4rem; height: 1.4rem; background: none; color: var(--sg-text-accent); }
+  & .ga3-free-t { font: 520 1rem/1.2 var(--sg-font-text); }
+  & .ga3-free-btn:enabled:is(:hover, :focus-visible, [aria-pressed=true]) {
+    background: var(--z-menu-hilite); color: var(--z-ink);
+    & :is(.ga3-free-t, .ga-spot-badge, .ga3-free-ic) { color: inherit; background: none; }
+  }
+}
 :root[data-z-view=garage] #panel:not([data-z-narrow]) #ga-mine-body {
   & .ga-gsec {
     border: 0; background: transparent; border-radius: 0; box-shadow: none;
@@ -1027,13 +1059,22 @@
   outline: 2px solid var(--sg-focus); outline-offset: -2px;
 }
 :root[data-z-view="garage"] #ga-stage .ga-picks {
-  min-width: 0; margin-bottom: 0;
+  min-width: 0; margin-bottom: 0; container: z-staged / inline-size;
   & > li { grid-template-columns: clamp(5rem, 15vw, 11rem) minmax(0, 1fr); align-items: center; padding: .9rem .35rem; gap: .7rem 1rem; }
   & > li > .ga-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
   & > li > .ga-pick-nm { gap: .16rem; }
   & .ga-pick-ctl { grid-column: 1 / -1; min-width: 0; justify-content: flex-start; }
   & .ga-pick-ctl .ga-sel { flex: 1 1 14rem; min-width: 0; }
-  & .ga-pick-nm .nm { font-size: var(--z-menu-size); }
+  & .ga-pick-nm .nm { font: 680 1.28rem/1.1 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase; }
+  @container z-staged (max-width: 15rem) {
+    & > li { grid-template-columns: minmax(0, 1fr); }
+    & > li > .ga-thumb { width: 100%; }
+    & > li > .ga-thumb img { mask-image: linear-gradient(#000 65%, transparent); }
+    & > li > .ga-pick-nm {
+      margin-block-start: -.75rem; background: var(--z-panel); padding: .3rem .45rem;
+      overflow-wrap: anywhere;
+    }
+  }
 }
 
 /* Workbench. Give the preview and parts browser the whole lower row. */

@@ -586,8 +586,9 @@ async function browseFilters(page) {
 }
 
 async function withVehicleModel(start, browser, base) {
-  let release, model;
+  let release, model, variant, failImage;
   const held = new Promise(resolve => { release = resolve; });
+  const imageHeld = new Promise(resolve => { failImage = resolve; });
   const assets = new URL('/standout-test/', base);
   const {page, enter, finish} = await start(browser, base, true, false, async pg => {
     await pg.route(new URL('/api/models3d', base).href, async route => {
@@ -595,23 +596,42 @@ async function withVehicleModel(start, browser, base) {
       await route.fulfill({json:{assets:{base:assets.href}}});
     });
     await pg.route(new URL('manifest.json', assets).href, route =>
-      route.fulfill({json:{vehicles:{[model]:{file:'preview.glb'}}}}));
+      route.fulfill({json:{format:'save-garage-web3d/1', vehicles:{[model]:{file:'preview.glb'}}}}));
+    await pg.route(new URL('thumbs/manifest.json', assets).href, route => route.fulfill({json:{}}));
+    await pg.route(new URL('carpics/manifest.json', assets).href, route =>
+      route.fulfill({json:{format:'save-garage-carpics/1', set:'v1', standouts:{[variant]:model+'/s00000001'}}}));
+    await pg.route(new URL('carpics/v1/', assets).href + '**', async route => {
+      await imageHeld;
+      await route.abort();
+    });
   });
   try {
     await page.evaluate(() => sessionStorage.setItem('mm-hq-ask', '0'));
     await enter('garage');
     await page.locator('#z-ga-tab-special').press('Enter');
     const stage = page.locator('#ga-stage');
-    const card = stage.locator('#ga-standout-cards [data-ga-standout-card]').first();
-    model = await card.evaluate(el => el.dataset.gaStandoutCard.split(':')[0]);
+    variant = await stage.locator('#ga-standout-cards [data-ga-standout-card]:has(img[src^="art/vehicles/"])')
+      .first().getAttribute('data-ga-standout-card');
+    const card = stage.locator('[data-ga-standout-card="' + variant + '"]');
+    const source = card.locator('[data-ga-photo]');
+    assert.equal(await source.textContent(), 'Base model photo');
+    model = variant.split(':')[0];
     assert.match(model, /^[0-9a-f]{8}$/);
     const preview = card.locator('[data-act=m3d]');
     assert.equal(await preview.count(), 0);
     await delayedCatalogue(stage, release);
     assert.equal(await preview.getAttribute('data-key'), model, 'A real catalogue update enables the 3D preview');
+    assert.equal(await source.textContent(), '3D preview');
+    const image = card.locator('[data-act=art-preview]');
+    await image.focus();
+    failImage();
+    await card.locator('img[src^="art/vehicles/"]').waitFor();
+    await focused(image);
+    assert.equal(await source.textContent(), 'Base model photo', 'Caption follows the fallback image');
     await finish();
   } finally {
     release();
+    failImage();
     if (!page.isClosed()) await page.context().close();
   }
 }

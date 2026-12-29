@@ -1641,6 +1641,29 @@
     return true;
   }
 
+  function standoutNotice(garage, message) {
+    const tools = garage?.closest('.so-tools');
+    if (!enabled() || !tools) return false;
+    const note = make('p', 'z-standout-notice');
+    note.setAttribute('role', 'status');
+    tools.before(note);
+    note.textContent = message;
+    garage.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    return true;
+  }
+  // Undo on a parked vehicle should never arm Undo on a different one.
+  function restoreGarageSpot(id) {
+    if (!enabled()) return false;
+    const slot = document.getElementById(id);
+    // The parking spot moved from a vehicle row to its garage's Free spots
+    // group. Reveal that group before focusing the original spot.
+    if (slot) board?.reveal(slot);
+    const target = $('.ga3-free-btn:enabled', slot) || slot;
+    if (!target?.getClientRects().length) return false;
+    target.focus({preventScroll: true});
+    target.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+    return document.activeElement === target;
+  }
   // Return to the group just left, including nested read-only arrays.
   function revealSaveField(section, path) {
     if (!enabled() || !section) return;
@@ -2035,10 +2058,25 @@
         $('.gtr-veh.is-on' + attr('guid', previous.dataset.guid), main);
     } else if (act?.startsWith('ga-tr-') && previous.dataset.slot != null) {
       selector = document.getElementById('tr-slot-' + previous.dataset.guid + '-' + previous.dataset.slot);
+    } else if (act === 'ga-standout-add') {
+      // Filling the last spot disables Add. Keep the keyboard in this
+      // exact configuration even when another car shares its model.
+      const card = $(attr('ga-standout-card', id), main);
+      const name = $('.ga-card-body > .nm', card), picked = $('.ga-tag--picked', card);
+      if (name && picked) {
+        picked.id = 'z-picked-status';
+        name.tabIndex = -1;
+        name.setAttribute('aria-describedby', picked.id);
+        name.addEventListener('blur', () => {
+          name.removeAttribute('tabindex');
+          name.removeAttribute('aria-describedby');
+          picked.removeAttribute('id');
+        }, {once: true});
+        selector = name;
+      } else selector = '#ga-standout-query';
     } else if (act === 'ga-remove') {
-      const spot = previous.closest('[id^="ga-s-"]');
-      const free = spot && document.getElementById(spot.id)?.querySelector('[data-act="ga-here"]');
-      selector = free?.getClientRects().length ? free : '[data-ga-q], #z-ga-tab-mine';
+      if (previous.closest('[id^="ga-s-"]')) return; // restoreGarageSpot after the draft bar updates
+      selector = '[data-ga-q], #z-ga-tab-mine';
     } else if (act === 'comp-add') {
       selector = '[data-act="comp-undo"]' + attr('feature', value && value !== 'all' ? feature + ':' + value : feature);
     } else if (act === 'comp-undo') {
@@ -2066,7 +2104,6 @@
       'ic-editor': '#z-wd-tab-editor',
       'ga-owner-reset': attr('ga-owner', previous.dataset.key),
       'ga-drive-reset': attr('ga-drive', previous.dataset.key),
-      'ga-standout-add': '#ga-standout-query',
       'wd-all': '.wd-tools [data-act="wd-none"]:enabled',
       'wd-none': $('.wd-tools [data-act="wd-all"]:enabled') || '[data-wd-q]',
       'wd-clear-all': '[data-act="wd-everything"]',
@@ -2089,14 +2126,14 @@
     const target = typeof selector === 'string' ? all(selector, main).find(el =>
       !el.matches(':disabled') && el.getClientRects().length) : selector;
     target?.focus({preventScroll: true});
-    // The first wardrobe pick mounts the draft bar after the list redraw.
-    // Wait for its scroll padding before bringing Undo into view.
-    if (act === 'ic-add' && target) {
+    // Let the first pick mount the draft bar and update scroll padding
+    // before bringing the vehicle or wardrobe edit into view.
+    if ((act === 'ic-add' || act === 'ga-standout-add') && target) {
       queueMicrotask(() => {
         if (document.activeElement === target) target.scrollIntoView({block: 'nearest', inline: 'nearest'});
       });
     } else target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
   window.SGZema = {connect, draw, refresh, revealStudioTab, keepPresetFields, presetFeedback, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
-    arrive, modelsChanged: () => board?.modelsChanged(), presentationFold: e => foldState.has(e)};
+    arrive, standoutNotice, restoreGarageSpot, modelsChanged: () => board?.modelsChanged(), presentationFold: e => foldState.has(e)};
 })();

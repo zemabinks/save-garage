@@ -308,4 +308,24 @@ module.exports = async function checkVehicles(page) {
   await page.waitForSelector('#ga-stage[aria-labelledby="ga-tab-mine"]', {state:'attached'});
   assert.equal(await links.count(), 0, 'Shortcuts leave with the catalogue');
   assert.equal(await page.locator('.z-standout-nav').count(), 0);
+  await shortPhone(async () => {
+    const free = page.locator('#ga-mine-body .ga3-free-btn:enabled').first();
+    if (!await free.count()) return;
+    const group = await free.evaluate(el => el.closest('.ga3-frees').firstElementChild.id);
+    const picker = page.locator('.z-compact');
+    await picker.selectOption('free-' + group);
+    await free.focus();
+    assert(await free.locator('.ga3-free-t').evaluate(el =>
+      el.offsetWidth >= 82 && el.offsetHeight < 130), 'Free spot label fits at 200% text');
+    const spot = await free.evaluate(el => el.closest('li').id);
+    await free.press('Enter');
+    await page.waitForSelector('#ga-target');
+    await page.locator('#ga-models [data-act="ga-add"]:enabled:not([data-police])').first().press('Enter');
+    await sub('mine').press('Enter');
+    await picker.selectOption(spot);
+    await page.locator('#' + spot + ' [data-act="ga-remove"]').press('Enter');
+    const restored = page.locator('#' + spot + ' .ga3-free-btn:focus');
+    assert(await restored.isVisible(), 'Undo returns to the freed parking spot');
+    assert.match(await picker.inputValue(), /^free-/);
+  });
 };

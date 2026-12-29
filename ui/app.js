@@ -17660,6 +17660,7 @@
     if (!img?.isConnected || !img.matches?.('img[data-ga-fallback]')) return;
     const button = img.closest('button[data-act="art-preview"]');
     const alt = img.dataset.gaFallback;
+    const caption = button?.closest('[data-ga-standout-card]')?.querySelector('[data-ga-photo]');
     if (img.hasAttribute('srcset') && img.currentSrc !== img.src) {
       img.removeAttribute('srcset');
       if (button) button.dataset.src = img.src;
@@ -17667,8 +17668,10 @@
       img.dataset.gaFallback = '';
       img.removeAttribute('srcset');
       img.src = 'art/vehicles/' + alt;
+      if (caption) caption.textContent = T('Base model photo');
       if (button) { button.dataset.src = img.getAttribute('src'); button.classList.remove('is-render'); }
     } else {
+      if (caption) caption.textContent = T('No photo yet');
       const icon = document.createElement('span');
       icon.className = img.classList.contains('ge-card-pic') ? 'ge-card-pic is-fallback' : 'is-fallback';
       icon.setAttribute('aria-hidden', 'true');
@@ -20971,11 +20974,17 @@
   // one card: a standout (its photo) or a game configuration look (the game's configuration in 3D: its config number)
   function gaStandoutCard(X, id, v, picked, can) {
     const m = X.byId.get(v.model);
+    // A variant without its own PS5 photo may show a render or the
+    // ordinary model instead. Make clear which one is being previewed.
+    const plain = !v.look && !v.game && !v.called && !v.mission;
+    const caption = plain && !v.image && typeof document !== 'undefined' && document.documentElement.dataset.design === 'zema'
+      ? gaCarKey(m, v) ? '3D preview' : gaArt(m) ? 'Base model photo' : 'No photo yet'
+      : '';
     const tags = v.look ? '<span class="wd-tag ga-tag--exp">Experimental</span><span class="wd-tag">Game look</span>'
       : v.game ? '<span class="wd-tag ga-tag--exp">Experimental</span><span class="wd-tag">Not tested yet</span>'
       : v.called ? '<span class="wd-tag ga-tag--exp">Experimental</span><span class="wd-tag">Not tested on a PS5</span><span class="wd-tag">Called with ScooterBrothers</span>'
       : v.mission ? '<span class="wd-tag ga-tag--exp">Experimental</span><span class="wd-tag">Not tested on a PS5</span><span class="wd-tag">Mission version</span>'
-      : `<span class="wd-tag ga-tag--exp">Experimental</span>${v.image ? '' : '<span class="wd-tag">No photo yet</span>'}`;
+      : `<span class="wd-tag ga-tag--exp">Experimental</span>${v.image ? '' : caption ? `<span class="wd-tag" data-ga-photo>${caption}</span>` : '<span class="wd-tag">No photo yet</span>'}`;
     // GAME VARIANTS (1.54.0): what a look has, and a car that clips through its garage door (Bret's Rebel, #170); 1.55.0:
     // an aircraft standout's call warnings, and how many of a mission version's parts are left out; 1.56.0 (#201): a
     // plain standout whose signature look is a mission-only modkit the game can't put on an owned car (read() note)
@@ -20989,7 +20998,7 @@
     // The same vehicle can appear in many configurations. A late model
     // list must return focus to this configuration's image or Studio link.
     return `<li class="ga-card${picked ? ' on' : ''}" data-ga-standout-card="${esc(id)}">
-          <div class="ga-card-media">${gaPic(m || {model: v.model}, 'ga-card-pic', v.look || v.game || v.called || v.mission ? null : v)}${picked ? `<div class="ga-card-badges"><span class="wd-tag ga-tag--picked">${esc(`${nf.format(picked)} picked`)}</span></div>` : ''}</div>
+          <div class="ga-card-media">${gaPic(m || {model: v.model}, 'ga-card-pic', plain ? v : null)}${picked ? `<div class="ga-card-badges"><span class="wd-tag ga-tag--picked">${esc(`${nf.format(picked)} picked`)}</span></div>` : ''}</div>
           <div class="ga-card-body"><span class="nm" data-no-i18n>${esc(v.name)}</span>
             <span class="sub"><span>Base model:</span> <span data-no-i18n>${esc(m?.label || m?.name || v.model)}</span>${m ? ` · <span>${esc(gaClass(m.class))}</span>` : ''}</span>
             <div class="ga-card-tags">${tags}</div>${note}</div>
@@ -40421,8 +40430,11 @@
       if (a === 'ga-standout-room') {          // #186: a car picked in a standard garage's spot moves, so a standout fits
         if (!gaStandoutMakeRoom(s.file)) return;
         S.ga.standoutGarage = ''; S.ga.standoutSpot = '';
-        gaRender(); toast(T('Moved a picked car to another free spot. Its old spot is free for a standout now.'), 'ok');
-        $('#ga-standout-garage')?.focus({preventScroll: true});
+        gaRender();
+        const garage = $('#ga-standout-garage');
+        const message = T('Moved a picked car to another free spot. Its old spot is free for a standout now.');
+        if (!window.SGZema?.standoutNotice?.(garage, message)) toast(message, 'ok');
+        garage?.focus({preventScroll: true});
         return;
       }
       if (a === 'ga-standout-add') {           // a Standout Vehicle, into the garage and spot picked above its cards
@@ -40611,9 +40623,11 @@
         ($(`[data-act="ga-replace"][data-spot="${CSS.escape(spot)}"]`) || $(`[data-act="ga-customize"][data-spot="${CSS.escape(spot)}"]`) || $('[data-ga-q]'))?.focus({preventScroll: true});
         return;
       }
-      if (a === 'ga-remove') {                  // the keyboard goes to the next car's Remove, else to the search
+      if (a === 'ga-remove') {                  // Prefer the freed spot in Zema, keep the list position elsewhere.
         const all = $$('[data-act="ga-remove"]'), i = all.indexOf(b);
+        const spot = b.closest('[id^="ga-s-"]')?.id;
         delete g.add[b.dataset.key]; gaTidy(s.file); gaRender();
+        if (spot && window.SGZema?.restoreGarageSpot?.(spot)) return;
         const left = $$('[data-act="ga-remove"]');
         (left[Math.min(i, left.length - 1)] || $('[data-ga-q]'))?.focus({preventScroll: true});
         return;
