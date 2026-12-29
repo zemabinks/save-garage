@@ -143,9 +143,9 @@ export function localQuery(items, p = {}, opts = {}) {
 
 // What fits in view: {cols, tileW, rowH, rows (total), first, last (rows to draw, inclusive), height}. Never more than
 // MAX_TILES tiles: the overscan shrinks first, then the rows drawn.
-export function layout({width = 360, height = 600, scrollTop = 0, count = 0, view = 'grid', text = GRID.text} = {}) {
+export function layout({width = 360, height = 600, scrollTop = 0, count = 0, view = 'grid', text = GRID.text, listRow = LIST.row} = {}) {
   const w = Math.max(160, width);
-  let cols = 1, tileW = w, rowH = LIST.row + LIST.gap;
+  let cols = 1, tileW = w, rowH = listRow + LIST.gap;
   if (view !== 'list') {
     const min = w < 360 ? GRID.minNarrow : GRID.min;
     cols = Math.max(2, Math.floor((w + GRID.gap) / (min + GRID.gap)));
@@ -487,29 +487,46 @@ export function create(ctx = {}) {
   function chip({attr, val, label, count, on, ic = '', dim = false, title = '', off = false}) {
     return `<button type="button" class="wdx-br-chip${on ? ' wdx-is-on' : ''}${dim ? ' wdx-is-dim' : ''}" ${attr}="${esc(val)}" aria-pressed="${on}"${off ? ' disabled' : ''}${title ? ` title="${esc(title)}"` : ''}>${ic}<span>${esc(label)}</span>${count == null ? '' : `<span class="wdx-br-n">${n(count)}</span>`}</button>`;
   }
-  function catsHtml() {
-    const b = B(), w = who();
-    void w;
+  function categoryChoices() {
+    const b = B();
     const cats = labels().cats;
     const have = base?.counts?.cat || {}, now = res.counts?.cat || {};
     // Everything: the list's own count while it is open (a model in two categories is one piece), else the categories' sum
     const all = b.cat === 'all' && !res.loading ? res.total : Object.values(now).reduce((a, v) => a + v, 0);
     const list = cats.filter(c => (have[c.id] || 0) > 0 || b.cat === c.id);
-    const out = [chip({attr: 'data-wdx-cat', val: 'all', label: 'Everything', count: all, on: b.cat === 'all', ic: icon(CAT_ICON.all)})];
-    for (const c of list) out.push(chip({attr: 'data-wdx-cat', val: c.id, label: c.label, count: now[c.id] || 0, on: b.cat === c.id, ic: icon(CAT_ICON[c.id] || 'tag'), dim: !now[c.id]}));
-    return out.join('');
+    const out = [{val: 'all', label: 'Everything', count: all, on: b.cat === 'all', ic: icon(CAT_ICON.all)}];
+    for (const c of list) out.push({val: c.id, label: c.label, count: now[c.id] || 0, on: b.cat === c.id, ic: icon(CAT_ICON[c.id] || 'tag'), dim: !now[c.id]});
+    return out;
   }
-  function subsHtml() {
+  function kindChoices() {
     const b = B();
-    if (b.cat === 'all') return '';
+    if (b.cat === 'all') return [];
     let subs = labels().cats.find(c => c.id === b.cat)?.subs || [];
     const now = res.counts?.sub || {};
     if (!subs.length) subs = Object.keys(now).map(id => ({id, label: id}));
     subs = subs.filter(s => (now[s.id] || 0) > 0 || s.id === b.sub);
-    if (subs.length < 2 && b.sub === 'all') return '';
-    const out = [chip({attr: 'data-wdx-sub', val: 'all', label: 'All', on: b.sub === 'all'})];
-    for (const s of subs) out.push(chip({attr: 'data-wdx-sub', val: s.id, label: s.label, count: now[s.id] || 0, on: b.sub === s.id}));
-    return out.join('');
+    if (subs.length < 2 && b.sub === 'all') return [];
+    return [{val: 'all', label: 'All', on: b.sub === 'all'}, ...subs.map(s => ({
+      val: s.id, label: s.label, count: now[s.id] || 0, on: b.sub === s.id
+    }))];
+  }
+  // The narrow panel has room for a pair of native pickers. Use precisely
+  // the same choices as the wide panel, including zero counts and names.
+  const pickerOptions = new WeakMap();
+  function drawPicker(selector, label, choices) {
+    const sel = box.querySelector(selector);
+    sel.parentNode.hidden = !choices.length;
+    sel.setAttribute('aria-label', tr(label));
+    const options = choices.map(c => {
+      // The result count already appears beside the view switch. Keep
+      // the full current name and show counts on the other choices.
+      const count = c.on || c.count == null ? '' : ' (' + n(c.count) + ')';
+      return `<option value="${esc(c.val)}"${c.on ? ' selected' : ''}>${esc(tr(c.label) + count)}</option>`;
+    }).join('');
+    if (pickerOptions.get(sel) !== options) {
+      sel.innerHTML = options;
+      pickerOptions.set(sel, options);
+    }
   }
   function activeCount() {
     const f = B().facets || {};
@@ -548,12 +565,16 @@ export function create(ctx = {}) {
     // a category or kind button that has focus keeps it through the redraw (the buttons are drawn again)
     const fc = typeof document !== 'undefined' ? document.activeElement?.closest?.('[data-wdx-cat], [data-wdx-sub]') : null;
     const keep = fc && box.contains(fc) ? (fc.dataset.wdxCat != null ? `[data-wdx-cat="${fc.dataset.wdxCat}"]` : `[data-wdx-sub="${fc.dataset.wdxSub}"]`) : '';
-    // every category on view at once (they wrap; 1.57.0, wardrobeux: a row that scrolled sideways hid most of them)
-    catsEl.innerHTML = catsHtml();
-    const subs = box.querySelector('[data-wdx-subs]'), sh = subsHtml();
+    const cats = categoryChoices(), kinds = kindChoices();
+    catsEl.innerHTML = cats.map(c => chip({attr: 'data-wdx-cat', ...c})).join('');
+    const subs = box.querySelector('[data-wdx-subs]');
     const subTop = zema ? subs.scrollTop : 0;
-    subs.innerHTML = sh;
-    subs.hidden = !sh;
+    subs.innerHTML = kinds.map(c => chip({attr: 'data-wdx-sub', ...c})).join('');
+    subs.hidden = !kinds.length;
+    if (zema) {
+      drawPicker('[data-wdx-cat-select]', 'Categories', cats);
+      drawPicker('[data-wdx-sub-select]', 'Kinds', kinds);
+    }
     if (zema && subTop) subs.scrollTop = subTop;
     if (keep && /^\[data-wdx-(cat|sub)="[a-z0-9_-]+"\]$/i.test(keep)) {
       const current = box.querySelector(keep) || box.querySelector(`[data-wdx-cat="${b.cat}"]`);
@@ -668,7 +689,11 @@ export function create(ctx = {}) {
   function measure() {
     if (pad == null && scroller) {
       const cs = getComputedStyle(scroller);
-      pad = {i: (parseFloat(cs.paddingInlineStart) || 0) + (parseFloat(cs.paddingInlineEnd) || 0), rtl: cs.direction === 'rtl'};
+      // Zema's captions grow with the text preference. Reserve the same
+      // extra line height in the virtual rows without measuring every tile.
+      const line = cs.getPropertyValue('--wdx-scale-rows') ? Math.ceil(parseFloat(cs.fontSize) * 1.1) : 17;
+      pad = {i: (parseFloat(cs.paddingInlineStart) || 0) + (parseFloat(cs.paddingInlineEnd) || 0),
+        rtl: cs.direction === 'rtl', extra: Math.max(0, line - 17) * 2};
     }
     return {width: (scroller?.clientWidth || 360) - (pad?.i || 0), height: scroller?.clientHeight || 600};
   }
@@ -676,7 +701,9 @@ export function create(ctx = {}) {
   function draw(all = false) {
     if (!scroller) return;
     const m = measure(), b = B();
-    const next = layout({width: m.width, height: m.height, scrollTop: scroller.scrollTop, count: res.ids.length, view: b.view, text: touch() ? GRID.textTouch : GRID.text});
+    const extra = pad?.extra || 0;
+    const next = layout({width: m.width, height: m.height, scrollTop: scroller.scrollTop, count: res.ids.length, view: b.view,
+      text: (touch() ? GRID.textTouch : GRID.text) + extra, listRow: LIST.row + extra});
     const reflow = !lay || next.cols !== lay.cols || next.rowH !== lay.rowH;
     lay = next;
     const hadFocus = scroller.contains(document.activeElement);
@@ -698,7 +725,11 @@ export function create(ctx = {}) {
       e.tabIndex = i === focusIdx ? 0 : -1;
     }
     const empty = box.querySelector('[data-wdx-empty]'), favEmpty = box.querySelector('[data-wdx-favempty]');
-    const none = !res.ids.length && !res.loading, favNone = none && !!b.fav && !b.q && !activeCount();
+    const error = box.querySelector('[data-wdx-unavailable]');
+    const missing = !res.loading && !res.ids.length && data()?.info?.(who())?.source === 'none' &&
+      box.ownerDocument.documentElement.dataset.design === 'zema';
+    error.hidden = !missing;
+    const none = !res.ids.length && !res.loading && !missing, favNone = none && !!b.fav && !b.q && !activeCount();
     empty.hidden = !none || favNone;
     favEmpty.hidden = !favNone;
     box.querySelector('[data-wdx-loading]').hidden = !res.loading;
@@ -712,8 +743,10 @@ export function create(ctx = {}) {
   function scrollToIndex(i, {center = false} = {}) {
     if (!lay || !scroller) return;
     const r = Math.floor(i / lay.cols), top = r * lay.rowH, h = scroller.clientHeight;
-    if (center) scroller.scrollTop = Math.max(0, top - (h - lay.rowH) / 2);
-    else if (top < scroller.scrollTop) scroller.scrollTop = top;
+    // Centring an oversized row crops the garment. Start at its top and
+    // keep the same item visible when switching between grid and list.
+    if (center) scroller.scrollTop = Math.max(0, top - Math.max(0, h - lay.rowH) / 2);
+    else if (top < scroller.scrollTop || h < lay.rowH) scroller.scrollTop = top;
     else if (top + lay.rowH > scroller.scrollTop + h) scroller.scrollTop = top + lay.rowH - h;
   }
   function focusTile(i, {scroll = true} = {}) {
@@ -722,7 +755,14 @@ export function create(ctx = {}) {
     if (scroll) scrollToIndex(focusIdx);
     draw(false);
     const e = space.querySelector(`[data-wdx-i="${focusIdx}"] [data-wdx-try]`);
-    if (e) { for (const t of space.querySelectorAll('[data-wdx-try][tabindex="0"]')) t.tabIndex = -1; e.tabIndex = 0; e.focus({preventScroll: true}); }
+    if (e) {
+      for (const t of space.querySelectorAll('[data-wdx-try][tabindex="0"]')) t.tabIndex = -1;
+      e.tabIndex = 0;
+      e.focus({preventScroll: true});
+      // On phones the grid also sits inside a scrolling sheet. Moving to
+      // the last item in the grid alone can leave it behind the action bar.
+      if (scroll) e.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    }
   }
   // the index of an id's tile in the current results (its own id or any colour of its model)
   function indexOf(id) {
@@ -916,10 +956,41 @@ export function create(ctx = {}) {
     } else if (other) { other.deactivate(); }
   }
 
+  // An absent catalogue is different from an empty search. Keep the
+  // query, filters and current outfit while the split is requested again.
+  async function reloadCatalogue(button) {
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    const w = who(), message = button.previousElementSibling;
+    button.setAttribute('aria-disabled', 'true');
+    message.textContent = tr('Loading the wardrobe…');
+    try { await data().load(w, {force: true}); }
+    catch { /* leave the retry available */ }
+    button.removeAttribute('aria-disabled');
+    if (!box?.contains(button)) return;
+    message.textContent = tr('Couldn’t load the clothing list.');
+    if (who() === w) {
+      const restore = button === document.activeElement;
+      refresh();
+      if (restore && button.parentElement.hidden) focusSearch();
+    }
+  }
+  function foldTools(fold) {
+    fold.setAttribute('aria-expanded', 'false');
+    fold.focus({preventScroll: true});
+    fold.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+  }
   function onClick(e) {
     const t = e.target;
+    const retry = t.closest('[data-wdx-reload]');
+    if (retry) { reloadCatalogue(retry); return; }
     const src = t.closest('[data-wdx-src]');
     if (src) { setSource(src.dataset.wdxSrc); return; }
+    const fold = t.closest('[data-wdx-fold]');
+    if (fold) {
+      fold.setAttribute('aria-expanded', String(fold.getAttribute('aria-expanded') !== 'true'));
+      fold.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      return;
+    }
     const cat = t.closest('[data-wdx-cat]');
     if (cat) { setCategory(cat.dataset.wdxCat, 'all'); if (e.detail > 0) toPieces(); return; }
     const sub = t.closest('[data-wdx-sub]');
@@ -1049,6 +1120,8 @@ export function create(ctx = {}) {
     else if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.target.value = ''; setB({q: ''}); }
   }
   function onChange(e) {
+    if (e.target.matches('[data-wdx-cat-select]')) { setCategory(e.target.value); return; }
+    if (e.target.matches('[data-wdx-sub-select]')) { focusIdx = 0; scroller.scrollTop = 0; setB({sub: e.target.value}); return; }
     if (e.target.matches('[data-wdx-sort]')) { focusIdx = 0; scroller.scrollTop = 0; setB({sort: e.target.value}); }
   }
 
@@ -1085,9 +1158,14 @@ export function create(ctx = {}) {
       <div class="wdx-br-body">
       <div class="wdx-br-cats" data-wdx-cats role="group" aria-label="Categories" data-wdx-rove="br-cats"></div>
       <div class="wdx-br-main">
-      <div class="wdx-br-head">
+      <button type="button" class="wdx-br-fold" data-wdx-fold aria-expanded="false" aria-controls="wdx-br-head">
+        ${icon('sliders')}<span>View</span> / <span>Filters</span>${icon('chevron-down')}
+      </button>
+      <div class="wdx-br-head" id="wdx-br-head">
         <div class="wdx-br-subs" data-wdx-subs role="group" aria-label="Kinds" data-wdx-rove="br-subs" hidden></div>
         <div class="wdx-br-tools">
+          <label class="wdx-br-sort wdx-br-pick" hidden><select data-wdx-cat-select></select>${icon('chevron-down', 'wdx-br-caret')}</label>
+          <label class="wdx-br-sort wdx-br-pick" hidden><select data-wdx-sub-select></select>${icon('chevron-down', 'wdx-br-caret')}</label>
           <button type="button" class="wdx-br-chip wdx-br-fbtn" data-wdx-filters-b aria-expanded="false" aria-controls="wdx-br-filters">${icon('sliders')}<span>Filters</span><span class="wdx-br-n" data-wdx-fcount></span></button>
           <button type="button" class="wdx-br-chip wdx-br-favb" data-wdx-favonly aria-pressed="false" title="Show only your favourites">${icon('heart')}<span>Favourites</span><span class="wdx-br-n" data-wdx-favn></span></button>
           <p class="wdx-br-count" data-wdx-count aria-live="polite"></p>
@@ -1102,6 +1180,7 @@ export function create(ctx = {}) {
       <div class="wdx-br-looks" data-wdx-br-looks hidden></div>
       <div class="wdx-br-scroll" data-wdx-scroll tabindex="0">
         <div class="wdx-br-space" data-wdx-space role="grid" aria-label="Pieces" aria-rowcount="0" aria-colcount="1"></div>
+        <div class="wdx-br-empty" data-wdx-unavailable hidden><p role="status">Couldn’t load the clothing list.</p><button type="button" class="btn small" data-wdx-reload>Try again</button></div>
         <div class="wdx-br-empty" data-wdx-empty hidden>${icon('search', 'wdx-br-eicon')}<p>Nothing matches. Try fewer words, another category or fewer filters.</p><button type="button" class="btn small" data-wdx-reset>Show everything</button></div>
         <div class="wdx-br-empty" data-wdx-favempty hidden>${icon('heart', 'wdx-br-eicon')}<p>No favourites here yet. Press the heart on a piece to keep it here.</p><button type="button" class="btn small" data-wdx-favoff>Show everything</button></div>
         <div class="wdx-br-loading" data-wdx-loading hidden aria-hidden="true">${'<span class="wdx-br-ghost"></span>'.repeat(12)}</div>
@@ -1112,6 +1191,11 @@ export function create(ctx = {}) {
       <div class="wdx-br-other-host" data-wdx-br-other-host hidden></div>
     </div>`);
     box = el.querySelector('[data-wdx-browse]');
+    if (box.ownerDocument.documentElement.dataset.design === 'zema') {
+      box.querySelector('[data-wdx-q]').placeholder = tr('Search');
+      // Keep Tab order aligned with the three adjacent narrow pickers.
+      box.querySelector('[data-wdx-filters-b]').before(box.querySelector('[data-wdx-sort]').parentElement);
+    }
     offs.push(watchPieceImages(box));
     scroller = box.querySelector('[data-wdx-scroll]');
     space = box.querySelector('[data-wdx-space]');
@@ -1124,7 +1208,19 @@ export function create(ctx = {}) {
     on(box, 'compositionstart', () => { composing = true; });
     on(box, 'compositionend', e => { composing = false; onInput(e); });
     on(space, 'keydown', onKey);
-    on(box, 'keydown', e => { if (e.key === 'Escape' && filtersOpen && e.target.closest?.('[data-wdx-filters], [data-wdx-filters-b]')) { e.preventDefault(); closeFilters(true); } });
+    on(box, 'keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (filtersOpen && e.target.closest?.('[data-wdx-filters], [data-wdx-filters-b]')) {
+        e.preventDefault();
+        closeFilters(true);
+      } else if (e.target.closest?.('[data-wdx-fold], .wdx-br-tools')) {
+        const fold = box.querySelector('[data-wdx-fold][aria-expanded=true]');
+        if (fold?.getClientRects().length) {
+          e.preventDefault();
+          foldTools(fold);
+        }
+      }
+    });
     if (typeof document !== 'undefined') on(document, 'pointerdown', e => { if (filtersOpen && !e.target.closest?.('[data-wdx-filters], [data-wdx-filters-b]')) closeFilters(); });
     on(space, 'pointerover', onOver);
     on(space, 'pointerout', onOut);
@@ -1142,7 +1238,21 @@ export function create(ctx = {}) {
     });
     on(space, 'focusin', e => { const c = tileOf(e); if (c && e.target.matches('[data-wdx-try]')) focusIdx = +c.dataset.wdxI; });
     on(scroller, 'scroll', schedule, {passive: true});
-    if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => { pad = null; schedule(); }); ro.observe(scroller); }
+    if (typeof ResizeObserver !== 'undefined') {
+      const fold = box.querySelector('[data-wdx-fold]');
+      ro = new ResizeObserver(entries => {
+        // On rotation the toolbar may become a collapsed menu. Keep the
+        // keyboard on its toggle instead of hiding focus behind the footer.
+        if (box && entries.some(e => e.target === fold && e.contentRect.height) &&
+            fold.getAttribute('aria-expanded') === 'false' && fold.nextElementSibling.contains(document.activeElement)) {
+          foldTools(fold);
+        }
+        pad = null;
+        schedule();
+      });
+      ro.observe(scroller);
+      ro.observe(fold);
+    }
     if (typeof window !== 'undefined') on(window, 'storage', e => { if (e.key === 'sg-wdx-favs') favChanged(); });   // another tab's hearts
     if (store) {
       offs.push(store.subscribe((s, prev, keys) => {

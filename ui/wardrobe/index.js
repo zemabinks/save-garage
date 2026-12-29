@@ -167,7 +167,7 @@ function makeCtx(root, host, v, signal) {
     version: CONTRACT_VERSION, root, host, signal,
     clearModelNote() {
       const el = q(ctx, '[data-wdx-fnote]');
-      if (el && el.textContent === ctx.t(MODEL_NOTE)) el.hidden = true;
+      if (el && el.textContent === modelNote(ctx)) el.hidden = true;
     },
     // a text in the page's language, for text that isn't in the page (a canvas, a file name, a confirm); {0}, {1} filled
     // (numbers go in first, so the page finds the text as it finds any text with numbers; other values after)
@@ -384,7 +384,9 @@ function drawLoad(ctx, p) {
 }
 
 // a quiet line in the footer for a while (a module had a problem, the 3D view was lost)
-const MODEL_NOTE = 'Some 3D models couldn’t load. You can still edit the outfit.';
+function modelNote(ctx) {
+  return ctx.t('Some 3D models couldn’t load.') + ' ' + ctx.t('You can still edit the outfit.');
+}
 function note(ctx, text, ms = 8000) {
   const el = q(ctx, '[data-wdx-fnote]');
   if (!el) return;
@@ -1083,8 +1085,9 @@ export async function mount(root, host = {}) {
       // Failed garments have a persistent status on the Zema stage. Keep the footer for other errors.
       if (d?.module === 'viewer' && d.garment && root.ownerDocument?.documentElement?.hasAttribute('data-z-outfit') &&
           q(ctx, '.wdx-shell:not([data-wdx-quick=true]) [data-wdx-partial]')) return;
-      if (d?.module === 'viewer' && d.code === 'offline' && root.ownerDocument?.documentElement?.dataset?.design === 'zema') {
-        if (!q(ctx, '[data-wdx-partial]:not([hidden])')) note(ctx, ctx.t(MODEL_NOTE));
+      if (d?.module === 'viewer' && (d.code === 'offline' || d.code === 'preview') &&
+          root.ownerDocument?.documentElement?.dataset?.design === 'zema') {
+        if (!q(ctx, '[data-wdx-partial]:not([hidden])')) note(ctx, modelNote(ctx));
       } else if (d?.code !== 'load' || d?.module !== 'index') note(ctx, 'Part of the editor had a problem. The rest still works.');
     }),
   );

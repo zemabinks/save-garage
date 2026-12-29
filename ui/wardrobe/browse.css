@@ -121,6 +121,7 @@
   color: var(--sg-text-1); font: inherit; font-size: var(--sg-text-small); cursor: pointer; max-inline-size: 9.5rem; text-overflow: ellipsis;
 }
 .wdx .wdx-br-sort select:hover { border-color: var(--sg-line-control); }
+.wdx .wdx-br-pick, .wdx .wdx-br-fold { display: none; }
 .wdx .wdx-br-caret { position: absolute; inset-inline-end: .6rem; inline-size: .9rem; block-size: .9rem; color: var(--sg-text-2); pointer-events: none; }
 .wdx .wdx-br-views { display: inline-flex; padding: 2px; border: 0; border-radius: var(--sg-radius-md); background: var(--sg-surface-sunken); box-shadow: inset 0 1px 2px rgb(3 2 14 / .5), inset 0 0 0 1px rgb(255 255 255 / .05); }
 .wdx .wdx-br-view {

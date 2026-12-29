@@ -359,7 +359,10 @@ async function phoneEditor(page, zema) {
   assert(!await tab.isVisible(), 'A Wardrobe tab is visible behind the phone editor');
   assert(!await preview.isVisible(), 'The preview switch is visible behind the phone editor');
   assert.equal(await page.locator('[data-z-reading]').count(), 0, 'Phone editor left the background exposed');
-  if (zema) await phoneActions(page, full);
+  if (zema) {
+    await phoneActions(page, full);
+    await phoneBrowse(page, full);
+  }
   await back.click();
   await focused(reopen);
   await actionable(reopen);
@@ -418,6 +421,81 @@ async function phoneActions(page, full) {
     }
   } finally {
     await setSize(scale);
+    await page.setViewportSize(size);
+  }
+}
+
+// The phone drawer should expose a garment, not just its controls. In a
+// short sheet the controls collapse and Escape should return to the toggle.
+async function phoneBrowse(page, full) {
+  const size = page.viewportSize();
+  await full.locator('[data-wdx-tab=browse]').press('Enter');
+  // This example has no model service. A missing catalogue must be
+  // distinguishable from a search with no matches. Supply only names
+  // and slots on retry, through the same read-only split as the app.
+  const retry = full.locator('[data-wdx-reload]');
+  await retry.waitFor({state:'visible', timeout:5000});
+  assert(!await full.locator('[data-wdx-empty] [data-wdx-reset]').isVisible());
+  const split = url => url.origin === new URL(page.url()).origin &&
+    /^\/assets3d\/wardrobe\/(lucia|jason)\.json$/.test(url.pathname);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const provide = async route => {
+    assert.equal(route.request().method(), 'GET');
+    const who = new URL(route.request().url()).pathname.split('/').pop().split('.')[0];
+    const items = {}, models = [];
+    for (let m = 0; m < 32; m++) {
+      const id = (m + 1).toString(16).padStart(8, '0');
+      items[id] = {m, c:'tops', s:m % 2 ? 'shirt' : 'tshirt', fit:'own', n:'Top ' + m};
+      models.push(['top-' + m, [id]]);
+    }
+    await pending;
+    await route.fulfill({json:{format:'save-garage-wardrobe/1', who, items, models}});
+  };
+  await page.route(split, provide);
+  try {
+    await retry.press('Enter');
+    await full.locator('[data-wdx-reload][aria-disabled=true]').waitFor({timeout:3000});
+    release();
+    await full.locator('[data-wdx-try]').first().waitFor({timeout:5000});
+    await focused(full.locator('[data-wdx-q]'));
+    for (const [width, height] of [[390,844],[320,488]]) {
+      await page.setViewportSize({width,height});
+      const fold = full.locator('[data-wdx-fold]');
+      await page.waitForFunction(()=>[...document.querySelectorAll('.wdx-br .wdx-tile-pic')].some(pic=>{
+        const r = pic.getBoundingClientRect();
+        return r.height && pic.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }), null, {timeout:5000});
+      if (height < 500) await fold.press('Enter');
+      const cats = full.locator('[data-wdx-cat-select]');
+      await cats.waitFor({state:'visible'});
+      assert.deepEqual(await cats.locator('option').evaluateAll(options=>options.map(o=>o.value)),
+        await full.locator('[data-wdx-cat]').evaluateAll(items=>items.map(b=>b.dataset.wdxCat)));
+      await cats.selectOption('tops');
+      assert.equal(await full.locator('[data-wdx-cat=tops]').getAttribute('aria-pressed'),'true');
+      const kinds = full.locator('[data-wdx-sub-select]');
+      await kinds.selectOption('shirt');
+      assert.equal(await full.locator('[data-wdx-sub=shirt]').getAttribute('aria-pressed'),'true');
+      await full.locator('[data-wdx-view=list]').press('Enter');
+      if (height < 500) {
+        await page.keyboard.press('Escape');
+        await focused(fold);
+      }
+      const tile = full.locator('[data-wdx-try][tabindex="0"]');
+      await tile.press('Control+End');
+      await page.waitForFunction(()=>{
+        const current = document.activeElement, r = current.getBoundingClientRect();
+        return current.matches('[data-wdx-try]') && current.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      },null,{timeout:3000});
+      await tile.press('Control+Home');
+      if (height < 500) await fold.press('Enter');
+      await cats.selectOption('all');
+      await full.locator('[data-wdx-view=grid]').press('Enter');
+      if (height < 500) await page.keyboard.press('Escape');
+    }
+  } finally {
+    release();
+    await page.unroute(split, provide);
     await page.setViewportSize(size);
   }
 }

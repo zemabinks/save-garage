@@ -93,12 +93,29 @@
 }
 /* The page header's 8.5rem scroll margin is larger than a whole row of
    subcategories. The inner lists only need space for the focus outline. */
-:root[data-z-outfit] #main .wdx-br :is(.wdx-br-subs, .wdx-br-cats, .wdx-br-filters) button {
+:root[data-z-outfit] #main .wdx-br-fold,
+:root[data-z-outfit] #main .wdx-br :is(.wdx-br-subs, .wdx-br-cats, .wdx-br-filters, .wdx-br-scroll, .wdx-br-tools) :is(button, select) {
   scroll-margin-block: .25rem;
 }
 :root[data-z-outfit] .wdx-root .wdx-br {
   /* This editor already sizes the panel above its own action bar. */
   block-size: 100%;
+  & .wdx-br-scroll { --wdx-scale-rows: 1; font-size: 1rem; }
+  & .wdx-br-empty {
+    padding: .6rem .5rem; gap: .45rem;
+    & button { min-block-size: 44px; }
+    & [aria-disabled=true] { opacity: .65; cursor: progress; }
+  }
+  & [data-wdx-layout=grid] .wdx-tile-name {
+    line-height: max(17px, 1.1rem); block-size: max(34px, 2.2rem);
+  }
+  /* At high text sizes the old enlarged favourite target covered the
+     middle of the garment. Keep the corner and the picture independent. */
+  & [data-wdx-layout=grid] .wdx-tile-fav {
+    inset-block-start: 0; inset-inline-end: 0; inline-size: 44px; block-size: 44px;
+    &::after { content: none; }
+    & .icon { inline-size: min(1rem, 24px); block-size: min(1rem, 24px); }
+  }
   & :is(.wdx-br-cats, .wdx-br-subs) .wdx-br-chip.wdx-is-on, & .wdx-br-srcb.wdx-is-on {
     background: var(--z-selected); color: var(--z-ink);
     & :is(.icon, .wdx-br-n) { color: inherit; }
@@ -114,11 +131,110 @@
       border-radius: 0; box-shadow: none; border-block-start: 2px solid var(--sg-text-accent);
     }
   }
-  @container wdx-br (max-width: 439px) {
+  @container wdx-br (max-width: 439.98px) {
+    /* A full stack of category chips used to push even the first item
+       beyond the drawer. Keep categories and kinds beside the sort order. */
+    & :is(.wdx-br-cats, .wdx-br-subs) { display: none; }
+    & .wdx-br-srcb {
+      font: 645 1.05rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
+      padding-inline: 4px; min-inline-size: 0; min-block-size: 44px; gap: .3rem;
+    }
+    & :is(.wdx-br-main, .wdx-br-head) { gap: .3rem; }
+    & .wdx-br-tools { gap: .25rem; }
+    & .wdx-br-head:not(:has(.wdx-br-filters:not([hidden]))) .wdx-br-pick:not([hidden]) { display: inline-flex; }
+    & .wdx-br-pick:has(+ .wdx-br-pick[hidden]) { flex-basis: 48%; }
+    & .wdx-br-sort {
+      flex: 1 1 31%; min-inline-size: 0;
+      & select {
+        min-inline-size: 0; inline-size: 100%; max-inline-size: none;
+        border-radius: 0; padding-inline: .4rem 1.25rem;
+        font: 645 1rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
+        &:focus-visible { outline-offset: -2px; }
+      }
+      & .wdx-br-caret { inset-inline-end: .3rem; }
+    }
+    & .wdx-br-tools > .wdx-br-chip {
+      gap: .25rem; padding-inline: .4rem; border-radius: 0;
+      font: 645 1rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
+    }
+    & .wdx-br-tools > :is(.wdx-br-chip, .wdx-br-views) { flex: auto; justify-content: center; }
+    & .wdx-br-views { border-radius: 0; }
+    & .wdx-br-view { flex: auto; border-radius: 0; }
+    & .wdx-br-count {
+      flex: 1 0 auto; font: 600 .95rem/1.1 'Archivo SG', sans-serif;
+      font-stretch: 65%; text-transform: uppercase; font-variant-numeric: tabular-nums;
+    }
+    & .wdx-br-view[aria-pressed=true] { color: var(--z-ink); background: var(--z-selected); }
+    & .wdx-br-tools :is(.wdx-br-view, .wdx-br-chip):focus-visible { outline-offset: -2px; }
+    & .wdx-br-scroll { min-block-size: 130px; margin-inline: 0; }
+    & .wdx-br-body { overflow-x: hidden; }
+    & .wdx-br-tools > .wdx-br-chip::after { content: none; }
+    & [data-wdx-layout=list] .wdx-tile-b { gap: 6px; }
+    & [data-wdx-layout=list] .wdx-tile { gap: 8px; }
+    @container wdx-brb (height < 12rem) {
+      /* Keep the same controls within a thumb's reach in a short sheet.
+         Opening Filters takes its own space. Escape steps back one level. */
+      & .wdx-br-main:not(:has(.wdx-br-filters:not([hidden]))) {
+        & .wdx-br-fold {
+          display: flex; flex: none; align-items: center; gap: .3em; padding-inline: .5em;
+          min-block-size: 44px; border: 1px solid var(--sg-line-2); border-radius: 0;
+          font: 645 .95rem/1.1 'Archivo SG', sans-serif; font-stretch: 65%; text-transform: uppercase;
+          background: var(--sg-surface-2); color: var(--sg-text-1); cursor: pointer;
+          & .icon { inline-size: .9em; block-size: .9em; }
+          & .icon:last-child { margin-inline-start: auto; }
+          &:focus-visible { outline-offset: -2px; }
+          &[aria-expanded=true] { background: var(--z-selected); color: var(--z-ink); }
+          &[aria-expanded=true] .icon:last-child { rotate: 180deg; }
+        }
+        & .wdx-br-fold[aria-expanded=false] + .wdx-br-head:not(:focus-within) { display: none; }
+      }
+    }
+    @container wdx-br (max-width: 18rem) {
+      & .wdx-br-srcb .icon, & .wdx-br-tools > .wdx-br-chip .icon { display: none; }
+      & .wdx-br-q {
+        padding-inline: 1.85rem 2rem; min-block-size: max(44px, 1.85rem);
+      }
+      & .wdx-br-sicon { inset-inline-start: .45rem; inline-size: 1rem; }
+      & .wdx-br-srcb { font-size: .83rem; padding-inline: 2px; }
+      & .wdx-br-tools { gap: 4px; }
+      & .wdx-br-tools :is(.wdx-br-sort select, .wdx-br-chip) {
+        min-block-size: max(44px, 1.75rem); font-size: .9rem;
+      }
+      & .wdx-br-sort { min-inline-size: min(100%, 6rem); }
+      & .wdx-br-tools .wdx-br-view { inline-size: max(44px, 1.6rem); block-size: max(40px, 1.6rem); }
+      & .wdx-br-sort select { padding-inline: 4px 1rem; }
+      & .wdx-br-caret { inline-size: .7rem; }
+      & .wdx-br-count { font-size: .85rem; }
+      & [data-wdx-layout=list] .wdx-tile-b > .wdx-tile-pills {
+        position: absolute; inset-block-end: 0; inset-inline-start: 0; inset-inline-end: auto;
+      }
+      & [data-wdx-layout=list] .wdx-pill {
+        inline-size: 24px; block-size: 24px; padding: 0;
+        & > span { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
+        & .icon { inline-size: 18px; block-size: 18px; }
+      }
+    }
     & .wdx-br-body:has(.wdx-br-filters:not([hidden])) {
       & .wdx-br-cats { display: none; }
       & .wdx-br-main { block-size: 100%; }
-      & .wdx-br-filters { max-block-size: none; }
+      & .wdx-br-filters {
+        max-block-size: none; grid-template-columns: minmax(0, 1fr);
+        padding: 8px; gap: .75rem; scroll-padding-block-end: 4.5rem;
+        & .wdx-br-fset { grid-template-columns: minmax(0, 1fr); min-inline-size: 0; }
+        & .wdx-br-fams { grid-template-columns: repeat(auto-fill, minmax(max(44px, 2.45rem), 1fr)); gap: 3px; }
+        & .wdx-br-fam { min-inline-size: 0; }
+        & .wdx-br-chip {
+          white-space: normal; max-inline-size: 100%; min-inline-size: 0; text-align: start;
+          padding: .2em .45em; gap: .35em;
+        }
+        & .wdx-br-fend {
+          gap: 4px; padding: 5px; inset-block-end: -8px; margin: 0 -8px -8px;
+          & button {
+            min-inline-size: 0; min-block-size: 44px; padding: .18em .3em;
+            font-size: .84rem; white-space: normal; line-height: 1.1;
+          }
+        }
+      }
     }
   }
   @container wdx-br (min-width: 440px) {
@@ -221,12 +337,51 @@
    names with their portraits until the pair would squeeze the history keys. */
 :root[data-z-outfit] .wdx-root .wdx-shell[data-wdx-layout=phone] {
   & .wdx-bar { container: wdx-people / inline-size; min-block-size: 44px; }
+  & .wdx-br:has(> .wdx-br-wd:not([hidden])), & .wdx-br-wd { gap: .35rem; }
+  & .wdx-br:has(> .wdx-br-wd:not([hidden])) {
+    padding: 0 4px 4px; overflow-y: auto;
+    & .wdx-br-src { flex: none; }
+    & .wdx-br-wd { min-block-size: 182px; }
+    & .wdx-br-body { min-block-size: 130px; }
+    &:has(.wdx-br-filters:not([hidden])) {
+      & .wdx-br-src, & .wdx-br-search { display: none; }
+      & .wdx-br-wd { min-block-size: 205px; }
+    }
+  }
   & .wdx-who-b { min-inline-size: 44px; min-block-size: 44px; white-space: nowrap; justify-content: center; }
   & .wdx-tabs { container: wdx-actions / inline-size; display: flex; flex-wrap: wrap; gap: 4px; }
   &[data-wdx-full=true] {
     gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     & .wdx-grip { margin-block-end: -6px; }
     & .wdx-foot { padding: 5px; }
+  }
+  @media (min-height: 571px) {
+    &[data-wdx-full=true][data-wdx-panel=browse][data-wdx-sheet=half]:not([data-wdx-photo=true],[data-wdx-quick=true]) {
+      --wdx-sheet-h: 46dvh;
+    }
+  }
+  @media (min-height: 571px) and (max-height: 760px) {
+    &[data-wdx-full=true][data-wdx-panel=browse]:not([data-wdx-photo=true],[data-wdx-quick=true]) {
+      grid-template-rows: auto minmax(20dvh, 1fr) auto minmax(5rem, var(--wdx-sheet-drag, var(--wdx-sheet-h))) auto;
+      &[data-wdx-sheet=half] { --wdx-sheet-h: 48dvh; }
+    }
+  }
+  @media (max-height: 570px) {
+    &[data-wdx-full=true][data-wdx-panel=browse]:not([data-wdx-photo=true],[data-wdx-quick=true]) {
+      & .wdx-br-srcb { min-block-size: 36px; }
+      & .wdx-br-q { min-block-size: 38px; }
+      & .wdx-br:has(> .wdx-br-wd:not([hidden])):not(:has(.wdx-br-filters:not([hidden]))) {
+        display: grid; grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        & .wdx-br-wd { display: contents; }
+        & .wdx-br-body { grid-column: 1 / -1; }
+        & .wdx-br-srcb { font-size: .86rem; padding-inline: 1px; }
+        & .wdx-br-srcb .icon, & .wdx-br-sicon { display: none; }
+        & .wdx-br-q { padding-inline-start: .45rem; min-inline-size: 0; }
+      }
+      &[data-wdx-sheet=half] { --wdx-sheet-h: 44dvh; }
+      &[data-wdx-sheet=full] { --wdx-sheet-h: 56dvh; }
+    }
   }
   /* Let complete actions move to the next line, never part of a word. */
   & .wdx-tab {
@@ -651,6 +806,23 @@
       grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); column-gap: 4px;
       & .wdx-lt-pop { grid-area: 1 / 2; inline-size: min(390px, 100cqi - 107px); }
     }
+  }
+}
+
+/* Keep model failures clear of the two live toolbars. On short stages
+   the space beside the light controls is the only unobstructed row. */
+:root[data-z-outfit][data-z-medium] .wdx-view .wdx-msg:not([hidden]) {
+  inset: 58px 8px; margin: auto; block-size: fit-content; max-block-size: calc(100cqh - 116px);
+  overflow: auto; overscroll-behavior: contain; padding: 8px;
+  border: 0; border-block-start: 2px solid var(--sg-text-accent); border-radius: 0;
+  background: var(--z-panel); text-align: start; line-height: 1.25; hyphens: manual;
+  & button { min-block-size: 44px; margin-inline-start: auto; }
+}
+@container wdx-stage (max-height: 248px) {
+  :root[data-z-outfit][data-z-medium] .wdx-view .wdx-msg:not([hidden]) {
+    inset-block: 4px auto; inset-inline: 104px 4px;
+    max-block-size: max(44px, 100cqh - 62px); padding: 4px 6px;
+    font-size: .9rem;
   }
 }
 
