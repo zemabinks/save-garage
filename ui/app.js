@@ -2613,9 +2613,13 @@
   function keepScrolls() {
     const sel = el => el.tagName.toLowerCase() + [...el.classList].filter(c => !c.startsWith('is-')).map(c => '.' + CSS.escape(c)).join('');
     const out = [];
-    // Standout cards have no scrolling panes inside them. Reading thousands
-    // of scroll offsets would force layout of all their offscreen contents.
-    for (const el of main.querySelectorAll(main.querySelector('.so-grid') ? ':not(.so-grid *)' : '*')) {
+    // Reading scroll offsets forces layout even inside skipped offscreen
+    // cards and closed disclosure bodies. Keep the lists themselves, open
+    // panes and summaries, including the horizontal wardrobe strips.
+    const panes = document.documentElement.dataset.design === 'zema'
+      ? ':not(.so-grid *, .ga-grid > .ga-card *, #ga-models .ga-list > li *, #wd-stage :is(.cl-list,.sh-grid,.bb-cols,.rc-list) *, details:not([open]) > :not(summary), details:not([open]) > :not(summary) *)'
+      : main.querySelector('.so-grid') ? ':not(.so-grid *)' : '*';
+    for (const el of main.querySelectorAll(panes)) {
       if (!el.scrollTop && !el.scrollLeft) continue;
       const q = sel(el);
       out.push([q, [...main.querySelectorAll(q)].indexOf(el), el.scrollTop, el.scrollLeft]);
@@ -2791,14 +2795,18 @@
   const moreOpen = new Set(), foldOpen = new Set();
   const textKey = el => el.textContent.replace(/\s+/g, ' ').trim().slice(0, 80);
   function clampLong() {
-    const els = $$(CLAMP, main).filter(el => !el.dataset.clamp && !el.closest(CLAMP_SKIP) && !el.querySelector('a, button, input, select, textarea, label, [data-act], ul, ol') && el.getClientRects().length);
+    // Measure only possible overflows. Interleaving data attributes with
+    // geometry reads forces a new style pass per note in long catalogues.
+    const els = $$(CLAMP, main).filter(el => !el.dataset.clamp && el.textContent.trim().length > 160 &&
+      !el.closest(CLAMP_SKIP) && !el.querySelector('a, button, input, select, textarea, label, [data-act], ul, ol') &&
+      el.getClientRects().length);
     const long = els.filter(el => {
       const cs = getComputedStyle(el), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45;
-      el.dataset.clamp = '1';
       // a short text (Connect's two sentences) stays whole on a phone too, and so does a three-line one: two lines and a
       // More help line take as much room as the whole text, and hid only its last words (Sign in's note: "page.")
-      return el.textContent.trim().length > 160 && el.scrollHeight > lh * 3.6 + 1;
+      return el.scrollHeight > lh * 3.6 + 1;
     });
+    for (const el of els) el.dataset.clamp = '1';
     for (const el of long) {
       const open = moreOpen.has(textKey(el));
       el.id ||= 'mh-' + Math.random().toString(36).slice(2, 9);
@@ -2817,9 +2825,9 @@
     if (list.length < 2) return;
     const rank = el => el.matches('.danger, .signin-first') ? 0 : 1;
     const keep = list.reduce((a, b) => rank(b) < rank(a) ? b : a);
-    for (const el of list) {
-      if (el === keep) continue;
-      const first = (el.innerText || el.textContent).replace(/\s+/g, ' ').trim().match(/^[^.!?。！？]*[.!?。！？]?/)[0];   // the first sentence (no lookbehind: Safari before 16.4 can't parse one)
+    const summaries = list.filter(el => el !== keep).map(el => [el, el.innerText || el.textContent]);
+    for (const [el, content] of summaries) {
+      const first = content.replace(/\s+/g, ' ').trim().match(/^[^.!?。！？]*[.!?。！？]?/)[0];   // the first sentence (no lookbehind: Safari before 16.4 can't parse one)
       const d = document.createElement('details');
       d.className = 'note-fold'; d.open = foldOpen.has(first);
       d.innerHTML = `<summary data-no-i18n>${sign('caution')}<span>${esc(first.length > 110 ? first.slice(0, 108) + '…' : first)}</span></summary>`;
@@ -2951,8 +2959,8 @@
       document.activeElement.closest('[data-gun-scope]');
     // A Tools & hair search can land before the gallery above it is ready.
     const repairHeading = previous?.matches('.sh-fix-h, .wd-rmclothes > h3, .mc.is-standalone > .section-head > h3');
-    const hairChoice = previous?.matches('input[data-sh-style], input[data-sh-colour]');
-    const cardFocus = had && !newView && (gunFocus || repairHeading || hairChoice || document.activeElement.closest('[data-ga-standout-card]'))
+    const hairChoice = previous?.matches('input[data-sh-style], input[data-sh-colour], input[data-bb-id], input[data-nl-id], input[data-eye-kit]');
+    const cardFocus = had && !newView && (gunFocus || repairHeading || hairChoice || previous?.closest('.mc-find, .mc-hits') || document.activeElement.closest('[data-ga-standout-card]'))
       ? document.activeElement.getBoundingClientRect() : null;
     // a text box with focus gets its caret (or selection) back on the new drawing (sendv4-161: the PS5's IP address field)
     const caret = had && document.activeElement.matches?.('input:not([type]), input[type="text"], input[type="search"], textarea')
@@ -3075,6 +3083,23 @@
     // Switching a Clothing category rebuilds the page. Follow the selected
     // row so a repeated arrow key continues from the new category.
     if (el.hasAttribute('data-z-pick')) return '.z-pick[aria-pressed=true]';
+    // A reset can remove or hide its own button. Anchor both focus and
+    // scroll to the corresponding field in the same car instead.
+    if (document.documentElement.dataset.design === 'zema' && el.closest('#ga-mine-body')) {
+      const {act, key, field, gaCond, gaCondF} = el.dataset;
+      if (act === 'ga-owner-reset') return '[data-ga-owner="' + CSS.escape(key) + '"]';
+      if (act === 'ga-drive-reset') return '[data-ga-drive="' + CSS.escape(key) + '"]';
+      if (act === 'ga-plate-reset' || act === 'ga-plate-blank') return '#' + CSS.escape('ga-plate-' + key + '-l');
+      if (act === 'ga-siren-reset') {
+        const control = el.closest('.ga-siren-sec')?.querySelector('select:enabled, input:enabled');
+        if (control?.id) return '#' + CSS.escape(control.id);
+      }
+      if (gaCond != null || act === 'ga-level-reset') {
+        const type = gaCond != null ? el.type : 'number';
+        return 'input[type="' + type + '"][data-ga-cond="' + CSS.escape(gaCond ?? key) +
+          '"][data-ga-cond-f="' + CSS.escape(gaCondF ?? field) + '"]';
+      }
+    }
     if (el.id && !/^f[a-z0-9]{7}$/.test(el.id)) return '#' + CSS.escape(el.id);
     const keys = ['localSlot', 'localCar', 'evidenceQuery', 'evidenceClear', 'evidenceBundled', 'act', 'tab', 'view', 'what', 'who', 'file', 'key', 'world', 'edit', 'feature', 'value', 'line', 'group', 'gun', 'id', 'cat', 'wdItem', 'wdGun', 'car'];
     // A Studio category can hold hundreds of parts. Restore the exact
@@ -3083,6 +3108,13 @@
     if (document.documentElement.dataset.design === 'zema') {
       if (el.dataset.act === 'sd-open') keys.push('section', 'path');
       if (el.dataset.act === 'rc-pick') keys.push('item');
+      if (el.dataset.act === 'ga-pfilter' || el.dataset.act === 'ga-lfilter') keys.push('filter');
+      if (el.closest('.gtr-wrap')) {
+        // A removed commodity's index may now refer to the next item.
+        // Land on the slot label so another Enter cannot remove that item.
+        if (el.dataset.act === 'ga-tr-rmc') return '#' + CSS.escape('tr-slot-' + el.dataset.guid + '-' + el.dataset.slot);
+        keys.push('guid', 'slot', 'ci', 'size', 'preset', 'gaTrCqty', 'gaTrCval', 'gaTrSqty');
+      }
       if (el.dataset.act === 'mc-alltat') keys.push('set');
       if (['st-open', 'ge-ps-stock', 'ge-ps-off'].includes(el.dataset.act)) keys.push('slot');
       if (el.dataset.act === 'pm-del') keys.push('k');
@@ -3114,7 +3146,8 @@
       if (el.matches('.sh-fix-h')) return '#wd-stage .sh-fix-h';
       if (el.matches('.wd-rmclothes > h3')) return '#wd-stage .wd-rmclothes > h3';
       if (el.matches('.mc.is-standalone > .section-head > h3')) return '#wd-stage .mc.is-standalone > .section-head > h3';
-      keys.push('slot', 'oe', 'w3e', 'ndModel', 'w3dLights', 'shStyle', 'shColour');
+      keys.push('slot', 'oe', 'w3e', 'ndModel', 'w3dLights', 'shStyle', 'shColour', 'mcQ',
+        'bb', 'bbWho', 'bbId', 'nl', 'nlWho', 'nlId', 'eyeWho', 'eyeKit');
     }
     const attrs = keys.filter(k => el.dataset[k] != null).map(k => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(el.dataset[k])}"]`);
     // Discover can show one part both in Favourites and in this roll.
@@ -7139,7 +7172,7 @@
       S.garments = await api('/api/garments');
       GMX = null;
       gmIndex();
-      if (S.tab === 'wardrobe' && viewFor(S.state) === 'edit') { S.mainKey = ''; renderMain(); }
+      if (S.tab === 'wardrobe' && wardrobeReady() && viewFor(S.state) === 'edit') { S.mainKey = ''; renderMain(); }
     } catch (e) { S.garments = {failed: e.code || 'request_failed'}; }
   }
   async function oaLoad(force = false) {
@@ -7148,7 +7181,7 @@
       const r = await api('/api/outfit-art');
       S.outfitArt = r && typeof r.items === 'object' ? r : {items: {}};
     } catch (e) { S.outfitArt = {items: {}, failed: e.code || 'request_failed'}; }
-    if (S.tab === 'wardrobe' && viewFor(S.state) === 'edit') { S.mainKey = ''; renderMain(); }
+    if (S.tab === 'wardrobe' && wardrobeReady() && viewFor(S.state) === 'edit') { S.mainKey = ''; renderMain(); }
     return S.outfitArt;
   }
   const gmNote = id => gmIndex()?.byId.get(id)?.note || '';
@@ -7177,6 +7210,9 @@
   // later (the site switched its gate back, or the engine has a grant by then), so nobody has to find Try again or
   // reload. Never in a loop: one immediate renewal, then at most once a minute, and only while the player moves around.
   const M3D_REASK = 60000;
+  // Art, garments and the manifest can finish while the inventory is
+  // still in flight. Its first paint already includes those results.
+  const wardrobeReady = () => S.catalog && S.items[S.slot];
   const m3dRefused = M => {
     const E = M?.error, G = M?.assets?.gate?.state;
     return !!(E && G && !E.offline && ((E.kind === 'http' && [401, 403].includes(E.status)) || (G !== 'ok' && E.kind === 'cors')));
@@ -7212,7 +7248,25 @@
     }
     if (!again && S.models3d.assets?.gate?.state === 'ok' && m3dRefused(S.models3d)) return m3dLoad(true, true);
     M3X = null;
-    if (S.manualView === 'help' || (['wardrobe', 'garage', 'npcswap', 'body'].includes(S.tab) && viewFor(S.state) === 'edit')) { S.mainKey = ''; renderMain(); }
+    if (!force && S.tab === 'wardrobe' && S.wd.sub === 'outfits' && S.manualView !== 'help' &&
+        document.documentElement.dataset.design === 'zema' && ofAttachPictures()) return;
+    // A failed catalogue adds a reason and a Retry action to the static fallback. Leave a
+    // search in progress, its caret and the rest of the editor alone when that is all that changed.
+    if (!force && S.models3d.error && S.tab === 'wardrobe' && S.wd.sub === 'editor' &&
+        S.manualView !== 'help' && document.documentElement.dataset.design === 'zema') {
+      const empty = $('#wd-stage .w3e-view.is-flat .w3e-flat-empty');
+      if (empty && !empty.querySelector('[data-act=m3d-retry]')) {
+        empty.insertAdjacentHTML('beforeend', m3dFailNote());
+        OCAT.inst?.refresh();
+        return;
+      }
+    }
+    // Standouts already show the local pictures while the model list loads.
+    // A failed first request adds neither pictures nor 3D buttons.
+    if (!force && !S.models3d.manifest && S.tab === 'garage' && S.manualView !== 'help' &&
+        document.documentElement.dataset.design === 'zema' && $('#ga-standouts')) return;
+    const usesModels = S.tab === 'wardrobe' ? wardrobeReady() : ['garage', 'npcswap', 'body'].includes(S.tab);
+    if (S.manualView === 'help' || (usesModels && viewFor(S.state) === 'edit')) { S.mainKey = ''; renderMain(); }
   }
   // 1.57.0: the grant the models are read under (/api/models3d assets.gate, engine/assetgrant.py) lasts one to two
   // days; once it is half way through (renewAt) the engine has the next one. A page left open that long takes it, and
@@ -7888,7 +7942,8 @@
       // The new Wardrobe's Write sheet uses it to warn, only on Xbox, that the Xbox game may drop an outfit holding an
       // experimental / non-wardrobe piece when it loads (a PS5 keeps the same pieces): GitHub #500, #492, #498, #491.
       platform: () => { try { if (window.SGPlatformChoice?.getPlatform?.() === 'xbox') return 'xbox'; } catch { /* no choice made */ } return S.state?.platform?.source || 'ps5'; },
-      models3d: () => { m3dRenew(); return S.models3d || null; }, loadModels3d: () => m3dLoad(), viewerModule: () => m3dModule(),
+      models3d: () => { m3dRenew(); return S.models3d || null; }, loadModels3d: () => m3dLoad(), retryModels3d: () => m3dLoad(true),
+      viewerModule: () => m3dModule(),
       previewShapes: who => W3_POSES.filter(([key]) => w3dChar(who)?.poses?.[key]),
       quality: () => m3dQuality(), setQuality: q => m3dPick(q), guard: kind => m3dGuard(kind), toast: (msg, kind) => toast(msg, kind),
       // a view's WebGL context was lost at quality q: the page's rule (ui/quality3d.js, Simple from now on); whether to
@@ -8595,10 +8650,11 @@
   document.addEventListener('error', e => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement) || !img.isConnected) return;
-    if (img.classList.contains('gg3-img')) gg3Fallback(img);
+    if (img.classList.contains('gg3-img') && img.closest('.gg3-wtile')) gg3Fallback(img);
     else if (img.matches('.sh-media > img')) img.outerHTML = ic('scissors');
     else if (img.matches('.mc-ntile > img')) img.outerHTML = `<span class="mc-nnone">${ic('scissors')}</span>`;
     else if (img.dataset.wdThumb) {
+      if (document.documentElement.dataset.design === 'zema' && img.classList.contains('wd3-mos-img') && ofMissingPicture(img)) return;
       img.classList.remove('tb3-zoom');
       img.outerHTML = w3eIcon(img.dataset.wdThumb, img.className);
     }
@@ -8626,13 +8682,18 @@
   for (const ev of ['pointerover', 'focusin']) document.addEventListener(ev, e => {
     const sw = e.target?.closest?.('[data-gg3-pic]');
     if (!sw) return;
-    const tile = sw.closest('[data-gg3]'), img = tile?.querySelector('img.gg3-img'), cur = tile?.querySelector('.gg3-cur');
+    const tile = sw.closest('[data-gg3]'), cur = tile?.querySelector('.gg3-cur');
     if (tile?.dataset.gg3Who) {
       if (ev === 'pointerover' && tile.querySelector('.gg3-acts:focus-within')) return;
       gg3Preview(tile, sw);
     } else {
-      const want = tb3Src(sw.dataset.gg3Pic);   // its zoomed copy once there is one (tb3)
-      if (img && want && img.getAttribute('src') !== want) { delete img.dataset.tb3; img.classList.remove('tb3-zoom'); img.src = want; }
+      // The Classic editor can have a mix of photos and icons within one family.
+      // Replace only the picture. A late crop or error belongs to the old colour.
+      const pic = tile?.querySelector('.w3e-tpic .gg3-img'), who = tile?.closest('#w3e-picker')?.dataset.keep;
+      const want = tb3Src(sw.dataset.gg3Pic);
+      if (pic && who && sw.dataset.id && pic.getAttribute('src') !== (want || null)) {
+        pic.outerHTML = w3ePic(who, sw.dataset.id, 'w3e-img gg3-img');
+      }
     }
     if (cur && sw.dataset.gg3Name !== undefined && cur.textContent !== sw.dataset.gg3Name) cur.textContent = sw.dataset.gg3Name;
   });
@@ -8943,7 +9004,7 @@
     const mosaic = ids => { const xs = ids.slice(0, 4); return `<span class="w3e-mos n${xs.length}" aria-hidden="true">${xs.length ? xs.map(id => w3ePic(who, id, 'w3e-mimg')).join('') : `<span class="w3e-mempty">${ic('hanger')}</span>`}</span>`; };
     const card = (val, title, ids, sub, flags = '') => `<li><button type="button" class="w3e-slot${sel === val ? ' is-on' : ''}" data-act="oe-pick" data-slot="${esc(val)}" aria-pressed="${sel === val}">
         ${mosaic(ids)}<span class="w3e-slot-txt"><span class="w3e-slot-nm">${title}</span><span class="w3e-slot-sub">${esc(sub)}</span>${flags}</span>
-        <span class="w3e-slot-go">${sel === val ? 'Editing' : val === 'current' ? 'View' : 'Change'}</span></button></li>`;
+        <span class="w3e-slot-go">${val === 'current' ? 'View' : sel === val ? 'Editing' : 'Change'}</span></button></li>`;
     const pieces = n => (n === 1 ? '1 piece' : `${nf.format(n)} pieces`);
     const cur = c.current?.kits || [];
     const now = card('current', esc(T('Wearing now')), [...cur.map(k => k.id), ...(c.current?.wornElsewhere || [])], `${pieces(cur.length + (c.current?.wornElsewhere?.length || 0))}, can’t be changed`);
@@ -9017,7 +9078,16 @@
     // 1.53.0: a search looks through the other character's clothes too, shown as theirs ("Jason only") and not wearable
     // here, so nothing is missing from a search because it is the other one's
     const other = who === 'jason' ? 'lucia' : 'jason';
-    const all = W3E.q.trim() ? [...mine, ...w3eItems(other, null).map(x => ({...x, other, model: 'o:' + x.model, hay: x.hay}))] : mine;
+    let all = mine;
+    if (W3E.q.trim()) {
+      // The other character's catalogue changes identity when names, language or models change.
+      // Keep its prepared search text between keystrokes, just as we do for the current character.
+      const source = w3eItems(other, null);
+      if (W3E.other?.source !== source || W3E.other.who !== other) {
+        W3E.other = {source, who: other, items: source.map(x => ({...x, other, model: 'o:' + x.model}))};
+      }
+      all = mine.concat(W3E.other.items);
+    }
     const ok = id => w3dWritable(c, who, id), m3 = !!S.models3d?.manifest?.web3d;
     if (W3E.cat !== 'all' && !all.some(x => w3eIn(x, W3E.cat))) { W3E.cat = 'all'; W3E.sub = 'all'; }
     // the search (ui/garmentsearch.js): every word, in any order, in the name (in the page's language or English), the
@@ -9055,14 +9125,22 @@
     // a family's favourite colour, the newest (in Favourites: of those this list holds)
     const favOf = xs => xs.filter(y => favAt.has(y.id) && !y.other && (!W3E.fav || itemSet.has(y))).sort((p, q) => favAt.get(p.id) - favAt.get(q.id))[0];
     const others = new Set(all.filter(x => x.other).map(x => x.id));
-    const fine = id => !others.has(id) && ok(id) && !['no', 'untested'].includes(w3eStatus(c, who, id, [...worn], allow).k);
+    // Eligibility depends on the current outfit and platform. Reuse it for the
+    // family ranking and its swatches only until this render is finished.
+    const currentIds = [...worn], checked = new Map();
+    const status = id => {
+      if (!checked.has(id)) checked.set(id, w3eStatus(c, who, id, currentIds, allow));
+      return checked.get(id);
+    };
+    const fine = id => !others.has(id) && ok(id) && !['no', 'untested'].includes(status(id).k);
     const best = xs => xs.filter(y => score.has(y)).sort((p, q) => score.get(q) - score.get(p))[0];
     const tiles = [...by.values()].map(xs => ({xs, x: xs.find(y => worn.has(y.id)) || (W3E.fav && favOf(xs)) || (words.length && best(xs)) || favOf(xs) || xs.find(y => fine(y.id)) || xs[0],
       sc: Math.max(0, ...xs.map(y => score.get(y) || 0)), hits: xs.filter(y => itemSet.has(y)).length, fav: favAt.get(favOf(xs)?.id) ?? 1e9}));
     // the order: worn first, then the pieces with a 3D model, then what saves, then the best match and the name, worked out
     // when the list changes (another character, outfit, category or search); trying clothes on keeps it, so a tile never
     // jumps from under the pointer
-    const rank = k => (k.xs.some(y => worn.has(y.id)) ? 0 : 4) + (words.length && !m.full(k.sc) ? 16 : 0) + (k.x.other ? 8 : 0) + (m3 && k.x.model[0] === 'i' ? 2 : 0) + (k.xs.some(y => fine(y.id)) ? 0 : 1);
+    const rank = k => k.rank ??= (k.xs.some(y => worn.has(y.id)) ? 0 : 4) + (words.length && !m.full(k.sc) ? 16 : 0)
+      + (k.x.other ? 8 : 0) + (m3 && k.x.model[0] === 'i' ? 2 : 0) + (k.xs.some(y => fine(y.id)) ? 0 : 1);
     // Favourites: the newest first (after the matches of every word, when searching)
     const byRank = W3E.fav ? (a, b) => (words.length ? !m.full(a.sc) - !m.full(b.sc) : 0) || a.fav - b.fav || a.x.name.localeCompare(b.x.name)
       : (a, b) => rank(a) - rank(b) || b.sc - a.sc || a.x.name.localeCompare(b.x.name);
@@ -9078,15 +9156,15 @@
       return `<button type="button" class="w3e-catb${on ? ' is-on' : ''}${n ? '' : ' is-none'}${w ? ' wd3-has' : ''}" data-act="w3e-cat" data-k="${k}" aria-pressed="${on}">${pic}<span>${esc(l)}</span>${count(n)}${k !== 'all' && wornIn(k) ? `<span class="w3e-dot" title="${esc(T('Something worn is in here'))}"></span>` : ''}</button>`; };
     const subN = k => tilesOf(hits.filter(x => inCat(x) && (k === 'all' || x.sub === k)));
     const tile = k => {
-      const x = k.x, on = k.xs.filter(y => worn.has(y.id)), w = on.length > 0, st = x.other ? {k: 'ok'} : w3eStatus(c, who, (on[0] || x).id, [...worn], allow);
+      const x = k.x, on = k.xs.filter(y => worn.has(y.id)), w = on.length > 0, st = x.other ? {k: 'ok'} : status((on[0] || x).id);
       if (x.other) return w3eOtherTile(k, x);
       const off = q => q.k === 'no' || q.k === 'untested';
-      const bad = off(st) && (w || !k.xs.some(y => !off(w3eStatus(c, who, y.id, [...worn], allow))));
+      const bad = off(st) && (w || !k.xs.some(y => !off(status(y.id))));
       const gf = x.model[0] === 'f' ? gg3Of(x.id)?.fam : null, name = gf ? gg3Name(gf, x.name) : x.name;
       // each colour's words: the game's colour name (or the colour word), else its own name; an estimated one says so
       const cname = y => gg3ColourLabel(y.id) || (y.name !== name ? y.name : '') || w3eTag(y.tag);
       const open = W3E.open.has(x.model), max = open ? 60 : 9, swx = k.xs.length > 1 ? k.xs : [];
-      const sw = swx.length ? `<span class="w3e-sws gg3-sws" role="group" aria-label="${esc(`${T('Colours')}: ${name}`)}">${swx.slice(0, max).map(y => { const yon = worn.has(y.id), lab = cname(y) || y.name, nope = ['no', 'untested'].includes(w3eStatus(c, who, y.id, [...worn], allow).k);
+      const sw = swx.length ? `<span class="w3e-sws gg3-sws" role="group" aria-label="${esc(`${T('Colours')}: ${name}`)}">${swx.slice(0, max).map(y => { const yon = worn.has(y.id), lab = cname(y) || y.name, nope = ['no', 'untested'].includes(status(y.id).k);
           return `<button type="button" class="w3e-sw gg3-sw${yon ? ' is-on' : ''}${nope ? ' is-x' : ''}${words.length && score.has(y) && !k.xs.every(z => score.has(z)) ? ' gg3-hit' : ''}${y.id === x.id ? ' is-cur' : ''}" style="--sw: ${esc(gg3Rgb(y.id, y))}" data-act="${yon ? 'oe-remove' : 'w3d-wear'}" data-id="${y.id}" data-gg3-pic="${esc(w3eThumb(who, y.id))}" data-gg3-name="${esc(lab)}" aria-pressed="${yon}" title="${esc(lab)}" aria-label="${esc(`${T(yon ? 'Remove' : 'Try on')} ${name}, ${lab}${nope ? ', ' + T('can’t be saved yet') : ''}`)}" ${readOnly ? 'disabled' : ''}></button>`; }).join('')}${swx.length > max ? `<button type="button" class="w3e-swmore gg3-more" data-act="w3e-colours" data-k="${esc(x.model)}" aria-label="${esc(`${T('Show all colours')}: ${name}`)}">+${nf.format(swx.length - max)}</button>` : ''}</span>` : '';
       const sub = (swx.length ? T(`${nf.format(swx.length)} colours`) : m3 && x.model[0] === 'i' ? `${T(w3eKindName(who, x.id))}, ${T('no 3D preview')}` : cname(x) || T(w3eKindName(who, x.id)))
         + (x.similar ? `, ${T('similar model')}` : '');
@@ -9178,11 +9256,26 @@
       ${adv}
     </div>`;
   }
+  // Filtering and browsing do not change the outfit. Keep the 3D stage, search field and the
+  // rest of the page connected. The NPC catalogue and full editor still own their own redraws.
+  function w3eRefreshPicker() {
+    const picker = globalThis.document?.documentElement?.dataset?.design === 'zema' && $('#w3e-picker');
+    if (!picker || W3E.npc || !picker.querySelector('[data-w3e="q"]')) return wdRender(true);
+    const who = picker.dataset.keep, file = slotOf(S.slot)?.file;
+    const c = file && oeChar(file, who);
+    if (!c || c.problem || !c.current) return wdRender(true);
+    const sel = OE.sel[file]?.[who] || 'current', current = sel === 'current';
+    const outfit = current ? null : oeNow(file, who, c, sel);
+    const kits = current ? (c.current.kits || []).map(k => [k.id, k.state]) : outfit?.kits || [];
+    const template = document.createElement('template');
+    template.innerHTML = w3ePicker(who, c, kits, current, !!outfit?.allowUnwritten, sel);
+    morph(picker, template.content.firstElementChild);
+  }
   function w3eAct(a, b) {
     const k = b.dataset.k;
     if (a === 'w3e-fav' || a.startsWith('w3e-fav-') || a === 'w3e-favbk') { w3eFavAct(a, b); return; }
     if (a === 'w3e-favs') {                      // the Favourites chip (or Show everything under an empty Favourites)
-      W3E.fav = k === 'on'; W3E.limit = 36; w3eRemember(); wdRender(true); w3eToList();
+      W3E.fav = k === 'on'; W3E.limit = 36; w3eRemember(); w3eRefreshPicker(); w3eToList();
       $('.w3e-picker [data-act="w3e-favs"]')?.focus({preventScroll: true}); return;
     }
     if (a === 'w3e-cat') { W3E.cat = k; W3E.sub = 'all'; W3E.limit = 36; w3eRemember(); }
@@ -9197,7 +9290,7 @@
       sm?.scrollIntoView({block: 'start', behavior: motionOK() ? 'smooth' : 'auto'}); sm?.focus({preventScroll: true}); return;
     }
     else if (a === 'w3e-sheet') {
-      W3E.sheet = !W3E.sheet; wdRender(true);
+      W3E.sheet = !W3E.sheet; w3eRefreshPicker();
       (W3E.sheet ? $('[data-w3e="q"]') : $('[data-act="w3e-sheet"]'))?.focus({preventScroll: true}); return;
     }
     else if (a === 'w3e-src') {                  // Your wardrobe | NPC clothes: show the normal picker or the NPC clothes catalogue
@@ -9205,7 +9298,7 @@
       $(`.w3e-picker [data-act="w3e-src"][data-k="${CSS.escape(k || '')}"]`)?.focus({preventScroll: true}); return;
     }
     const afterPage = a === 'w3e-more' && globalThis.SGZema?.beforeListPage?.(b);
-    wdRender(true);
+    w3eRefreshPicker();
     if (afterPage) { afterPage(); return; }
     if (a === 'w3e-cat' || a === 'w3e-sub') w3eToList();
     const f = $(`.w3e-picker [data-act="${a}"][data-k="${CSS.escape(k || '')}"]`) || (a === 'w3e-cat' ? $(`.w3e-picker [data-act="w3e-cat"][data-k="${CSS.escape(k || '')}"]`) : null);
@@ -9218,14 +9311,21 @@
     if (a === 'w3e-favbk') {
       // The delegated click handler has already cancelled the native toggle.
       const fold = b.closest('details');
-      if (fold) W3E.favBk = fold.open = !fold.open;
+      if (fold) {
+        W3E.favBk = fold.open = !fold.open;
+        if (document.documentElement.dataset.design === 'zema') {
+          b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+        }
+      }
       return;
     }
     if (a === 'w3e-fav') {
       const id = b.dataset.id, on = F.toggle(L, id, who);
       if (on === null) { toast(T('This browser has no room left for more favourites.'), 'error'); return; }
-      wdRender(true);
-      ($(`.w3e-picker [data-act="w3e-fav"][data-id="${CSS.escape(id)}"]`) || $('.w3e-picker [data-act="w3e-favs"]'))?.focus({preventScroll: true});
+      w3eRefreshPicker();
+      const heart = $(`.w3e-picker [data-act="w3e-fav"][data-id="${CSS.escape(id)}"]`);
+      // Removing the final favourite can move focus back above the sticky search field.
+      (heart || $('.w3e-picker [data-act="w3e-favs"]'))?.focus({preventScroll: !!heart});
       return;
     }
     if (a === 'w3e-fav-file') {
@@ -9258,7 +9358,7 @@
     W3E.q = q; W3E.limit = 36; W3E.typed = true; w3eRemember();
     const n = $('[data-w3e="q"]');
     if (n && n.value !== q) n.value = q;
-    wdRender(true);
+    w3eRefreshPicker();
     w3eToList();
   }
   // a new list (category, subcategory or search): its first tiles in view, under the search box; no scroll otherwise
@@ -11469,6 +11569,24 @@
     return intro + how + head + NL_KINDS.map(k => nlSection(s, who, k, R, c, on)).join('')
       + `<p class="note">${esc('After loading the save, check the nails, save in the game, load again, and visit the salon once to check it still works.')}</p>`;
   }
+  // An ordinary radio change only moves the highlight and updates the
+  // draft counters. Keep the grid, scroll position and native radio group
+  // intact while the user moves through choices with the arrow keys.
+  function salonSelection(el) {
+    if (document.documentElement.dataset.zClosetPage !== 'barber' || !wdExp() || !el.checked) return false;
+    const list = el.closest('.bb-cols, .sh-grid'), row = el.closest('.bb-col, .sh-card');
+    if (!list || !row) return false;
+    const at = el.getBoundingClientRect().top;
+    list.querySelector('.bb-col.on, .sh-card.on')?.classList.remove('on');
+    row.classList.add('on');
+    wdRender(false);
+    el.focus({preventScroll: true});
+    if (at >= 0 && at < innerHeight) {
+      const shift = el.getBoundingClientRect().top - at;
+      if (Math.abs(shift) > 1) window.scrollBy(0, shift);
+    }
+    return true;
+  }
   function onNails(a, el) {
     const s = slotOf(S.slot);
     if (!s) return;
@@ -11487,6 +11605,7 @@
       if (!Object.keys(d.nails[who]).length) delete d.nails[who];
       if (!nlCount(d.nails)) delete d.nails;
     }
+    if (salonSelection(el)) return;
     wdRender(true);
     $(`[data-nl="${CSS.escape(kind)}"][data-nl-who="${CSS.escape(who)}"][data-nl-id="${CSS.escape(id || '')}"]`)?.focus({preventScroll: true});
   }
@@ -11504,12 +11623,17 @@
     if (!s) return;
     const d = draftOf(s.file), who = el.dataset.bbWho, kind = el.dataset.bb, id = el.dataset.bbId;
     if (!BB_KINDS[who]?.includes(kind)) return;
+    // Choosing a barber style can unlock colour for a character look or
+    // replace a story hairstyle. Redraw the dependent controls in full.
+    const updatesHair = (kind === 'style' && S.items[s.file]?.barber?.characters?.find(c => c.key === who)?.lookHair) ||
+      (who === 'lucia' && (kind === 'style' || kind === 'colour') && d.storyHair?.lucia?.style);
     if (id) bbSetPick(s.file, who, kind, id);
     else if (d.barber?.[who]) {
       delete d.barber[who][kind];
       if (!Object.keys(d.barber[who]).length) delete d.barber[who];
       if (!bbCount(d.barber)) delete d.barber;
     }
+    if (!updatesHair && salonSelection(el)) return;
     wdRender(true);
     $(`[data-bb="${CSS.escape(kind)}"][data-bb-who="${CSS.escape(who)}"][data-bb-id="${CSS.escape(id || '')}"]`)?.focus({preventScroll: true});
   }
@@ -11561,6 +11685,7 @@
       delete d.eyeColour[who];
       if (!eyeCount(d.eyeColour)) delete d.eyeColour;
     }
+    if (salonSelection(el)) return;
     wdRender(true);
     $(`[data-eye-who="${CSS.escape(who)}"][data-eye-kit="${CSS.escape(kit || '')}"]`)?.focus({preventScroll: true});
   }
@@ -11651,6 +11776,19 @@
     const drop = Object.entries(m.drop || {}).map(([h, n]) => `<li class="mm-chip is-off"><s data-no-i18n>${esc(mcLabel(f, h, n))}</s><button type="button" data-act="mc-undrop" data-id="${esc(h)}" data-who="${who}" title="Keep it" aria-label="Keep it">↺</button></li>`);
     return {add, drop, model: mp ? `<div class="mm-oncar"><span>Player model swap:</span> <b data-no-i18n>${esc(mcLabel(f, mp.id, mp.name))}</b><button type="button" class="btn small quiet" data-act="mc-unmodel">${ic('restore')}Undo the model swap</button></div>` : ''};
   }
+  function mcResults(R, who, add) {
+    const q = MC.q.trim().toLowerCase();
+    if (!q) return '';
+    const hits = [];
+    for (const x of R.catalogue || []) {
+      if (x.n.toLowerCase().includes(q) || x.id === q || x.k === q) hits.push(x);
+      if (hits.length === 80) break;
+    }
+    const kindName = {tattoo: 'Tattoo', hair: 'Hair', piercing: 'Piercing', clothing: 'Clothing', colour: 'Hair colour'};
+    const whose = c => c === 'L' ? 'Lucia’s' : c === 'J' ? 'Jason’s' : c === 'LJ' ? 'Both' : c === 'npc' ? 'Not in the story' : 'Game';
+    const list = hits.map(x => `<li><button type="button" class="mc-hit${add[x.id] ? ' is-on' : ''}" data-act="mc-add" data-id="${esc(x.id)}" data-n="${esc(x.n)}" data-who="${who}" aria-pressed="${!!add[x.id]}"><span data-no-i18n>${esc(x.n)}</span><span class="ge-fine"><span>${kindName[x.k] || esc(x.k)}</span> · <span>${whose(x.c)}</span></span></button></li>`).join('');
+    return list ? `<ul class="mc-hits">${list}</ul>` : '<p class="note">Nothing found.</p>';
+  }
   function mcBlock(s, who) {
     const f = s.file, d = draftOf(f), exp = wdExp(), has = !!mcCount(d.mmChar);
     const head = `<div class="section-head"><h3>Character glitches</h3> ${MC_BADGE} ${riskTag('experimental')}</div>`;
@@ -11670,11 +11808,6 @@
     const st = mcStaged(s, who);
     const cur = (ch.kits || []).filter(k => !add[k.id] && !drop[k.id]);
     const wearing = cur.map(k => `<li class="mm-chip"><span data-no-i18n>${esc(k.name || k.id)}</span><button type="button" data-act="mc-drop" data-id="${esc(k.id)}" data-who="${who}" title="Take off" aria-label="Take off">✕</button></li>`).concat(st.drop);
-    const q = MC.q.trim().toLowerCase(), cat = R.catalogue || [];
-    const hits = q ? cat.filter(x => x.n.toLowerCase().includes(q) || x.id === q || x.k === q).slice(0, 80) : [];
-    const kindName = {tattoo: 'Tattoo', hair: 'Hair', piercing: 'Piercing', clothing: 'Clothing', colour: 'Hair colour'};
-    const whose = c => c === 'L' ? 'Lucia’s' : c === 'J' ? 'Jason’s' : c === 'LJ' ? 'Both' : c === 'npc' ? 'Not in the story' : 'Game';
-    const list = hits.map(x => `<li><button type="button" class="mc-hit${add[x.id] ? ' is-on' : ''}" data-act="mc-add" data-id="${esc(x.id)}" data-n="${esc(x.n)}" data-who="${who}" aria-pressed="${!!add[x.id]}"><span data-no-i18n>${esc(x.n)}</span><span class="ge-fine"><span>${kindName[x.k] || esc(x.k)}</span> · <span>${whose(x.c)}</span></span></button></li>`).join('');
     const intro = who === 'jason' ? 'Puts any look piece on Jason: Lucia’s tattoos and clothes, hair other characters wear. It goes into every one of his looks. A hairstyle added replaces his hair (not tested in the game yet).'
       : 'Puts any look piece on Lucia: Jason’s tattoos and clothes, hair other characters wear. It goes into every one of her looks. A hairstyle added replaces her hair (not tested in the game yet).';
     const nowSum = who === 'jason' ? `What Jason wears now (${nf.format(cur.length)})` : `What Lucia wears now (${nf.format(cur.length)})`;
@@ -11683,8 +11816,8 @@
       ${ch.error ? `<p class="note">${esc(who === 'jason' ? 'Jason’s looks can’t be read in this save, so nothing can be put on him.' : 'Lucia’s looks can’t be read in this save, so nothing can be put on her.')} <span data-no-i18n>(${esc(ch.error)})</span></p>` : `
       <div class="mm-oncar"><button type="button" class="btn small" data-act="mc-rand" data-who="${who}" title="Clear what you added and put 3 random pieces on">${ic('sparkles')}Random glitch</button><button type="button" class="btn small quiet" data-act="mc-randmore" data-who="${who}" title="Keep what is added and put 2 more on">${ic('plus')}More random</button>
         ${st.add.length ? `<ul class="mm-chips">${st.add.join('')}</ul>` : '<span class="ge-fine">Nothing added yet</span>'}</div>
-      <div class="mc-find"><input type="search" data-mc-q placeholder="Search: tattoo, hair, jacket, a name, or type a hash" aria-label="Search the look pieces" value="${esc(MC.q)}" autocomplete="off" spellcheck="false"><button type="button" class="btn small quiet" data-act="mc-hash" data-who="${who}" title="Put the typed name or 8-digit hash on as it is">${ic('plus')}Add as typed</button></div>
-      ${q ? (list ? `<ul class="mc-hits">${list}</ul>` : '<p class="note">Nothing found.</p>') : ''}
+      <div class="mc-find"><input type="search" data-mc-q placeholder="${document.documentElement?.dataset?.design === 'zema' ? 'Search by name, type or hash' : 'Search: tattoo, hair, jacket, a name, or type a hash'}" aria-label="Search the look pieces" value="${esc(MC.q)}" autocomplete="off" spellcheck="false"><button type="button" class="btn small quiet" data-act="mc-hash" data-who="${who}" title="Put the typed name or 8-digit hash on as it is">${ic('plus')}Add as typed</button></div>
+      <div data-mc-results>${mcResults(R, who, add)}</div>
       ${mcNpc(s, who, add)}
       <details class="mc-now"${MC.nowOpen ? ' open' : ''}><summary>${esc(nowSum)}</summary><p class="note">✕ takes a piece off; ↺ keeps it.</p><ul class="mm-chips">${wearing.join('')}</ul></details>`}
       <h4 class="mc-h">Player model swap</h4>
@@ -11827,6 +11960,20 @@
     if (!e.target.matches?.('[data-mc-q]')) return;
     MC.q = e.target.value;
     clearTimeout(MC.t);
+    // Keep the search, native caret and the user's next focus target alive.
+    // A redraw or character switch already renders the latest MC.q itself.
+    if (document.documentElement?.dataset?.zClosetPage === 'tools') {
+      const field = e.target, results = field.closest('.mc')?.querySelector('[data-mc-results]');
+      if (results) {
+        MC.t = setTimeout(() => {
+          const s = slotOf(S.slot), who = S.wd?.who;
+          if (!s || !field.isConnected || !results.isConnected || !MC_WHO.includes(who)) return;
+          const R = MC.data[s.file];
+          if (R) results.innerHTML = mcResults(R, who, draftOf(s.file).mmChar?.[who]?.add || {});
+        }, 65);
+        return;
+      }
+    }
     MC.t = setTimeout(() => {
       const pos = e.target.selectionStart;
       wdRender(true);
@@ -13447,11 +13594,13 @@
   const WD_EXP_GO = 'Turn on Experimental options at the top of Wardrobe and gear to use it.';
   function wdExpPanel() {
     const on = wdExp(), go = (sub, label) => `<button type="button" class="link" data-act="wd-sub" data-sub="${sub}">${esc(label)}</button>`;
+    const shortcuts = html => document.documentElement.dataset.design === 'zema'
+      ? wd3Fold('wd3-exp-links', 'Shortcuts', html, 'z-exp-links') : html;
     // 1.53.1: the bar of the Garage's and the Guns' switch (.ga-exp-top), at the top of the section, lit when on
     return `<div class="ga-exp-top wd-exp-top${on ? ' is-on' : ''}">
       <label class="toggle exp-switch"><input type="checkbox" role="switch" data-wd-exp aria-describedby="wd-exp-help" ${on ? 'checked' : ''}><span class="track" aria-hidden="true"></span> ${sign('caution')}<strong>Experimental options</strong></label>
       <p class="note${on ? ' warn' : ''}" id="wd-exp-help">Shows extra options that haven’t been tested on a PS5 yet. They can make the game hide an outfit or drop a piece of clothing, so keep a backup of your save.</p>
-      ${on ? `<ul class="wd-exp-list">
+      ${on ? shortcuts(`<ul class="wd-exp-list">
         <li><span>Save clothes the game hasn’t given the character, one outfit at a time:</span> ${go('editor', 'Outfit editor')} <span>(Advanced options)</span></li>
         <li><span>Save pieces marked “Not tested yet”, worn an untested way:</span> ${go('editor', 'Outfit editor')} <span>(Advanced options)</span></li>
         <li><span>Save untested ways of wearing a piece, and untested outfit names:</span> ${go('editor', 'Outfit editor')} <span>(Advanced options)</span></li>
@@ -13463,7 +13612,7 @@
         <li><span>Play as Mandy, Vicki, Sexyy Red or Valentina: Lucia takes on their face, hair, body and clothes:</span> <button type="button" class="link" data-act="pa-open">Play as another character</button></li>
         <li><span>Put another character’s face, hair and body on Lucia or Jason, or swap the player model:</span> <button type="button" class="link" data-act="ns-open">NPC swap</button></li>
         <li><span>Put any look piece on a character, or swap the player model:</span> ${go('tools', 'Tools & hair')} <span>(Character glitches)</span></li>
-        <li><span>Add guns a character doesn’t have (they go to the car’s trunk):</span> ${go('weapons', 'Weapons & gear')}</li></ul>` : ''}
+        <li><span>Add guns a character doesn’t have (they go to the car’s trunk):</span> ${go('weapons', 'Weapons & gear')}</li></ul>`) : ''}
     </div>`;
   }
 
@@ -15321,7 +15470,19 @@
     const s = slotOf(S.slot); if (!s) return;
     const who = S.wd.who, c = oeChar(s.file, who); if (!c) return;
     const sel = OE.sel[s.file]?.[who] || 'current';
-    if (a === 'oe-pick') { (OE.sel[s.file] ||= {})[who] = b.dataset.slot; OE.q = ''; W3.hidden.clear(); wdRender(true); $(`[data-act="oe-pick"][data-slot="${b.dataset.slot}"]`)?.focus({preventScroll: true}); return; }
+    if (a === 'oe-pick') {
+      (OE.sel[s.file] ||= {})[who] = b.dataset.slot;
+      OE.q = ''; W3.hidden.clear(); wdRender(true);
+      const current = $(`[data-act="oe-pick"][data-slot="${b.dataset.slot}"]`);
+      current?.focus({preventScroll: true});
+      if (current && document.documentElement.dataset.design === 'zema') {
+        // Localized instructions above the slot can change height after the render.
+        requestAnimationFrame(() => {
+          if (current === document.activeElement) current.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+        });
+      }
+      return;
+    }
     if (a === 'oe-copy') {                                     // a garment's hash to the clipboard, as Help's commands
       const text = b.dataset.hash, done = () => toast('Copied.', 'ok');
       const select = () => { const r = document.createRange(); r.selectNodeContents(b); const x = getSelection(); x.removeAllRanges(); x.addRange(r);
@@ -15901,6 +16062,87 @@
     const pics = [...new Set(ids)].filter(id => w3eThumb(who, id)).slice(0, max);
     return pics.length ? `<span class="wd3-mos n${pics.length}" aria-hidden="true">${pics.map(id => w3ePic(who, id, 'wd3-mos-img')).join('')}</span>` : '';
   }
+  const ofKits = o => (o.garments || []).map(g => ({id: g.id, state: g.state, name: g.n, displayName: ofGarmentName(g)}));
+  function ofDoll(c, o, kitList = ofKits(o)) {
+    const miniA = dollAnalyze(c.key, kitList);
+    const miniZones = DOLL_ZONES.filter(([z]) => miniA.zoneStatus[z]?.on).map(([, lab]) => lab);
+    return `<div class="of-card-media is-doll is-${c.key}"><button type="button" class="of-card-stage" data-act="of-preview" data-id="${esc(o.id)}" tabindex="-1" aria-hidden="true">
+          <span class="of-card-doll">${wdDollSvg(c.key, miniA.zoneStatus)}</span>
+          <span class="of-card-zmeta"><span class="of-card-zcount">${esc(kitList.length === 1 ? '1 garment' : `${nf.format(kitList.length)} garments`)}</span>
+            <span class="of-card-ztags">${(miniZones.length ? miniZones.slice(0, 4) : ['Costume']).map(z => `<span class="of-zchip">${esc(z)}</span>`).join('')}${miniZones.length > 4 ? `<span class="of-zchip" data-no-i18n>+${miniZones.length - 4}</span>` : ''}</span></span>
+        </button></div>`;
+  }
+
+  // A sparse or offline library can advertise a photo it cannot deliver. Pack the surviving
+  // pictures together. If none loaded, use the outfit's actual body zones, not repeated icons.
+  function ofMissingPicture(img) {
+    const mosaic = img.closest('#wd-stage[aria-labelledby=wd-tab-outfits] .wd3-mos');
+    if (!mosaic) return false;
+    const n = mosaic.childElementCount;
+    if (n > 1) {
+      img.remove();
+      mosaic.classList.replace('n' + n, 'n' + (n - 1));
+      return true;
+    }
+    const thumb = mosaic.closest('.wd3-srow-pics');
+    if (thumb) {
+      thumb.parentElement.classList.remove('wd3-has-pics');
+      thumb.remove();
+      return true;
+    }
+    const media = mosaic.closest('.of-card-media'), s = slotOf(S.slot);
+    const c = s && ofChar(s.file, S.wd.who);
+    const o = c?.outfits?.find(item => item.id === mosaic.parentElement.dataset.id);
+    if (!media || !o) return false;
+    media.outerHTML = ofDoll(c, o);
+    return true;
+  }
+  function ofKitPictures(who, o) {
+    const mos = wd3Mosaic(who, (o.garments || []).map(k => k.id));
+    if (!mos) return '';
+    return `<div class="of-card-media is-pics"><button type="button" class="of-card-stage" data-act="of-preview" data-id="${esc(o.id)}" tabindex="-1" aria-hidden="true">${mos}
+          <span class="of-card-zcount">${esc(o.garments.length === 1 ? '1 garment' : `${nf.format(o.garments.length)} garments`)}</span></button></div>`;
+  }
+  const ofDrawer = (c, o, title, kitList = ofKits(o)) => `<div class="of-card-preview">${outfitPreviewHtml({
+      who: c.key, title: title || `Outfit ${o.number}`, kits: kitList, art: null, photoKey: '', compact: true, key3d: `of:${c.key}:${o.id}`, look3d: o.gameOutfit || '',
+    })}</div>`;
+
+  // The initial catalogue can arrive while a person is typing or choosing a look.
+  // Only the placeholder mosaics depend on it until a live preview has been opened.
+  function ofAttachPictures() {
+    const list = $('#of-ready .of-list');
+    if (!list || $('#wd-stage .of-card-preview')) return false;
+    const s = slotOf(S.slot), c = s && ofChar(s.file, S.wd.who);
+    if (!c || c.problem) return false;
+    if (S.models3d?.manifest?.thumbs?.[c.key]) {
+      const byId = new Map(c.outfits.map(o => [o.id, o]));
+      for (const stage of list.querySelectorAll('.of-card-media.is-doll [data-act="of-preview"]')) {
+        const outfit = byId.get(stage.dataset.id);
+        const pictures = outfit && ofKitPictures(c.key, outfit);
+        if (pictures) stage.parentElement.outerHTML = pictures;
+      }
+    }
+    return true;
+  }
+
+  function ofToggleDrawer(b, id) {
+    const card = b.closest('#of-ready .of-card'), toggle = card?.querySelector('.of-pv-btn');
+    const s = slotOf(S.slot), c = s && ofChar(s.file, S.wd.who);
+    const outfit = c?.outfits?.find(o => o.id === id);
+    if (!toggle || !outfit) return false;
+    const open = S.wd.ofOpen[id];
+    if (open) card.insertAdjacentHTML('beforeend', ofDrawer(c, outfit, ofTitles(c)[id]));
+    else card.querySelector('.of-card-preview')?.remove();
+    card.classList.toggle('is-preview', open);
+    toggle.classList.toggle('is-open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.querySelector('span').textContent = T(open ? 'Hide preview' : 'Preview');
+    w3dMount();
+    toggle.focus({preventScroll: true});
+    toggle.scrollIntoView({block: open ? 'start' : 'nearest', behavior: 'instant'});
+    return true;
+  }
+
   // an outfit as a card: its box, its name (the game's) or number, where it was found and whether it was tested on a PS5,
   // a short list of its garments (the catalogue's names; costume pieces no save holds as an item are counted), what PS5
   // testing showed about wearing it (outfitdata 'notes', translated) and what picking it does, or why it can't be.
@@ -15917,6 +16159,7 @@
     if (pieces) names.push(`<li class="of-pieces">${pieces === 1 ? '1 costume piece' : `${nf.format(pieces)} costume pieces`}</li>`);
     // 1.53.0 redesign: the first four pieces, the rest one tap away (Show all), so the cards keep one size
     const allNames = names.length > 5 ? `${names.slice(0, 4).join('')}<li class="wd3-more-pieces"><details><summary>${esc(T(`Show all ${nf.format(names.length)}`))}</summary><ul>${names.slice(4).join('')}</ul></details></li>` : names.join('');
+    const jump = selected && can && !replacing && !on && !ofHas(c, o) && document.documentElement.dataset.design === 'zema';
     const note = ofHas(c, o) ? 'Already in this save.'
       : !can ? 'Its wardrobe items can’t be added to this inventory.'
       : replacing === 'empty' ? 'Goes into the outfit slot you chose when you save.'
@@ -15928,25 +16171,15 @@
     const id = `of-${c.key}-${o.id}`, checked = (pickable && (on || selected)) || ofHas(c, o);
     const art = outfitArtFor({id: o.id, who: c.key, slot: o.slot, title, variant: o.variant});
     const isOpen = !!S.wd.ofOpen?.[o.id];
-    const kitList = (o.garments || []).map(g => ({id: g.id, state: g.state, name: g.n, displayName: ofGarmentName(g)}));
-    const miniA = art ? null : dollAnalyze(c.key, kitList);
-    const miniZones = miniA ? DOLL_ZONES.filter(([z]) => miniA.zoneStatus[z]?.on).map(([, lab]) => lab) : [];
-    const mos = art ? '' : wd3Mosaic(c.key, kitList.map(k => k.id));
+    const kitList = ofKits(o);
+    const pics = art ? '' : ofKitPictures(c.key, o);
     const preview = art
       ? `<div class="of-card-media"><button type="button" class="of-card-pic pic-btn" data-act="art-preview" data-kind="outfit" data-src="${esc(art.src)}" data-title="${esc(title || `Outfit ${o.number}`)}" aria-label="${esc(T(`Preview ${title || `Outfit ${o.number}`}`))}"><img src="${esc(art.src)}"${art.width ? ` width="${art.width}" height="${art.height}"` : ''} alt="" loading="lazy" decoding="async"></button><span class="wd-zoom-hint" aria-hidden="true">${ic('zoom')}</span></div>`
-      : mos ? `<div class="of-card-media is-pics"><button type="button" class="of-card-stage" data-act="of-preview" data-id="${esc(o.id)}" tabindex="-1" aria-hidden="true">${mos}
-          <span class="of-card-zcount">${esc(kitList.length === 1 ? '1 garment' : `${nf.format(kitList.length)} garments`)}</span></button></div>`
-      : `<div class="of-card-media is-doll is-${c.key}"><button type="button" class="of-card-stage" data-act="of-preview" data-id="${esc(o.id)}" tabindex="-1" aria-hidden="true">
-          <span class="of-card-doll">${wdDollSvg(c.key, miniA.zoneStatus)}</span>
-          <span class="of-card-zmeta"><span class="of-card-zcount">${esc(kitList.length === 1 ? '1 garment' : `${nf.format(kitList.length)} garments`)}</span>
-            <span class="of-card-ztags">${(miniZones.length ? miniZones.slice(0, 4) : ['Costume']).map(z => `<span class="of-zchip">${esc(z)}</span>`).join('')}${miniZones.length > 4 ? `<span class="of-zchip" data-no-i18n>+${miniZones.length - 4}</span>` : ''}</span></span>
-        </button></div>`;
-    const drawer = isOpen ? `<div class="of-card-preview">${outfitPreviewHtml({
-      who: c.key, title: title || `Outfit ${o.number}`, kits: kitList, art: null, photoKey: '', compact: true, key3d: `of:${c.key}:${o.id}`, look3d: o.gameOutfit || '',
-    })}</div>` : '';
+      : pics || ofDoll(c, o, kitList);
+    const drawer = isOpen ? ofDrawer(c, o, title, kitList) : '';
     // 1.53.0 redesign: Preview, and the rest (a photo of your own, Share) under More
     const acts = `<div class="of-card-acts">
-      <button type="button" class="btn small quiet of-pv-btn${isOpen ? ' is-open' : ''}" data-act="of-preview" data-id="${esc(o.id)}" aria-expanded="${isOpen}">${ic('eye')}<span>${isOpen ? 'Hide preview' : 'Preview'}</span></button>
+      <button type="button" class="btn small quiet of-pv-btn${isOpen ? ' is-open' : ''}" data-act="of-preview" data-id="${esc(o.id)}" aria-describedby="${id}-name" aria-expanded="${isOpen}">${ic('eye')}<span>${isOpen ? 'Hide preview' : 'Preview'}</span></button>
       ${ofHas(c, o) && o.at ? ofEditBtn(c, o.at) : ''}
       <details class="wd3-menu"><summary class="btn small quiet">${ic('chevron-down')}<span>More</span></summary><div class="wd3-menu-body">
       <label class="btn small quiet of-photo-pick">${ic('image')}<span>${art ? 'Change photo' : 'Set photo'}</span><input type="file" accept="image/webp,image/png,image/jpeg,.webp,.png,.jpg,.jpeg" data-of-photo="${esc(o.id)}" class="vh"></label>
@@ -15956,12 +16189,13 @@
     return `<li class="of-card${checked ? ' on' : ''}${pickable ? '' : ' off'}${o.tested ? ' is-tested' : ''}${isOpen ? ' is-preview' : ''}">${preview}<label><input type="checkbox" id="${id}" data-of="${c.key}" data-id="${esc(o.id)}" ${checked ? 'checked' : ''} ${pickable ? '' : 'disabled'}
           aria-describedby="${id}-g${note ? ` ${id}-note` : ''}">
         <span class="wd-ic-badge sm is-outfit" aria-hidden="true">${ic('hanger')}</span>
-        <span class="txt">${title ? ofTitleHtml(o, title) : `<span class="nm">${esc(`Outfit ${o.number}`)}</span>`}
+        <span class="txt" id="${id}-name">${title ? ofTitleHtml(o, title) : `<span class="nm">${esc(`Outfit ${o.number}`)}</span>`}
         ${o.tested ? '<span class="wd-tag ga-tag--tested">Tested on PS5</span>' : ''}
         ${o.src === 'leonida' ? '' : o.src === 'game' ? `<span class="wd3-of-src" title="${o.tested ? 'Built from the game’s own outfit data.' : 'Built from the game’s own outfit data. Not tested on a PS5 yet.'}">From the game’s outfit data</span>`
           : `<span class="wd3-of-src">${o.src === 'both' ? 'Found in 2 players’ saves' : 'Found in 1 player’s save'}</span>`}</span></label>
       <ul class="of-garments" id="${id}-g">${allNames}</ul>
-      ${ofNotes(o).length || o.trunkPieces?.length || o.leftOut?.length || o.vestPieces?.length || o.headPieces?.length || o.photoLocked ? `<ul class="of-tips">${ofLeftOutLi(c.key, o)}${ofNotes(o).map(n => `<li>${esc(n)}</li>`).join('')}${o.notes?.some(n => /car trunk/.test(n)) ? '' : trunkTipLi(o.trunkPieces)}${vestTipLi(o.vestPieces)}${headTipLi(o.headPieces)}${photoTipLi(o.photoLocked)}</ul>` : ''}${note ? `<p class="of-note" id="${id}-note">${note}</p>` : ''}${acts}${drawer}</li>`;
+      ${ofNotes(o).length || o.trunkPieces?.length || o.leftOut?.length || o.vestPieces?.length || o.headPieces?.length || o.photoLocked ? `<ul class="of-tips">${ofLeftOutLi(c.key, o)}${ofNotes(o).map(n => `<li>${esc(n)}</li>`).join('')}${o.notes?.some(n => /car trunk/.test(n)) ? '' : trunkTipLi(o.trunkPieces)}${vestTipLi(o.vestPieces)}${headTipLi(o.headPieces)}${photoTipLi(o.photoLocked)}</ul>` : ''}${note ? `<p class="of-note" id="${id}-note">${jump
+        ? `<button type="button" class="of-jump" data-act="of-jump-add">${ic('chevron-down')}<span>Go to Add selected outfits</span></button>` : note}</p>` : ''}${acts}${drawer}</li>`;
   }
   // 1.57.0 (elputoshars on Discord, GitHub #211; engine outfits.py PIECES ONLY AN OWNER CAN WEAR): Lucia's ready-made The
   // Cartel Heist never showed for a player without body armour. An outfit holding the vest the gun shop sells is now
@@ -16074,7 +16308,7 @@
         : 'Lucia is wearing this outfit, so the game keeps it. To remove it, wear something else in the game and save there first.')}</span>`
       : r.edited ? `<button type="button" class="btn small quiet" data-act="of-edit" data-who="${who}" data-slot="${esc(r.slot)}">Change it in the Outfit editor</button>`
       : r.empty && opts.length < 2 ? ''
-      : `${!r.by && !r.empty ? ofEditBtn(c, r.slot) : ''}<label class="of-slot-ctl"><span class="vh">${esc(`What to do with ${ofSlotNum(r)}`)}</span><select data-of-slot="${key}">${opts.join('')}</select></label>`;
+      : `${!r.by && !r.empty ? ofEditBtn(c, r.slot) : ''}<label class="of-slot-ctl"><span class="vh">${esc(`What to do with ${ofSlotNum(r)}`)}</span><select data-of-slot="${key}" data-i18n-options="${r.empty ? 'Put {0} here' : 'Replace with {0}'}">${opts.join('')}</select></label>`;
     const mos = wd3Mosaic(who, h.kits.map(g => g.id));      // 1.53.0 redesign: the slot's pieces as pictures, its number and name on one line
     return `<li class="of-slot${choice === 'keep' && !r.by ? '' : ' on'}${mos ? ' wd3-has-pics' : ''}">${mos ? `<span class="wd3-srow-pics">${mos}</span>` : ''}<span class="of-slot-held"><span class="wd3-slot-t"><b class="of-slot-n">${esc(ofSlotNum(r))}</b>${name ? `: ${name}` : ''}</span>
         ${status ? `<span class="ga-flag new">${esc(status)}</span>` : ''}
@@ -16098,6 +16332,62 @@
       `<p class="note">${esc(T('Read only. These slots do not identify outfits stored in a car trunk.'))}</p><ul>${list}</ul>`);
   }
 
+  function ofDisplayTitle(o, titleGame) {
+    return (titleGame[o.id] || `Outfit ${o.number}`) + (o.variant && OF_VARIANT[o.variant] ? ' ' + OF_VARIANT[o.variant] : '');
+  }
+
+  // Keep the search vocabulary and the order identical for a full draw and a local filter.
+  function ofReadyCards(s, c, titleGame = ofTitles(c)) {
+    const who = c.key, picks = new Set(ofPicks(s.file, who)), lim = ofLimit(s.file);
+    const placed = new Set(ofPlaced(s.file, who).map(o => o.id)), room = ofLeft(s.file, who);
+    const emptySlots = new Set((c.outfitSlots || []).filter(sl => sl.empty).map(sl => sl.slot)), placeOf = ofPlaces(s.file, who);
+    const placing = id => placed.has(id) ? (emptySlots.has(placeOf[id]) ? 'empty' : true) : false;   // into an empty slot chosen (1.57.0), or a replace
+    const selected = ofSelected(s.file, who), selIds = new Set(selected.map(o => o.id));
+    const f = S.wd.ofFilter, q = (S.wd.ofQ || '').trim();
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const match = q && window.SGSearch?.compile(q);
+    const items = c.outfits.filter(o => {
+      if (o.story || (f === 'tested' && !o.tested) || (f === 'available' && !ofCan(c, o)) || (f === 'owned' && !ofHas(c, o))) return false;
+      if (!q) return true;
+      const txt = `${ofDisplayTitle(o, titleGame)} ${(o.garments || []).map(g => ofGarmentName(g) || '').join(' ')}`.toLowerCase();
+      return match ? match.test(txt) > 0 : words.every(w => txt.includes(w));
+    });
+    const draw = o => ofCard(c, o, titleGame[o.id], picks.has(o.id), placing(o.id), room > selected.length, lim, selIds.has(o.id));
+    return {items, draw};
+  }
+
+  // A filter never changes the draft. Reuse matching cards, their open disclosures and the
+  // focused search field. A change to the save, draft, photos or character still redraws the page.
+  function ofRefreshReady() {
+    const wrap = $('#of-list-wrap');
+    if (!wrap || document.documentElement.dataset.design !== 'zema') return false;
+    const s = slotOf(S.slot), c = s && ofChar(s.file, S.wd.who);
+    if (!c || c.problem) return false;
+    const {items, draw} = ofReadyCards(s, c);
+    const list = wrap.querySelector('.of-list');
+    const keep = new Map(Array.from(list.children, li => [li.querySelector('[data-of]').dataset.id, li]));
+    let cursor = list.firstElementChild;
+    for (const item of items) {
+      const row = keep.get(item.id);
+      if (row) {
+        keep.delete(item.id);
+        if (row !== cursor) list.insertBefore(row, cursor);
+        cursor = row.nextElementSibling;
+      } else if (cursor) cursor.insertAdjacentHTML('beforebegin', draw(item));
+      else list.insertAdjacentHTML('beforeend', draw(item));
+    }
+    for (const row of keep.values()) row.remove();
+    list.hidden = !items.length;
+    wrap.querySelector('[role=status]').hidden = !!items.length;
+    for (const b of $$('[data-act="wd-offilter"]')) {
+      const on = b.dataset.filter === S.wd.ofFilter;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    if (W3.host || list.querySelector('[data-w3d-host]')) w3dMount();
+    return true;
+  }
+
   function ofMain(s, who) {
     const O = ofData(s.file), lim = ofLimit(s.file);
     const ps5 = w => O?.characters?.find(x => x.key === w)?.outfits.filter(o => o.src === 'leonida').length || 0;
@@ -16114,9 +16404,7 @@
     const c = O.characters.find(x => x.key === who);
     if (!c || c.problem) return head + `<div class="callout danger">${esc(ERR['save_' + (c?.problem || 'outfits_layout')] || ERR.save_outfits_layout)}${c?.problemDetail ? `<br><span class="note" data-no-i18n>${esc(c.problemDetail)}</span>` : ''}</div>`;
     const picks = new Set(ofPicks(s.file, who)), ready = c.outfits.filter(o => !o.story), open = ready.filter(o => ofCan(c, o));
-    const placed = new Set(ofPlaced(s.file, who).map(o => o.id)), room = ofLeft(s.file, who);
-    const emptySlots = new Set((c.outfitSlots || []).filter(sl => sl.empty).map(sl => sl.slot)), placeOf = ofPlaces(s.file, who);
-    const placing = id => placed.has(id) ? (emptySlots.has(placeOf[id]) ? 'empty' : true) : false;   // into an empty slot chosen (1.57.0), or a replace
+    const room = ofLeft(s.file, who);
     const nSel = ofSelected(s.file, who).length;
     const addLabel = nSel === 1 ? 'Add 1 selected outfit to free slots' : nSel ? `Add ${nf.format(nSel)} selected outfits to free slots` : 'Add selected outfits to free slots';
     const addWhy = !room ? 'No free outfit slots: empty or replace one in Your outfit slots.' : !nSel ? 'Select outfits to add.'
@@ -16124,24 +16412,11 @@
     const leftAll = ['lucia', 'jason'].reduce((n, w) => n + Math.min(ofLeft(s.file, w), ofOpen(s.file, w).filter(o => !ofPicks(s.file, w).includes(o.id)).length), 0);
     const projFree = Math.max(0, Math.min(lim, room));   // empty-slot adds lower it, pure clears raise it, replaces are net zero
     const titleGame = ofTitles(c);
-    const titleDisp = o => (titleGame[o.id] || `Outfit ${o.number}`) + (o.variant && OF_VARIANT[o.variant] ? ' ' + OF_VARIANT[o.variant] : '');
+    const titleDisp = o => ofDisplayTitle(o, titleGame);
     const titleOf = o => titleGame[o.id] ? ofTitleHtml(o, titleGame[o.id]) : `<span>${esc(`Outfit ${o.number}`)}</span>`;
-    const ofFilteredList = () => {
-      const f = ['all', 'tested', 'available', 'owned'].includes(S.wd.ofFilter) ? S.wd.ofFilter : 'all';
-      const qWords = (S.wd.ofQ || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-      return ready.filter(o => {
-        if (f === 'tested' && !o.tested) return false;
-        if (f === 'available' && !ofCan(c, o)) return false;
-        if (f === 'owned' && !ofHas(c, o)) return false;
-        if (!qWords.length) return true;
-        const txt = `${titleDisp(o)} ${(o.garments || []).map(g => ofGarmentName(g) || '').join(' ')}`.toLowerCase();
-        const m = window.SGSearch?.compile(S.wd.ofQ || '');      // 1.53.0: forgiving, as the clothes searches are
-        return m ? m.test(txt) > 0 : qWords.every(w => txt.includes(w));
-      });
-    };
-    const shownOutfits = ofFilteredList();
-    const selected = ofSelected(s.file, who), selIds = new Set(selected.map(o => o.id));
-    const cards = shownOutfits.map(o => ofCard(c, o, titleGame[o.id], picks.has(o.id), placing(o.id), room > selected.length, lim, selIds.has(o.id))).join('');
+    const plan = ofSlotPlan(s.file, who), occupied = plan ? plan.rows.filter(r => !r.empty || r.by) : [];
+    const nStory = ofStoryList(c).length, views = [['ready', 'Ready-made outfits', 'hanger', ready.length], ...(nStory ? [['story', 'Story outfits', 'flag', nStory]] : []), ['slots', 'Your outfit slots', 'grid', occupied.length]];
+    const view = views.some(v => v[0] === S.wd.ofView) ? S.wd.ofView : 'ready';
     const fCounts = {
       all: ready.length,
       tested: ready.filter(o => o.tested).length,
@@ -16153,10 +16428,9 @@
       <div class="ga-loc-pills" role="group" aria-label="Filter outfits">
         ${[['all', 'All'], ['tested', 'Tested on PS5'], ['available', 'Available'], ['owned', 'In this save']].filter(([k]) => k === 'all' || fCounts[k] > 0).map(([k, lab]) => `
           <button type="button" class="ga-pill small${ofF === k ? ' is-on' : ''}" data-act="wd-offilter" data-filter="${k}" aria-pressed="${ofF === k}"><span>${lab}</span><span class="n" data-no-i18n>${nf.format(fCounts[k])}</span></button>`).join('')}</div></div>`;
-    const plan = ofSlotPlan(s.file, who), occupied = plan ? plan.rows.filter(r => !r.empty || r.by) : [];
     // 1.57.0: the empty listed slots as well, each with a choice of ready-made outfit (so where one goes can be chosen)
     const slotRows = plan ? plan.rows.filter(r => !r.empty || r.by || (r.listed !== false && !r.unknown && !r.worn)) : [];
-    const slots = slotRows.length ? `<div class="of-slots"><h4>Your outfit slots</h4>
+    const slots = view === 'slots' && slotRows.length ? `<div class="of-slots"><h4>Your outfit slots</h4>
         <p class="note">Each outfit slot this save uses, numbered as in the Outfit editor (the game doesn’t list slot 6), with what it will hold when you save. Empty one to free it, or replace it with any of the saved outfits below.</p>
         <p class="note">To choose the slot a ready-made outfit goes into, pick the outfit on an empty slot.</p>
         <ul class="of-slot-list" aria-label="Your outfit slots">${slotRows.map(r => ofSlotRow(c, s.file, r, titleDisp, titleOf)).join('')}</ul>
@@ -16174,25 +16448,27 @@
     const usedSlots = plan ? Math.min(lim, plan.filled) : Math.max(0, lim - projFree), pct = lim > 0 ? Math.min(100, Math.round(100 * usedSlots / lim)) : 0;
     // 1.53.0 redesign: the outfit slots meter, then one list at a time: Ready-made outfits, Story outfits or Your outfit
     // slots (S.wd.ofView, as big toggles; Find a feature opens the right one)
-    const nStory = ofStoryList(c).length, views = [['ready', 'Ready-made outfits', 'hanger', ready.length], ...(nStory ? [['story', 'Story outfits', 'flag', nStory]] : []), ['slots', 'Your outfit slots', 'grid', occupied.length]];
-    const view = views.some(v => v[0] === S.wd.ofView) ? S.wd.ofView : 'ready';
     const viewBar = `<div class="wd3-views" role="group" aria-label="${esc(T('Which outfits'))}">${views.map(([k, label, icon, n]) => `<button type="button" class="wd3-view${view === k ? ' is-on' : ''}" data-act="wd-ofview" data-v="${k}" aria-pressed="${view === k}">
         ${ic(icon)}<span class="wd3-view-lbl">${esc(label)}</span><span class="wd3-view-n" data-no-i18n>${nf.format(n)}</span></button>`).join('')}</div>`;
+    const zema = document.documentElement.dataset.design === 'zema';
+    const result = view === 'ready' && ofReadyCards(s, c, titleGame);
+    const cards = result && result.items.map(result.draw).join('');
     const readyView = `<div class="of-ready" id="of-ready"><h4>Ready-made outfits</h4>
         <p class="note of-flow">Tick the outfits you want below, then add them: each goes into a free outfit slot when you save edits.</p>
         <div class="row of-acts"><button class="btn primary" data-act="of-these" data-who="${who}" ${addWhy ? 'aria-disabled="true" aria-describedby="of-these-why"' : ''}>${esc(addLabel)}</button>
           <button class="btn small" data-act="of-all" ${leftAll ? '' : 'disabled'}>Add all saved outfits</button>
-          <button class="btn small quiet" data-act="of-none" data-who="${who}" ${picks.size || selected.length ? '' : 'disabled'}>Clear picks</button>
+          <button class="btn small quiet" data-act="of-none" data-who="${who}" ${picks.size || nSel ? '' : 'disabled'}>Clear picks</button>
           ${addWhy ? `<span class="note" id="of-these-why">${esc(addWhy)}</span>` : ''}</div>
         ${open.length || picks.size || occupied.length ? '' : empty('Nothing to add: each outfit is in this save already, or its slot holds another outfit.', 'check')}
         ${ofBar}
-        <div id="of-list-wrap">${cards ? `<ul class="of-list wd3-of-list" aria-label="Saved outfits">${cards}</ul>` : '<p class="note">No outfits match.</p>'}</div>
+        <div id="of-list-wrap"><ul class="of-list wd3-of-list" aria-label="Saved outfits"${cards ? '' : ' hidden'}>${cards || ''}</ul>
+          <p class="note" role="status"${cards ? ' hidden' : ''}>No outfits match.</p></div>
         ${wd3Fold('wd3-of-more', 'About these outfits', `<p class="note">“Found in 2 players’ saves” or “1 player’s save”: copied from saves other players shared. “Tested on PS5”: listed and worn in the game on a PS5.</p>
           <p class="note">Most of their garments are costume pieces that no save holds as an item. Those can’t be added to the wardrobe, so the outfits keep them as the two saves do. Garments that are wardrobe items are added first, if the character hasn’t got them.</p>
           <p class="note of-note-all">Add all saved outfits fills the empty outfit slots Lucia and Jason have, in the order listed, up to the ${nf.format(lim)} the game shows.</p>${artTip}`)}
         <div class="ga-up-bar of-to-editor"><span class="ga-up-bar-txt">${ic('sliders')}<span><b>Want your own outfit?</b> Build one from any garments, or change a saved one, in the Outfit editor.</span></span>
           <span class="ga-up-bar-acts"><button type="button" class="btn small" data-act="wd-sub" data-sub="editor">Open the Outfit editor${ic('chevron-right', 1)}</button></span></div></div>`;
-    return head + `
+    return (zema ? viewBar + head : head) + `
       ${c.itemsProblem ? `<p class="note">${esc(ERR['save_' + c.itemsProblem] || ERR.save_items_layout)}</p>` : ''}
       <div class="of-meter wd3-meter"><div class="of-meter-top"><span class="lbl">Outfit slots used</span><b class="wd-val">${esc(`${nf.format(usedSlots)}/${nf.format(lim)} used`)}</b></div>
         <span class="ga-bar" aria-hidden="true"><span class="${projFree === 0 ? 'is-warn' : 'is-cool'}" style="width:${pct}%"></span></span></div>
@@ -16200,7 +16476,7 @@
       ${ofUnknownNote(c)}
       ${c.leftovers ? `<p class="note of-leftovers">${c.leftovers === 1 ? 'One outfit slot holds a name but no garments: the game emptied it and doesn’t list it.'
         : esc(`${nf.format(c.leftovers)} outfit slots hold a name but no garments: the game emptied them and doesn’t list them.`)} Save Garage counts these as empty and may put an outfit there (not tested on a PS5 yet).</p>` : ''}
-      ${viewBar}
+      ${zema ? '' : viewBar}
       <div class="wd3-view-body">${view === 'story' ? ofStory(s, c) : view === 'slots' ? (slots || `<div class="of-slots"><h4>Your outfit slots</h4>${empty('No outfit slots are in use yet.', 'hanger')}</div>`) : `${readyView}${ofModded(s, c)}`}</div>`;
   }
   // each outfit's title as Saved outfits shows it: the game's name, numbered where two ready-made outfits share it (Lucia's
@@ -16271,8 +16547,8 @@
     const open = S.wd.ofSgOpen ||= {};
     const out = [];
     let shown = 0;
+    const sm = words.length && window.SGSearch?.compile(S.wd.ofSq || '');   // 1.53.0: forgiving, as the clothes searches are
     for (const ch of ofStoryGroups(c)) {
-      const sm = words.length && window.SGSearch?.compile(S.wd.ofSq || '');   // 1.53.0: forgiving, as the clothes searches are
       const groups = [...ch.groups.values()].map(g => ({...g, list: words.length ? g.list.filter(o => sm ? sm.test(ofStoryText(o)) > 0 : words.every(w => ofStoryText(o).includes(w))) : g.list})).filter(g => g.list.length);
       const n = groups.reduce((a, g) => a + g.list.length, 0);
       if (!n) continue;
@@ -16307,7 +16583,15 @@
     MD.loading = true;
     try { MD.data = await api('/api/modded-looks'); MD.failed = false; } catch { MD.failed = true; }
     MD.loading = false;
-    if (S.tab === 'wardrobe' && !quiet) wdRender(true);
+    if (S.tab !== 'wardrobe') return;
+    const ready = $('#of-ready');
+    if (ready && document.documentElement.dataset.design === 'zema') {
+      const s = slotOf(S.slot), c = s && ofChar(s.file, S.wd.who);
+      if (c && !c.problem && MD.data) {
+        ready.insertAdjacentHTML('afterend', ofModded(s, c));
+        if ($('#wd-stage .of-srow [data-w3d-host]')) w3dMount();
+      }
+    } else if (!quiet) wdRender(true);
   }
   const mdLooks = who => MD.data?.looks?.[who] || [];
   const mdName = (who, id) => oshPieceName(who, id) || ofGarmentName({id}) || `0x${id.toUpperCase()}`;
@@ -16424,11 +16708,18 @@
   // Adding picks the outfits listed first, as many as there are empty slots, and keeps any clears/replaces already chosen;
   // Clear picks drops that character's picks and replaces, and keeps the slots removed under Your outfit slots
   async function onOutfits(a, b) {
+    if (a === 'of-jump-add') {
+      const add = $('#of-ready [data-act="of-these"]');
+      add?.focus({preventScroll: true});
+      add?.scrollIntoView({block: 'center', behavior: 'instant'});
+      return;
+    }
     if (a === 'of-preview') {
       const id = b.dataset.id;
       if (!id) return;
       S.wd.ofOpen ||= {};
       S.wd.ofOpen[id] = !S.wd.ofOpen[id];
+      if (document.documentElement.dataset.design === 'zema' && ofToggleDrawer(b, id)) return;
       wdRender(true);
       $(`.of-pv-btn[data-id="${CSS.escape(id)}"]`)?.focus({preventScroll: true});
       return;
@@ -17397,6 +17688,7 @@
     if (!img?.isConnected || !img.matches?.('img[data-ga-fallback]')) return;
     const button = img.closest('button[data-act="art-preview"]');
     const alt = img.dataset.gaFallback;
+    const caption = button?.closest('[data-ga-standout-card]')?.querySelector('[data-ga-photo]');
     if (img.hasAttribute('srcset') && img.currentSrc !== img.src) {
       img.removeAttribute('srcset');
       if (button) button.dataset.src = img.src;
@@ -17404,8 +17696,10 @@
       img.dataset.gaFallback = '';
       img.removeAttribute('srcset');
       img.src = 'art/vehicles/' + alt;
+      if (caption) caption.textContent = T('Base model photo');
       if (button) { button.dataset.src = img.getAttribute('src'); button.classList.remove('is-render'); }
     } else {
+      if (caption) caption.textContent = T('No photo yet');
       const icon = document.createElement('span');
       icon.className = img.classList.contains('ge-card-pic') ? 'ge-card-pic is-fallback' : 'is-fallback';
       icon.setAttribute('aria-hidden', 'true');
@@ -17966,7 +18260,7 @@
     const whereLbl = w => w === 'garage' ? 'Garage' : w === 'storage' ? 'Storage' : w === 'exclusive' ? 'Exclusive' : w === 'impound' ? 'Impound' : w === 'new' ? 'Being added' : (w || 'Vehicle');
     const railItems = vehs.map(v => {
       const st = gaTrunkState(s.file, v), val = gaTrunkVal(G, st.slots), on = v.guid === sel.guid;
-      return `<button type="button" class="gtr-veh${on ? ' is-on' : ''}${st.dirty ? ' is-dirty' : ''}" data-act="ga-tr-sel" data-guid="${esc(v.guid)}">
+      return `<button type="button" class="gtr-veh${on ? ' is-on' : ''}${st.dirty ? ' is-dirty' : ''}" aria-pressed="${on}" data-act="ga-tr-sel" data-guid="${esc(v.guid)}">
         <span class="gtr-vpic">${picOf(v)}</span>
         <span class="gtr-vinfo">
           <span class="gtr-vtop"><span class="gtr-vname">${esc(v.label)}</span>${st.dirty ? '<span class="gtr-vdot" title="Edited"></span>' : ''}</span>
@@ -18001,7 +18295,7 @@
     // 16 slots already (written with it on), with the player's test and the loose bags limit said by the sizes
     const sizes16 = noneSizes ? [] : (cat.sizesExp || [16]).filter(n => gaExpSaved() || (sel.trunk?.size || 0) === n);
     const sizePills = [...(noneSizes ? [] : cat.sizes || [0, 2, 4, 6, 10]), ...sizes16].map(n =>
-      `<button type="button" class="gtr-sz${st.size === n ? ' is-on' : ''}" data-act="ga-tr-size" data-guid="${esc(sel.guid)}" data-size="${n}">${n === 0 ? 'None' : n === 10 ? '10 ★' : `${n}`}</button>`
+      `<button type="button" class="gtr-sz${st.size === n ? ' is-on' : ''}" aria-pressed="${st.size === n}" data-act="ga-tr-size" data-guid="${esc(sel.guid)}" data-size="${n}">${n === 0 ? 'None' : n === 10 ? '10 ★' : `${n}`}</button>`
     ).join('');
     const note16 = sizes16.length ? `<p class="note gtr-16">${riskTag('experimental')} <span>${esc(T('Experimental, tested on a PS5 by a player: up to 16 bags; only 10 loose bags stay on the ground at once.'))}</span></p>` : '';
     // a preset's worth from the catalogue's unit values (what testers were paid at a fence; none where it isn't known)
@@ -18031,6 +18325,7 @@
 
     const slotCards = [];
     for (let i = 0; i < st.size; i++) {
+      const slotLabel = `<span class="gtr-slot-n" id="tr-slot-${esc(sel.guid)}-${i}" tabindex="-1">Slot ${i + 1}</span>`;
       const sl = byIdx.get(i);
       if (sl) {
         const isBag = bagById.has(sl.item);
@@ -18060,7 +18355,7 @@
         slotCards.push(`<div class="gtr-slot">
           <div class="gtr-slot-h">
             <div class="gtr-slot-title">
-              <span class="gtr-slot-n">Slot ${i + 1}</span>
+              ${slotLabel}
               <span class="gtr-slot-name">${esc(lbl)}</span>
               <span class="gtr-slot-hex">0x${esc(sl.item)}</span>
             </div>
@@ -18075,7 +18370,7 @@
         ).join('');
         slotCards.push(`<div class="gtr-slot is-empty">
           <div class="gtr-slot-h">
-            <div class="gtr-slot-title"><span class="gtr-slot-n">Slot ${i + 1}</span><span class="note">Empty</span></div>
+            <div class="gtr-slot-title">${slotLabel}<span class="note">Empty</span></div>
           </div>
           <div class="gtr-presets">${preBtns}</div>
           ${itemOpts ? `<div class="gtr-item-row">
@@ -20127,6 +20422,11 @@
     else if (k === 'undo') bpUndo(file);
     if (file !== S.slot || P !== BPS()) return;
     gaRender();
+    if (k === 'del' && document.documentElement.dataset.design === 'zema') {
+      // Repeating Enter must never delete the next preset.
+      if (document.activeElement === document.body) main.querySelector('[data-bp-d] > summary')?.focus();
+      return;
+    }
     main.querySelector(`[data-bp="${k === 'apply' ? 'undo' : k === 'undo' ? 'apply' : k}"]`)?.focus({preventScroll: true});
   }
   document.addEventListener('click', e => {
@@ -20707,11 +21007,17 @@
   // one card: a standout (its photo) or a game configuration look (the game's configuration in 3D: its config number)
   function gaStandoutCard(X, id, v, picked, can) {
     const m = X.byId.get(v.model);
+    // A variant without its own PS5 photo may show a render or the
+    // ordinary model instead. Make clear which one is being previewed.
+    const plain = !v.look && !v.game && !v.called && !v.mission;
+    const caption = plain && !v.image && typeof document !== 'undefined' && document.documentElement.dataset.design === 'zema'
+      ? gaCarKey(m, v) ? '3D preview' : gaArt(m) ? 'Base model photo' : 'No photo yet'
+      : '';
     const tags = v.look ? '<span class="wd-tag ga-tag--exp">Experimental</span><span class="wd-tag">Game look</span>'
       : v.game ? '<span class="wd-tag ga-tag--exp">Experimental</span><span class="wd-tag">Not tested yet</span>'
       : v.called ? '<span class="wd-tag ga-tag--exp">Experimental</span><span class="wd-tag">Not tested on a PS5</span><span class="wd-tag">Called with ScooterBrothers</span>'
       : v.mission ? '<span class="wd-tag ga-tag--exp">Experimental</span><span class="wd-tag">Not tested on a PS5</span><span class="wd-tag">Mission version</span>'
-      : `<span class="wd-tag ga-tag--exp">Experimental</span>${v.image ? '' : '<span class="wd-tag">No photo yet</span>'}`;
+      : `<span class="wd-tag ga-tag--exp">Experimental</span>${v.image ? '' : caption ? `<span class="wd-tag" data-ga-photo>${caption}</span>` : '<span class="wd-tag">No photo yet</span>'}`;
     // GAME VARIANTS (1.54.0): what a look has, and a car that clips through its garage door (Bret's Rebel, #170); 1.55.0:
     // an aircraft standout's call warnings, and how many of a mission version's parts are left out; 1.56.0 (#201): a
     // plain standout whose signature look is a mission-only modkit the game can't put on an owned car (read() note)
@@ -20725,7 +21031,7 @@
     // The same vehicle can appear in many configurations. A late model
     // list must return focus to this configuration's image or Studio link.
     return `<li class="ga-card${picked ? ' on' : ''}" data-ga-standout-card="${esc(id)}">
-          <div class="ga-card-media">${gaPic(m || {model: v.model}, 'ga-card-pic', v.look || v.game || v.called || v.mission ? null : v)}${picked ? `<div class="ga-card-badges"><span class="wd-tag ga-tag--picked">${esc(`${nf.format(picked)} picked`)}</span></div>` : ''}</div>
+          <div class="ga-card-media">${gaPic(m || {model: v.model}, 'ga-card-pic', plain ? v : null)}${picked ? `<div class="ga-card-badges"><span class="wd-tag ga-tag--picked">${esc(`${nf.format(picked)} picked`)}</span></div>` : ''}</div>
           <div class="ga-card-body"><span class="nm" data-no-i18n>${esc(v.name)}</span>
             <span class="sub"><span>Base model:</span> <span data-no-i18n>${esc(m?.label || m?.name || v.model)}</span>${m ? ` · <span>${esc(gaClass(m.class))}</span>` : ''}</span>
             <div class="ga-card-tags">${tags}</div>${note}</div>
@@ -20789,6 +21095,35 @@
   }
   const gaListBody = (X, list, n, can) => `<div class="ga-meta"><span class="ga-count">${esc(list.length === 1 ? '1 vehicle' : `${nf.format(list.length)} vehicles`)}</span></div>
       <ul class="ga-grid so-grid">${list.map(([id, v]) => gaStandoutCard(X, id, v, n[id] || 0, can)).join('')}</ul>`;
+  // Keep the five sorted lists and their decoded previews while typing.
+  // A full redraw with an active query may have rendered just a subset.
+  // Leave that case to the normal renderer until every variant is present.
+  function gaFilterStandouts(cards, X, query) {
+    const grids = $$('.so-grid', cards.parentElement);
+    if (!grids.length || grids.reduce((sum, grid) => sum + grid.childElementCount, 0) !== X.standouts.size) return false;
+    const {list} = gaStandoutList(X, query, () => true, false);
+    const matches = new Set(list.map(([id]) => id));
+    for (const grid of grids) {
+      let n = 0;
+      for (const card of grid.children) {
+        const hidden = !matches.has(card.dataset.gaStandoutCard);
+        if (!hidden) n++;
+        if (card.hidden !== hidden) card.hidden = hidden;
+      }
+      grid.style.setProperty('--z-vehicles', n);
+      const section = grid.parentElement;
+      const count = $('.ga-count', section);
+      if (section === cards) {
+        grid.hidden = !n;
+        if (count) count.parentElement.hidden = !n;
+      } else section.hidden = !n;
+      if (count && n) count.textContent = n === 1 ? '1 vehicle' : `${nf.format(n)} vehicles`;
+    }
+    const empty = $('.empty', cards);
+    if (matches.size) empty?.remove();
+    else if (!empty) cards.insertAdjacentHTML('beforeend', '<div class="empty"><p>No vehicles match. Clear the search.</p></div>');
+    return true;
+  }
   function gaCalledStandouts(s, query, can) {
     const X = gaIndex(S.garage[s.file]), n = gaStandoutPicked(gaDraft(s.file));
     const {all, list} = gaStandoutList(X, query, v => v.called);
@@ -23453,7 +23788,7 @@
         <div class="ga-fuel-row"><input type="range" min="0" max="100" step="1" value="${fuelPct}" data-ga-fuel="${k}" aria-label="${esc(T('Fuel level'))}" aria-valuetext="${fuelPct}%" ${can ? '' : 'disabled'}>
           <button type="button" class="btn small quiet" data-act="ga-fuel-fill" data-key="${k}" ${can ? '' : 'disabled'}>${esc(T('Fill up'))}</button></div></div>` : '';
     return `<div class="ga-mod-sec"><div class="ga-mod-sec-head"><span class="ga-mod-sec-title">${esc(T('Condition'))} ${riskTag('experimental')}</span></div>
-      <div class="ga-parts-list">${facts}</div>
+      <div class="ga-parts-list ga-condition-facts">${facts}</div>
       <div class="ga-mod-grid" role="group" aria-label="${esc(T('Condition'))}">${box('repair', 'Repair', c.damaged || !!v.repairCost)}${v.conditionLevels?.fuelLevel ? box('refuel', 'Refuel', want.fuelLevel != null || v.conditionLevels.fuelLevel.value < 1) : ''}${box('clean', 'Clean', want.dirtLevel != null || (c.dirt != null && c.dirt > 0))}</div>
       ${v.conditionLevels?.fuelLevel ? gaLevelCtl(v, want, can, 'fuelLevel') : fuelCtl}
       ${gaLevelCtl(v, want, can, 'dirtLevel')}
@@ -26927,7 +27262,7 @@
         ${toast}
       </section>
       <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>
-        <div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T('Search every part of every vehicle'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button></div>
+        <div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T(document.documentElement.dataset.design === 'zema' ? 'Search parts…' : 'Search every part of every vehicle'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button></div>
         ${panel}</aside>
       ${ST.imp ? `<div class="st-imp" data-st-imp>${stImpUi()}</div>` : stImpAsk()}
     </div>`;
@@ -29782,7 +30117,7 @@
         ${ST.hqHas ? `<label class="st-switch"><input type="checkbox" data-st-hq ${mmHqOn() ? 'checked' : ''}><span>${esc(T('Use high-quality models'))}</span></label>` : ''}`;
     if (at === 'save') return `${car.kind === 'model' ? `<button type="button" class="st-save st-addb" data-act="st-addcar" title="${esc(T('Put this car in a free spot of your garages, with everything changed on it here. Save then writes both at once: no trip to the PS5 in between.'))}">${ic('plus')}${esc(T('Add to my garage'))}</button>` : ''}
         <button type="button" class="st-save" data-act="save" ${dirty(s) ? '' : 'disabled'} title="${esc(T(dirty(s) ? 'Write every change into this save (Save edits to this save)' : 'Nothing to save: no change on a car the save can take'))}">${ic(dirty(s) || !total ? 'save' : 'check')}${esc(T(dirty(s) || !total ? 'Save' : 'Saved'))}</button>`;
-    return `<div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T('Search every part of every vehicle'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button><button type="button" class="st-helpb" data-act="st-cat" data-cat="discover" aria-label="${esc(T('Discover'))}" title="${esc(T('Discover'))}">${ic('heart')}</button></div>`;
+    return `<div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T(document.documentElement.dataset.design === 'zema' ? 'Search parts…' : 'Search every part of every vehicle'))}" title="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button><button type="button" class="st-helpb" data-act="st-cat" data-cat="discover" aria-label="${esc(T('Discover'))}" title="${esc(T('Discover'))}">${ic('heart')}</button></div>`;
   }
   // EXPCODES' FORK: a preset's share code is picked whole by a click (no inline handler: the page's CSP)
   document.addEventListener('click', e => { if (e.target.matches?.('textarea.st-pre-code')) e.target.select(); });
@@ -31793,6 +32128,24 @@
     live.setAttribute('aria-live', 'polite');
     live.innerHTML = [...($('#ga-sum .wd-stats')?.children || [])].slice(0, 3).map(x => x.innerHTML).join(', ');   // translated as the page is
   }
+  // A number field can commit when another control is pressed. Keep the
+  // pressed control mounted until its click has run, including long taps.
+  let gaLevelPress;
+  document.addEventListener('pointerdown', e => {
+    const field = document.activeElement;
+    if (field?.dataset?.gaCond == null || field.type !== 'number' ||
+        document.documentElement.dataset.design !== 'zema' || !e.isPrimary || e.button !== 0) return;
+    const ctl = new AbortController(), press = gaLevelPress = {field};
+    const release = event => {
+      if (event.pointerId != null && event.pointerId !== e.pointerId) return;
+      ctl.abort();
+      if (gaLevelPress === press) gaLevelPress = null;
+      if (press.draw) requestAnimationFrame(press.draw);
+    };
+    for (const type of ['pointerup', 'pointercancel', 'blur']) {
+      window.addEventListener(type, release, {capture: type !== 'blur', signal: ctl.signal});
+    }
+  }, true);
   // a pick's spot or record, a property given or taken back, Experimental on or off, the game-garage filter
   function onGarage(el) {
     const s = slotOf(S.slot), G = s && S.garage[s.file];
@@ -31924,6 +32277,18 @@
       gaCondFuelSet(s.file, k, Number(el.value) / 100);
     }
     gaTidy(s.file);
+    // Number inputs commit on blur. Let the browser move focus first,
+    // then redraw around that control. A later edit can already have
+    // rendered this draft and disconnected the old field.
+    if (d.gaCond !== undefined && el.type === 'number' && document.documentElement.dataset.design === 'zema') {
+      const draw = () => {
+        if (!el.isConnected || S.slot !== s.file) return;
+        gaRender(el);
+      };
+      if (gaLevelPress?.field === el) gaLevelPress.draw = draw;
+      else requestAnimationFrame(draw);
+      return;
+    }
     // a box or list stays where it is on the screen as the page is drawn again, focused or not (Safari and Firefox on a
     // Mac don't focus a box that is clicked): 1.60.0, _sandyyshores_ ("the garages list jumps while ticking boxes")
     gaRender(el);
@@ -35539,7 +35904,20 @@
         }
       } catch { /* no pictures: the drawn skies */ }
       Object.assign(MS, {art: chapters, pics, artBase: base, artBusy: false});
-      if ((Object.keys(chapters).length || Object.keys(pics).length) && S.tab === 'missions') msRefresh();
+      // A late manifest can arrive during typing or while a description is open.
+      // Decorate just the matching pictures, keeping the current controls and focus.
+      if (S.tab !== 'missions' || !(Object.keys(chapters).length || Object.keys(pics).length)) return;
+      for (const host of main.querySelectorAll('[data-ms-art]')) {
+        const n = host.dataset.msArt;
+        if (chapters[n]) host.innerHTML = msArt(n, host.classList.contains('ms-hero-art'));
+      }
+      for (const title of main.querySelectorAll('[data-ms-id]')) {
+        const img = msPicture(title.dataset.msId, title.textContent);
+        if (!img) continue;
+        const band = title.closest('.ms-card').querySelector('.ms-band');
+        band.classList.add('has-pic');
+        band.insertAdjacentHTML('afterbegin', img);
+      }
     })();
   }
   // a chapter's picture (the drawn sky under it stays when it's missing or fails: the 'error' listener below removes it)
@@ -35566,6 +35944,9 @@
     else if (MS.sort === 'left') L = [...L].sort((a, b) => (a.done - b.done) || a.order - b.order);
     return L;
   }
+  function msPicture(id, title) {
+    return MS.pics[id] && MS.artBase ? `<img data-ms-img class="ms-pic" src="${esc(new URL(MS.pics[id], MS.artBase).href)}" alt="${esc(title)}" data-no-i18n width="640" height="360" loading="lazy" decoding="async">` : '';
+  }
   function msCard(d, m) {
     const next = d.upNext === m.id && !m.optional, state = m.done ? 'is-done' : next ? 'is-next' : 'is-left';
     const pill = m.done ? `<span class="ms-pill is-done">${ic('check')}<span>Done</span></span>`
@@ -35577,14 +35958,19 @@
       m.parts > 1 && !m.done && m.partsDone ? `<span>${esc(`${m.partsDone} of ${m.parts} parts done`)}</span>` : '',
       m.bestTime ? `<span class="ms-time">${ic('time')}<span>Best time</span> <span class="fig" data-no-i18n>${esc(msTime(m.bestTime))}</span></span>` : ''].filter(Boolean).join('');
     // its picture (alt: the game's title, kept in English), over the drawn band, which shows again if the picture fails
-    const pic = MS.pics[m.id] && MS.artBase ? `<img data-ms-img class="ms-pic" src="${esc(new URL(MS.pics[m.id], MS.artBase).href)}" alt="${esc(m.title)}" data-no-i18n width="640" height="360" loading="lazy" decoding="async">` : '';
+    const pic = msPicture(m.id, m.title);
     return `<li class="ms-card ${state}${m.optional ? ' is-side' : ''}">
       <div class="ms-band${pic ? ' has-pic' : ''}">${pic}<span class="ms-band-n fig" aria-hidden="true">${String(m.order).padStart(2, '0')}</span></div>
-      <div class="ms-card-b"><h4 class="ms-card-t" data-no-i18n>${esc(m.title)}</h4>${pill}
+      <div class="ms-card-b"><h4 class="ms-card-t" data-no-i18n data-ms-id="${esc(m.id)}">${esc(m.title)}</h4>${pill}
         ${meta ? `<p class="ms-meta">${meta}</p>` : ''}${bio}</div></li>`;
   }
+  function msResults(d, n) {
+    const L = msList(d, n);
+    return L.length ? `<ol class="ms-grid" role="list">${L.map(m => msCard(d, m)).join('')}</ol>`
+        : `<div class="ms-empty"><p role="status">No mission here matches that search.</p><button type="button" class="btn small" data-ms-act="clear">Clear the search</button></div>`;
+  }
   function msChapterBody(d, n) {
-    const L = msList(d, n), all = d.missions.filter(m => m.chapter === n), doneN = all.filter(m => m.done).length;
+    const all = d.missions.filter(m => m.chapter === n), doneN = all.filter(m => m.done).length;
     const chip = (f, label, k) => `<button type="button" class="ms-chip" data-ms-act="f" data-f="${f}" aria-pressed="${MS.f === f}">${label} <span class="ms-chip-n fig">${k}</span></button>`;
     const sortBtn = (v, label) => `<button type="button" class="ms-seg-b" data-ms-act="sort" data-sort="${v}" aria-pressed="${MS.sort === v}">${label}</button>`;
     return `<div class="ms-tools">
@@ -35593,8 +35979,7 @@
         <div class="ms-seg" role="group" aria-label="Sort">${sortBtn('order', 'Story order')}${sortBtn('name', 'Name')}${sortBtn('left', 'Not played first')}</div>
         <label class="ms-spoil"><input type="checkbox" data-ms-spoil ${MS.spoil ? 'checked' : ''}><span>Show what happens in missions not played yet</span></label>
       </div>
-      ${L.length ? `<ol class="ms-grid" role="list">${L.map(m => msCard(d, m)).join('')}</ol>`
-        : `<div class="ms-empty"><p>No mission here matches that search.</p><button type="button" class="btn small" data-ms-act="clear">Clear the search</button></div>`}
+      ${msResults(d, n)}
 `;
   }
   function panelMissions(s) {
@@ -35613,14 +35998,14 @@
         <p class="ms-hero-sub"><span>${esc(`All ${total.length} story missions are done.`)}</span></p>`
       : `<p class="ms-hero-k"><span class="ms-hero-ch">${esc(`Chapter ${cur}`)}</span></p><h3 class="ms-hero-t" id="ms-hero-h">Missions</h3>`;
     const hero = `<section class="ms-hero" aria-labelledby="ms-hero-h">
-        <div class="ms-hero-art" data-ms-art>${msArt(heroN, true)}</div>
+        <div class="ms-hero-art" data-ms-art="${esc(heroN)}">${msArt(heroN, true)}</div>
         <div class="ms-hero-b">${head}</div>
         ${pct != null ? `<figure class="ms-dial" role="img" aria-label="${esc(`Story progress on the load menu: ${nf2.format(pct)}%`)}">${msRing(pct, s.file)}
           <figcaption><span class="ms-dial-v fig">${esc(nf2.format(pct))}<small>%</small></span><span class="ms-dial-l">Story progress on the load menu</span></figcaption></figure>` : ''}
       </section>`;
     const road = `<div class="ms-road" role="tablist" aria-label="Chapters">${d.chapters.map(c => `
         <button type="button" role="tab" class="ms-stop${c.n === cur ? ' is-here' : ''}${c.done >= c.of ? ' is-done' : ''}" id="ms-tab-${c.n}" aria-selected="${c.n === sel}" aria-controls="ms-ch" tabindex="${c.n === sel ? 0 : -1}" data-ms-act="ch" data-ch="${c.n}">
-          <span class="ms-stop-art" aria-hidden="true">${msArt(c.n, false)}</span>
+          <span class="ms-stop-art" aria-hidden="true" data-ms-art="${esc(c.n)}">${msArt(c.n, false)}</span>
           <span class="ms-stop-t">${esc(`Chapter ${c.n}`)}</span>
           <span class="ms-stop-c fig"><b>${c.done}</b>/${c.of}</span>
           ${c.n === cur && d.upNext ? '<span class="ms-here">You’re here</span>' : c.done >= c.of ? `<span class="ms-ok">${ic('check')}<span>Done</span></span>` : ''}
@@ -35644,12 +36029,17 @@
     const s = slotOf(S.slot), d = s && msOf(s.file);
     if (!d || d.failed || S.tab !== 'missions') return;
     const body = main.querySelector('[data-ms-body]');
-    if (bodyOnly && body) {
-      const act = document.activeElement, sel = act?.matches?.('[data-ms-q]') ? '[data-ms-q]' : act?.dataset?.msAct ? `[data-ms-act="${act.dataset.msAct}"]${act.dataset.f ? `[data-f="${act.dataset.f}"]` : act.dataset.sort ? `[data-sort="${act.dataset.sort}"]` : act.dataset.id ? `[data-id="${CSS.escape(act.dataset.id)}"]` : ''}` : act?.matches?.('[data-ms-spoil]') ? '[data-ms-spoil]' : '';
-      const pos = act?.selectionStart;
-      body.innerHTML = msChapterBody(d, MS.ch[s.file] || d.chapter || 1);
-      const n = sel && body.querySelector(sel);
-      if (n) { n.focus({preventScroll: true}); if (pos != null) try { n.setSelectionRange(pos, pos); } catch { /* not a text box */ } }
+    const results = bodyOnly && body?.querySelector('.ms-grid, .ms-empty');
+    if (results) {
+      // Keep the search input (including IME composition), sort and filter
+      // buttons alive. A chapter's totals only change on a full render.
+      const q = body.querySelector('[data-ms-q]');
+      if (q.value !== MS.q) q.value = MS.q;
+      for (const b of body.querySelectorAll('[data-ms-act="f"], [data-ms-act="sort"]')) {
+        const k = b.dataset.msAct;
+        b.setAttribute('aria-pressed', String(b.dataset[k] === MS[k]));
+      }
+      results.outerHTML = msResults(d, MS.ch[s.file] || d.chapter || 1);
       return;
     }
     const p = $('#panel');
@@ -35665,7 +36055,15 @@
       $(`#ms-tab-${b.dataset.ch}`)?.focus({preventScroll: true});
     } else if (a === 'f') { MS.f = b.dataset.f; msRefresh(true); }
     else if (a === 'sort') { MS.sort = b.dataset.sort; msRefresh(true); }
-    else if (a === 'more') { const id = b.dataset.id; if (MS.open.has(id)) MS.open.delete(id); else MS.open.add(id); msRefresh(true); }
+    else if (a === 'more') {
+      const id = b.dataset.id, open = !MS.open.has(id);
+      if (open) MS.open.add(id); else MS.open.delete(id);
+      b.closest('.ms-card').querySelector('.ms-bio').classList.toggle('is-clamped', !open);
+      b.setAttribute('aria-expanded', String(open));
+      b.textContent = open ? 'Less' : 'More';
+      // The focused control moves with the paragraph, sometimes below the toolbar.
+      b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    }
     else if (a === 'clear') { MS.q = ''; MS.f = 'all'; msRefresh(true); main.querySelector('[data-ms-q]')?.focus(); }
   });
   document.addEventListener('keydown', e => {          // the chapters' tabs: arrows, Home and End move along them
@@ -35844,6 +36242,7 @@
 
   // ---- after the edit view renders: load what it needs
   const needsDetail = tab => !['overview', 'money', 'trophies', 'missions', 'wardrobe', 'npcswap', 'body', 'garage', 'teleport'].includes(tab);
+  let wardrobeRead;
   async function afterEdit() {
     const s = slotOf(S.slot);
     if (!s || pendingDec(s)) return;            // nothing to read until it is decrypted (1.56.0)
@@ -35891,11 +36290,25 @@
       gmLoad();
       oaLoad();
       m3dLoad();
-      if (!S.catalog || !S.items[file]) {      // the catalogue once, then what this save has
-        if (!S.catalog) { try { S.catalog = await api('/api/items/catalog'); } catch (e) { S.catalog = {failed: e.code || 'request_failed'}; } }
-        if (!current() || S.tab !== tab) return;
-        if (!S.items[file]) { try { S.items[file] = await itemsGet(file); } catch (e) { if (detail === S.detail) S.items[file] = {failed: e.code || 'request_failed'}; }
-          if (detail === S.detail && !S.items[file].failed) ofPrune(file); }
+      if (!S.catalog || !S.items[file]) {
+        // These are independent reads. Share the work through parsing
+        // and painting too, even if a refresh arrives between replies.
+        const cache = S.items;
+        if (wardrobeRead?.cache === cache && wardrobeRead.file === file) return;
+        const request = wardrobeRead = {cache, file};
+        const failed = e => ({failed: e.code || 'request_failed'});
+        const [catalog, items] = await Promise.all([
+          S.catalog || api('/api/items/catalog').catch(failed),
+          cache[file] || itemsGet(file).catch(failed),
+        ]);
+        if (wardrobeRead !== request) return;
+        wardrobeRead = null;
+        if (cache !== S.items || detail !== S.detail) return;
+        S.catalog ||= catalog;
+        if (!cache[file]) {
+          cache[file] = items;
+          if (!items.failed) ofPrune(file);
+        }
         refresh(); return;
       }
     }
@@ -38918,6 +39331,7 @@
     const extra = localLine + jobLine + big + auto + trunk + (S.copyOpen ? copyPanel(st, s) : '') + review;
     const foldable = isDirty && n > 0 && !busy && !extra;
     if (S.pendingFold && (!foldable || S.pendingFold.file !== s.file || S.pendingFold.selectionId !== st.selectionId)) S.pendingFold = null;
+    if (S.pendingOpened && (S.pendingOpened.file !== s.file || S.pendingOpened.selectionId !== st.selectionId)) S.pendingOpened = null;
     const count = n === 1 ? '1 change not saved yet' : `${nf.format(n)} changes not saved yet`;
     const title = foldable
       ? `<button class="pending-fold" id="pending-title" type="button" data-act="pending-fold" aria-expanded="${!S.pendingFold}">${count}${ic('chevron-down')}</button>`
@@ -38982,6 +39396,7 @@
   // the bar leaves when everything is saved or discarded (animated), or at once when the Edit step is left
   function hideBar(animate) {
     S.pendingFold = null;
+    S.pendingOpened = null;
     if (pendingEl.hidden) return;
     if (!animate || !motionOK()) { pendingEl.hidden = true; pendingEl.classList.remove('is-leaving'); barHeight(); return; }
     if (pendingEl.classList.contains('is-leaving')) return;
@@ -38993,6 +39408,17 @@
   // the page keeps room for the bar, and toasts sit above it
   const barHeight = () => document.documentElement.style.setProperty('--bar-h', pendingEl.hidden ? '0px' : pendingEl.offsetHeight + 'px');
   new ResizeObserver(barHeight).observe(pendingEl);
+
+  // A window or text-size change can make an ordinary draft cover the
+  // editor long after it first appeared. Only a simple draft offers the
+  // fold control. Leave explicit expansions and work inside the bar alone.
+  function fitPending() {
+    if (!S.state || pendingEl.hidden || pendingEl.classList.contains('is-leaving') ||
+        S.pendingFold || S.pendingOpened || pendingEl.contains(document.activeElement) ||
+        !pendingEl.querySelector('.pending-fold[aria-expanded="true"]') || pendingEl.offsetHeight <= innerHeight / 3) return;
+    S.pendingFold = {file: S.slot, selectionId: S.state.selectionId};
+    renderPending();
+  }
 
   // ------------------------------------------------------------ input handling
   function onEdit(el) {
@@ -40027,12 +40453,24 @@
       }
       if (a === 'wd-cat') {
         const cat = b.dataset.cat;
+        // The split Clothing page keeps the same character, category
+        // totals and tools. Only the picker depends on this selection.
+        const picker = document.documentElement.dataset.zMode === 'wardrobe' &&
+          W.sub === 'clothing' && WD_STYLE_SET.has(cat) && b.closest('#wd-stage .wd-cats') &&
+          $('#wd-main');
         if (cat === 'outfit-editor') W.sub = 'editor';
         else if (cat === 'outfits') W.sub = 'outfits';
         else if (cat === 'equip') W.sub = 'tools';
         else if (cat === 'weapons' || cat === 'gear') { W.sub = 'weapons'; W.gearCat = cat; }
         else { W.sub = 'clothing'; W.cat = cat; }
-        W.limit = WD_PAGE; W.q = ''; W.partKind = ''; wdRender(true); return;
+        W.limit = WD_PAGE; W.q = ''; W.partKind = '';
+        if (picker) {
+          $('#wd-stage .wd-cat[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+          b.setAttribute('aria-pressed', 'true');
+          picker.innerHTML = wdMain(s);
+          declutter();
+        } else wdRender(true);
+        return;
       }
       if (a === 'wd-ofview') {                   // Saved outfits: Ready-made, Story or Your outfit slots (1.53.0 redesign)
         W.ofView = ['ready', 'story', 'slots'].includes(b.dataset.v) ? b.dataset.v : 'ready'; wdRender(true);
@@ -40050,7 +40488,12 @@
         const m = $('#wd-items'); if (m) m.innerHTML = wdList(s);
         return;
       }
-      if (a === 'wd-offilter') { W.ofFilter = b.dataset.filter || 'all'; wdRender(true); $(`[data-act="wd-offilter"][data-filter="${CSS.escape(W.ofFilter)}"]`)?.focus({preventScroll: true}); return; }
+      if (a === 'wd-offilter') {
+        W.ofFilter = b.dataset.filter || 'all';
+        if (!ofRefreshReady()) wdRender(true);
+        $(`[data-act="wd-offilter"][data-filter="${CSS.escape(W.ofFilter)}"]`)?.focus({preventScroll: true});
+        return;
+      }
       if (a === 'wd-more') {
         const afterPage = globalThis.SGZema?.beforeListPage?.(b);
         W.limit += WD_PAGE * 3; const m = $('#wd-items'); if (m) m.innerHTML = wdList(s);
@@ -40205,8 +40648,11 @@
       if (a === 'ga-standout-room') {          // #186: a car picked in a standard garage's spot moves, so a standout fits
         if (!gaStandoutMakeRoom(s.file)) return;
         S.ga.standoutGarage = ''; S.ga.standoutSpot = '';
-        gaRender(); toast(T('Moved a picked car to another free spot. Its old spot is free for a standout now.'), 'ok');
-        $('#ga-standout-garage')?.focus({preventScroll: true});
+        gaRender();
+        const garage = $('#ga-standout-garage');
+        const message = T('Moved a picked car to another free spot. Its old spot is free for a standout now.');
+        if (!window.SGZema?.standoutNotice?.(garage, message)) toast(message, 'ok');
+        garage?.focus({preventScroll: true});
         return;
       }
       if (a === 'ga-standout-add') {           // a Standout Vehicle, into the garage and spot picked above its cards
@@ -40395,9 +40841,11 @@
         ($(`[data-act="ga-replace"][data-spot="${CSS.escape(spot)}"]`) || $(`[data-act="ga-customize"][data-spot="${CSS.escape(spot)}"]`) || $('[data-ga-q]'))?.focus({preventScroll: true});
         return;
       }
-      if (a === 'ga-remove') {                  // the keyboard goes to the next car's Remove, else to the search
+      if (a === 'ga-remove') {                  // Prefer the freed spot in Zema, keep the list position elsewhere.
         const all = $$('[data-act="ga-remove"]'), i = all.indexOf(b);
+        const spot = b.closest('[id^="ga-s-"]')?.id;
         delete g.add[b.dataset.key]; gaTidy(s.file); gaRender();
+        if (spot && window.SGZema?.restoreGarageSpot?.(spot)) return;
         const left = $$('[data-act="ga-remove"]');
         (left[Math.min(i, left.length - 1)] || $('[data-ga-q]'))?.focus({preventScroll: true});
         return;
@@ -40658,6 +41106,7 @@
     }
     if (a === 'pending-fold') {
       S.pendingFold = S.pendingFold ? null : {file: S.slot, selectionId: S.state.selectionId};
+      S.pendingOpened = S.pendingFold ? null : {file: S.slot, selectionId: S.state.selectionId};
       renderPending();
       pendingEl.querySelector('[data-act="pending-fold"]')?.focus({preventScroll: true});
       return;
@@ -40995,8 +41444,18 @@
     if (el.dataset?.w3e === 'favtext') { W3E.favText = el.value.slice(0, 600000); return; }   // favourites pasted: kept across redraws
     if (el.dataset?.w3e === 'q') {                   // the 3D editor's catalogue search
       clearTimeout(oeTimer);
-      oeTimer = setTimeout(() => { const pos = el.selectionStart; w3eSearch(el.value);    // the box itself stays (renderMain keeps the picker)
-        const n = $('[data-w3e="q"]'); if (n && n !== document.activeElement) { n.focus({preventScroll: true}); n.setSelectionRange(pos, pos); } }, 250);
+      if (e.isComposing) return;
+      const query = el.value;
+      // A late catalogue can refresh the slot before this short delay expires.
+      // Save the user's input now so a refresh cannot put the previous text back.
+      W3E.q = query;
+      oeTimer = setTimeout(() => {
+        if (!el.isConnected) return;
+        const focused = document.activeElement === el, pos = el.selectionStart;
+        w3eSearch(query);
+        const n = $('[data-w3e="q"]');
+        if (focused && n && n !== document.activeElement) { n.focus({preventScroll: true}); n.setSelectionRange(pos, pos); }
+      }, document.documentElement.dataset.design === 'zema' ? 32 : 250);
       return;
     }
     if (el.dataset?.oe !== 'q') return;
@@ -41107,12 +41566,15 @@
       clearTimeout(S.ofSqT);
       S.ofSqT = setTimeout(() => {
         const s = slotOf(S.slot), m = $('#of-story-list'), c = s && ofChar(s.file, S.wd.who);
-        if (m && c && !c.problem) m.innerHTML = ofStoryBody(s, c);
-      }, 160);
+        if (!el.isConnected || !m || !c || c.problem) return;
+        m.innerHTML = ofStoryBody(s, c);
+        if (W3.host || m.querySelector('[data-w3d-host]')) w3dMount();
+      }, document.documentElement.dataset.design === 'zema' ? 65 : 160);
     }
     if (el.dataset.ofQ !== undefined) {
       S.wd.ofQ = el.value;
       clearTimeout(S.ofT);
+      if (ofRefreshReady()) return;
       S.ofT = setTimeout(() => {
         const s = slotOf(S.slot), pos = el.selectionStart;
         if (s) { wdRender(true); const n = $('[data-of-q]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
@@ -41156,6 +41618,7 @@
       S.ga.standoutQuery = el.value;
       const cards = $('#ga-standout-cards');
       if (G && cards) {
+        if (document.documentElement.dataset.design === 'zema' && gaFilterStandouts(cards, gaIndex(G), el.value)) return;
         const plan = gaPlan(s.file);
         const can = gaExpOn(s.file) && !!$('#ga-standout-spot')?.value && gaVehicles(s.file, plan) < (G.maxVehicles || 40);
         cards.innerHTML = gaStandoutCards(s, plan, el.value, can);
@@ -41425,7 +41888,7 @@
   };
   window.addEventListener('hashchange', openHash);
   stLookCss();                                   // EXPCODES' FORK: the studio look kept in this browser
-  window.SGZema?.connect({context: designContext, garage: garageHeadline, translate: T, workshop: selectedWorkshop});
+  window.SGZema?.connect({context: designContext, garage: garageHeadline, translate: T, workshop: selectedWorkshop, fitPending});
   takeCarry();                                   // after a reload for a new version: the edits, save, tab and PS5 it had
   if (!globalThis.SG_EDITOR_EXAMPLE) api('/api/network', {}).catch(() => {});
   poll();

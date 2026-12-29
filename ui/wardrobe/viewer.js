@@ -196,6 +196,10 @@ export function create(ctx = {}) {
     dom = {view: $('[data-wdx-view]'), canvas: $('[data-wdx-canvas]'), ghost: $('[data-wdx-ghost]'), pill: $('[data-wdx-pill]'), hd: $('[data-wdx-hd]'), busy: $('[data-wdx-busy]'),
       partial: $('[data-wdx-partial]'), hdText: $('[data-wdx-hd-text]'), msg: $('[data-wdx-msg]'), msgText: $('[data-wdx-msg-text]'), retry: $('[data-wdx-retry]'), perf: $('[data-wdx-perf]'),
       camMenu: $('[data-wdx-cam-menu]'), camPop: $('[data-wdx-cam-pop]'), camNow: $('[data-wdx-cam-now]')};
+    if (zemaStage()) {
+      dom.msgText.setAttribute('role', 'status');
+      dom.retry.innerHTML = svg('refresh') + '<span>Show in 3D</span>';
+    }
     const s0 = store?.get?.().camera;
     if (s0?.preset && CAMERAS.includes(s0.preset)) cam.preset = s0.preset;
     cam.turntable = !!s0?.turntable && !reduced();
@@ -216,7 +220,7 @@ export function create(ctx = {}) {
       else if ('wdxSpin' in b.dataset) setTurntable(!cam.turntable);
       else if ('wdxArms' in b.dataset) setArmsOut(!armsOut);
       else if ('wdxReset' in b.dataset) camera('reset');
-      else if ('wdxRetry' in b.dataset) { lostNote = ''; note(''); rebuild(); }
+      else if ('wdxRetry' in b.dataset) retryView();
     });
     on(dom.canvas, 'keydown', onKey);
     on(dom.canvas, 'sg-3d-lost', onLost);
@@ -326,6 +330,50 @@ export function create(ctx = {}) {
     dom.msg.hidden = !text;
     dom.msgText.textContent = text || '';
     dom.retry.hidden = !retry;
+    if (dom.retry.title) dom.retry.removeAttribute('title');
+  }
+  // A failed catalogue is cached by the page. Rebuilding the canvas
+  // against the same missing character would just repeat the error.
+  const zemaStage = () => dom.view?.ownerDocument?.documentElement?.hasAttribute('data-z-outfit');
+  function modelMissing() {
+    const text = t('Couldn’t get the model. Check your internet connection and try again.');
+    note(text, true);
+    if (!zemaStage()) return;
+    const detail = document.createElement('span'), brief = document.createElement('span');
+    detail.textContent = text;
+    brief.className = 'wdx-msg-brief';
+    brief.textContent = t('The 3D preview is unavailable.');
+    brief.title = text;
+    dom.msgText.replaceChildren(detail, brief);
+    dom.retry.title = text;
+  }
+  async function retryView() {
+    const button = dom.retry;
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    lostNote = '';
+    if (zemaStage() && !charOf(who) && host.retryModels3d) {
+      const doc = button.ownerDocument;
+      const restore = doc.activeElement === button;
+      button.setAttribute('aria-disabled', 'true');
+      button.setAttribute('aria-busy', 'true');
+      note(t('Loading the 3D model…'), true);
+      waitModels = null;
+      try { await host.retryModels3d(); }
+      catch { /* the page retains the reason when the request fails */ }
+      finally {
+        button.removeAttribute('aria-disabled');
+        button.removeAttribute('aria-busy');
+      }
+      if (disposed || paused) return;
+      if (!charOf(who)) {
+        modelMissing();
+        if (restore && doc.activeElement === doc.body) button.focus({preventScroll: true});
+        return;
+      }
+      if (restore && (doc.activeElement === doc.body || doc.activeElement === button)) dom.canvas.focus({preventScroll: true});
+    }
+    note('');
+    await rebuild();
   }
   function ghost(on) {
     if (dom.ghost) dom.ghost.hidden = !on;
@@ -676,7 +724,8 @@ export function create(ctx = {}) {
     C = charOf(w);
     if (!C) {
       if (!host.models3d?.() && host.loadModels3d) { waitModels = w; note(t('Loading the 3D model…')); try { host.loadModels3d(); } catch { /* the page says why */ } }
-      else if (host.models3d?.()?.failed) note(t('Couldn’t get the model. Check your internet connection and try again.'), true);
+      else if (host.models3d?.()?.failed || (zemaStage() && host.models3d?.()?.error)) modelMissing();
+      else if (zemaStage() && host.models3d?.()?.loading) { waitModels = w; note(t('Loading the 3D model…')); }
       return;
     }
     waitModels = null;
@@ -1874,7 +1923,12 @@ export function create(ctx = {}) {
     else note(t('The 3D view ran out of memory. Close other programs or browser tabs, then load it again.'), true);
   }
   function onHostUpdate() {
-    if (waitModels && host.models3d?.()?.manifest) { const w = waitModels; waitModels = null; setCharacter(w, {shape}); return; }
+    if (waitModels) {
+      const current = host.models3d?.();
+      if (current?.manifest || (zemaStage() && (current?.failed || current?.error))) {
+        const w = waitModels; waitModels = null; setCharacter(w, {shape}); return;
+      }
+    }
     const hq = normQ(host.quality?.() || quality);
     if (hq !== quality && !(quality === 'hdp' && hq === 'hd')) setQuality(hq);
     // another model picked (NPC swap's look, or the own look back): the stage draws it (1.61.0)

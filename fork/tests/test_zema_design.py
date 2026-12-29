@@ -107,6 +107,90 @@ for (const denial of ['read','write']) {
 }
 """], cwd=ROOT, check=True, timeout=30)
 
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_turntable_waits_for_a_resting_selection_but_manual_preview_is_immediate(self):
+        # Step through animation frames without depending on wall time or a GPU.
+        subprocess.run(['node', '-e', r"""
+const assert = require('node:assert/strict');
+const frames = new Set(), timers = new Set(), starts = [];
+const step = queue => { for (const fn of [...queue]) { queue.delete(fn); fn(); } };
+const node = () => ({
+  dataset:{}, isConnected:true, setAttribute(){}, removeAttribute(){}, hasAttribute(){return false},
+  remove(){}, append(){}, replaceChildren(){}, querySelector(){return null},
+  addEventListener(type, cb){this[type] = cb;}, removeEventListener(){}
+});
+const stage = node(), toggle = node(), window = {};
+require('node:vm').runInNewContext(require('node:fs').readFileSync(process.argv[1], 'utf8'), {
+  window, AbortController, MessageChannel, matchMedia:node,
+  MutationObserver:class {observe(){} disconnect(){}},
+  document:{...node(),documentElement:node(),body:node(),createElement:tag=>tag==='button'?toggle:node()},
+  requestAnimationFrame:cb=>{frames.add(cb);return cb;}, cancelAnimationFrame:id=>frames.delete(id),
+  setTimeout:cb=>{timers.add(cb);return cb;}, clearTimeout:id=>timers.delete(id)
+});
+const room = window.SGZemaVehicle.create(stage, text => text);
+function choose(key) {
+  room.show({key, auto:true, valid:()=>true, motionOK:()=>true,
+    prepare(signal) { starts.push({key,signal}); return null; }}, stage);
+  step(frames);
+}
+for (let key=0; key<10; key++) choose(key);
+assert.equal(starts.length, 0, 'intermediate rows must not fetch meshes');
+assert.equal(timers.size, 1);
+step(timers); step(frames);
+assert.deepEqual(starts.map(s=>s.key), [9]);
+choose(10);
+assert(starts[0].signal.aborted);
+toggle.click(); step(frames);
+assert.equal(timers.size, 0);
+assert.deepEqual(starts.map(s=>s.key), [9,10]);
+toggle.click();
+assert(starts[1].signal.aborted);
+choose(11);
+room.close(); step(timers); step(frames);
+assert.deepEqual(starts.map(s=>s.key), [9,10], 'leaving the page cancels queued work');
+""", str(UI / 'zema-vehicle.js')], check=True, timeout=15)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_closet_reads_once_per_revision_even_if_models_finish_first(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        editor = js[js.index('  const needsDetail ='):js.index('  function renderCounts()')]
+        subprocess.run(['node', '--input-type=module', '-e', editor + r"""
+import assert from 'node:assert/strict';
+const S = {tab:'wardrobe', slot:'a', detail:{}, items:{}}, SECTIONS = [['wardrobe']];
+const slotOf = file => ({file}), viewFor = () => 'edit', pendingDec = () => false;
+const gmLoad = () => {}, oaLoad = () => {}, m3dLoad = () => {};
+const catalogues = [], inventories = [], paints = [], prunes = [];
+const api = () => new Promise(resolve => catalogues.push(resolve));
+const itemsGet = () => new Promise((resolve,reject) => inventories.push({resolve, reject}));
+const renderMain = () => paints.push(S.items.a?.id), ofPrune = f => prunes.push(f);
+const previous = afterEdit(), duplicate = afterEdit();
+assert.equal(catalogues.length, 1);
+assert.equal(inventories.length, 1);
+S.detail = {}; S.items = {};
+const current = afterEdit();
+inventories[1].resolve({id: 2});
+catalogues[1]({edition: 2});
+await current;
+inventories[0].reject({code: 'stale'});
+catalogues[0]({edition: 1});
+await Promise.all([previous, duplicate]);
+assert.deepEqual(S.items.a, {id: 2});
+assert.equal(S.catalog.edition, 2);
+assert.deepEqual(paints, [2]);
+assert.deepEqual(prunes, ['a']);
+delete S.items.a;
+const failed = afterEdit();
+inventories[2].reject({code: 'missing'});
+await failed;
+assert.equal(S.items.a.failed, 'missing');
+delete S.items.a;
+const retry = afterEdit();
+inventories[3].resolve({id: 3});
+await retry;
+assert.equal(S.items.a.id, 3);
+assert.deepEqual(prunes, ['a', 'a']);
+"""], check=True, cwd=ROOT)
+
     def test_design_switch_and_preview(self):
         index = (UI / 'index.html').read_text(encoding='utf-8')
         cv = (UI / 'colour-vision.js').read_text(encoding='utf-8')

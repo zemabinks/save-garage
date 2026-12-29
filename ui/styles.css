@@ -1022,7 +1022,7 @@ html:has(.wdx-shell[data-wdx-full="true"]) { overflow: hidden; }
    Keep the page in place for return, with its controls out of the focus
    and accessibility trees. Host dialogs and status messages stay live. */
 body:has(.wdx-shell[data-wdx-full="true"]) :is(#mast, .foot, #pending, .z-head, .z-foot),
-body:has(.wdx-shell[data-wdx-full="true"]) #main:not(:has([data-z-reading])) {
+body:has(.wdx-shell[data-wdx-full="true"]) #main:not([data-z-reading]) {
   visibility: hidden;
 }
 #main .wdx-shell[data-wdx-full="true"],
@@ -2099,6 +2099,7 @@ button.w3e-wpic { cursor: pointer; }
 .of-slot .of-slot-ctl select { max-width: 100%; width: auto; min-width: min(12rem, 100%); }
 .of-slot-list > .of-slot { min-width: 0; }
 .of-slot-held { display: grid; gap: .2rem; }
+.of-slot-held > .ga-flag { white-space: normal; max-width: 100%; }
 .of-slot-n { color: var(--sg-text-1); }
 .of-slot-kits { font-size: var(--sg-text-label); color: var(--sg-text-3); overflow-wrap: anywhere; }
 .of-slot-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; max-width: 100%; }

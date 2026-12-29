@@ -121,6 +121,7 @@
   color: var(--sg-text-1); font: inherit; font-size: var(--sg-text-small); cursor: pointer; max-inline-size: 9.5rem; text-overflow: ellipsis;
 }
 .wdx .wdx-br-sort select:hover { border-color: var(--sg-line-control); }
+.wdx .wdx-br-pick, .wdx .wdx-br-fold { display: none; }
 .wdx .wdx-br-caret { position: absolute; inset-inline-end: .6rem; inline-size: .9rem; block-size: .9rem; color: var(--sg-text-2); pointer-events: none; }
 .wdx .wdx-br-views { display: inline-flex; padding: 2px; border: 0; border-radius: var(--sg-radius-md); background: var(--sg-surface-sunken); box-shadow: inset 0 1px 2px rgb(3 2 14 / .5), inset 0 0 0 1px rgb(255 255 255 / .05); }
 .wdx .wdx-br-view {
@@ -322,7 +323,13 @@
 .wdx [data-wdx-layout="list"] .wdx-pill > span { position: static; inline-size: auto; block-size: auto; clip-path: none; }
 .wdx [data-wdx-layout="list"] .wdx-pill-experimental, .wdx [data-wdx-layout="list"] .wdx-pill-new { inline-size: auto; padding-inline: .35rem; }
 .wdx [data-wdx-layout="list"] .wdx-sw { flex: none; }
-.wdx [data-wdx-layout="list"] .wdx-tile-fav { position: static; order: 3; opacity: 1; transform: none; background: transparent; color: var(--sg-text-3); }
+/* The grid heart has an enlarged absolute hit area. In the list give it a
+   real target of its own so a click on the rest of the row tries the piece. */
+.wdx [data-wdx-layout="list"] .wdx-tile-fav {
+  position: relative; inset: auto; order: 3; flex: none; inline-size: 44px; block-size: 44px;
+  margin-inline: -6px; opacity: 1; transform: none; background: transparent; color: var(--sg-text-3);
+}
+.wdx [data-wdx-layout="list"] .wdx-tile-fav::after { content: none; }
 .wdx [data-wdx-layout="list"] .wdx-tile-fav.wdx-is-on { color: var(--sg-flamingo, #ff8fb3); }
 @media (hover: none) { .wdx [data-wdx-layout="list"] .wdx-tile-fav:not(.wdx-is-on) { display: grid; } }
 

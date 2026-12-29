@@ -6,6 +6,17 @@
    would push focused controls below the bottom of short parts lists. */
 :root[data-design="zema"] #main .st .st-panel :is(button, input, label, summary) { scroll-margin-block: .2rem; }
 :root[data-design="zema"] .st-colour-controls { display: contents; }
+:root[data-design=zema] .st[data-st] .st-strip {
+  & .st-car-pic {
+    border: 0; background: transparent;
+    mask-image: radial-gradient(ellipse 66% 64%, #000 52%, transparent 98%);
+  }
+  & .st-car-n {
+    font: 660 1.06rem/1.12 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase;
+  }
+  & .st-car-s { font: 460 .9rem/1.26 var(--sg-font-text); }
+  & .st-car:focus-visible { outline-offset: -3px; }
+}
 :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):not([data-st-workshop]) .st[data-st] {
   --z-showroom: compact;
   & .st-view > .st-rz {
@@ -162,7 +173,7 @@
     }
     & .st-rail .st-rail-b {
       min-width: fit-content; flex: none; flex-wrap: nowrap; align-self: stretch;
-      min-height: clamp(2.2rem, 3.38vh, 3rem); margin: 0;
+      min-height: max(var(--z-action-h), 3.38vh); margin: 0;
       padding: .18rem clamp(.58rem, .76vw, 1.53rem);
       transform: none; color: #eeeaf1; background: none; white-space: nowrap;
       --zg-tab: rgb(32 32 45 / 72%);
@@ -311,12 +322,23 @@
     }
     & .st-strip-h { flex: none; padding: 0; padding-inline-end: .7rem; color: #fff; }
     & .st-strip .st-allb { width: auto; flex: none; margin: 0; padding: .4rem .7rem; background: var(--shop-base); min-height: 2.55rem; }
-    & .st-strip .st-cars { display: flex; flex-flow: row nowrap; height: auto; min-width: 0; gap: .4rem; overflow: auto hidden; }
-    & .st-strip .st-car { flex: 0 0 clamp(11rem, 13.4vw, 16rem); width: auto; min-height: 3.3rem; padding: .23rem .5rem; }
-    & .st-strip .st-car:not(.is-on) { background: var(--shop-base); }
+    & .st-strip .st-cars {
+      display: flex; flex-flow: row nowrap; height: auto; min-width: 0; gap: 1px; overflow: auto hidden;
+      background: rgb(26 24 37 / 75%); scrollbar-width: thin;
+    }
+    & .st-strip .st-car {
+      flex: 0 0 clamp(13.6rem, 15vw, 18rem); width: auto; min-height: 3.7rem; height: auto;
+      padding: .27rem .66rem .27rem .3rem; border: 0; gap: .45rem;
+      display: grid; grid-template-columns: 4.5rem minmax(0, 1fr);
+      & .st-car-pic { width: 100%; height: 3rem; }
+      & .st-car-t { display: grid; text-align: start; gap: .12rem; }
+      &:not(.is-on) { background: transparent; }
+      &:not(.is-on):hover { background: #ffffff19; }
+      &:not(.is-on) .st-car-s { color: #e2dce8; }
+      & .st-car-dot { inset-inline-end: .25rem; }
+    }
     @media (max-width: 1250px) {
-      & .st-strip .st-car { display: grid; grid-template-columns: 3.8rem minmax(0, 1fr); }
-      & .st-strip .st-car-t { display: grid; text-align: start; }
+      & .st-strip .st-car { flex-basis: 12.6rem; grid-template-columns: 3.8rem minmax(0, 1fr); }
       & .st-top .st-brand { font-size: clamp(1.17rem, 2.16vw, 1.28rem); }
       & .st-top .st-count { font-size: .76rem; }
     }
@@ -370,7 +392,7 @@
   & dialog.st-finder {
     /* A filter can take the list down to zero. Keep the controls stationary. */
     & ul { height: min(45dvh, 30rem); scrollbar-gutter: stable; }
-    & .st-find-checks label { display: flex; gap: .4rem; align-items: center; min-height: 2rem; }
+    & .st-find-checks label { display: flex; gap: .4rem; align-items: center; min-height: var(--z-action-h); }
     & .st-find-filters label, & .st-find-checks label, & small { color: inherit; font-size: .96rem; }
     & ul { margin: 0; max-height: min(47dvh, 30rem); }
     & li { padding: .18rem 0; border-block-end: 1px solid var(--z-line); }
@@ -378,11 +400,12 @@
       min-height: var(--z-menu-row); padding: .5rem; border: 0; border-radius: 0; background: none;
       font: 500 1.08rem/1.26 var(--sg-font-text); color: inherit;
     }
-    & [data-pick-car]:is(:focus-visible, :hover, [aria-pressed=true]) {
+    & [data-pick-car]:not([aria-pressed=true]):hover { background: var(--sg-surface-2); }
+    & [data-pick-car]:is(:focus-visible, [aria-pressed=true]) {
       background: var(--z-menu-hilite); color: var(--z-ink); outline-offset: -3px;
     }
     & [data-pick-car][aria-pressed=true] { box-shadow: inset .23rem 0 var(--sg-text-accent); }
-    & .st-find-pic { width: min(19vw, 5.2rem); }
+    & .st-find-pic { width: min(19vw, 5.2rem); mask-image: radial-gradient(ellipse 68% 68%, #000 54%, transparent); }
     & :is(.search, select) { border-radius: 0; min-height: 2.45rem; }
   }
   & .st[data-st] dialog.st-imp-box {

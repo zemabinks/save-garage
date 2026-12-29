@@ -58,6 +58,7 @@
   --z-edge: clamp(1rem, 2.78vw, 4.5rem);
   --z-gap: clamp(.85rem, 1.667vw, 2.25rem);
   --z-list: clamp(14rem, 23.89vw, 31rem);
+  --z-detail: 38.33vw;
   --z-top: 10.25rem;
   --z-footer: 3rem;
   --z-pending: var(--bar-h, 0px);
@@ -114,6 +115,34 @@
 }
 :root[data-design="zema"] body { color: var(--sg-text-1); isolation: isolate; }
 :root[data-design="zema"] :is(button, a, summary) { touch-action: manipulation; }
+:root[data-design=zema] {
+  --z-action-h: 2.4rem;
+  --z-action-type: clamp(.95rem, 1.14vw, 1.16rem);
+}
+@media (pointer: coarse) {
+  :root[data-design=zema] { --z-action-h: max(44px, 2.4rem); }
+}
+/* Keep secondary commands reachable, even inside a dense row. Give the
+   command its own space rather than extending it over the next control. */
+:root[data-design=zema] :is(#panel, #main, dialog) :is(.more-help, [data-act=wd-tattoos], .gtr-slot summary,
+    .ms-more, :is(.sh-details, .cp3-details, .sb-details, .pp3-more, .st3-more) > summary,
+    button.link[data-act=ga-sub]) {
+  min-height: var(--z-action-h); padding-block: .48rem; line-height: 1.38;
+  font-size: var(--z-action-type);
+}
+:root[data-design=zema] #main :is(.more-help, .ms-more, button.link[data-act=ga-sub])::after { inset: 0; }
+:root[data-z-view] #panel :is(button.ga-where, .wd-stage .ga-vbtn, .ms-chip, .ms-seg-b) {
+  min-height: var(--z-action-h); border-radius: 0; padding: .4rem .65rem;
+  font-size: var(--z-action-type); min-width: 0; white-space: normal; overflow-wrap: anywhere;
+}
+:root[data-z-view] #panel button.ga-where {
+  text-align: start; max-width: 100%; color: var(--sg-text-1); border: 0;
+  background: var(--z-panel); border-inline-start: .16rem solid var(--sg-lagoon);
+  &:is(:hover, :focus-visible) { color: var(--z-ink); background: var(--z-menu-hilite); }
+}
+:root[data-design=zema] :where(#main, .dialog) .btn.small:not(.icon-only, .pic-btn, .link) {
+  min-height: var(--z-action-h); font-size: var(--z-action-type); line-height: 1.22;
+}
 :root[data-design="zema"] :where(.btn, .chip-btn, .mast-pill, .dialog, .task, .group, .callout, .step, .save, .cv-opt, .ap-opt, .ep-entry) {
   border-radius: .16rem;
 }
@@ -203,6 +232,18 @@
   & :is(a, button) { color: var(--sg-text-1); text-underline-offset: .17em; }
 }
 :root[data-z-view] #pending { max-height: min(60vh, calc(100vh - var(--z-footer) - 5rem)); }
+:root[data-z-view] #pending > .pending-fold:focus-visible { outline-offset: -4px; }
+/* A folded draft shares the full width of the shortcut strip on a phone.
+   The floating desktop badge can otherwise wrap to three lines at 200%. */
+:root[data-z-small][data-z-view] #pending:has(> .pending-fold) {
+  inset-inline: 0; width: auto; max-width: 100%; border-radius: 0;
+  & > .pending-fold {
+    width: 100%; min-height: 44px; padding: .35rem var(--z-edge);
+    justify-content: space-between; overflow-wrap: anywhere; text-wrap: balance;
+    font: 680 1rem/1.14 'Archivo SG', sans-serif; font-stretch: 67%;
+    &:is(:hover, :focus-visible) { color: var(--sg-text-accent); }
+  }
+}
 /* A short, uncomplicated draft fits in two lines at the minimum Mac size.
    Keep the destination and all actions visible. Allow each group to wrap
    for translations, zoom and narrower phones. Warnings use the full bar. */
@@ -229,6 +270,9 @@
     min-height: 44px;
     max-width: 100%;
     overflow-wrap: anywhere;
+  }
+  :root[data-z-tiny][data-z-view] #pending > .sum > .pending-fold {
+    font-size: 1.08rem; line-height: 1.12;
   }
   :root[data-z-view] #pending > .sum:has(> .pending-fold) > small { grid-column: 1 / -1; }
   :root[data-z-view] #pending > .sum .slot-tag { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
@@ -508,7 +552,7 @@
 :root[data-z-mode] #panel :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
   border-radius: 0; background-color: var(--sg-input-bg); color: var(--sg-text-1);
 }
-:root[data-z-mode] .z-rail + #panel[data-z-narrow] { width: min(100%, 38.33vw); }
+:root[data-z-mode] .z-rail + #panel[data-z-narrow] { width: min(100%, var(--z-detail)); }
 :root[data-z-mode] .z-rail + #panel[data-z-narrow] .ga-mod-sec { container-type: inline-size; }
 .z-stage { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background-color: var(--sg-bg); }
 .z-backdrop, .z-vehicle { position: absolute; inset: 0; }
@@ -530,24 +574,28 @@
 .z-stage[data-art="hills"] { --z-image: url("art/place-mount-kalaga-1600.webp"); }
 .z-stage[data-art="motel"] { --z-image: url("art/place-port-gellhorn-1600.webp"); }
 .z-stage[data-art="car"] .z-backdrop {
-  background: var(--z-spot);
+  background: radial-gradient(ellipse 42% 60% at 82% 46%, var(--z-spot), #a03e70 56%, #4b244d 84%, var(--sg-bg));
   -webkit-mask-image: linear-gradient(101deg, transparent 52%, #0003 60%, #000 70%);
   mask-image: linear-gradient(101deg, transparent 52%, #0003 60%, #000 70%);
 }
 .z-stage {
   --z-field: calc(100vh - var(--z-footer) - var(--z-pending));
+  /* Keep the fallback photo and real model clear of controls and long warnings. */
+  --z-car-room: calc(100% - var(--z-edge) - var(--z-list) - var(--z-gap) - var(--z-detail));
 }
 @supports (height: 100dvh) {
   .z-stage { --z-field: calc(100dvh - var(--z-footer) - var(--z-pending)); }
 }
 .z-vehicle {
-  inset: calc(.517 * var(--z-field)) 6.2% auto auto; width: min(39.8%, .715 * var(--z-field));
-  translate: 0 -50%; mix-blend-mode: multiply;
+  inset: calc(.49 * var(--z-field)) calc(var(--z-car-room) / 2) auto auto;
+  width: min(var(--z-car-room) - 1rem, .715 * var(--z-field));
+  translate: 50% -50%;
 }
 .z-vehicle img { display: block; width: 100%; height: auto; }
 .z-turntable {
-  position: absolute; top: calc(.45 * var(--z-field)); right: 1.5%; width: min(47vw, .792 * var(--z-field)); aspect-ratio: 1.3;
-  translate: 0 -50%; pointer-events: none; opacity: 0;
+  position: absolute; top: calc(.45 * var(--z-field)); right: calc(var(--z-car-room) / 2);
+  width: min(var(--z-car-room), .792 * var(--z-field)); aspect-ratio: 1.3;
+  translate: 50% -50%; pointer-events: none; opacity: 0;
 }
 .z-turntable canvas { display: block; width: 100%; height: 100%; }
 .z-stage[data-z-model] .z-turntable { opacity: 1; }
@@ -565,17 +613,19 @@
 .z-model-note:empty { display: none; }
 :root[dir=rtl] .z-stage .z-turntable { transform: scaleX(-1); }
 @media (prefers-reduced-motion: no-preference) {
-  .z-stage[data-z-model] :is(.z-vehicle, .z-turntable) { transition: opacity .16s ease-out; }
+  /* The photo and model can have different lenses. Cut the photo only
+     after a real frame exists and settle the model on its own. */
+  .z-stage[data-z-model] .z-turntable { animation: z-reveal 135ms ease-out; }
 }
-/* The library renders sit on a light studio ground. Other photos include
-   scenery, so blend their margins without erasing the bottom of the wheels. */
+/* Feather the margins instead of multiplying the vehicle's paint by the
+   stage colour. The lower edge leaves room for tyres and their shadows. */
 .z-vehicle img:not(.z-render) {
   -webkit-mask-image: radial-gradient(ellipse 55% 60% at 50% 52%, #000 70%, transparent 99%);
   mask-image: radial-gradient(ellipse 55% 60% at 50% 52%, #000 70%, transparent 99%);
 }
 .z-vehicle img.z-render {
-  -webkit-mask-image: linear-gradient(transparent, black 8% 93%, transparent);
-  mask-image: linear-gradient(transparent, black 8% 93%, transparent);
+  -webkit-mask-image: radial-gradient(ellipse 54% 60% at 50% 52%, #000 76%, transparent 100%);
+  mask-image: radial-gradient(ellipse 54% 60% at 50% 52%, #000 76%, transparent 100%);
 }
 /* The bundled four-door pickup photo includes asphalt all the way around
    the truck. This outline belongs to that exact image, never to other cars,
@@ -628,11 +678,30 @@
 :root[data-cv="high-contrast"] :is(.z-tab, .z-pick, .z-options button) { border: 1px solid currentColor; }
 :root[dir="rtl"] .z-stage { transform: scaleX(-1); }
 :root[dir="rtl"] .z-call { transform: scaleX(-1); inset-inline: var(--z-edge) auto; }
-@keyframes z-arrive { from { opacity: .3; transform: translateX(9px); } }
-@keyframes z-fade { from { opacity: .15; } }
+@keyframes z-reveal { from { opacity: .63; } }
+@keyframes z-drawer { from { opacity: .6; translate: var(--z-drawer-from, -1.35rem) 0; } }
+@keyframes z-sheet { from { opacity: .66; translate: 0 .85rem; } }
 @media (prefers-reduced-motion: no-preference) {
-  .z-backdrop.z-swap, .z-vehicle img, .z-call.z-swap { animation: z-fade 170ms ease-out; }
-  .z-heading:first-child, .z-deck { animation: z-fade 145ms ease-out; }
+  .z-backdrop.z-swap, .z-vehicle img { animation: z-reveal 140ms ease-out; }
+  :root[data-design="zema"] {
+    --z-settle: 175ms cubic-bezier(.16,.76,.26,1);
+    &[dir=rtl] { --z-drawer-from: 1.35rem; }
+    &[data-z-menu] #mast { animation: z-drawer var(--z-settle); }
+    &[data-z-menu] body::after { animation: z-reveal 145ms ease-out; }
+    & dialog[open]:is(.z-progress, .lightbox:not(.m3d), .ffd, .ga-fleet, #ap-dialog, #cv-dialog, #fork-feedback,
+        #support[data-mode=panel], #update-dlg, .history-dialog, .creations, .character-presets, .cm-dialog,
+        .wdx-keys, .wdx-chars-dlg, .wdx-cmp, .wdx-share) {
+      animation: z-sheet var(--z-settle);
+    }
+    & :is(.z-tab, .z-pick, .z-back, .z-options button, .z-foot button, .ga-card-foot button, .ga3-gcard):enabled {
+      transition: scale 115ms ease-out, background-color 100ms linear;
+      &:active { scale: .978; transition-duration: 55ms; }
+    }
+    & .ga-card .ga-card-pic img { transition: scale 190ms ease-out; }
+    @media (hover:hover) and (pointer:fine) {
+      & .ga-card .ga-card-pic:is(:hover, :focus-visible) img { scale: 1.026; }
+    }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   :root[data-design="zema"] :is(.z-tile, .z-cover, .z-tile::before, .z-expanded, .z-spine, .z-tab, .z-pick) {
@@ -653,8 +722,10 @@
 :root[data-z-medium] .z-title { font-size: 1.67rem; }
 :root[data-z-medium] .z-balances b { font-size: 1.15rem; }
 :root[data-z-medium] { --z-hud: 10.5rem; }
+:root[data-z-medium] .z-stage { --z-car-room: 100%; }
 :root[data-z-medium] .z-rail + #panel[data-z-narrow] { width: 100%; max-width: none; }
-:root[data-z-medium] .z-backdrop, :root[data-z-medium] .z-vehicle { opacity: .14; }
+:root[data-z-medium] .z-backdrop { opacity: .14; }
+:root[data-z-medium] .z-vehicle { display: none; }
 :root[data-z-medium] .z-call { display: none; }
 :root[data-z-medium] #panel :is(.pp3-ctl, .ga-stage, .wd-stage, .wd-main, .mg3-card, .section-head) { min-width: 0; }
 :root[data-z-small] { --z-edge: clamp(.65rem, 3.5vw, 1.6rem); --z-gap: .85rem; --z-hud: 0px; }
@@ -694,8 +765,6 @@
 :root[data-z-tiny][data-z-small] .z-foot button { min-height: 2.25rem; font-size: 1rem; line-height: 1.05; white-space: normal; }
 :root[data-z-tiny][data-z-small]:not([data-z-menu]) #cv-pill { font-size: .92rem; }
 :root[data-z-small]:not([data-z-menu]) #mast { max-width: 38%; }
-:root[data-z-tiny][data-z-small] .z-rail + #panel .mg3-ammo { display: flex; flex-direction: column; align-items: flex-start; }
-:root[data-z-tiny][data-z-small] .z-rail + #panel .mg3-ammo .inputs { align-self: flex-start; margin-top: .55rem; }
 :root[data-z-tiny][data-z-small] :is(.z-options button, .z-tab) { overflow-wrap: anywhere; }
 :root[data-z-small] .z-rail + #panel { overflow-wrap: anywhere; }
 :root[data-z-small] .z-rail + #panel :is(.ga3-car, .ga-vcard-title, .mg3-card, .pp3-duo, .pp3-group) { min-width: 0; }
@@ -713,11 +782,20 @@
 :root[data-z-narrow] #panel .mg3-ammo :is(.inputs, .with-unit) { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 :root[data-z-narrow] .z-balances div { display: flex; flex-wrap: wrap; justify-content: flex-start; }
 :root[data-z-narrow] .z-balances div > b { font-size: 1rem; }
-:root[data-z-narrow][data-z-view] .z-foot { gap: .35rem; justify-content: space-between; }
+:root[data-z-narrow][data-z-view] .z-foot {
+  gap: 0 .25rem; justify-content: space-evenly; min-height: 44px;
+}
 :root[data-z-narrow][data-z-view] .z-foot .z-info {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 }
-:root[data-z-narrow][data-z-view][data-z-small] .z-foot button { font-size: .85rem; min-height: 2rem; }
+:root[data-z-narrow][data-z-view][data-z-small] .z-foot button {
+  min-width: 44px; min-height: 44px; font-size: .85rem;
+  padding-block: .14rem; overflow-wrap: anywhere;
+}
+/* Keep the two rows balanced even with enlarged labels. */
+:root[data-z-narrow][data-z-view] .z-foot:has(.z-download:not([hidden])) button {
+  flex: 1 1 calc(50% - .25rem);
+}
 :root[data-z-narrow][data-z-stack] .z-deck .z-brand {
   height: auto; min-height: 4.65rem; max-width: calc(100% - 3.8rem);
   padding-block: .6rem; overflow-wrap: anywhere;

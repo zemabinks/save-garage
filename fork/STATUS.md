@@ -1,8 +1,20 @@
 # Development checkpoint
 
+## Unreleased · Xbox and Studio
+
+**Send back to Xbox** shows progress from connecting and backing up through upload and verification. If the Windows helper stops answering, the app explains how to recover. Reopening the window can follow an active transfer. If delivery is uncertain, check the cloud copy before sending again. Tested offline with simulated transfers. Live Xbox confirmation is still pending.
+
+**Car Editor Studio → More** uses the part name from the open list when it can be identified. For example, the Chavos XS now shows **Full Body Graffiti**. Unknown lists keep their ID. This changes the labels only.
+
 ## Unreleased · first visit
 
 New profiles start in **zema design**. Choose **Preview the editor** to try the picture menu without signing in or opening a save. **Use original layout** switches back immediately. Existing profiles keep their layout. An older installation with no choice on record gets one **Use zema design** invitation beside the preview button. You can always switch in **Colours**.
+
+## In progress · Zema navigation and vehicle previews
+
+In zema design, open Garage and use the arrow keys to browse your cars. The photo and car details follow each selection. When you pause, the 3D preview loads if the model is available. You can also start it immediately with Turntable. In Special vehicles, use the section links to jump past long lists.
+
+The car, outfit and equipment galleries use larger previews and clearer captions. Changing a clothing category keeps the rest of the editor in place. Short transitions follow menu changes and respect Reduce Motion. Default remains available on the same draft.
 
 ## 1.69.1-dev.2 · Zema Design
 

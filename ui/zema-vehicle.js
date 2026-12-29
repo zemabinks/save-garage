@@ -15,10 +15,12 @@
     host.className = 'z-turntable';
     toggle.type = 'button';
     toggle.className = 'z-spin';
-    let selected, viewer, job, decoding, frame, automatic, loaded, explicit, lost, closed;
+    let selected, viewer, job, decoding, frame, settle, automatic, loaded, explicit, lost, closed;
     const small = () => root.hasAttribute('data-z-medium') || root.dataset.cv === 'high-contrast' || forced.matches;
     const visible = () => !document.hidden && !root.hasAttribute('data-z-menu') && !document.querySelector('dialog[open]');
     function cancel() {
+      clearTimeout(settle);
+      settle = 0;
       cancelAnimationFrame(frame);
       frame = 0;
       job?.abort();
@@ -38,7 +40,7 @@
     }
     function motion() {
       if (!selected || closed) return;
-      const motionAllowed = !reduced.matches && selected.motionOK();
+      const motionAllowed = loaded && !reduced.matches && selected.motionOK();
       const spin = loaded && !paused && motionAllowed;
       const on = !!spin && visible() && !small();
       if (viewer && !job && viewer.spin !== on) viewer.setSpin(on);
@@ -131,11 +133,15 @@
     }
     function adapt() {
       if (!selected || closed) return;
-      if (small() || (job && !visible())) stop();
-      else if (!frame && !job && !loaded && visible() && (explicit || (automatic && !lost))) {
-        // Coalesce selections made in the same frame. The actual controls,
-        // values, callout and still image have already changed synchronously.
-        frame = requestAnimationFrame(start);
+      if (small() || ((job || frame || settle) && !visible())) stop();
+      else if (!settle && !frame && !job && !loaded && visible() && (explicit || (automatic && !lost))) {
+        // Keep the photo and editor immediate. Only build a scene for a
+        // resting selection, never each row in a held-key or stick sweep.
+        if (explicit) frame = requestAnimationFrame(start);
+        else settle = setTimeout(() => {
+          settle = 0;
+          frame = requestAnimationFrame(start);
+        }, 130);
       }
       motion();
     }
@@ -161,8 +167,8 @@
     }
     toggle.addEventListener('click', () => {
       if (loaded) paused = !paused;
-      else if (job || frame) { automatic = explicit = false; stop(); }
-      else { explicit = true; lost = paused = false; }
+      else if (job) { automatic = explicit = false; stop(); }
+      else { cancel(); explicit = true; lost = paused = false; }
       adapt();
     });
     host.addEventListener('sg-3d-lost', fail);

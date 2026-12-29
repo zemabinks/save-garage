@@ -167,7 +167,7 @@ function makeCtx(root, host, v, signal) {
     version: CONTRACT_VERSION, root, host, signal,
     clearModelNote() {
       const el = q(ctx, '[data-wdx-fnote]');
-      if (el && el.textContent === ctx.t(MODEL_NOTE)) el.hidden = true;
+      if (el && el.textContent === modelNote(ctx)) el.hidden = true;
     },
     // a text in the page's language, for text that isn't in the page (a canvas, a file name, a confirm); {0}, {1} filled
     // (numbers go in first, so the page finds the text as it finds any text with numbers; other values after)
@@ -384,7 +384,9 @@ function drawLoad(ctx, p) {
 }
 
 // a quiet line in the footer for a while (a module had a problem, the 3D view was lost)
-const MODEL_NOTE = 'Some 3D models couldn’t load. You can still edit the outfit.';
+function modelNote(ctx) {
+  return ctx.t('Some 3D models couldn’t load.') + ' ' + ctx.t('You can still edit the outfit.');
+}
 function note(ctx, text, ms = 8000) {
   const el = q(ctx, '[data-wdx-fnote]');
   if (!el) return;
@@ -1083,8 +1085,9 @@ export async function mount(root, host = {}) {
       // Failed garments have a persistent status on the Zema stage. Keep the footer for other errors.
       if (d?.module === 'viewer' && d.garment && root.ownerDocument?.documentElement?.hasAttribute('data-z-outfit') &&
           q(ctx, '.wdx-shell:not([data-wdx-quick=true]) [data-wdx-partial]')) return;
-      if (d?.module === 'viewer' && d.code === 'offline' && root.ownerDocument?.documentElement?.dataset?.design === 'zema') {
-        if (!q(ctx, '[data-wdx-partial]:not([hidden])')) note(ctx, ctx.t(MODEL_NOTE));
+      if (d?.module === 'viewer' && (d.code === 'offline' || d.code === 'preview') &&
+          root.ownerDocument?.documentElement?.dataset?.design === 'zema') {
+        if (!q(ctx, '[data-wdx-partial]:not([hidden])')) note(ctx, modelNote(ctx));
       } else if (d?.code !== 'load' || d?.module !== 'index') note(ctx, 'Part of the editor had a problem. The rest still works.');
     }),
   );
@@ -1249,13 +1252,28 @@ export async function mount(root, host = {}) {
     me.offs.push(() => ro.disconnect());
   }
   if (typeof window !== 'undefined') {
+    let revealFrame = 0;
     const onResize = () => {
       setLayout(ctx, window.innerWidth);
       const w = Number(ctx.prefs.get('browseW', null));
       if (w > 0) setSplit(ctx, w);
       revealDrawer(ctx);
+      // Reflow can move the same swatch from a vertical rail to a horizontal
+      // strip. The browser does not scroll a button that already has focus.
+      const doc = sh?.ownerDocument, active = doc?.activeElement;
+      if (doc?.documentElement?.dataset?.zOutfit !== 'studio' || !sh.contains(active) ||
+          !active?.closest('.wdx-wearbox, .wdx-bar')) return;
+      if (revealFrame) cancelAnimationFrame(revealFrame);
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = 0;
+        if (doc.activeElement !== active || !active.isConnected) return;
+        const r = active.getBoundingClientRect();
+        if (!r.width || !r.height || active.contains(doc.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) return;
+        active.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+      });
     };
     window.addEventListener('resize', onResize, {signal: abort.signal});
+    me.offs.push(() => { if (revealFrame) cancelAnimationFrame(revealFrame); });
   }
   if (ctx.prefs.get('quick', false) === true) setQuick(ctx, true, false);   // Quick mode as this browser left it: no 3D load at all
   await setWho(ctx, ctx.store.get().who || who0);

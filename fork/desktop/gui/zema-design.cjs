@@ -143,6 +143,7 @@ async function run(base) {
       ['world', 'wardrobe', 'garage', 'ammo', 'money', 'completion', 'teleport', 'fix']);
     // Sample an actual visible picture. A wider DOM rect extends behind its
     // neighbour and cannot serve as a reliable pointer target.
+    await require('./zema-closet.cjs')(page);
     for (const key of ['extras', 'crew', 'progress', 'garage']) {
       const point = await page.waitForFunction(key => {
         const y = Math.floor(document.querySelector('.z-deck').getBoundingClientRect().bottom / 2);
@@ -171,6 +172,18 @@ async function run(base) {
         assert.equal(await chosen(), 'trophies');
         await page.keyboard.press('Escape');
         await page.waitForSelector(picked + '[data-z-key=progress]:focus');
+        await page.keyboard.press('Enter');
+        await page.click(cards + '[data-tab=missions]');
+        const search = await page.waitForSelector('[data-ms-q]');
+        await search.fill('no matching mission zz');
+        await page.waitForSelector('.ms-empty');
+        assert(await search.evaluate(el => el === document.activeElement),
+          'Filtering a chapter should keep the original input and keyboard focus');
+        await page.click('[data-ms-act=clear]');
+        await page.waitForSelector('.ms-grid');
+        assert(await search.evaluate(el => el === document.activeElement && !el.value));
+        await page.click('.z-back');
+        await page.waitForSelector(picked + '[data-z-key=progress]');
       }
     }
     await page.click('.z-this');
@@ -269,6 +282,7 @@ async function run(base) {
     assert.equal(await experimental.isChecked(), optedIn, 'Find changed the experimental switch');
     assert.equal(await page.locator('.z-tab').count(), await page.locator('.ga-subtabs .ga-tab').count());
     assert.equal(await page.locator('#pending:not([hidden])').count(), 1);
+    await require('./zema-vehicles.cjs')(page);
     progress('Compact draft layout');
     await checkDraftLayout(page);
     await page.click('.z-back');
