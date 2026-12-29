@@ -197,6 +197,41 @@ const base = 'http://127.0.0.1:8123';
     assert.equal(await page.inputValue('#slider'),'5');
     await page.keyboard.press('Tab');
     assert(await page.locator('.cl-sl-x:focus').count());
+    // Both halves of a sheet must be cropped identically in an RTL menu.
+    // Broken sheets and standalone pictures keep the controls usable.
+    await page.addStyleTag({url:'/wardrobe/browse.css'});
+    await page.evaluate(async () => {
+      const {pieceImage, watchPieceImages} = await import('/wardrobe/browse.js');
+      const canvas = document.createElement('canvas');
+      canvas.width = 128; canvas.height = 64;
+      const sheet = canvas.toDataURL(), known = {sheet,w:64,h:64,x:64,y:0,sw:128,sh:64};
+      const root = document.createElement('div');
+      root.className = 'wdx';
+      document.body.replaceChildren(root);
+      window.unwatch = watchPieceImages(root);
+      const tile = th => '<button class="wdx-tile-pic" style="width:76px">' + pieceImage(th,'hanger',true) + '</button>';
+      root.innerHTML = tile(known) + tile({sheet,x:0,y:0,w:64,h:64}) +
+        tile({url:'/missing.jpg'}) + tile({...known,sheet:'/absent.webp'}) +
+        tile({...known,sw:192,x:128}) +
+        '<span class="wdx-lk-ipic">' + pieceImage({url:'/missing.jpg'},'hanger') + '</span>';
+      if (pieceImage({...known,x:-1},'hanger')) throw Error('Invalid cell was accepted');
+    });
+    await page.waitForFunction(()=>document.querySelectorAll('.wdx-is-icon > svg').length === 4 &&
+      Array.from(document.querySelectorAll('[data-wdx-cell]')).every(img=>img.naturalWidth && getComputedStyle(img).visibility==='visible'));
+    for (const dir of ['ltr','rtl']) {
+      const boxes = await page.evaluate(dir=>{
+        document.documentElement.dir = dir;
+        return [...document.querySelectorAll('[data-wdx-cell]')].map(img=>{
+          const sheet = img.getBoundingClientRect(), cell = img.parentNode.getBoundingClientRect();
+          return [sheet.width/cell.width, (cell.left-sheet.left)/cell.width, getComputedStyle(img.parentNode).overflow];
+        });
+      },dir);
+      assert.equal(boxes.length,2);
+      boxes.forEach(([scale,x,overflow],i)=>{
+        assert(Math.abs(scale-2)<.01 && Math.abs(x-(1-i))<.01 && overflow==='hidden');
+      });
+    }
+    await page.evaluate(()=>window.unwatch());
     // A real builder with one synthetic colour family. Opening or moving
     // around its palette must leave the outfit unchanged until a choice.
     await page.setViewportSize({width:390,height:844});
@@ -225,13 +260,16 @@ const base = 'http://127.0.0.1:8123';
       const data = {item: id => ({id, model:'tee',slot:'top',name:'Shirt',
         colour:{name:'Colour '+id,rgb:'#685884'},colours:ids})};
       store.seed('lucia',{pieces:[Store.piece(ids[0])]});
-      const builder = Builder.create({bus,store,data,host:{demo:true,previewShapes:()=>[['fit','Fit']]}});
+      data.thumb = () => ({url:'/missing.jpg'});
+      const builder = Builder.create({bus,store,data,exports:{browse:await import('/wardrobe/browse.js')},
+        host:{demo:true,previewShapes:()=>[['fit','Fit']]}});
       builder.mount(document.querySelector('.wdx-wearing'));
       window.chosenColour = () => store.outfit('lucia').pieces[0]?.id;
       window.undoChoice = () => builder.undo('lucia');
       window.redraw = () => builder.refresh();
       window.disposeBuilder = () => builder.dispose();
     });
+    await page.locator('.wdx-chip-pic.wdx-is-icon > svg').waitFor();
     const colours = page.locator('[data-wdx-b=colours]');
     const swatch = page.locator('[data-wdx-b=colour]:focus');
     assert(await page.locator('[data-wdx-b=shape][data-i18n-options]').count());

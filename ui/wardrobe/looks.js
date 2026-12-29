@@ -634,10 +634,7 @@ export function create(ctx = {}) {
   }
   function itemHtml(id) {
     const fav = isFavourite('item', id), th = ctx.data?.thumb?.(id, who());
-    const pic = th?.url && SAFE_URL.test(th.url) ? `<img src="${esc(th.url)}" alt="" decoding="async" loading="lazy">`
-      : th?.sheet && SAFE_URL.test(th.sheet) && th.sw > 0 && th.sh > 0 && th.w > 0 && th.h > 0
-        ? `<span class="wdx-lk-sprite" style="background-image:url('${esc(th.sheet)}');background-size:${(th.sw / th.w) * 100}% ${(th.sh / th.h) * 100}%;background-position:${th.sw > th.w ? (th.x / (th.sw - th.w)) * 100 : 0}% ${th.sh > th.h ? (th.y / (th.sh - th.h)) * 100 : 0}%"></span>`
-        : ICON('hanger');
+    const pic = (SAFE_URL.test(th?.url || th?.sheet || '') && ctx.exports?.browse?.pieceImage?.(th, 'hanger')) || ICON('hanger');
     return `<li class="wdx-lk-item" data-wdx-lk-item="${esc(id)}"><button type="button" class="wdx-lk-try" data-wdx-lk-act="try" title="Put it on"><span class="wdx-lk-ipic">${pic}</span><span class="wdx-lk-iname" data-no-i18n dir="auto">${pieceName(id)}</span></button>
       <button type="button" class="wdx-lk-tool" data-wdx-lk-act="ifav" aria-pressed="${fav}" title="${fav ? 'Remove from favourites' : 'Add to favourites'}">${ICON('heart')}<span class="vh">Favourite</span></button></li>`;
   }
@@ -1141,6 +1138,12 @@ export function create(ctx = {}) {
     ctx.css?.('looks.css');
     el.insertAdjacentHTML('beforeend', '<div class="wdx-looks-body" data-wdx-looks></div>');
     body = el.querySelector('[data-wdx-looks]');
+    if (ctx.exports?.browse?.watchPieceImages) offs.push(ctx.exports.browse.watchPieceImages(body));
+    const failedCover = e => {
+      if (e.target.matches?.('.wdx-lk-pic > img')) e.target.parentNode.innerHTML = SILHOUETTE;
+    };
+    body.addEventListener('error', failedCover, true);
+    offs.push(() => body?.removeEventListener('error', failedCover, true));
     const saved = ctx.prefs?.get('looks.open', null);
     view.open = saved === '' ? null : SOURCES.some(s => s[0] === saved) ? saved : (host.file?.() ? 'save' : 'story');
     const opt = {signal: ctx.signal};

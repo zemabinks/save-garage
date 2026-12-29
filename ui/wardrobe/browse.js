@@ -206,6 +206,60 @@ export function lookHits(looks, q, {search = null, who = 'lucia', tr = s => s} =
   return out.map(x => x.l);
 }
 
+// The catalogue, Wearing and favourites use the same picture. Let the browser
+// share and lazy-load the sheet. Clip in its own coordinate system even in RTL.
+// Only a loaded image knows the dimensions of older sheets. No per-scroll
+// measurement, pending callback list or permanently cached failure is needed.
+function clipStyle(x, y, w, h, sw, sh) {
+  if (![x, y, w, h, sw, sh].every(Number.isFinite) || w <= 0 || h <= 0 ||
+      x < 0 || y < 0 || x + w > sw || y + h > sh) return '';
+  return `position:absolute; max-inline-size:none; max-block-size:none; object-fit:fill; transform:none;
+    inline-size:${sw / w * 100}%; block-size:${sh / h * 100}%;
+    inset-inline-start:${-x / w * 100}%; inset-block-start:${-y / h * 100}%;`;
+}
+export function pieceImage(th, glyph, tile = false) {
+  if (!th?.url && !th?.sheet) return '';
+  const attrs = `alt="" loading="lazy" decoding="async" draggable="false" data-wdx-icon="${escHtml(glyph)}"`;
+  if (th.url) {
+    const size = tile ? 'width="256" height="256"' : 'style="inline-size:100%;block-size:100%;object-fit:cover;border-radius:inherit"';
+    return `<img ${attrs} ${size} src="${escHtml(th.url)}">`;
+  }
+  const {x, y, w, h, sw, sh} = th;
+  if (![x, y, w, h].every(Number.isFinite) || x < 0 || y < 0 || w <= 0 || h <= 0) return '';
+  const sized = sw > 0 && sh > 0;
+  const crop = sized ? clipStyle(x, y, w, h, sw, sh) : 'visibility:hidden';
+  if (!crop) return '';
+  const box = tile ? 'class="wdx-tile-cell" style="overflow:hidden"'
+    : 'style="display:block;position:relative;overflow:hidden;inline-size:100%;block-size:100%;border-radius:inherit"';
+  return `<span ${box} dir="ltr"><img ${attrs} data-wdx-cell="${x},${y},${w},${h}" style="${crop}" src="${escHtml(th.sheet)}"></span>`;
+}
+
+export function watchPieceImages(root) {
+  const receive = e => {
+    const img = e.target;
+    if (!img.matches?.('img[data-wdx-icon]')) return;
+    if (e.type === 'load') {
+      if (!img.dataset.wdxCell) return;
+      const rect = img.dataset.wdxCell.split(',').map(Number);
+      const crop = clipStyle(...rect, img.naturalWidth, img.naturalHeight);
+      if (crop) {
+        if (img.getAttribute('style') !== crop) img.style.cssText = crop;
+        return;
+      }
+    }
+    const pic = img.closest('.wdx-tile-pic, .wdx-chip-pic, .wdx-lk-ipic');
+    if (!pic) return;
+    pic.classList.add('wdx-is-icon');
+    pic.innerHTML = icon(escHtml(img.dataset.wdxIcon), pic.classList.contains('wdx-tile-pic') ? 'wdx-tile-ic' : '');
+  };
+  root.addEventListener('load', receive, true);
+  root.addEventListener('error', receive, true);
+  return () => {
+    root.removeEventListener('load', receive, true);
+    root.removeEventListener('error', receive, true);
+  };
+}
+
 export function create(ctx = {}) {
   const bus = ctx.bus, store = ctx.store, host = ctx.host || {};
   const esc = typeof ctx.esc === 'function' ? ctx.esc : escHtml;
@@ -543,14 +597,9 @@ export function create(ctx = {}) {
     let th = null;
     try { th = data()?.thumb(id, w) || null; } catch { th = null; }
     const tint = (it.colour?.rgb ? ` style="--wdx-tint: ${esc(it.colour.rgb)}"` : '') + (full ? ` title="${esc(full)}" data-no-i18n` : '');
-    if (th?.url) return `<span class="wdx-tile-pic"${tint}><img src="${esc(th.url)}" alt="" loading="lazy" decoding="async" draggable="false" width="256" height="256"></span>`;
-    if (th?.sheet) {
-      const k = 100 / Math.max(1, th.w), sw = th.sw, sh = th.sh;
-      const size = sw && sh ? `background-size: ${sw * k}% ${sh * (100 / Math.max(1, th.h))}%;` : '';
-      const pos = sw && sh ? `background-position: ${sw > th.w ? (th.x / (sw - th.w)) * 100 : 0}% ${sh > th.h ? (th.y / (sh - th.h)) * 100 : 0}%;` : '';
-      return `<span class="wdx-tile-pic"${tint}><span class="wdx-tile-cell" data-wdx-cell="${esc(JSON.stringify(th))}" style="background-image: url(&quot;${esc(th.sheet)}&quot;); ${size}${pos}"></span></span>`;
-    }
-    return `<span class="wdx-tile-pic wdx-is-icon"${tint}>${icon(CAT_ICON[it.cat] || 'hanger', 'wdx-tile-ic')}</span>`;
+    const glyph = CAT_ICON[it.cat] || 'hanger';
+    const pic = pieceImage(th, glyph, true);
+    return `<span class="wdx-tile-pic${pic ? '' : ' wdx-is-icon'}"${tint}>${pic || icon(glyph, 'wdx-tile-ic')}</span>`;
   }
   function swatchesHtml(it, cur, w) {
     const cs = it.colours || [];
@@ -655,31 +704,7 @@ export function create(ctx = {}) {
     box.querySelector('[data-wdx-loading]').hidden = !res.loading;
     redrawing = false;
     if (focusWasTile && (all || reflow)) focusTile(focusIdx, {scroll: false});
-    sizeCells();
     prefetchSoon();
-  }
-  // sprite cells without the sheet's size: read it from the image once, then place the cell
-  const sheets = new Map();
-  function sizeCells() {
-    for (const c of space.querySelectorAll('[data-wdx-cell]')) {
-      let th;
-      try { th = JSON.parse(c.dataset.wdxCell); } catch { continue; }
-      if (th.sw && th.sh) continue;
-      const done = s => {
-        if (!c.isConnected || !s) return;
-        const sx = s.w > th.w ? (th.x / (s.w - th.w)) * 100 : 0, sy = s.h > th.h ? (th.y / (s.h - th.h)) * 100 : 0;
-        c.style.backgroundSize = `${(s.w / th.w) * 100}% ${(s.h / th.h) * 100}%`;
-        c.style.backgroundPosition = `${sx}% ${sy}%`;
-      };
-      if (sheets.get(th.sheet)?.w) { done(sheets.get(th.sheet)); continue; }
-      if (sheets.has(th.sheet)) { sheets.get(th.sheet).wait.push(done); continue; }
-      const rec = {w: 0, h: 0, wait: [done]};
-      sheets.set(th.sheet, rec);
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => { rec.w = img.naturalWidth; rec.h = img.naturalHeight; for (const f of rec.wait.splice(0)) f(rec); };
-      img.src = th.sheet;
-    }
   }
   const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(false); }); };
 
@@ -1087,6 +1112,7 @@ export function create(ctx = {}) {
       <div class="wdx-br-other-host" data-wdx-br-other-host hidden></div>
     </div>`);
     box = el.querySelector('[data-wdx-browse]');
+    offs.push(watchPieceImages(box));
     scroller = box.querySelector('[data-wdx-scroll]');
     space = box.querySelector('[data-wdx-space]');
     const sig = ctx.signal ? {signal: ctx.signal} : {};
