@@ -97,7 +97,7 @@ const MM_CATS = [], PM_PRESETS = [], MM_CAT_OF = {}, pmPresetOn = () => false, M
 // 1.57.0 STUDIO PARITY: the Garage's Experimental switch (mmX) and its note; the list picks saved as words go to pmStore
 const mmX = () => EXP, MM_X_OFF = 'Turn on Experimental at the top of the Garage tab to put these on.', pmGlPresets = () => [], mmGlPresets = () => [], pmPresetById = () => null;
 const pmOwnWords = () => new Set(), mmSaved = () => [];
-const mmKeep = () => {}, pmPreset = () => {};
+const mmKeep = () => {}, mmKept = () => ({}), pmPreset = () => {};
 const pmWrites = (f, c) => c.kind === 'car' && !!c.v?.modEdit;      // as the page's own
 const pmDropEmpty = (f, c) => { if (c.kind === 'car' && draft.mm[c.v.key] && !Object.keys(draft.mm[c.v.key]).length) delete draft.mm[c.v.key]; };
 const GE_GROUPS = [['wheels', 'Wheels', ['rims', 'wheel_rim_size']], ['front', 'Front and back', ['bumper_f']],
