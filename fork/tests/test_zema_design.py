@@ -248,6 +248,40 @@ assert.equal(S.sd.file.cur.problem, undefined);
 """], check=True, timeout=30)
 
     @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_file_step_focus_uses_the_heading_without_stealing_later_focus(self):
+        source = (UI / 'zema-design.js').read_text(encoding='utf-8')
+        helper = source[source.index('  function focusFileStep('):source.index('  function beforeXbox(')]
+        subprocess.run(['node', '-e', helper + r"""
+const assert = require('node:assert/strict');
+const body = {}, main = {}, document = {activeElement: body};
+let zema = false, picked = false;
+const enabled = () => zema;
+const calls = [];
+const card = {scrollIntoView: o => calls.push(o.block)};
+const heading = {
+  hasAttribute: () => false, focus() { calls.push('title'); }, closest: () => card
+};
+const tile = {
+  hasAttribute: k => k === 'tabindex', tabIndex: 0,
+  focus() { calls.push('tile'); }, closest: () => null,
+  scrollIntoView: o => calls.push(o.block)
+};
+const $ = s => s.includes('#rf-h') ? (picked ? null : heading) : tile;
+focusFileStep();
+zema = true;
+document.activeElement = {};
+focusFileStep();
+assert.deepEqual(calls, []);
+document.activeElement = body;
+focusFileStep();
+assert.equal(heading.tabIndex, -1);
+picked = true;
+focusFileStep();
+assert.equal(tile.tabIndex, 0);
+assert.deepEqual(calls, ['title', 'start', 'tile', 'nearest']);
+"""], check=True, timeout=15)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
     def test_save_action_follows_its_file_without_stealing_later_focus(self):
         source = (UI / 'app.js').read_text(encoding='utf-8')
         helper = source[source.index('  function saveReturn('):source.index('  async function removeSave(')]

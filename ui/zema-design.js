@@ -1687,6 +1687,19 @@
     button.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
   }
 
+  // Closing a file replaces the page. Land on the next step, never a button
+  // that could attach or send a save on the next key press.
+  function focusFileStep() {
+    if (!enabled() || document.activeElement !== body) return;
+    const target = $('#rf-h, .return-note .rn-text > p, [data-file-waits]', main) ||
+      $('#z-section-title, .z-tile.is-picked, .title-card h1, .sgpm h1', main) || main;
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({preventScroll: true});
+    // Include the choices below the heading, even in a short window.
+    const card = target.closest('.return-file, .return-note, .title-card');
+    (card || target).scrollIntoView({block: card ? 'start' : 'nearest', inline: 'nearest', behavior: 'instant'});
+  }
+
   // Xbox redraws its entire page after a backup is ticked and when a
   // transfer advances. A long backup history can leave the result offscreen.
   function beforeXbox() {
@@ -1998,7 +2011,8 @@
       const picture = target.matches('.vehicles li > .pic-btn:focus-visible, .weapons:not(.guns) li > .pic-btn:focus-visible');
       const vehicle = target.matches('.ga-eds [data-act="ga-ed"], .ga-eds [data-act="ga-ed-undo"], .ga-vcard-pic:focus-visible, .ga3-gcard:focus-visible, .ga-loose-filters .ga-pill:focus-visible');
       const carEdit = target.closest('#ga-mine-body :is(.ga-mod-panel, .ga-up-bar, .ga-lmore), .ga-bulk-d, .gtr-wrap');
-      if (picture || vehicle || carEdit || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
+      const saveChoice = target.matches('.saves > [data-act="return-pick"], .saves > [data-act="slot"]');
+      if (picture || vehicle || carEdit || saveChoice || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
         requestAnimationFrame(() => {
           if (document.activeElement !== target) return;
           // A preset radio is only the first line of a labelled choice.
@@ -2150,5 +2164,5 @@
     } else target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
   window.SGZema = {connect, draw, refresh, revealStudioTab, keepPresetFields, presetFeedback, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
-    arrive, standoutNotice, restoreGarageSpot, modelsChanged: () => board?.modelsChanged(), presentationFold: e => foldState.has(e)};
+    arrive, standoutNotice, restoreGarageSpot, focusFileStep, modelsChanged: () => board?.modelsChanged(), presentationFold: e => foldState.has(e)};
 })();

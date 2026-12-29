@@ -107,6 +107,13 @@
   :root[data-z-view][data-z-save] #main .edit-nav .round .disc .icon { display: none; }
 }
 
+:root[data-design=zema] #main :is(.return-file, .return-note, .title-card:has(h1:focus)) {
+  scroll-margin-block-start: var(--z-edge, 1rem);
+}
+:root[data-design=zema] #main :is(#rf-h, .return-note .rn-text > p, .title-card h1):focus-visible {
+  outline-offset: .15rem;
+}
+
 /* Use the Settings backdrop for connection steps, file pickers and transfers. */
 :root[data-design=zema]:not([data-z-view]) #main { width: var(--zo-width); margin-inline: var(--z-edge) auto; padding-block-start: 1.2rem; }
 :root[data-design=zema]:not([data-z-view], [data-theme=light], [data-cv], [data-palette]) body {
@@ -222,12 +229,20 @@
       font-size: clamp(.95rem, 1.05vw, 1.16rem); line-height: 1.48;
     }
     & :is(.btn, input:not([type=checkbox],[type=radio]), select, .job, .callout, .porthole) { border-radius: 0; }
-    & :is(.btn, .file-btn) { min-height: 2.6rem; font-size: 1.04rem; }
+    & :is(.btn, .file-btn) { min-height: max(44px, 2.6rem); font-size: 1.04rem; }
     & :is(.st3-ready-h, .st3-other-h, .history-tools h3, .fp-text > strong, .dc-place h3, .h3:not(.vh)) {
       font: 690 var(--z-menu-title)/1.14 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase;
     }
   }
   & .st3-other { padding-inline: 0; }
+  & :is(.history-controls input, .history-controls select, .history-storage input, #vodka-path,
+        [data-act="vodka-forget"], [data-act="return-cancel"], .pb-acts .help-link) {
+    min-height: 44px; min-width: 0; max-width: 100%; border-radius: 0;
+  }
+  & .history-controls { gap: .35rem; }
+  & .history-controls > select { flex-basis: 12rem; }
+  & :is(.history-controls, .history-storage, .vodka-pick) :is(input, select) { scroll-margin-block: .5rem; }
+  & #caps-h { font: 690 var(--z-menu-title)/1.14 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase; }
   & .file-pick { gap: .75rem; align-items: start; }
   & .dl-row { gap: .22rem; border-block-end: 1px solid var(--z-line); padding-block: .22rem; }
   & .dl-row :is(.dl-card, .dl-del) { border: 0; border-radius: 0; background: transparent; box-shadow: none; }

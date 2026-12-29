@@ -4124,8 +4124,9 @@
       onState(next);
       if (action === 'local-return') {
         window.scrollTo({top: 0});
-        autoPackReturn(next);
+        if (autoPackReturn(next)) return;
       }
+      globalThis.SGZema?.focusFileStep?.();
     } catch (e) { pickError(e); }
   }
   // the Edit step for a file open on its own: what it is and what can be done with it
@@ -39772,7 +39773,11 @@
     if (a === 'plat-send') { platOpenForSend(Number(b.dataset.save)); return; }
     if (a === 'keys-fetch' || a === 'keys-forget') { keysAction(a === 'keys-fetch' ? 'fetch' : 'forget'); return; }
     if (a === 'plat-export') { platExport(b.dataset.where); return; }
-    if (a === 'return-cancel') { returnFile = null; returnTarget = null; returnFrom = null; returnAwait = null; S.sendIntent = false; pickSay(null); S.mainKey = ''; renderMain(); renderPending(); return; }
+    if (a === 'return-cancel') {
+      returnFile = null; returnTarget = null; returnFrom = null; returnAwait = null; S.sendIntent = false;
+      pickSay(null); S.mainKey = ''; renderMain(); renderPending();
+      globalThis.SGZema?.focusFileStep?.(); return;
+    }
     if (a === 'attach-local' && returnFile) {
       if (mustSignIn(S.state)) { goSignIn('edit'); return; }
       // the only save of the download, offered by name (sendpick-160): chosen by this click, the confirm still asks first
