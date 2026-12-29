@@ -1,5 +1,52 @@
 /* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE. */
-/* Only the opt-in row is added to the standard design. */
+/* Both layouts share the switch and one introduction in the real preview card. */
+/* In the original layout a wrapped mast can cover the preview and both
+   choices at large text sizes, including after the introduction closes. */
+:root[data-text-size]:not([data-design="zema"]) body:has(.ep-entry) .mast { top: auto; }
+#main #z-welcome { gap: .75rem; position: relative; container: intro / inline-size; }
+#z-welcome .z-layout { margin-inline-end: 2.5rem; text-transform: none; }
+#z-welcome > div:not(.z-intro) { display: none; }
+#z-welcome .z-intro { flex: 1 1 25rem; min-width: 0; gap: 1.15rem; overflow-wrap: anywhere; }
+#main #z-welcome .z-intro strong {
+  display: block; font-size: 1.3rem; text-transform: none; line-height: 1.24; font-weight: 850;
+}
+#z-welcome .z-intro p { margin: .25rem 0 0; line-height: 1.4; max-width: 54ch; }
+#z-welcome .z-intro-art {
+  flex: none; width: 7.25rem; height: 4.75rem; transform: skew(-10deg); margin-inline: .5rem;
+  background: url("art/standouts/3944d5a0-236436bf.webp") center / cover no-repeat, #ca90ae;
+}
+#z-welcome .z-intro-art::before, #z-welcome .z-intro-art::after {
+  content: ""; height: 100%; width: 22%; position: absolute; top: 0;
+  background: url("art/texture-sunset-palms-1600.webp") 70% center / cover;
+}
+#z-welcome .z-intro-art::before { left: 0; border-right: 3px solid var(--sg-surface-2); }
+#z-welcome .z-intro-art::after {
+  right: 0; border-left: 3px solid var(--sg-surface-2);
+  background: url("art/place-leonida-keys-1600.webp") 54% center / cover;
+}
+#z-welcome .z-dismiss {
+  position: absolute; inset-block-start: .25rem; inset-inline-end: .25rem; padding: 0;
+  width: 44px; min-width: 0; height: 44px; min-height: 44px; font-size: 26px;
+  background: transparent; color: var(--sg-text-1); border: 0; box-shadow: none;
+}
+#z-welcome .z-dismiss:hover { background: var(--sg-surface-3); }
+#z-welcome button { white-space: normal; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+@container intro (max-width: 56rem) {
+  #z-welcome .z-layout { margin-inline-end: 0; }
+  #z-welcome .z-intro { flex-basis: 100%; padding-inline-end: 40px; }
+  #z-welcome button:not(.z-dismiss) { flex: 1 1 11rem; }
+}
+@container intro (max-width: 32rem) {
+  #z-welcome .z-intro-art { display: none; }
+  #z-welcome .z-intro { padding-inline-end: 0; }
+  #main #z-welcome .z-intro strong { margin-inline-end: 40px; min-height: 34px; font-size: 1.18rem; }
+  #z-welcome .btn:not(.z-dismiss) { padding-inline: .5em; border-radius: .35em; }
+}
+@media (max-width: 38rem) {
+  #main #z-welcome { padding: 1rem 16px; }
+}
+@media (forced-colors: active) { #z-welcome .z-intro-art { display: none; } }
+
 #cv-dialog .z-choice { cursor: pointer; }
 .z-st-facts { display: none; }
 .z-choice input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--sg-text-accent); }

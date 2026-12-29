@@ -1,5 +1,9 @@
 # Development checkpoint
 
+## Unreleased · first visit
+
+New profiles start in **zema design**. Choose **Preview the editor** to try the picture menu without signing in or opening a save. **Use original layout** switches back immediately. Existing profiles keep their layout. An older installation with no choice on record gets one **Use zema design** invitation beside the preview button. You can always switch in **Colours**.
+
 ## 1.69.1-dev.2 · Zema Design
 
 This build follows 1.69.1-dev.1 on the same development update channel. Identify it by the full source commit in the build metadata. It includes the earlier 1.69.1 changes and adds a reversible Zema Design choice in Colours. Default remains available. The [visual guide](ZEMA-DESIGN.md) covers the editor, full menus and supporting screens.

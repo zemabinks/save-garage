@@ -131,7 +131,7 @@ async function start(browser, base, zema, update = false, beforeLoad) {
   page.setDefaultTimeout(15000);
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(active => {
-    if (active) localStorage.setItem('save-garage-design','zema');
+    localStorage.setItem('save-garage-design', active ? 'zema' : 'default');
     localStorage.setItem('sg-car-models-offered','1');
   }, zema);
   await context.route('**/*', async route => {

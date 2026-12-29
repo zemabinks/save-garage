@@ -48,7 +48,7 @@ const url = process.argv[2];
     await p.goto(url);
     await p.locator('[data-sgpm-choice="xbox"]').click();
     await stable('connect');
-    await preview.locator('button').click();
+    await preview.locator('[data-editor-preview]').click();
     await p.locator('dialog[open] [data-example-close]').click();
     // 1.68 presents the backup warning directly above Continue.
     assert.equal(await p.locator('[data-xbox-ack]').count(), 0);
@@ -68,6 +68,20 @@ const url = process.argv[2];
     await p.locator('[data-sgpm-choice="playstation"]').click();
     await p.locator('[data-act="discover"]').waitFor();
     assert.equal(await preview.count(),1);
+    // On an upgrade the remembered platform can bypass the console chooser.
+    await p.evaluate(() => {
+      localStorage.setItem('save-garage-platform','xbox');
+      localStorage.removeItem('save-garage-design');
+    });
+    await p.reload();
+    await page('connect').waitFor();
+    await p.locator('#z-welcome .z-layout').click();
+    assert.equal(await p.getAttribute('html','data-design'),'zema');
+    assert.equal(await p.locator('#z-welcome').count(),0);
+    await p.reload();
+    await page('connect').waitFor();
+    assert.equal(await p.getAttribute('html','data-design'),'zema');
+    assert.equal(await p.locator('#z-welcome').count(),0);
     assert.deepEqual(errors,[]);
     console.log('Xbox preview regression passed. Continue, preview, navigation and PS5 switch work.');
   } finally { await b.close(); }

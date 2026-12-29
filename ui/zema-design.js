@@ -1341,7 +1341,61 @@
       status.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
     };
   }
+  // Use the existing preview card, including its real button and focus return.
+  // Never compete with model setup or other startup dialogs for focus.
+  let introduction, welcomeStep;
+  function endWelcome(focus = false) {
+    if (!introduction) return;
+    const entry = introduction;
+    introduction = null;
+    entry.removeAttribute('id');
+    entry.removeAttribute('aria-labelledby');
+    const preview = $('[data-editor-preview]', entry);
+    preview.removeEventListener('click', endOnPreview);
+    for (const piece of all('.z-intro, .z-layout, .z-dismiss', entry)) piece.remove();
+    if (focus) preview.focus({preventScroll: true});
+  }
+  function endOnPreview() { endWelcome(); }
+  function welcome(view) {
+    if (!view || (welcomeStep && welcomeStep !== view)) { endWelcome(); return; }
+    if (welcomeStep && !introduction) return;
+    const entry = $('.ep-entry', main);
+    if (!entry || entry === introduction || document.hidden) return;
+    // Live connection details may redraw the same step. Keep the introduction
+    // on that step, but do not claim a second view or reopen it after leaving.
+    if (!welcomeStep) {
+      welcomeStep = view;
+      if (!window.SGColourVision?.claimDesignWelcome()) return;
+    }
+    const on = enabled();
+    const preview = $('[data-editor-preview]', entry);
+    const heading = make('strong', '', on ? 'Welcome to zema design' : 'Meet zema design');
+    heading.id = 'z-welcome-title';
+    const art = make('span', 'z-intro-art');
+    art.setAttribute('aria-hidden', 'true');
+    const intro = make('div', 'z-intro'), copy = make('div');
+    copy.append(heading, make('p', 'note', 'Pick a picture to open Garage, Closet or Map.'),
+      make('p', 'note', 'Preview without a save. Switch layouts in Colours.'));
+    intro.append(art, copy);
+    const layout = make('button', 'btn z-layout', on ? 'Use original layout' : 'Use zema design');
+    const close = make('button', 'btn icon-only z-dismiss', '×');
+    close.setAttribute('aria-label', tr('Close'));
+    close.title = tr('Close');
+    introduction = entry;
+    entry.id = 'z-welcome';
+    entry.setAttribute('aria-labelledby', heading.id);
+    preview.before(intro);
+    preview.after(layout, close);
+    preview.addEventListener('click', endOnPreview);
+    close.addEventListener('click', () => endWelcome(true));
+    layout.addEventListener('click', () => {
+      endWelcome(true);
+      window.SGColourVision.chooseDesign(!on);
+    });
+  }
+
   function beforeSwitch() {
+    endWelcome();
     const panel = $('#panel');
     const storage = panel || main;
     const last = positions.get(storage) || {};
@@ -1714,6 +1768,6 @@
       });
     } else target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
-  window.SGZema = {connect, draw, refresh, revealStudioTab, keepPresetFields, presetFeedback, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
+  window.SGZema = {connect, draw, refresh, welcome, revealStudioTab, keepPresetFields, presetFeedback, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
     modelsChanged: () => board?.modelsChanged(), presentationFold: e => foldState.has(e)};
 })();

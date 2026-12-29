@@ -31,6 +31,8 @@ async function checkErrorFeedback(browser) {
 
 async function checkInterruptedEditorLoad(browser) {
   const context = await browser.newContext();
+  // Use the original toolbar and editor tab rail in this scenario.
+  await context.addInitScript(() => localStorage.setItem('save-garage-design','default'));
   try {
     let interrupted = 0;
     await context.route('**/platform-choice.js*', route => {
@@ -77,6 +79,8 @@ async function run() {
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
   try {
     const context = await browser.newContext({viewport: {width: 1360, height: 900}, reducedMotion:'reduce'});
+    // Use the original toolbar and editor tab rail in this scenario.
+    await context.addInitScript(() => localStorage.setItem('save-garage-design','default'));
     let pickerCalls = 0;
     await context.route(base + '/api/mymods/hq/pick-folder', route => {
       pickerCalls++;

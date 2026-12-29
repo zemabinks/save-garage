@@ -50,7 +50,12 @@ const watch = pg => {
 async function newPage({ theme, size, cv, lang, width = 1280, height = 900, scheme = 'dark', synthetic = false, raw = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: scheme });
   // A returning user can reach Display directly. First-run model setup has its own modal and keyboard tests.
-  await ctx.addInitScript(() => localStorage.setItem('sg-car-models-offered', '1'));
+  // These comparisons measure the original header, keyboard order and colours.
+  // The fork's first-design and paired browser checks exercise the picture menu.
+  await ctx.addInitScript(() => {
+    localStorage.setItem('save-garage-design', 'default');
+    localStorage.setItem('sg-car-models-offered', '1');
+  });
   await ctx.addInitScript(([k, v]) => { for (let i = 0; i < k.length; i++) if (v[i] != null) localStorage.setItem(k[i], v[i]); },
     [[TKEY, SKEY, CVKEY, LKEY], raw || [theme, size, cv, lang]]);
   // Layout tests use local fixtures. Exercise the offline state without contacting the live model service.
@@ -323,7 +328,10 @@ out.defaultIdentical = { start: await pixelsSame(false, 1280), edit: await pixel
     Object.defineProperty(window, 'localStorage', { get() { return { getItem: refuse, setItem: refuse, removeItem: refuse }; } });
   });
   const pg = await ctx.newPage(); watch(pg);
-  await open(pg);
+  // No stored layout is available here, so Display is inside Menu.
+  await pg.goto(APP);
+  await pg.click('#mast .z-menu');
+  await pg.waitForSelector('#ap-pill');
   out.noStorage = await pg.evaluate(() => { const c = window.SGAppearance.chooseTheme('light'); window.SGAppearance.chooseSize('200');
     return { shown: c.shown, theme: document.documentElement.getAttribute('data-theme'), size: document.documentElement.getAttribute('data-text-size') }; });
   await ctx.close();

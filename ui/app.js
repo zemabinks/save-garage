@@ -41,6 +41,7 @@
     }
     return;
   }
+  if (!example) window.SGColourVision?.rememberDesignStart?.();
   if (bootUrl.searchParams.has('editor-retry')) {
     bootUrl.searchParams.delete('editor-retry');
     history.replaceState(history.state, '', bootUrl.href);
@@ -2285,6 +2286,11 @@
     safely('foot', renderFoot);
     safely('route', renderRoute);
     safely('main', renderMain);
+    // A paired console may skip Connect. Use its existing preview card on the
+    // first idle step, never a transfer, an open save or the example iframe.
+    safely('design', () => window.SGZema?.welcome?.(!st.editorExample && !S.editorPreview &&
+      !st.hasSession && !st.xboxCloudSession && !st.xboxCloud?.editorActive && !running() &&
+      !S.restarting && S.shownView));
     safely('decrypting', decPatch);             // 1.59.0: what each save being decrypted is at, in place
     if (downloadFailed) safely('decrypt', () => showPendingDecrypt(main.querySelector('[data-pending-decrypt]')));
     for (const btn of $$('[data-act="retry-decrypt"]')) btn.disabled = running();

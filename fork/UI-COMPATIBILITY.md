@@ -1,6 +1,8 @@
 # Integrating HGM changes in both interfaces
 
-Zema Design is an opt-in presentation in this fork. Default owns the original editor. Keep one set of save handlers, safety checks, keyboard commands and working controls. Changing design must never recreate the editor, apply a draft, start a transfer or save a file.
+New profiles start in **zema design**. The first idle console setup screen introduces the picture menu beside **Preview the editor**. A profile that used the original layout before this change keeps it and gets one invitation. A saved choice skips the introduction. **Colours** switches layouts in either direction.
+
+Check first use on clean and returning profiles. Run the paired comparison with both layouts selected explicitly. Keep one set of save handlers, safety checks, keyboard commands and working controls. Changing design must never recreate the editor, apply a draft, start a transfer or save a file.
 
 ## What runs automatically
 

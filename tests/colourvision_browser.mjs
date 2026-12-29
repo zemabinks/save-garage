@@ -33,7 +33,12 @@ const watch = pg => {
 async function newPage(opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', ...opts });
   // Start the keyboard walkthrough after first-run model setup.
-  await ctx.addInitScript(() => localStorage.setItem('sg-car-models-offered', '1'));
+  // These comparisons measure the original header, keyboard order and colours.
+  // The fork's first-design and paired browser checks exercise the picture menu.
+  await ctx.addInitScript(() => {
+    localStorage.setItem('save-garage-design', 'default');
+    localStorage.setItem('sg-car-models-offered', '1');
+  });
   const pg = await ctx.newPage();
   watch(pg);
   return { ctx, pg };

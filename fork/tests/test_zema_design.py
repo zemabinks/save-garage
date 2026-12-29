@@ -26,11 +26,92 @@ def clean_revision():
 
 
 class ZemaDesign(unittest.TestCase):
-    def test_opt_in_and_preview(self):
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_design_before_first_paint_and_across_profiles(self):
+        subprocess.run(['node', '-e', r"""
+const assert = require('node:assert/strict');
+const cv = require('fs').readFileSync('ui/colour-vision.js','utf8');
+const key = 'save-garage-design';
+const profile = (store, denied) => {
+  const events = {}, attrs = {}, document = {readyState:'loading', addEventListener(){},
+    getElementById(){return null;}, documentElement:{
+      getAttribute:k=>attrs[k] ?? null, setAttribute:(k,v)=>attrs[k]=v, removeAttribute:k=>delete attrs[k]}};
+  const window = {get localStorage() {
+    if (denied === 'read') throw Error('denied');
+    return {getItem:k=>store.get(k) ?? null, removeItem:k=>store.delete(k),
+      setItem(k,v){if(denied) throw Error('denied');store.set(k,v);}};
+  }, addEventListener(e,fn){(events[e] ||= []).push(fn);}};
+  require('vm').runInNewContext(cv,{window,document});
+  return {api:window.SGColourVision, zema:()=>attrs['data-design']==='zema',
+    change:()=>events.storage.forEach(fn=>fn({key}))};
+};
+const store = new Map(), first = profile(store);
+assert(first.zema(), 'a new installation starts in zema before render');
+assert.equal(store.size,0,'reading layout never records a view');
+assert(first.api.claimDesignWelcome());
+assert(!first.api.claimDesignWelcome());
+assert.equal(store.get(key),'zema');
+const next = profile(store);
+assert(next.zema());
+assert(!next.api.claimDesignWelcome());
+first.api.chooseDesign(false);
+next.change();
+assert(!next.zema());
+assert.equal(store.get(key),'default');
+assert(!profile(store).zema());
+assert(!profile(store).api.claimDesignWelcome());
+next.api.chooseDesign(true);
+first.change();
+assert(first.zema());
+// A first start can restore an active session instead of visiting Connect.
+// A reload must preserve both the layout and the opportunity to see the hint.
+const restored = new Map();
+const active=profile(restored);
+active.api.rememberDesignStart();
+restored.set('save-garage-support','{"since":1234}');
+const restoredAgain=profile(restored);
+assert(restoredAgain.zema());
+restoredAgain.api.rememberDesignStart();
+assert(restoredAgain.api.claimDesignWelcome());
+assert.equal(restored.get(key),'zema');
+assert(!profile(restored).api.claimDesignWelcome());
+const corrupt = new Map([[key,'unknown']]);
+const repair=profile(corrupt);
+assert(repair.zema());
+assert(repair.api.claimDesignWelcome());
+assert.equal(corrupt.get(key),'zema');
+const old = new Map([['save-garage-support','{"since":1234}']]);
+const returning = profile(old);
+assert(!returning.zema());
+assert(returning.api.claimDesignWelcome());
+assert(!profile(old).api.claimDesignWelcome());
+assert.equal(old.get(key),'default');
+const other = new Map();
+const a=profile(other),b=profile(other);
+a.api.chooseDesign(false);
+b.api.rememberDesignStart();
+assert(!b.api.claimDesignWelcome(), 'a stale page cannot overwrite another window');
+assert.equal(other.get(key),'default');
+for (const v of ['default','classic','zema']) {
+  const saved = new Map([[key,v]]);
+  const c=profile(saved);
+  assert.equal(c.zema(),v==='zema');
+  assert(!c.api.claimDesignWelcome());
+}
+for (const denial of ['read','write']) {
+  const c=profile(new Map(),denial);
+  assert(c.zema());
+  assert(!c.api.claimDesignWelcome(),'no repeat welcome in a storage-restricted window');
+  c.api.chooseDesign(false);
+  assert(!c.zema());
+}
+"""], cwd=ROOT, check=True, timeout=30)
+
+    def test_design_switch_and_preview(self):
         index = (UI / 'index.html').read_text(encoding='utf-8')
         cv = (UI / 'colour-vision.js').read_text(encoding='utf-8')
         preview = (UI / 'editor-example-runtime.js').read_text(encoding='utf-8')
-        self.assertIn('Zema Design', cv)
+        self.assertIn('zema design', cv)
         self.assertIn('save-garage-design', cv)
         self.assertIn('save-garage-design', preview)
         self.assertLess(index.index('src="zema-design.js"'), index.index('src="app.js"'))

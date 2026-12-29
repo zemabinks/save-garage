@@ -52,7 +52,12 @@ async function newPage({ theme, size, cv, lang, palette, custom, width = 1280, h
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: 'dark' });
   // Use the same returning profile as the Display and colour vision tests.
   // A fresh model installer can otherwise cover Display after a reload.
-  await ctx.addInitScript(() => localStorage.setItem('sg-car-models-offered', '1'));
+  // These comparisons measure the original header, keyboard order and colours.
+  // The fork's first-design and paired browser checks exercise the picture menu.
+  await ctx.addInitScript(() => {
+    localStorage.setItem('save-garage-design', 'default');
+    localStorage.setItem('sg-car-models-offered', '1');
+  });
   await ctx.addInitScript(([k, v]) => { for (let i = 0; i < k.length; i++) if (v[i] != null) localStorage.setItem(k[i], v[i]); },
     [[TKEY, SKEY, CVKEY, LKEY, PKEY, CKEY], raw || [theme, size, cv, lang, palette, custom]]);
   if (synthetic) await ctx.route('**/api/state', r => r.fulfill({ json: STATE }));

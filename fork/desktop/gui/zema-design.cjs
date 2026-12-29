@@ -79,6 +79,8 @@ async function run(base) {
       }
       return route.continue();
     });
+    progress('First visit and upgrades');
+    await require('./first-design.cjs')(browser, local);
     progress('Switch downloads');
     await require('./switch-downloads.cjs')(browser, local);
     progress('Plate previews');
@@ -103,6 +105,9 @@ async function run(base) {
     };
     progress('Menu and controls');
     await load();
+    assert.equal(await mode(), 'zema');
+    assert.equal(await page.locator('#z-welcome').count(), 0);
+    await toggle(false);
     assert.equal(await mode(), null);
     assert.equal(await page.locator('.z-deck').count(), 0);
     await toggle(true);
