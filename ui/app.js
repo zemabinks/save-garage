@@ -3138,6 +3138,10 @@
       if (el.dataset.act === 'mc-alltat') keys.push('set');
       if (['st-open', 'ge-ps-stock', 'ge-ps-off'].includes(el.dataset.act)) keys.push('slot');
       if (el.dataset.act === 'pm-del') keys.push('k');
+      if (el.dataset.act === 'pm-phide' || el.dataset.act === 'pm-pdel') keys.push('k', 'w');
+      if (el.matches('.mm-pe[data-mm-pe] > summary')) {
+        return `.mm-pe[data-mm-pe="${CSS.escape(el.parentElement.dataset.mmPe)}"] > summary`;
+      }
       if (el.dataset.act === 'pm-offsaved') keys.push('w');
       if (el.dataset.act === 'st-height') keys.push('heightStop', 'heightWord');
       if (el.dataset.act === 'st-aero' || el.dataset.act === 'st-shell-finish') keys.push('word');
@@ -13040,7 +13044,11 @@
       if (!clCount(d.charLooks)) delete d.charLooks;
       (S.wd.clSl ||= {})[who] = true;
       S.wd.bsTyped = '';                                     // a code carried in from Find a feature (findPaste): used
-      toast(T(`Body code used: ${nf.format(Object.keys(got).length)} sliders. They are written when you save.`), 'ok');
+      const count = Object.keys(got).length;
+      const message = count === 1 && document.documentElement?.dataset?.design === 'zema'
+        ? T('Body code') + ' · ' + T(`${nf.format(count)} slider set. Written when you save.`)
+        : T(`Body code used: ${nf.format(count)} sliders. They are written when you save.`);
+      toast(message, 'ok');
     }
     else if (!wdExp() && a !== 'cl-outfit' && a !== 'cl-ah-x' && !(a === 'cl-ah-add' && b.ahEntries && !b.ahEntries.length)) return;   // taking a waiting pick out always works
     else if (a === 'cl-use') {
@@ -30996,7 +31004,18 @@
         } else if (w) { m.goneW = [...new Set([...(m.goneW || []), w])]; m.offW = (m.offW || []).filter(x => x !== w); }
         else { m.gone = true; delete m.hidden; }
       }
-      pmAfter(s, car); return;
+      const restore = b.dataset.act !== 'pm-phide' && document.documentElement?.dataset?.design === 'zema' && document.activeElement === b;
+      pmAfter(s, car);
+      if (restore) {
+        // A removed part leaves its own Reset action in this disclosure.
+        // When reset disappears, return to that same look's summary.
+        const group = main.querySelector(`.mm-pe[data-mm-pe="${CSS.escape(id)}"]`);
+        const selector = b.dataset.act === 'pm-pdel' ? '[data-act="pm-preset-reset"]' : 'summary';
+        const target = group?.querySelector(selector);
+        target?.focus({preventScroll: true});
+        target?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      }
+      return;
     }
     if (b.dataset.act === 'pm-standout') {
       const x = (S.garage[s.file]?.standouts || []).find(o => o.model === b.dataset.m && o.preset === b.dataset.p), d = pmGarage()[b.dataset.m], src = geSource(car);

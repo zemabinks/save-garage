@@ -1540,7 +1540,18 @@
   }
 
   function returnToLook(button) {
-    if (!enabled() || !button.closest?.('.cl-back, .cl-lookback')) return false;
+    if (!enabled()) return false;
+    // Removing a draft disables its Undo. Return to this precise control,
+    // even if an earlier row still has an enabled button.
+    if (button.dataset.act === 'cl-sl-x') {
+      const {who, layer} = button.dataset;
+      const slider = document.getElementById(`cl-sl-${who}-${layer}`);
+      if (slider?.matches('.bs-view [data-cl-slider]:enabled')) {
+        slider.focus({preventScroll: true});
+        return true;
+      }
+    }
+    if (!button.closest?.('.cl-back, .cl-lookback')) return false;
     const panel = $(button.dataset.act.startsWith('ns-') ? '.ns-pick' : '.cl-sec', main);
     const next = $('.cl-back button:enabled, .cl-lookback button:enabled', panel);
     if (!next) return false;
@@ -2165,7 +2176,8 @@
       if (classicField(target) || target.matches('.w3e-wearing .w3e-wpic, .w3e-save [data-wd3-problem] button, .w3e-slot.is-on')) {
         requestAnimationFrame(() => showClassicField(target));
       }
-      if (picture || vehicle || carEdit || saveChoice || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
+      const bodyControl = target.closest('.bs-view :is(.cl-sl-list, .cl-sl-share)');
+      if (picture || vehicle || carEdit || saveChoice || bodyControl || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
         requestAnimationFrame(() => {
           if (document.activeElement !== target) return;
           // A preset radio is only the first line of a labelled choice.

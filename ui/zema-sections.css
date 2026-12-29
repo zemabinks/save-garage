@@ -2308,7 +2308,15 @@
   & .cl-sl-v { font-size: 1rem; }
   & :is(.cl-sl-n, .cl-sl-d) { font-size: .88rem; color: var(--sg-text-2); }
   &.is-on { background: color-mix(in srgb, var(--z-panel) 65%, transparent); }
-  &:is(:hover, :focus-within):has(:enabled) {
+  & .cl-sl-x {
+    min-width: max(44px, 2.5rem); min-height: 44px; padding-inline: .4rem;
+    color: var(--z-slider-text, var(--sg-text-1));
+    &:enabled {
+      background: color-mix(in srgb, currentColor 9%, transparent);
+      &:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+    }
+  }
+  &:is(.cl-sl-list:not(:focus-within) :hover, :focus-within):has(:enabled) {
     background: var(--z-menu-hilite); color: var(--z-ink); --z-slider-text: var(--z-ink);
   }
   &:is(:hover, :focus-within) {
@@ -2323,7 +2331,6 @@
 }
 :root[data-z-view="body"] #panel .cl-sl.is-on .cl-sl-v { color: var(--sg-text-accent); }
 :root[data-z-view="body"] #panel .cl-sl input[type="range"] { accent-color: var(--sg-text-accent); min-height: 1.75rem; }
-:root[data-z-view="body"] #panel .cl-sl .cl-sl-x { min-width: 2.5rem; padding-inline: .4rem; }
 :root[data-z-view="body"] #panel .cl-sl:focus-within .cl-sl-d { order: 3; flex-basis: 100%; font-size: .85rem; }
 
 /* Play as. Keep the face preview outside the tile and the actions below all notes. */

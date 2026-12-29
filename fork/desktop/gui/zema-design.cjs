@@ -105,6 +105,29 @@ async function checkCompactFind(page) {
 async function checkPlayAs(page) {
   await page.locator('#z-home-crew').press('Enter');
   assert.match(await page.locator('#z-tab-body').textContent(), /Body shape/i);
+  await page.locator('#z-tab-body').press('Enter');
+  const enabled = page.locator('.bs-view input[data-wd-exp]');
+  const initiallyOn = await enabled.isChecked();
+  if (!initiallyOn) await enabled.press('Space');
+  const range = page.locator('.bs-view [data-cl-slider]:enabled').first();
+  const id = await range.getAttribute('id');
+  const saved = await range.inputValue();
+  await range.press(saved === '0' ? 'ArrowRight' : 'ArrowLeft');
+  const undo = page.locator('.bs-view .cl-sl.is-on .cl-sl-x:enabled').first();
+  await undo.focus();
+  assert(await undo.evaluate(n => {
+    const row = n.closest('.cl-sl'), r = n.getBoundingClientRect();
+    return getComputedStyle(n).color === getComputedStyle(row).color && r.width >= 44 && r.height >= 44;
+  }), 'Body Undo needs dark ink on the highlighted row and a full touch target');
+  await undo.press('Enter');
+  assert.equal(await range.inputValue(), saved);
+  await page.waitForFunction(id => {
+    const el = document.activeElement;
+    if (el.id !== id) return false;
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }, id);
+  if (!initiallyOn) await enabled.press('Space');
   await page.locator('#z-tab-npcswap').press('Enter');
   await page.waitForSelector('.ns-pick [data-ns-q]');
   const lucia = page.locator('.ns-who [data-who=lucia]');
