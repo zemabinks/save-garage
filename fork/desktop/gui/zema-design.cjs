@@ -12,6 +12,11 @@ async function checkDraftLayout(page) {
   const previous = page.viewportSize();
   await page.setViewportSize({width: 520, height: 392});
   await page.waitForSelector('html[data-z-tiny]');
+  // The phone keyboard exercise can leave this draft folded. Open it the
+  // same way a user would before measuring its actions.
+  const fold = page.locator('#pending > .pending-fold[aria-expanded="false"]');
+  if (await fold.isVisible()) await fold.press('Enter');
+  await page.waitForSelector('#pending .pending-fold[aria-expanded="true"]');
   const result = await page.evaluate(async () => {
     const errors = [], heights = [];
     const onError = e => errors.push(e.message);
