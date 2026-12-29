@@ -603,11 +603,30 @@
      after a real frame exists and settle the model on its own. */
   .z-stage[data-z-model] .z-turntable { animation: z-reveal 135ms ease-out; }
 }
-/* Feather the margins instead of multiplying the vehicle's paint by the
-   stage colour. The lower edge leaves room for tyres and their shadows. */
-.z-vehicle img:not(.z-render) {
-  -webkit-mask-image: radial-gradient(ellipse 55% 60% at 50% 52%, #000 70%, transparent 99%);
-  mask-image: radial-gradient(ellipse 55% 60% at 50% 52%, #000 70%, transparent 99%);
+/* A catalogue photo includes the street around the car. Present it as a
+   single angled print with its caption, keeping the paint and tyres intact.
+   The installed model, renders and the cut-out pickup keep the open stage. */
+.z-stage:where([data-art=car]:not([data-z-model]):has(.z-vehicle img:not(.z-render, [src="art/vehicles/sandking_4dr-320.webp"]))) {
+  display: flex; flex-direction: column; justify-content: center;
+  padding-block: min(var(--z-top), 24vh) calc(var(--z-footer) + var(--z-pending));
+  & :is(.z-vehicle, .z-call) {
+    position: static; margin: 0 max(var(--z-gap), (var(--z-car-room) - .72 * var(--z-field)) / 2) 0 auto;
+    translate: none;
+    width: min(var(--z-car-room) - 2 * var(--z-gap), .72 * var(--z-field));
+  }
+  & .z-vehicle {
+    flex: none; aspect-ratio: 16 / 9;
+    filter: drop-shadow(0 .75rem 1rem #37112957);
+    & img { clip-path: polygon(6% 0, 100% 0, 94% 100%, 0 100%); }
+  }
+  /* Reserve two lines. Cycling from a short name to a longer model should
+     not lift the picture or move the first line. */
+  & .z-call {
+    --z-name-size: min(6.1vw, 6.5rem, .095 * var(--z-field));
+    --z-name-gap: min(1.7rem, 3vh);
+    min-height: calc(1.8 * var(--z-name-size) + var(--z-name-gap) + 1.95rem);
+    padding-top: var(--z-name-gap); padding-inline-end: 1.15vw; align-content: start;
+  }
 }
 .z-vehicle img.z-render {
   -webkit-mask-image: radial-gradient(ellipse 54% 60% at 50% 52%, #000 76%, transparent 100%);
@@ -646,7 +665,7 @@
 .z-call strong.z-longer { font-size: min(var(--z-fit, 4rem), clamp(1.7rem, 2.75vw, 4rem)); line-height: 1; }
 .z-stage[data-art="car"] .z-call { color: #ffe34d; text-shadow: 0 2px 8px #502339a3; bottom: calc(var(--z-footer) + var(--z-pending) + 1.45rem); }
 .z-stage[data-art="car"] .z-call strong:not(.z-long,.z-longer) {
-  font-size: min(var(--z-fit, 8rem), clamp(2.5rem, 6.55vw, 8rem), .11 * var(--z-field));
+  font-size: min(var(--z-fit, 8rem), var(--z-name-size, clamp(2.5rem, 6.55vw, 8rem)), .11 * var(--z-field));
 }
 .z-stage[data-art="car"]::after {
   background: linear-gradient(0deg, var(--sg-bg) 2%, #33152d40 23%, transparent 47%, transparent 78%, var(--sg-bg) 105%);
@@ -665,10 +684,12 @@
 :root[dir="rtl"] .z-stage { transform: scaleX(-1); }
 :root[dir="rtl"] .z-call { transform: scaleX(-1); inset-inline: var(--z-edge) auto; }
 @keyframes z-reveal { from { opacity: .63; } }
+@keyframes z-park { from { opacity: .66; translate: .65rem 0; } }
 @keyframes z-drawer { from { opacity: .6; translate: var(--z-drawer-from, -1.35rem) 0; } }
 @keyframes z-sheet { from { opacity: .66; translate: 0 .85rem; } }
 @media (prefers-reduced-motion: no-preference) {
-  .z-backdrop.z-swap, .z-vehicle img { animation: z-reveal 140ms ease-out; }
+  .z-backdrop.z-swap { animation: z-reveal 140ms ease-out; }
+  .z-vehicle img { animation: z-park 175ms cubic-bezier(.16,.76,.26,1); }
   :root[data-design="zema"] {
     --z-settle: 175ms cubic-bezier(.16,.76,.26,1);
     &[dir=rtl] { --z-drawer-from: 1.35rem; }
@@ -680,7 +701,8 @@
       animation: z-sheet var(--z-settle);
     }
     & :is(.z-tab, .z-pick, .z-back, .z-options button, .z-foot button, .ga-card-foot button, .ga3-gcard):enabled {
-      transition: scale 115ms ease-out, background-color 100ms linear;
+      /* Switch text and its contrasting surface in the same frame. */
+      transition: scale 115ms ease-out;
       &:active { scale: .978; transition-duration: 55ms; }
     }
     & .ga-card .ga-card-pic img { transition: scale 190ms ease-out; }

@@ -207,6 +207,14 @@ async function policeShortcuts(page) {
   const guide = page.locator('.z-head .z-guide');
   const notes = page.locator('#ga-stage .gp > .section-head > p');
   assert.equal(await guide.getAttribute('aria-expanded'), 'false');
+  const poster = page.locator('#gp-editor .gp-poster');
+  if (await poster.isVisible() && await page.locator('html:not([data-z-medium])').count()) {
+    assert(await poster.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const heading = el.closest('#gp-editor').querySelector('.gp-ed-head').getBoundingClientRect();
+      return box.top < heading.bottom && box.bottom > heading.top && el.scrollWidth <= el.clientWidth + 1;
+    }), 'An unloaded preview shares a row with the selected Police look');
+  }
   assert.equal(await notes.first().isVisible(), false);
   assert(await page.locator('#ga-stage .gp > .section-head .risk').isVisible());
   await guide.press('Enter');

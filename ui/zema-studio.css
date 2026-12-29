@@ -586,6 +586,32 @@
   & .gp-tools .btn { min-height: 2.5rem; border-radius: 0; }
 }
 
+/* Until a Police model is requested, keep the current look and its load
+   action together. An empty 16:8 stage would push all the choices away.
+   The renderer takes its normal space as soon as the poster goes away. */
+:root[data-z-view=garage]:not([data-z-medium]) #gp-editor:has(.gp-poster):not(:has(.gp-canvas)) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 0;
+  & > * { grid-column: 1 / -1; }
+  & .gp-ed-head {
+    grid-area: 1 / 1; align-content: center; padding: .8rem 1rem;
+    background: var(--z-rail-bg);
+  }
+  & .gp-stage-wrap { grid-area: 1 / 2; background: var(--z-rail-bg); min-width: 0; }
+  & .gp-stage {
+    position: absolute; inset: 0; height: 100%; max-height: none; width: 100%;
+    aspect-ratio: auto; background: none;
+  }
+  & .gp-poster {
+    position: relative; display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: end; padding: .55rem 1rem; min-height: 100%;
+    & .btn { min-height: 44px; white-space: normal; }
+    & .note { background: none; padding: .3rem; text-align: end; }
+  }
+  & .gp-msg:empty { min-height: 0; }
+  /* The unavailability message also appears below the camera controls. */
+  &:not(:has(.gp-poster button)) > .m3d-src { display: none; }
+}
+
 /* Fullscreen promotes the canvas alone. Carry the stage behind transparent pixels. */
 :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette])
   [data-ge3d-host] canvas:is(:fullscreen, :-webkit-full-screen) {

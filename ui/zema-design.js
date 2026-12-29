@@ -101,7 +101,8 @@
     if (prior?.section !== c.tab) arrive($('.z-rail', main), -10);
     // A translated ancestor would reposition fixed overlays and sticky
     // tools. Move only the incoming section's heading or selected label.
-    arrive($('.ga3-lead-t, .wd3-lead, .pp3-jump, .cp3-hero, .section-head > h3', panel), 0, 7);
+    const catalogue = $('#ga-stage > :is(.ga-add, .gp, .ga-eds) > .section-head > h3', panel);
+    arrive(catalogue || $('.ga3-lead-t, .wd3-lead, .pp3-jump, .cp3-hero, .section-head > h3', panel), 0, 7);
   }
   const tr = s => api?.translate(s) ?? s;
   const foldState = new WeakMap(), positions = new WeakMap();
@@ -771,7 +772,7 @@
       if (full) main.removeAttribute('data-z-reading');
     }
   }
-  function headerFor(c, panel, group, policeGuideOpen) {
+  function headerFor(c, panel, group, openGuide) {
     const head = make('header', 'z-head');
     const prev = changePage(action(group[2].length === 1 && group[0] === 'money' ? 'Home' : group[1], 'z-parent'), 'overview');
     prev.prepend(make('span', 'z-chevron', '‹'));
@@ -966,14 +967,16 @@
     // outside the guide, including on narrow screens.
     if (c.tab === 'garage' && !c.studio && $('#ga-stage > .ga3-lead .ga3-steps', panel)) {
       const guide = action(tr('How it works'), 'z-guide');
-      const expanded = policeGuideOpen && head.hasAttribute('data-z-police');
+      const owner = $('#ga-stage', panel).getAttribute('aria-labelledby');
+      const expanded = !!owner && openGuide === owner;
+      if (owner) head.dataset.zGuideFor = owner;
       guide.setAttribute('aria-expanded', String(expanded));
       head.dataset.zGuide = expanded ? 'open' : 'closed';
       guide.addEventListener('click', () => {
         const open = head.dataset.zGuide !== 'open';
         head.dataset.zGuide = open ? 'open' : 'closed';
         guide.setAttribute('aria-expanded', String(open));
-        if (open) arrive($('#ga-stage .gp > .section-head', panel) || $('.ga3-page > .mx-head .mx-lead', panel), 0, -5, 135);
+        if (open) arrive($('#ga-stage > .ga3-lead', panel), 0, -5, 135);
       });
       tools.append(guide);
     }
@@ -1315,9 +1318,9 @@
     else if (drawer) showMenu(false, false);
     saveShortcuts();
     active = true;
-    // Delayed model information can refresh Police while the user is
-    // reading the guide. Keep it open only across that same screen.
-    const policeGuideOpen = same && header?.dataset.zGuide === 'open' && header.hasAttribute('data-z-police');
+    // A view change or late model response can rebuild the header. Keep the
+    // guide open for this file and subtab only.
+    const openGuide = same && header?.dataset.zGuide === 'open' && header.dataset.zGuideFor;
     // Removing a focused header can synchronously measure the layout.
     // Do it while the old rail still hides its inactive sections.
     removeHeader();
@@ -1353,7 +1356,7 @@
           grid.style.setProperty('--z-vehicles', grid.childElementCount);
         }
       }
-      header = headerFor(c, panel, group, policeGuideOpen);
+      header = headerFor(c, panel, group, openGuide);
       main.prepend(header);
       if (c.tab === 'garage' && !c.studio) plateFeedback(panel);
       if (catalogue) {
