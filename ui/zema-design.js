@@ -833,16 +833,19 @@
     more.id = 'z-all-controls';
     more.setAttribute('aria-pressed', String(fullTab === c.tab));
     tools.append(save, more);
-    // On compact screens the vehicle classes and safety notes can put the
-    // search field several screens away. Keep a single live filter and query.
-    if (c.tab === 'garage' && !c.studio && $('#ga-stage #ga-q', panel)) {
-      const jump = action(tr('Search vehicles'), 'z-vehicle-search');
-      jump.setAttribute('aria-controls', 'ga-q');
+    // Jump to the live search, keeping the instructions and safety notes available above it.
+    const search = !c.studio && (c.tab === 'garage' ? $('#ga-stage #ga-q', panel)
+      : c.tab === 'wardrobe' ? $('#wd-stage :is(#of-q, #of-sq)', panel) : null);
+    if (search) {
+      const vehicle = c.tab === 'garage', id = search.id;
+      const jump = action(tr(vehicle ? 'Search vehicles' : id === 'of-sq' ? 'Search story outfits' : 'Search outfits'),
+        vehicle ? 'z-vehicle-search' : 'z-outfit-search');
+      jump.setAttribute('aria-controls', id);
       jump.addEventListener('click', () => {
-        const field = $('#ga-stage #ga-q', panel);
+        const field = $('#' + id, panel);
         if (!field) return;
         field.focus({preventScroll: true});
-        (field.closest('.finder') || field).scrollIntoView({block: 'start', behavior: 'instant'});
+        (field.closest('.finder, .of-tools') || field).scrollIntoView({block: 'start', behavior: 'instant'});
       });
       tools.append(jump);
     }

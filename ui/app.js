@@ -7212,6 +7212,8 @@
     }
     if (!again && S.models3d.assets?.gate?.state === 'ok' && m3dRefused(S.models3d)) return m3dLoad(true, true);
     M3X = null;
+    if (!force && S.tab === 'wardrobe' && S.wd.sub === 'outfits' && S.manualView !== 'help' &&
+        document.documentElement.dataset.design === 'zema' && ofAttachPictures()) return;
     const usesModels = S.tab === 'wardrobe' ? wardrobeReady() : ['garage', 'npcswap', 'body'].includes(S.tab);
     if (S.manualView === 'help' || (usesModels && viewFor(S.state) === 'edit')) { S.mainKey = ''; renderMain(); }
   }
@@ -8600,6 +8602,7 @@
     else if (img.matches('.sh-media > img')) img.outerHTML = ic('scissors');
     else if (img.matches('.mc-ntile > img')) img.outerHTML = `<span class="mc-nnone">${ic('scissors')}</span>`;
     else if (img.dataset.wdThumb) {
+      if (document.documentElement.dataset.design === 'zema' && img.classList.contains('wd3-mos-img') && ofMissingPicture(img)) return;
       img.classList.remove('tb3-zoom');
       img.outerHTML = w3eIcon(img.dataset.wdThumb, img.className);
     }
@@ -15902,6 +15905,87 @@
     const pics = [...new Set(ids)].filter(id => w3eThumb(who, id)).slice(0, max);
     return pics.length ? `<span class="wd3-mos n${pics.length}" aria-hidden="true">${pics.map(id => w3ePic(who, id, 'wd3-mos-img')).join('')}</span>` : '';
   }
+  const ofKits = o => (o.garments || []).map(g => ({id: g.id, state: g.state, name: g.n, displayName: ofGarmentName(g)}));
+  function ofDoll(c, o, kitList = ofKits(o)) {
+    const miniA = dollAnalyze(c.key, kitList);
+    const miniZones = DOLL_ZONES.filter(([z]) => miniA.zoneStatus[z]?.on).map(([, lab]) => lab);
+    return `<div class="of-card-media is-doll is-${c.key}"><button type="button" class="of-card-stage" data-act="of-preview" data-id="${esc(o.id)}" tabindex="-1" aria-hidden="true">
+          <span class="of-card-doll">${wdDollSvg(c.key, miniA.zoneStatus)}</span>
+          <span class="of-card-zmeta"><span class="of-card-zcount">${esc(kitList.length === 1 ? '1 garment' : `${nf.format(kitList.length)} garments`)}</span>
+            <span class="of-card-ztags">${(miniZones.length ? miniZones.slice(0, 4) : ['Costume']).map(z => `<span class="of-zchip">${esc(z)}</span>`).join('')}${miniZones.length > 4 ? `<span class="of-zchip" data-no-i18n>+${miniZones.length - 4}</span>` : ''}</span></span>
+        </button></div>`;
+  }
+
+  // A sparse or offline library can advertise a photo it cannot deliver. Pack the surviving
+  // pictures together. If none loaded, use the outfit's actual body zones, not repeated icons.
+  function ofMissingPicture(img) {
+    const mosaic = img.closest('#wd-stage[aria-labelledby=wd-tab-outfits] .wd3-mos');
+    if (!mosaic) return false;
+    const n = mosaic.childElementCount;
+    if (n > 1) {
+      img.remove();
+      mosaic.classList.replace('n' + n, 'n' + (n - 1));
+      return true;
+    }
+    const thumb = mosaic.closest('.wd3-srow-pics');
+    if (thumb) {
+      thumb.parentElement.classList.remove('wd3-has-pics');
+      thumb.remove();
+      return true;
+    }
+    const media = mosaic.closest('.of-card-media'), s = slotOf(S.slot);
+    const c = s && ofChar(s.file, S.wd.who);
+    const o = c?.outfits?.find(item => item.id === mosaic.parentElement.dataset.id);
+    if (!media || !o) return false;
+    media.outerHTML = ofDoll(c, o);
+    return true;
+  }
+  function ofKitPictures(who, o) {
+    const mos = wd3Mosaic(who, (o.garments || []).map(k => k.id));
+    if (!mos) return '';
+    return `<div class="of-card-media is-pics"><button type="button" class="of-card-stage" data-act="of-preview" data-id="${esc(o.id)}" tabindex="-1" aria-hidden="true">${mos}
+          <span class="of-card-zcount">${esc(o.garments.length === 1 ? '1 garment' : `${nf.format(o.garments.length)} garments`)}</span></button></div>`;
+  }
+  const ofDrawer = (c, o, title, kitList = ofKits(o)) => `<div class="of-card-preview">${outfitPreviewHtml({
+      who: c.key, title: title || `Outfit ${o.number}`, kits: kitList, art: null, photoKey: '', compact: true, key3d: `of:${c.key}:${o.id}`, look3d: o.gameOutfit || '',
+    })}</div>`;
+
+  // The initial catalogue can arrive while a person is typing or choosing a look.
+  // Only the placeholder mosaics depend on it until a live preview has been opened.
+  function ofAttachPictures() {
+    const list = $('#of-ready .of-list');
+    if (!list || $('#wd-stage .of-card-preview')) return false;
+    const s = slotOf(S.slot), c = s && ofChar(s.file, S.wd.who);
+    if (!c || c.problem) return false;
+    if (S.models3d?.manifest?.thumbs?.[c.key]) {
+      const byId = new Map(c.outfits.map(o => [o.id, o]));
+      for (const stage of list.querySelectorAll('.of-card-media.is-doll [data-act="of-preview"]')) {
+        const outfit = byId.get(stage.dataset.id);
+        const pictures = outfit && ofKitPictures(c.key, outfit);
+        if (pictures) stage.parentElement.outerHTML = pictures;
+      }
+    }
+    return true;
+  }
+
+  function ofToggleDrawer(b, id) {
+    const card = b.closest('#of-ready .of-card'), toggle = card?.querySelector('.of-pv-btn');
+    const s = slotOf(S.slot), c = s && ofChar(s.file, S.wd.who);
+    const outfit = c?.outfits?.find(o => o.id === id);
+    if (!toggle || !outfit) return false;
+    const open = S.wd.ofOpen[id];
+    if (open) card.insertAdjacentHTML('beforeend', ofDrawer(c, outfit, ofTitles(c)[id]));
+    else card.querySelector('.of-card-preview')?.remove();
+    card.classList.toggle('is-preview', open);
+    toggle.classList.toggle('is-open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.querySelector('span').textContent = T(open ? 'Hide preview' : 'Preview');
+    w3dMount();
+    toggle.focus({preventScroll: true});
+    toggle.scrollIntoView({block: open ? 'start' : 'nearest', behavior: 'instant'});
+    return true;
+  }
+
   // an outfit as a card: its box, its name (the game's) or number, where it was found and whether it was tested on a PS5,
   // a short list of its garments (the catalogue's names; costume pieces no save holds as an item are counted), what PS5
   // testing showed about wearing it (outfitdata 'notes', translated) and what picking it does, or why it can't be.
@@ -15918,6 +16002,7 @@
     if (pieces) names.push(`<li class="of-pieces">${pieces === 1 ? '1 costume piece' : `${nf.format(pieces)} costume pieces`}</li>`);
     // 1.53.0 redesign: the first four pieces, the rest one tap away (Show all), so the cards keep one size
     const allNames = names.length > 5 ? `${names.slice(0, 4).join('')}<li class="wd3-more-pieces"><details><summary>${esc(T(`Show all ${nf.format(names.length)}`))}</summary><ul>${names.slice(4).join('')}</ul></details></li>` : names.join('');
+    const jump = selected && can && !replacing && !on && !ofHas(c, o) && document.documentElement.dataset.design === 'zema';
     const note = ofHas(c, o) ? 'Already in this save.'
       : !can ? 'Its wardrobe items can’t be added to this inventory.'
       : replacing === 'empty' ? 'Goes into the outfit slot you chose when you save.'
@@ -15929,25 +16014,15 @@
     const id = `of-${c.key}-${o.id}`, checked = (pickable && (on || selected)) || ofHas(c, o);
     const art = outfitArtFor({id: o.id, who: c.key, slot: o.slot, title, variant: o.variant});
     const isOpen = !!S.wd.ofOpen?.[o.id];
-    const kitList = (o.garments || []).map(g => ({id: g.id, state: g.state, name: g.n, displayName: ofGarmentName(g)}));
-    const miniA = art ? null : dollAnalyze(c.key, kitList);
-    const miniZones = miniA ? DOLL_ZONES.filter(([z]) => miniA.zoneStatus[z]?.on).map(([, lab]) => lab) : [];
-    const mos = art ? '' : wd3Mosaic(c.key, kitList.map(k => k.id));
+    const kitList = ofKits(o);
+    const pics = art ? '' : ofKitPictures(c.key, o);
     const preview = art
       ? `<div class="of-card-media"><button type="button" class="of-card-pic pic-btn" data-act="art-preview" data-kind="outfit" data-src="${esc(art.src)}" data-title="${esc(title || `Outfit ${o.number}`)}" aria-label="${esc(T(`Preview ${title || `Outfit ${o.number}`}`))}"><img src="${esc(art.src)}"${art.width ? ` width="${art.width}" height="${art.height}"` : ''} alt="" loading="lazy" decoding="async"></button><span class="wd-zoom-hint" aria-hidden="true">${ic('zoom')}</span></div>`
-      : mos ? `<div class="of-card-media is-pics"><button type="button" class="of-card-stage" data-act="of-preview" data-id="${esc(o.id)}" tabindex="-1" aria-hidden="true">${mos}
-          <span class="of-card-zcount">${esc(kitList.length === 1 ? '1 garment' : `${nf.format(kitList.length)} garments`)}</span></button></div>`
-      : `<div class="of-card-media is-doll is-${c.key}"><button type="button" class="of-card-stage" data-act="of-preview" data-id="${esc(o.id)}" tabindex="-1" aria-hidden="true">
-          <span class="of-card-doll">${wdDollSvg(c.key, miniA.zoneStatus)}</span>
-          <span class="of-card-zmeta"><span class="of-card-zcount">${esc(kitList.length === 1 ? '1 garment' : `${nf.format(kitList.length)} garments`)}</span>
-            <span class="of-card-ztags">${(miniZones.length ? miniZones.slice(0, 4) : ['Costume']).map(z => `<span class="of-zchip">${esc(z)}</span>`).join('')}${miniZones.length > 4 ? `<span class="of-zchip" data-no-i18n>+${miniZones.length - 4}</span>` : ''}</span></span>
-        </button></div>`;
-    const drawer = isOpen ? `<div class="of-card-preview">${outfitPreviewHtml({
-      who: c.key, title: title || `Outfit ${o.number}`, kits: kitList, art: null, photoKey: '', compact: true, key3d: `of:${c.key}:${o.id}`, look3d: o.gameOutfit || '',
-    })}</div>` : '';
+      : pics || ofDoll(c, o, kitList);
+    const drawer = isOpen ? ofDrawer(c, o, title, kitList) : '';
     // 1.53.0 redesign: Preview, and the rest (a photo of your own, Share) under More
     const acts = `<div class="of-card-acts">
-      <button type="button" class="btn small quiet of-pv-btn${isOpen ? ' is-open' : ''}" data-act="of-preview" data-id="${esc(o.id)}" aria-expanded="${isOpen}">${ic('eye')}<span>${isOpen ? 'Hide preview' : 'Preview'}</span></button>
+      <button type="button" class="btn small quiet of-pv-btn${isOpen ? ' is-open' : ''}" data-act="of-preview" data-id="${esc(o.id)}" aria-describedby="${id}-name" aria-expanded="${isOpen}">${ic('eye')}<span>${isOpen ? 'Hide preview' : 'Preview'}</span></button>
       ${ofHas(c, o) && o.at ? ofEditBtn(c, o.at) : ''}
       <details class="wd3-menu"><summary class="btn small quiet">${ic('chevron-down')}<span>More</span></summary><div class="wd3-menu-body">
       <label class="btn small quiet of-photo-pick">${ic('image')}<span>${art ? 'Change photo' : 'Set photo'}</span><input type="file" accept="image/webp,image/png,image/jpeg,.webp,.png,.jpg,.jpeg" data-of-photo="${esc(o.id)}" class="vh"></label>
@@ -15957,12 +16032,13 @@
     return `<li class="of-card${checked ? ' on' : ''}${pickable ? '' : ' off'}${o.tested ? ' is-tested' : ''}${isOpen ? ' is-preview' : ''}">${preview}<label><input type="checkbox" id="${id}" data-of="${c.key}" data-id="${esc(o.id)}" ${checked ? 'checked' : ''} ${pickable ? '' : 'disabled'}
           aria-describedby="${id}-g${note ? ` ${id}-note` : ''}">
         <span class="wd-ic-badge sm is-outfit" aria-hidden="true">${ic('hanger')}</span>
-        <span class="txt">${title ? ofTitleHtml(o, title) : `<span class="nm">${esc(`Outfit ${o.number}`)}</span>`}
+        <span class="txt" id="${id}-name">${title ? ofTitleHtml(o, title) : `<span class="nm">${esc(`Outfit ${o.number}`)}</span>`}
         ${o.tested ? '<span class="wd-tag ga-tag--tested">Tested on PS5</span>' : ''}
         ${o.src === 'leonida' ? '' : o.src === 'game' ? `<span class="wd3-of-src" title="${o.tested ? 'Built from the game’s own outfit data.' : 'Built from the game’s own outfit data. Not tested on a PS5 yet.'}">From the game’s outfit data</span>`
           : `<span class="wd3-of-src">${o.src === 'both' ? 'Found in 2 players’ saves' : 'Found in 1 player’s save'}</span>`}</span></label>
       <ul class="of-garments" id="${id}-g">${allNames}</ul>
-      ${ofNotes(o).length || o.trunkPieces?.length || o.leftOut?.length || o.vestPieces?.length || o.headPieces?.length || o.photoLocked ? `<ul class="of-tips">${ofLeftOutLi(c.key, o)}${ofNotes(o).map(n => `<li>${esc(n)}</li>`).join('')}${o.notes?.some(n => /car trunk/.test(n)) ? '' : trunkTipLi(o.trunkPieces)}${vestTipLi(o.vestPieces)}${headTipLi(o.headPieces)}${photoTipLi(o.photoLocked)}</ul>` : ''}${note ? `<p class="of-note" id="${id}-note">${note}</p>` : ''}${acts}${drawer}</li>`;
+      ${ofNotes(o).length || o.trunkPieces?.length || o.leftOut?.length || o.vestPieces?.length || o.headPieces?.length || o.photoLocked ? `<ul class="of-tips">${ofLeftOutLi(c.key, o)}${ofNotes(o).map(n => `<li>${esc(n)}</li>`).join('')}${o.notes?.some(n => /car trunk/.test(n)) ? '' : trunkTipLi(o.trunkPieces)}${vestTipLi(o.vestPieces)}${headTipLi(o.headPieces)}${photoTipLi(o.photoLocked)}</ul>` : ''}${note ? `<p class="of-note" id="${id}-note">${jump
+        ? `<button type="button" class="of-jump" data-act="of-jump-add">${ic('chevron-down')}<span>${esc(note)}</span></button>` : note}</p>` : ''}${acts}${drawer}</li>`;
   }
   // 1.57.0 (elputoshars on Discord, GitHub #211; engine outfits.py PIECES ONLY AN OWNER CAN WEAR): Lucia's ready-made The
   // Cartel Heist never showed for a player without body armour. An outfit holding the vest the gun shop sells is now
@@ -16099,6 +16175,62 @@
       `<p class="note">${esc(T('Read only. These slots do not identify outfits stored in a car trunk.'))}</p><ul>${list}</ul>`);
   }
 
+  function ofDisplayTitle(o, titleGame) {
+    return (titleGame[o.id] || `Outfit ${o.number}`) + (o.variant && OF_VARIANT[o.variant] ? ' ' + OF_VARIANT[o.variant] : '');
+  }
+
+  // Keep the search vocabulary and the order identical for a full draw and a local filter.
+  function ofReadyCards(s, c, titleGame = ofTitles(c)) {
+    const who = c.key, picks = new Set(ofPicks(s.file, who)), lim = ofLimit(s.file);
+    const placed = new Set(ofPlaced(s.file, who).map(o => o.id)), room = ofLeft(s.file, who);
+    const emptySlots = new Set((c.outfitSlots || []).filter(sl => sl.empty).map(sl => sl.slot)), placeOf = ofPlaces(s.file, who);
+    const placing = id => placed.has(id) ? (emptySlots.has(placeOf[id]) ? 'empty' : true) : false;   // into an empty slot chosen (1.57.0), or a replace
+    const selected = ofSelected(s.file, who), selIds = new Set(selected.map(o => o.id));
+    const f = S.wd.ofFilter, q = (S.wd.ofQ || '').trim();
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const match = q && window.SGSearch?.compile(q);
+    const items = c.outfits.filter(o => {
+      if (o.story || (f === 'tested' && !o.tested) || (f === 'available' && !ofCan(c, o)) || (f === 'owned' && !ofHas(c, o))) return false;
+      if (!q) return true;
+      const txt = `${ofDisplayTitle(o, titleGame)} ${(o.garments || []).map(g => ofGarmentName(g) || '').join(' ')}`.toLowerCase();
+      return match ? match.test(txt) > 0 : words.every(w => txt.includes(w));
+    });
+    const draw = o => ofCard(c, o, titleGame[o.id], picks.has(o.id), placing(o.id), room > selected.length, lim, selIds.has(o.id));
+    return {items, draw};
+  }
+
+  // A filter never changes the draft. Reuse matching cards, their open disclosures and the
+  // focused search field. A change to the save, draft, photos or character still redraws the page.
+  function ofRefreshReady() {
+    const wrap = $('#of-list-wrap');
+    if (!wrap || document.documentElement.dataset.design !== 'zema') return false;
+    const s = slotOf(S.slot), c = s && ofChar(s.file, S.wd.who);
+    if (!c || c.problem) return false;
+    const {items, draw} = ofReadyCards(s, c);
+    const list = wrap.querySelector('.of-list');
+    const keep = new Map(Array.from(list.children, li => [li.querySelector('[data-of]').dataset.id, li]));
+    let cursor = list.firstElementChild;
+    for (const item of items) {
+      const row = keep.get(item.id);
+      if (row) {
+        keep.delete(item.id);
+        if (row !== cursor) list.insertBefore(row, cursor);
+        cursor = row.nextElementSibling;
+      } else if (cursor) cursor.insertAdjacentHTML('beforebegin', draw(item));
+      else list.insertAdjacentHTML('beforeend', draw(item));
+    }
+    for (const row of keep.values()) row.remove();
+    list.hidden = !items.length;
+    wrap.querySelector('[role=status]').hidden = !!items.length;
+    for (const b of $$('[data-act="wd-offilter"]')) {
+      const on = b.dataset.filter === S.wd.ofFilter;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    if (W3.host || list.querySelector('[data-w3d-host]')) w3dMount();
+    return true;
+  }
+
   function ofMain(s, who) {
     const O = ofData(s.file), lim = ofLimit(s.file);
     const ps5 = w => O?.characters?.find(x => x.key === w)?.outfits.filter(o => o.src === 'leonida').length || 0;
@@ -16115,9 +16247,7 @@
     const c = O.characters.find(x => x.key === who);
     if (!c || c.problem) return head + `<div class="callout danger">${esc(ERR['save_' + (c?.problem || 'outfits_layout')] || ERR.save_outfits_layout)}${c?.problemDetail ? `<br><span class="note" data-no-i18n>${esc(c.problemDetail)}</span>` : ''}</div>`;
     const picks = new Set(ofPicks(s.file, who)), ready = c.outfits.filter(o => !o.story), open = ready.filter(o => ofCan(c, o));
-    const placed = new Set(ofPlaced(s.file, who).map(o => o.id)), room = ofLeft(s.file, who);
-    const emptySlots = new Set((c.outfitSlots || []).filter(sl => sl.empty).map(sl => sl.slot)), placeOf = ofPlaces(s.file, who);
-    const placing = id => placed.has(id) ? (emptySlots.has(placeOf[id]) ? 'empty' : true) : false;   // into an empty slot chosen (1.57.0), or a replace
+    const room = ofLeft(s.file, who);
     const nSel = ofSelected(s.file, who).length;
     const addLabel = nSel === 1 ? 'Add 1 selected outfit to free slots' : nSel ? `Add ${nf.format(nSel)} selected outfits to free slots` : 'Add selected outfits to free slots';
     const addWhy = !room ? 'No free outfit slots: empty or replace one in Your outfit slots.' : !nSel ? 'Select outfits to add.'
@@ -16125,24 +16255,11 @@
     const leftAll = ['lucia', 'jason'].reduce((n, w) => n + Math.min(ofLeft(s.file, w), ofOpen(s.file, w).filter(o => !ofPicks(s.file, w).includes(o.id)).length), 0);
     const projFree = Math.max(0, Math.min(lim, room));   // empty-slot adds lower it, pure clears raise it, replaces are net zero
     const titleGame = ofTitles(c);
-    const titleDisp = o => (titleGame[o.id] || `Outfit ${o.number}`) + (o.variant && OF_VARIANT[o.variant] ? ' ' + OF_VARIANT[o.variant] : '');
+    const titleDisp = o => ofDisplayTitle(o, titleGame);
     const titleOf = o => titleGame[o.id] ? ofTitleHtml(o, titleGame[o.id]) : `<span>${esc(`Outfit ${o.number}`)}</span>`;
-    const ofFilteredList = () => {
-      const f = ['all', 'tested', 'available', 'owned'].includes(S.wd.ofFilter) ? S.wd.ofFilter : 'all';
-      const qWords = (S.wd.ofQ || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-      return ready.filter(o => {
-        if (f === 'tested' && !o.tested) return false;
-        if (f === 'available' && !ofCan(c, o)) return false;
-        if (f === 'owned' && !ofHas(c, o)) return false;
-        if (!qWords.length) return true;
-        const txt = `${titleDisp(o)} ${(o.garments || []).map(g => ofGarmentName(g) || '').join(' ')}`.toLowerCase();
-        const m = window.SGSearch?.compile(S.wd.ofQ || '');      // 1.53.0: forgiving, as the clothes searches are
-        return m ? m.test(txt) > 0 : qWords.every(w => txt.includes(w));
-      });
-    };
-    const shownOutfits = ofFilteredList();
-    const selected = ofSelected(s.file, who), selIds = new Set(selected.map(o => o.id));
-    const cards = shownOutfits.map(o => ofCard(c, o, titleGame[o.id], picks.has(o.id), placing(o.id), room > selected.length, lim, selIds.has(o.id))).join('');
+    const plan = ofSlotPlan(s.file, who), occupied = plan ? plan.rows.filter(r => !r.empty || r.by) : [];
+    const nStory = ofStoryList(c).length, views = [['ready', 'Ready-made outfits', 'hanger', ready.length], ...(nStory ? [['story', 'Story outfits', 'flag', nStory]] : []), ['slots', 'Your outfit slots', 'grid', occupied.length]];
+    const view = views.some(v => v[0] === S.wd.ofView) ? S.wd.ofView : 'ready';
     const fCounts = {
       all: ready.length,
       tested: ready.filter(o => o.tested).length,
@@ -16154,10 +16271,9 @@
       <div class="ga-loc-pills" role="group" aria-label="Filter outfits">
         ${[['all', 'All'], ['tested', 'Tested on PS5'], ['available', 'Available'], ['owned', 'In this save']].filter(([k]) => k === 'all' || fCounts[k] > 0).map(([k, lab]) => `
           <button type="button" class="ga-pill small${ofF === k ? ' is-on' : ''}" data-act="wd-offilter" data-filter="${k}" aria-pressed="${ofF === k}"><span>${lab}</span><span class="n" data-no-i18n>${nf.format(fCounts[k])}</span></button>`).join('')}</div></div>`;
-    const plan = ofSlotPlan(s.file, who), occupied = plan ? plan.rows.filter(r => !r.empty || r.by) : [];
     // 1.57.0: the empty listed slots as well, each with a choice of ready-made outfit (so where one goes can be chosen)
     const slotRows = plan ? plan.rows.filter(r => !r.empty || r.by || (r.listed !== false && !r.unknown && !r.worn)) : [];
-    const slots = slotRows.length ? `<div class="of-slots"><h4>Your outfit slots</h4>
+    const slots = view === 'slots' && slotRows.length ? `<div class="of-slots"><h4>Your outfit slots</h4>
         <p class="note">Each outfit slot this save uses, numbered as in the Outfit editor (the game doesn’t list slot 6), with what it will hold when you save. Empty one to free it, or replace it with any of the saved outfits below.</p>
         <p class="note">To choose the slot a ready-made outfit goes into, pick the outfit on an empty slot.</p>
         <ul class="of-slot-list" aria-label="Your outfit slots">${slotRows.map(r => ofSlotRow(c, s.file, r, titleDisp, titleOf)).join('')}</ul>
@@ -16175,25 +16291,27 @@
     const usedSlots = plan ? Math.min(lim, plan.filled) : Math.max(0, lim - projFree), pct = lim > 0 ? Math.min(100, Math.round(100 * usedSlots / lim)) : 0;
     // 1.53.0 redesign: the outfit slots meter, then one list at a time: Ready-made outfits, Story outfits or Your outfit
     // slots (S.wd.ofView, as big toggles; Find a feature opens the right one)
-    const nStory = ofStoryList(c).length, views = [['ready', 'Ready-made outfits', 'hanger', ready.length], ...(nStory ? [['story', 'Story outfits', 'flag', nStory]] : []), ['slots', 'Your outfit slots', 'grid', occupied.length]];
-    const view = views.some(v => v[0] === S.wd.ofView) ? S.wd.ofView : 'ready';
     const viewBar = `<div class="wd3-views" role="group" aria-label="${esc(T('Which outfits'))}">${views.map(([k, label, icon, n]) => `<button type="button" class="wd3-view${view === k ? ' is-on' : ''}" data-act="wd-ofview" data-v="${k}" aria-pressed="${view === k}">
         ${ic(icon)}<span class="wd3-view-lbl">${esc(label)}</span><span class="wd3-view-n" data-no-i18n>${nf.format(n)}</span></button>`).join('')}</div>`;
+    const zema = document.documentElement.dataset.design === 'zema';
+    const result = view === 'ready' && ofReadyCards(s, c, titleGame);
+    const cards = result && result.items.map(result.draw).join('');
     const readyView = `<div class="of-ready" id="of-ready"><h4>Ready-made outfits</h4>
         <p class="note of-flow">Tick the outfits you want below, then add them: each goes into a free outfit slot when you save edits.</p>
         <div class="row of-acts"><button class="btn primary" data-act="of-these" data-who="${who}" ${addWhy ? 'aria-disabled="true" aria-describedby="of-these-why"' : ''}>${esc(addLabel)}</button>
           <button class="btn small" data-act="of-all" ${leftAll ? '' : 'disabled'}>Add all saved outfits</button>
-          <button class="btn small quiet" data-act="of-none" data-who="${who}" ${picks.size || selected.length ? '' : 'disabled'}>Clear picks</button>
+          <button class="btn small quiet" data-act="of-none" data-who="${who}" ${picks.size || nSel ? '' : 'disabled'}>Clear picks</button>
           ${addWhy ? `<span class="note" id="of-these-why">${esc(addWhy)}</span>` : ''}</div>
         ${open.length || picks.size || occupied.length ? '' : empty('Nothing to add: each outfit is in this save already, or its slot holds another outfit.', 'check')}
         ${ofBar}
-        <div id="of-list-wrap">${cards ? `<ul class="of-list wd3-of-list" aria-label="Saved outfits">${cards}</ul>` : '<p class="note">No outfits match.</p>'}</div>
+        <div id="of-list-wrap"><ul class="of-list wd3-of-list" aria-label="Saved outfits"${cards ? '' : ' hidden'}>${cards || ''}</ul>
+          <p class="note" role="status"${cards ? ' hidden' : ''}>No outfits match.</p></div>
         ${wd3Fold('wd3-of-more', 'About these outfits', `<p class="note">“Found in 2 players’ saves” or “1 player’s save”: copied from saves other players shared. “Tested on PS5”: listed and worn in the game on a PS5.</p>
           <p class="note">Most of their garments are costume pieces that no save holds as an item. Those can’t be added to the wardrobe, so the outfits keep them as the two saves do. Garments that are wardrobe items are added first, if the character hasn’t got them.</p>
           <p class="note of-note-all">Add all saved outfits fills the empty outfit slots Lucia and Jason have, in the order listed, up to the ${nf.format(lim)} the game shows.</p>${artTip}`)}
         <div class="ga-up-bar of-to-editor"><span class="ga-up-bar-txt">${ic('sliders')}<span><b>Want your own outfit?</b> Build one from any garments, or change a saved one, in the Outfit editor.</span></span>
           <span class="ga-up-bar-acts"><button type="button" class="btn small" data-act="wd-sub" data-sub="editor">Open the Outfit editor${ic('chevron-right', 1)}</button></span></div></div>`;
-    return head + `
+    return (zema ? viewBar + head : head) + `
       ${c.itemsProblem ? `<p class="note">${esc(ERR['save_' + c.itemsProblem] || ERR.save_items_layout)}</p>` : ''}
       <div class="of-meter wd3-meter"><div class="of-meter-top"><span class="lbl">Outfit slots used</span><b class="wd-val">${esc(`${nf.format(usedSlots)}/${nf.format(lim)} used`)}</b></div>
         <span class="ga-bar" aria-hidden="true"><span class="${projFree === 0 ? 'is-warn' : 'is-cool'}" style="width:${pct}%"></span></span></div>
@@ -16201,7 +16319,7 @@
       ${ofUnknownNote(c)}
       ${c.leftovers ? `<p class="note of-leftovers">${c.leftovers === 1 ? 'One outfit slot holds a name but no garments: the game emptied it and doesn’t list it.'
         : esc(`${nf.format(c.leftovers)} outfit slots hold a name but no garments: the game emptied them and doesn’t list them.`)} Save Garage counts these as empty and may put an outfit there (not tested on a PS5 yet).</p>` : ''}
-      ${viewBar}
+      ${zema ? '' : viewBar}
       <div class="wd3-view-body">${view === 'story' ? ofStory(s, c) : view === 'slots' ? (slots || `<div class="of-slots"><h4>Your outfit slots</h4>${empty('No outfit slots are in use yet.', 'hanger')}</div>`) : `${readyView}${ofModded(s, c)}`}</div>`;
   }
   // each outfit's title as Saved outfits shows it: the game's name, numbered where two ready-made outfits share it (Lucia's
@@ -16272,8 +16390,8 @@
     const open = S.wd.ofSgOpen ||= {};
     const out = [];
     let shown = 0;
+    const sm = words.length && window.SGSearch?.compile(S.wd.ofSq || '');   // 1.53.0: forgiving, as the clothes searches are
     for (const ch of ofStoryGroups(c)) {
-      const sm = words.length && window.SGSearch?.compile(S.wd.ofSq || '');   // 1.53.0: forgiving, as the clothes searches are
       const groups = [...ch.groups.values()].map(g => ({...g, list: words.length ? g.list.filter(o => sm ? sm.test(ofStoryText(o)) > 0 : words.every(w => ofStoryText(o).includes(w))) : g.list})).filter(g => g.list.length);
       const n = groups.reduce((a, g) => a + g.list.length, 0);
       if (!n) continue;
@@ -16308,7 +16426,15 @@
     MD.loading = true;
     try { MD.data = await api('/api/modded-looks'); MD.failed = false; } catch { MD.failed = true; }
     MD.loading = false;
-    if (S.tab === 'wardrobe' && !quiet) wdRender(true);
+    if (S.tab !== 'wardrobe') return;
+    const ready = $('#of-ready');
+    if (ready && document.documentElement.dataset.design === 'zema') {
+      const s = slotOf(S.slot), c = s && ofChar(s.file, S.wd.who);
+      if (c && !c.problem && MD.data) {
+        ready.insertAdjacentHTML('afterend', ofModded(s, c));
+        if ($('#wd-stage .of-srow [data-w3d-host]')) w3dMount();
+      }
+    } else if (!quiet) wdRender(true);
   }
   const mdLooks = who => MD.data?.looks?.[who] || [];
   const mdName = (who, id) => oshPieceName(who, id) || ofGarmentName({id}) || `0x${id.toUpperCase()}`;
@@ -16425,11 +16551,18 @@
   // Adding picks the outfits listed first, as many as there are empty slots, and keeps any clears/replaces already chosen;
   // Clear picks drops that character's picks and replaces, and keeps the slots removed under Your outfit slots
   async function onOutfits(a, b) {
+    if (a === 'of-jump-add') {
+      const add = $('#of-ready [data-act="of-these"]');
+      add?.focus({preventScroll: true});
+      add?.scrollIntoView({block: 'center', behavior: 'instant'});
+      return;
+    }
     if (a === 'of-preview') {
       const id = b.dataset.id;
       if (!id) return;
       S.wd.ofOpen ||= {};
       S.wd.ofOpen[id] = !S.wd.ofOpen[id];
+      if (document.documentElement.dataset.design === 'zema' && ofToggleDrawer(b, id)) return;
       wdRender(true);
       $(`.of-pv-btn[data-id="${CSS.escape(id)}"]`)?.focus({preventScroll: true});
       return;
@@ -39956,7 +40089,12 @@
         const m = $('#wd-items'); if (m) m.innerHTML = wdList(s);
         return;
       }
-      if (a === 'wd-offilter') { W.ofFilter = b.dataset.filter || 'all'; wdRender(true); $(`[data-act="wd-offilter"][data-filter="${CSS.escape(W.ofFilter)}"]`)?.focus({preventScroll: true}); return; }
+      if (a === 'wd-offilter') {
+        W.ofFilter = b.dataset.filter || 'all';
+        if (!ofRefreshReady()) wdRender(true);
+        $(`[data-act="wd-offilter"][data-filter="${CSS.escape(W.ofFilter)}"]`)?.focus({preventScroll: true});
+        return;
+      }
       if (a === 'wd-more') {
         const afterPage = globalThis.SGZema?.beforeListPage?.(b);
         W.limit += WD_PAGE * 3; const m = $('#wd-items'); if (m) m.innerHTML = wdList(s);
@@ -41013,12 +41151,15 @@
       clearTimeout(S.ofSqT);
       S.ofSqT = setTimeout(() => {
         const s = slotOf(S.slot), m = $('#of-story-list'), c = s && ofChar(s.file, S.wd.who);
-        if (m && c && !c.problem) m.innerHTML = ofStoryBody(s, c);
-      }, 160);
+        if (!el.isConnected || !m || !c || c.problem) return;
+        m.innerHTML = ofStoryBody(s, c);
+        if (W3.host || m.querySelector('[data-w3d-host]')) w3dMount();
+      }, document.documentElement.dataset.design === 'zema' ? 65 : 160);
     }
     if (el.dataset.ofQ !== undefined) {
       S.wd.ofQ = el.value;
       clearTimeout(S.ofT);
+      if (ofRefreshReady()) return;
       S.ofT = setTimeout(() => {
         const s = slotOf(S.slot), pos = el.selectionStart;
         if (s) { wdRender(true); const n = $('[data-of-q]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
