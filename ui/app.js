@@ -2683,8 +2683,12 @@
       }
     }
     const active = document.activeElement;
-    // focus comes back to a log or a Show details only: a button's place may hold another button in the new drawing
+    // Only logs and summaries are stable by position. A live job action
+    // must keep its exact identity in this box through a progress update.
     const focused = active && (active.tagName === 'PRE' || active.tagName === 'SUMMARY') && box.contains(active) ? where(active) : null;
+    const action = document.documentElement?.dataset?.design === 'zema' && active?.tagName === 'BUTTON' &&
+      box.contains(active) && box.matches('[data-job], [data-stall]') &&
+      ['job-alerts', 'cancel', 'signin-cancel', 'line-skip'].includes(active.dataset.act) ? active.dataset.act : null;
     return () => {
       for (const [w, open] of opens) { const d = find(w); if (d && d.tagName === 'DETAILS' && own(d) && d.open !== open) d.open = open; }
       const follow = [];
@@ -2696,6 +2700,12 @@
       }
       if (follow.length && typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { for (const el of follow) el.scrollTop = el.scrollHeight; });
       if (focused && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected)) find(focused)?.focus?.({preventScroll: true});
+      if (action && document.activeElement === document.body) {
+        const same = box.querySelector(`button[data-act="${action}"]:enabled`);
+        same?.focus({preventScroll: true});
+        if (same && document.activeElement === same && action === 'job-alerts' && same.dataset.on !== active.dataset.on)
+          same.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      }
       if (picked) {
         const [w, a, f, before] = picked, el = find(w);
         if (el && textOf(el).startsWith(before)) {

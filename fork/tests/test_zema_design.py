@@ -282,6 +282,48 @@ assert.deepEqual(calls, ['title', 'start', 'tile', 'nearest']);
 """], check=True, timeout=15)
 
     @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_transfer_focus_follows_only_the_same_control(self):
+        source = (UI / 'zema-design.js').read_text(encoding='utf-8')
+        xbox = source[source.index('  function beforeXbox('):source.index('  function beforeSwitch(')]
+        app = (UI / 'app.js').read_text(encoding='utf-8')
+        logs = app[app.index('  function keepLogs('):].split('\n  }\n', 1)[0] + '\n  }'
+        subprocess.run(['node', '-e', xbox + logs + r"""
+const assert = require('node:assert/strict');
+const body = {}, main = {}, document = {body, activeElement: body, documentElement: {dataset: {design: 'zema'}}};
+const enabled = () => document.documentElement.dataset.design === 'zema';
+const control = (id, value) => ({id, value, focus() { document.activeElement = this; }, scrollIntoView() { this.seen = true; }});
+const screen = () => ({dataset: {sgxbScreen:'operations'}, contains: () => true});
+let page, next;
+const $ = (sel, node) => node === main ? page : sel === '#' + next.id ? next : null;
+for (const id of ['xbox-place-save', 'xbox-place-slot']) {
+  for (const change of ['same', 'disabled', 'value', 'screen', 'focus']) {
+    page = screen();
+    document.activeElement = control(id, '7');
+    const restore = beforeXbox();
+    page = screen();
+    if (change === 'screen') page.dataset.sgxbScreen = 'send';
+    next = control(id, change === 'value' ? '1' : '7');
+    next.disabled = change === 'disabled';
+    const current = document.activeElement = change === 'focus' ? {} : body;
+    restore();
+    assert.equal(document.activeElement, change === 'same' ? next : current);
+    assert.equal(!!next.seen, change === 'same');
+  }
+}
+const job = {matches: () => true, contains: () => true, querySelectorAll: () => [],
+  querySelector: s => s === 'button[data-act="job-alerts"]:enabled' ? next : null};
+for (const change of ['same', 'focus', 'removed', 'other', 'default']) {
+  document.documentElement.dataset.design = change === 'default' ? 'default' : 'zema';
+  document.activeElement = {tagName: 'BUTTON', dataset: {act: change === 'other' ? 'unrelated' : 'job-alerts', on: '1'}};
+  const restore = keepLogs(job);
+  next = change === 'removed' ? null : {...control('', ''), dataset: {on:'0'}};
+  const current = document.activeElement = change === 'focus' ? {} : body;
+  restore();
+  assert.equal(document.activeElement, change === 'same' ? next : current);
+}
+"""], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
     def test_save_action_follows_its_file_without_stealing_later_focus(self):
         source = (UI / 'app.js').read_text(encoding='utf-8')
         helper = source[source.index('  function saveReturn('):source.index('  async function removeSave(')]

@@ -259,6 +259,62 @@
   }
 }
 
+/* Connecting and sending use the same anchored steps as the file picker.
+   Leave warning, failure and completion colours to the status component. */
+:root[data-z-outer] #main .sgxb-place select {
+  min-height: max(44px, 2.65rem); min-width: 0; max-width: 100%; scroll-margin-block: .5rem;
+}
+:root[data-z-outer] #main .st3-body {
+  & :is(.st3-screen, .signin-code, .st3-menu li > span, .st3-pick li, .bar, .opt-row) { border-radius: 0; }
+  & .signin-code > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  & .qr-box .qr { max-width: 100%; height: auto; aspect-ratio: 1; }
+  & .job:not(.err) .stage {
+    font: 690 1.4rem/1.16 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase; letter-spacing: .012em;
+  }
+  & .pl-job .stages.pl-pipe li { font-size: clamp(.95rem, 1.03vw, 1.1rem); }
+  & .opt-row { min-height: 44px; align-items: center; }
+  /* Keep the same target under a second tap when the description appears. */
+  & .job-alerts { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  & .job-alerts button.link[data-act=job-alerts] {
+    grid-row: 1; width: min(100%, 22rem);
+    @media (max-width: 25em) { min-height: max(44px, 3.55rem); }
+  }
+  & button.link:is([data-act=job-alerts], [data-act=cancel], [data-act=signin-cancel], [data-act=line-skip]) {
+    display: inline-flex; align-items: center; justify-content: center; max-width: 100%; min-width: 0;
+    min-height: max(44px, 2.65rem); padding: .46rem .8rem; border: 1px solid var(--z-line); border-radius: 0;
+    background: var(--z-rail-bg); color: var(--sg-text-1); text-decoration: none; text-align: center;
+    font: 680 1.05rem/1.2 var(--sg-font-display); font-stretch: 68%; text-transform: uppercase;
+    white-space: normal; overflow-wrap: anywhere; scroll-margin-block: .5rem;
+    &:enabled:is(:hover, :focus-visible) { background: var(--z-selected); color: var(--z-ink); }
+  }
+  @media (min-width: 70em) {
+    & .signin-code:has(.qr-box) {
+      grid-template-columns: minmax(0, 1fr) 10rem; column-gap: 1.5rem;
+      & > :not(.qr-box) { grid-column: 1; }
+      & .qr-box { grid-column: 2; grid-row: 1 / 5; align-self: center; }
+    }
+  }
+}
+:root[data-z-outer] #main :is(.st3-head, .st3-body) :is(.link.help-link, .send-musts .musts-why) {
+  min-height: 44px; max-width: 100%; overflow-wrap: anywhere; white-space: normal; text-align: start;
+  &::after { content: none; }
+}
+:root[data-z-outer]:not([data-cv], [data-palette], [data-theme=light]) #main .st3-body {
+  & .pl-job { --pp-run: var(--sg-text-accent); }
+  & .pl-b-running { background: color-mix(in srgb, var(--sg-text-accent) 15%, transparent); }
+  & .job:not(.ok,.err) .bar span { background: var(--sg-text-accent); }
+  & .st3-steps > .how > li::before {
+    background: var(--z-rail-bg); border: 0; border-top: 2px solid var(--sg-text-accent); border-radius: 0;
+    color: var(--sg-text-1); font-variant-numeric: tabular-nums;
+  }
+  & .opt-row input { accent-color: var(--sg-text-accent); margin: 0; }
+  & :is(.st3-menu li.is-target > span, .st3-pick li, .opt-row:has(input:checked)) {
+    background: var(--z-selected); border-color: transparent; color: var(--z-ink);
+    & :is(.st3-pick-tag, .icon, .opt-text > span, .opt-text small) { color: inherit; }
+    & input { accent-color: var(--z-ink); }
+  }
+}
+
 /* This save keeps the overview grid, original section list, selection semantics and disclosure buttons. */
 :root[data-design=zema] #main .save-head { padding: 1.1rem; background: var(--sg-surface-1); border-inline-start: .25rem solid var(--sg-text-accent); }
 :root[data-design=zema] .z-foot .z-menu[aria-expanded=true] { padding-inline: .35rem; margin-inline: -.35rem; background: var(--z-selected); color: var(--z-ink); }

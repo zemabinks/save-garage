@@ -1710,6 +1710,16 @@
     if (!old || (field !== body && !old.contains(field))) return;
     return () => {
       if (old.isConnected || document.activeElement !== body) return;
+      if (field.id === 'xbox-place-save' || field.id === 'xbox-place-slot') {
+        const page = $('[data-sgxb-screen]', main);
+        if (page?.dataset.sgxbScreen !== old.dataset.sgxbScreen) return;
+        const choice = $('#' + field.id, page);
+        if (choice && !choice.disabled && choice.value === field.value) {
+          choice.focus({preventScroll: true});
+          choice.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+        }
+        return;
+      }
       const kept = field.dataset.xboxKept;
       if (kept) {
         const input = all('[data-xbox-kept]', main).find(b => b.dataset.xboxKept === kept && b.value === field.value);
