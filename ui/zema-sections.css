@@ -1639,6 +1639,27 @@
       background: linear-gradient(140deg, #5f4466, #352940 58%, #241e31);
     }
     & .w3e-img.is-ic { color: #e4d7e8; }
+    /* Keep camera views in reading order and both turn buttons together.
+       A narrow desktop column can be shorter than a phone in landscape. */
+    & .w3e-view { container: z-camera / inline-size; }
+    & .w3e-view:not(.is-idle, .is-flat) .w3e-cams {
+      display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem;
+      & button {
+        min-width: 0; min-height: 2.85rem; border-radius: 0; padding: .3rem .1rem;
+        overflow-wrap: anywhere; font-size: .79rem; line-height: 1.15;
+      }
+      & button.is-turn { font-size: 1.25rem; }
+      & button:is(:hover, :focus-visible) { background: var(--z-selected); color: var(--z-ink); }
+      @container z-camera (max-width: 28rem) {
+        position: static; padding: .45rem; grid-template-columns: repeat(10, minmax(0, 1fr));
+        & button { grid-column: span 2; }
+        & button.is-turn { grid-column: span 5; }
+      }
+      @container z-camera (max-width: 18rem) {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        & button:nth-child(n+4) { grid-column: span 3; }
+      }
+    }
     & .w3e-view.is-flat:has(.w3e-flat-empty) {
       min-height: 0; border: 0; background: linear-gradient(110deg, #6d3f61a3, #31223955);
       & .w3e-flat-empty {
@@ -1678,7 +1699,22 @@
       border-radius: 0; background: var(--z-panel); padding: .8rem;
     }
     & .wd3-problem-acts .btn { max-width: 100%; white-space: normal; }
-    & .w3e-tnm { font-size: .92rem; line-height: 1.32; }
+    & .w3e-picker-body { scroll-padding-block: 3.35rem .65rem; }
+    & .w3e-tiles {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.6rem), 1fr)); gap: 1rem .7rem;
+    }
+    & .w3e-tiles:not(.is-skel) .w3e-tile {
+      grid-template-columns: minmax(0, 1fr);
+      & .w3e-tnm {
+        margin-top: -.3rem; padding: .35rem .45rem; color: var(--sg-text-1);
+        background: var(--z-panel); overflow-wrap: anywhere;
+        font: 660 1.12rem/1.16 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase;
+      }
+      &:is(.is-worn, :focus-within) .w3e-tnm { color: var(--z-ink); background: var(--z-selected); }
+      & :is(.gg3-cur, .w3e-tsub) { font-size: .86rem; line-height: 1.3; }
+      & .gg3-words { max-width: 100%; }
+      & .gg3-word { font-size: .79rem; border: 0; border-radius: 0; line-height: 1.3; overflow-wrap: anywhere; }
+    }
     & .w3e-search { border-radius: 0; }
     & .w3e-cats { grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.25rem), 1fr)); gap: .28rem; }
     & .w3e-catb {
@@ -1715,12 +1751,6 @@
       & .w3e-picker:not(.is-open) { bottom: calc(var(--z-footer) + var(--z-pending)); }
       & .w3e-picker.is-open { max-height: 100dvh; grid-template-rows: auto minmax(0, 1fr); }
       & .w3e-picker.is-open .w3e-picker-body { height: min(78dvh, 100dvh - 4.5rem); max-height: 100%; }
-      /* Keep the handle accessible above backup actions and below the result. */
-      & .w3e-picker.is-open:has(.w3e-favbk[open]) {
-        max-height: calc(100dvh - 5.75rem - env(safe-area-inset-top, 0px));
-        padding-bottom: max(.5rem, env(safe-area-inset-bottom, 0px));
-        & .w3e-picker-body { scroll-padding-bottom: .5rem; }
-      }
     }
   }
   @media (pointer: coarse) {
@@ -1730,6 +1760,11 @@
     }
   }
   @media (max-width: 760px) {
+    /* Keep the handle accessible above backup actions and below the result. */
+    &:has(.w3e-favbk[open], #toast.show:not(.pb-toast)) #wd-stage[aria-labelledby=wd-tab-editor] .w3e-picker.is-open {
+      max-height: calc(100dvh - 5.75rem - env(safe-area-inset-top, 0px));
+      padding-bottom: max(.5rem, env(safe-area-inset-bottom, 0px));
+    }
     &:has(#wd-stage[aria-labelledby=wd-tab-editor] .w3e-picker:not(.is-open)) {
       scroll-padding-block-end: calc(var(--z-footer) + var(--z-pending) + 4.5rem);
       & #panel { padding-block-end: 4.5rem; }

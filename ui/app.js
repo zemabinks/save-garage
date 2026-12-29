@@ -8608,7 +8608,7 @@
   document.addEventListener('error', e => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement) || !img.isConnected) return;
-    if (img.classList.contains('gg3-img')) gg3Fallback(img);
+    if (img.classList.contains('gg3-img') && img.closest('.gg3-wtile')) gg3Fallback(img);
     else if (img.matches('.sh-media > img')) img.outerHTML = ic('scissors');
     else if (img.matches('.mc-ntile > img')) img.outerHTML = `<span class="mc-nnone">${ic('scissors')}</span>`;
     else if (img.dataset.wdThumb) {
@@ -8640,13 +8640,18 @@
   for (const ev of ['pointerover', 'focusin']) document.addEventListener(ev, e => {
     const sw = e.target?.closest?.('[data-gg3-pic]');
     if (!sw) return;
-    const tile = sw.closest('[data-gg3]'), img = tile?.querySelector('img.gg3-img'), cur = tile?.querySelector('.gg3-cur');
+    const tile = sw.closest('[data-gg3]'), cur = tile?.querySelector('.gg3-cur');
     if (tile?.dataset.gg3Who) {
       if (ev === 'pointerover' && tile.querySelector('.gg3-acts:focus-within')) return;
       gg3Preview(tile, sw);
     } else {
-      const want = tb3Src(sw.dataset.gg3Pic);   // its zoomed copy once there is one (tb3)
-      if (img && want && img.getAttribute('src') !== want) { delete img.dataset.tb3; img.classList.remove('tb3-zoom'); img.src = want; }
+      // The Classic editor can have a mix of photos and icons within one family.
+      // Replace only the picture. A late crop or error belongs to the old colour.
+      const pic = tile?.querySelector('.w3e-tpic .gg3-img'), who = tile?.closest('#w3e-picker')?.dataset.keep;
+      const want = tb3Src(sw.dataset.gg3Pic);
+      if (pic && who && sw.dataset.id && pic.getAttribute('src') !== (want || null)) {
+        pic.outerHTML = w3ePic(who, sw.dataset.id, 'w3e-img gg3-img');
+      }
     }
     if (cur && sw.dataset.gg3Name !== undefined && cur.textContent !== sw.dataset.gg3Name) cur.textContent = sw.dataset.gg3Name;
   });
@@ -9256,14 +9261,21 @@
     if (a === 'w3e-favbk') {
       // The delegated click handler has already cancelled the native toggle.
       const fold = b.closest('details');
-      if (fold) W3E.favBk = fold.open = !fold.open;
+      if (fold) {
+        W3E.favBk = fold.open = !fold.open;
+        if (document.documentElement.dataset.design === 'zema') {
+          b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+        }
+      }
       return;
     }
     if (a === 'w3e-fav') {
       const id = b.dataset.id, on = F.toggle(L, id, who);
       if (on === null) { toast(T('This browser has no room left for more favourites.'), 'error'); return; }
       w3eRefreshPicker();
-      ($(`.w3e-picker [data-act="w3e-fav"][data-id="${CSS.escape(id)}"]`) || $('.w3e-picker [data-act="w3e-favs"]'))?.focus({preventScroll: true});
+      const heart = $(`.w3e-picker [data-act="w3e-fav"][data-id="${CSS.escape(id)}"]`);
+      // Removing the final favourite can move focus back above the sticky search field.
+      (heart || $('.w3e-picker [data-act="w3e-favs"]'))?.focus({preventScroll: !!heart});
       return;
     }
     if (a === 'w3e-fav-file') {

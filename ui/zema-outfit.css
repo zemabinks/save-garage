@@ -1,9 +1,9 @@
 /* Save Garage fork · Zema Design. GPL v3 with the additional terms in NOTICE.
    The same three independently mounted Wardrobe regions share one stage.
    No duplicate editor, camera, canvas, drag targets or draft. */
-/* Put backup results above the work area. Both editors place the import
-   field and its button at the bottom of the open favourites panel. */
-:root[data-design=zema]:has(.wdx-lk-backup[open], .w3e-favbk[open]) #toast:not(.pb-toast) {
+/* Errors stay until dismissed. Keep them clear of the lower controls even
+   after the user folds the Classic backup form or closes the clothes sheet. */
+:root[data-design=zema]:has(.wdx-lk-backup[open], #w3e-picker) #toast:not(.pb-toast) {
   top: calc(env(safe-area-inset-top, 0px) + .75rem); bottom: auto;
   max-height: 36dvh; overflow-y: auto;
 }

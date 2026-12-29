@@ -133,7 +133,30 @@ async function checkClassic(page) {
   assert(await editor.evaluate(el => el.isConnected));
   await editor.dispose();
   await field.dispose();
-  await page.locator('[data-act=w3e-sheet][aria-expanded=true]').press('Enter');
+  // An import error stays until closed. It must leave the backup controls,
+  // empty filter and the closed sheet handle reachable in a short window.
+  await page.setViewportSize({width: 520, height: 488});
+  const hearts = page.locator('.w3e-fav');
+  const favourites = page.locator('.w3e-favb');
+  await hearts.first().press('Enter');
+  await favourites.press('Enter');
+  const backup = page.locator('.w3e-favbk summary');
+  await backup.press('Enter');
+  await page.locator('[data-w3e=favtext]').fill('invalid favourites');
+  await page.locator('[data-act=w3e-fav-import]').press('Enter');
+  const alert = page.locator('#toast.show[role=alert]');
+  await alert.waitFor();
+  await backup.press('Enter');
+  assert(await inView(backup));
+  await hearts.first().press('Enter');
+  await page.waitForSelector('.w3e-picker .w3e-empty:visible');
+  assert(await inView(favourites));
+  await favourites.press('Enter');
+  const sheet = page.locator('[data-act=w3e-sheet]');
+  await sheet.press('Enter');
+  assert.equal(await sheet.getAttribute('aria-expanded'), 'false');
+  assert(await inView(sheet));
+  await alert.locator('[data-act=pb-close]').click();
   if (!enabled) await toggle.press('Space');
   await page.locator('#z-wd-tab-clothing').press('Enter');
   await page.setViewportSize(size);
