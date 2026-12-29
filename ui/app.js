@@ -22761,10 +22761,10 @@
       return `<button type="button" class="st-row${tg.length ? ' st-row-2' : ''}${info.changed(sl) ? ' is-changed' : ''}" data-act="st-open" data-slot="${esc(sl.slot)}">
         <span class="st-row-n">${tg.length ? `<span class="st-row-t">${esc(stSlotText(sl, car.model))}</span><span class="st-row-tags">${esc(tg.join(' · '))}</span>` : esc(stSlotText(sl, car.model))}</span>
         <span class="st-row-v" data-no-i18n>${esc(info.name(sl, info.cur(sl)))}</span>${ic('chevron-right')}</button>`; };
-    // the lists the game gives no name (Unnamed list 1c85a733 ...): folded under one row, open while one of them is changed
-    const unnamed = sl => sl.extra && (sl.hash || !sl.label);
+    // Fold only genuinely unidentified lists. A numeric slot may have a good label.
     const rows = (sls, groupNew = false) => {
-      const named = sls.filter(sl => !unnamed(sl)), un = sls.filter(unnamed);
+      const named = [], un = [];
+      for (const sl of sls) (sl.extra && !stExtraTitle(sl, car.model) ? un : named).push(sl);
       if (un.length < 3) return sls.map(sl => row(sl, groupNew)).join('');
       const open = ST.fold || un.some(sl => info.changed(sl));
       return named.map(sl => row(sl, groupNew)).join('') + `<button type="button" class="st-fold" data-act="st-fold" aria-expanded="${open}">${ic('chevron-right')}<span>${esc(T('Lists with no name'))}</span><span class="st-only">${nf.format(un.length)} · ${esc(T(chOk ? 'Experimental' : 'Shown only'))}</span></button>${open ? un.map(sl => row(sl)).join('') : ''}`;
@@ -23631,12 +23631,123 @@
     }
     return lists;
   }
-  // a slot's name on the page: the Mod shop's, the studio's, else (a list the game's data doesn't name) its number
+  // a slot's name on the page is presentation only. These short descriptions
+  // are for the existing Studio slot IDs, including Try it on without a
+  // library. Keep them out of grouping, option matching and write decisions.
+  const ST_LIST_TITLES = {
+    // garagepolicekit.LIGHTS_SLOT and SIREN_SLOT also appear as factory lists.
+    '2964c66a': 'Police light pattern', '6bb95519': 'Siren sound',
+    interior_shifter_head: 'Gear knob',
+    // Graphics and trim
+    '1c85a733': 'Full Body Graffiti', '46268fee': 'Body livery', '080c1e2a': 'Sponsor and business graphics',
+    'f665aa7a': 'Body stickers', '0151fe4d': 'Body panel stickers', '086fab61': 'Decals and overlays',
+    '574ac2cd': 'Rear windscreen stickers', 'ae6293fd': 'Front windscreen stickers', 'b341236f': 'Side window stickers',
+    'e9e16d84': 'Rear bumper stickers', '511b683b': 'Front bumper stickers', '97b2584c': 'Spoiler stickers',
+    '12b3c14c': 'Wheel rim stickers', '1ace9851': 'Left headrest stickers', 'b93c5532': 'Right headrest stickers',
+    'd3eb6f9d': 'Left harness stickers', 'e176c1c8': 'Left seatback stickers', '6ae72f96': 'Sunstrip',
+    '166ca9ca': 'Tailgate wraps', '573f2ff0': 'Truck graphics', '1a98695d': 'Watercraft markings',
+    '07be9004': 'Manufacturer emblems', 'ddb76582': 'Manufacturer wordmarks', '2b768e01': 'Model and trim badges',
+    'a8729566': 'Eye and stripe graphics', '578de5e6': 'Sign colour override', 'd2d6addc': 'Manufacturer trim presets',
+    // Interior
+    'ac89920d': 'Interior props', '4acff0eb': 'Interior seat props', 'fc3062ec': 'Interior door props',
+    '90bb6343': 'Interior configuration', '3957be3f': 'Full interior layout', '41842dc9': 'Interior extras',
+    '52572aad': 'Seat configuration', '752c1a7b': 'Gear lever', '3140aebb': 'Outer seat finish',
+    '36cedde9': 'Seat centre finish', '59682587': 'Inner seat finish', '5d32dcec': 'Seatback finish',
+    '41d16c7e': 'Main inlay finish', 'd0a80a29': 'Secondary inlay finish', 'd489479d': 'Seat belt finish',
+    '10d5fcf9': 'Roof lining finish', '85bcbeed': 'Steering wheel centre finish', '9e63d3eb': 'Centre armrest finish',
+    'a00e9bb6': 'Primary fabric colour', '32a87bf6': 'Secondary fabric colour', '7eb78bc5': 'Tertiary fabric colour',
+    '3ff7d4b1': 'Fourth fabric colour', '4b9516fd': 'Primary fabric', '5c667635': 'Secondary fabric',
+    'fad87ee4': 'Tertiary fabric', '7e462aec': 'Interior colour scheme',
+    // Paint channels and panel finishes
+    '1b060a0c': 'Manufacturer paint finish', '45080836': 'Manufacturer colours',
+    '6111a819': 'Primary colour', '0ee0d415': 'Secondary colour', 'af7c31ec': 'Tertiary colour',
+    'fdb508cb': 'Primary paint · base colour', '96853611': 'Secondary paint · base colour',
+    '5a3d8325': 'Tertiary paint · base colour', 'ace68306': 'Primary paint · reflected highlight',
+    '7f520968': 'Secondary paint · reflected highlight', '05271c29': 'Tertiary paint · reflected highlight',
+    'c22b0bd3': 'Primary paint · finish', '1fd596cb': 'Secondary paint · finish', 'dd9e4400': 'Tertiary paint · finish',
+    '6791dbb5': 'Paint 4 · finish', 'fd5446d9': 'Paint 5 · finish', '4240f27e': 'Replacement colour 1',
+    'd9e0e552': 'Replacement colour 1 finish', '71101f81': 'Accent 1 finish', '58236da8': 'Accent 2 finish',
+    '228a800e': 'Second badge finish', '341c88ca': 'Badge finish', '77eb1976': 'Windscreen wiper finish',
+    '9e0b14c2': 'Headlight cover finish', '35c7e31d': 'Door handle finish', 'df2c750a': 'Fuel cap finish',
+    '433cc704': 'Spoiler strut finish', '5f0df297': 'Roll cage finish', 'b19d1d1c': 'Roll cage padding finish',
+    '58ebcb76': 'Chassis frame finish', '6f176fac': 'Second frame finish', '610a5726': 'Underbody finish',
+    '8be1dc83': 'Engine cover finish', '924525b6': 'Cylinder head cover finish', '656609aa': 'Air filter housing finish',
+    '562e47cd': 'Fuel tank finish', 'ed820980': 'Muffler finish', 'a111027a': 'Exhaust finish package',
+    'f7ba2819': 'Engine brightwork', 'fde34ad2': 'Bodywork wear', 'b4db8520': 'Wear presets',
+    // Glass, lights and equipment
+    '84fc20a8': 'Window tints', '8148c386': 'Tint layouts', '8fa5bfc6': 'Window tint presets',
+    '1466f110': 'Front windscreen tint', '312aab15': 'Rear side window tint', '40c38113': 'Rear windscreen tint',
+    '75139cd6': 'Front side window tint', 'a008b82c': 'Glass transmission · channel A',
+    '8eca95b0': 'Glass transmission · channel B', 'a6c3459d': 'Glass transmission · channel C',
+    '63c2f84c': 'Daytime running lights', 'dba01671': 'Headlight bulbs', '05eea80a': 'Hood light bars',
+    'f3b1d1ab': 'Interior accent lights', 'b2b56355': 'Exterior accent lights', '3dafd9ee': 'Hidden lights',
+    '3b15e7e2': 'Roof bar siren 1', 'f1ea1f74': 'Exterior sirens 2', 'ac70878e': 'Warning lights',
+    '08c08bc7': 'Spotlight', '8a28644c': 'Spotlight arm', '3932473b': 'Plate reader',
+    'd0fabda3': 'Front indicator tint', 'd3e631b2': 'Rear indicator tint',
+    // Wheels, suspension and handling
+    'e3bfb1ac': 'Rim colour schemes', '9377c44b': 'Wheel layout', '90c4ff07': 'Tyre presets',
+    '113e14bb': 'Rear tyre packages', '2c29ea96': 'Tire wear state', '17937b6a': 'Tyre sidewalls',
+    '892f1b11': 'Tyre tread', '7280f71f': 'Brake caliper and disc sets', '69916bd7': 'Wheel paint finish',
+    '8ac08784': 'Rim 1 colour', 'b4e0aa5f': 'Rim 1 paint type', '4fdcec19': 'Rim 1 reflected highlight',
+    '9b0df510': 'Rim 1 carbon type', '3db98196': 'Rear rim offset', '8b99c9bc': 'Suspension spacing',
+    'e2cc7268': 'Front suspension spacing', '79259ac6': 'Rear suspension spacing', 'a4a1d57e': 'Spring finish',
+    'e114e59a': 'Swingarm finish', '73ceb82f': 'Damper finish', '20df7f59': 'Second damper finish',
+    '287b46b3': 'Wishbone finish', '2ae1e728': 'Strut brace finish', '866be5da': 'Strut brace mount finish',
+    'd76a707f': 'Shock reservoir finish', 'f49f3c7d': 'Axle finish', 'a4ad2aca': 'Steering speed',
+    '473253ea': 'Drive bias', 'fb653f49': 'Engine configuration', '9c0e774c': 'Performance weight adjustment',
+    '235e97c9': 'Torque and weight reduction', '3850b474': 'Torque and weight reduction',
+    // Bodywork, bikes, trucks, boats and working vehicles
+    '232d2b5f': 'Exterior props', '11e06ead': 'Drag parachute', '2012e970': 'Wheelie bar',
+    '6e5e9918': 'Roof extras', '5ea03f6e': 'Soft top material', '050257b2': 'Rear bumper accessories',
+    '983ba8fd': 'Rear accessories', 'c56221ac': 'Trunk lip spoiler', '55d7632d': 'Wind deflectors',
+    '11480fe5': 'Sump guards', '4e618bce': 'Nerf guards', 'b9c3d96f': 'Skid plates', '428c78d4': 'Front push bar',
+    '63e56ddf': 'Factory bodywork layout', '76694229': 'Body armour', '7bd41e6f': 'Sissy bar',
+    '794fffd3': 'Front aero cover', '9e5f49f1': 'Rear aero cover', '053b12e3': 'Handlebar grip finish',
+    'cb17b540': 'Handlebar pad finish', '33dbdd21': 'Handlebar lever finish', '1fa08033': 'Fork and handlebar finish',
+    '2618a3d2': 'Rear wheel guard finish', '7845c833': 'Front wheel guard finish', '5c752a1d': 'Seat post finish',
+    'cff57158': 'Lower fork finish', '5a6d7716': 'Factory truck bed layout', '626a2997': 'Truck bed extras',
+    'a90bda68': 'Truck bed lights 2', '874c9bc2': 'Truck bed tarp', '785eda9f': 'Truck bed floor',
+    '4db8d124': 'Truck bed curtain', 'db53d7ff': 'Truck bed piping', 'f301bb67': 'Bed rails',
+    'e8ea14fc': 'Stake sides', 'a8c0c98e': 'Sleeper cab', '74ad8e42': 'Mud flaps', 'd450d996': 'Cargo container',
+    'dcca0177': 'Boat radar', 'be7e6e4d': 'Boat motors', 'c3d5de34': 'Rope colour', '6aa21b5a': 'Deck',
+    '5dcf79c3': 'Digger arm', 'd57f5359': 'Hydraulic lines', '00c20479': 'Digger boom',
+    '70e9b2a7': 'Digger bucket', '795a553b': 'Digger claw', '6da00764': 'Winch', '6c83dbdb': 'Loader crane',
+    'b99a4692': 'Machine body', '9a9019bc': 'Weapon mount', 'ae14c0c5': 'Side gun mounts', 'c057654a': 'Side mounts',
+    '59635323': 'Helicopter rotor', 'e91087d1': 'Nose pod',
+    // Configuration groups, not claims about what an edit will do
+    '14be37bc': 'Vehicle tags', '830f093e': 'Vehicle property tag', '8c570222': 'Tracker',
+    '57f3c1f7': 'Vehicle identification presets', '3be4d2cc': 'Rental vehicle options', 'b8ed7590': 'Security level',
+    '22bfc010': 'Linked component requirements', 'dc1cc282': 'Vehicle component settings',
+    '04060f02': 'Vehicle configuration group', '078f7b8f': 'Unidentified vehicle records',
+    'e2d1fcb7': 'Supplementary vehicle configuration'
+  };
+  const stHasListTitle = t => typeof t === 'string' && !!t.trim() &&
+    !/^(?:(?:unnamed|unknown) (?:list|parts|slot|category)(?:\s+|$))?(?:(?:0x|#)?[0-9a-f]{8})?$/i.test(t.trim());
+  // A loaded library may have a better, model-specific name. Don't consult
+  // a donor, a previous selection or the inspection screen, or start a read.
+  function stExtraTitle(sl, model) {
+    if (stHasListTitle(sl.label)) return sl.label;
+    if (model && /^[0-9a-f]{8}$/.test(sl.slot) && typeof MMHQ !== 'undefined' && MMHQ.state === 'ok' &&
+        MMHQ.cars[model] && mmHqOn()) {
+      const d = MMHQ.data[MMHQ.cars[model]], id = parseInt(sl.slot, 16);
+      const c = d?.opts?.categories?.find(c => (c.id >>> 0) === id);
+      if (c) {
+        const name = stChTxt(c.label, id, null, model, d.parts?.categoryNames?.[id]);
+        if (stHasListTitle(name)) return name;
+      }
+    }
+    return Object.hasOwn(ST_LIST_TITLES, sl.slot) ? ST_LIST_TITLES[sl.slot] : '';
+  }
   const stSlotText = (sl, model) => {
     if (sl.slot === 'respray_ext_bonnet') return T(stLidName(model, true) + ' finish');
     if (sl.slot === 'respray_ext_boot') return T(stLidName(model, false) + ' finish');
     if (sl.slot === 'respray_ext_wings') return T('Front fender finish');
-    return sl.extra && (sl.hash || !sl.label) ? `${T('Unnamed list')} ${sl.slot}` : T(geSlotLabel(sl));
+    if (sl.slot === 'respray_wheel_brake_caliper' && sl.label === 'Brake calipers') {
+      return T('Brake calipers') + ' · ' + T('Finish');
+    }
+    if (!sl.extra) return T(geSlotLabel(sl));
+    const label = stExtraTitle(sl, model);
+    return label ? T(label) : `${T('Unnamed list')} ${sl.slot}`;
   };
   // HANDLING IN PLAIN NAMES: the model's own handling record (the studio data's h), each value with a bar for where it
   // sits among every car's. Shown only: a save keeps no handling of its own
@@ -23932,7 +24043,7 @@
     }
     const dc = sd.cars[from];
     if (!dc) return `${back('st-mg-from', stCarName(X, from))}<div class="st-list"><p class="st-note">${esc(T('Its parts couldn’t be read. Pick another car.'))}</p></div>`;
-    const nameOf = sl => stSlotText({slot: sl, label: ST_SLOT_NAMES[sl] || GE_SLOT[sl] || '', extra: true, hash: /^[0-9a-f]{8}$/.test(sl)});
+    const nameOf = sl => stSlotText({slot: sl, label: ST_SLOT_NAMES[sl] || GE_SLOT[sl] || '', extra: true}, from);
     const onW = new Set(stMgMine(s, car).map(([, m]) => m.part || m.put[0]));
     const no3d = new Set(dc.n || []), fac = new Set(Object.values(G[from]?.configs || {}).flatMap(c => c.parts || []));
     if (ST.mgCat && dc.o[ST.mgCat]) {
@@ -25799,9 +25910,41 @@
     if (category === 0xb19577af && name === 'Bonnet Respray') return translate('Hood material');
     return name.replace(/Res(?:erv|ov)ior/, 'Reservoir').replace('Pullies', 'Pulleys');
   }
-  // Some local libraries repeat interior labels for two separate wear
-  // categories. Keep other categories and any custom descriptions intact.
-  const stChTxt = (t, category, word, model) => {
+  // Only rename the specific old title on its own category. Some
+  // libraries reuse one title for different lists. Numbered sets tell
+  // them apart without guessing at placement or at the affected axle.
+  const ST_SHARED_TITLES = {
+    0x4fdcec19: ['Wheel Rim 1 Paint Type', 'Rim 1 reflected highlight'],
+    0x46268fee: ['Livery', 'Body livery'],
+    0x8a2d1486: ['Wheel Center Detail', 'Wheel centre detail 1'],
+    0xf8451dd4: ['Wheel Center Detail', 'Wheel centre detail 2'],
+    0xa4a1d57e: ['Suspension Coil/Spring Respray', 'Spring finish 1'],
+    0x56e673e1: ['Suspension Coil/Spring Respray', 'Spring finish 2'],
+    0x9ff02482: ['UNIFIER FOR SIDEWALL HEIGHTS', 'Rear rim scale'],
+    0xfd903eb7: ['UNIFIER FOR SIDEWALL HEIGHTS', 'Rim scale'],
+    0x142f3ecc: ['UNIFIER FOR SIDEWALL HEIGHTS', 'Front rim scale'],
+    0x12e67559: ['REAR WINDSCREEN HEIGHT STICKER CONTROL', 'Rear windscreen sticker height 1'],
+    0x24976c6b: ['REAR WINDSCREEN HEIGHT STICKER CONTROL', 'Rear windscreen sticker height 2'],
+    0x90f3c780: ['REAR WINDSCREEN HEIGHT STICKER CONTROL', 'Rear windscreen sticker height 3'],
+    0x9128a436: ['REAR WINDSCREEN HEIGHT STICKER CONTROL', 'Rear windscreen sticker height 4'],
+    0x9d8534a4: ['REAR WINDSCREEN HEIGHT STICKER CONTROL', 'Rear windscreen sticker height 5'],
+    0x57f3c1f7: ['Used for idenfiticaition features', 'Vehicle identification presets'],
+    0x3140aebb: ['Interior Seat Outter Respray', 'Outer seat finish'],
+    0x228a800e: ['Badge2 Respray', 'Badge 2 Respray'],
+    0x20df7f59: ['Suspension Damper2 Respray', 'Suspension Damper 2 Respray'],
+    0x6f176fac: ['Chassis Frame2 Respray', 'Chassis Frame 2 Respray']
+  };
+  const stChTxt = (t, category, word, model, alternate) => {
+    // Older libraries can name a whole category only in the parts table.
+    // The part words themselves must never inherit their category's name.
+    if (word == null && category != null) {
+      const old = ST_SHARED_TITLES[category];
+      if (old && t === old[0]) t = old[1];
+      else if (typeof stHasListTitle === 'function' && !stHasListTitle(t)) {
+        const slot = (category >>> 0).toString(16).padStart(8, '0');
+        t = stHasListTitle(alternate) ? alternate : ST_LIST_TITLES[slot] || t;
+      }
+    }
     const name = stCarbonNameHq(String(t || '').replace(/Â·/g, '·').replace(/Â/g, ''));
     if (/^Interior wear state [1-5]$/.test(name)) {
       if (category === 0x2c29ea96) return name.replace('Interior', 'Tire');
@@ -25877,9 +26020,9 @@
         continue;
       }
       // a hidden list counts as changed only by a pick made here: what the save holds in it is the car as the game made it
-      if (hid) { cats.push({id, c, hid: true, label: stChTxt(c.label, id, null, car.model) || `${T('Unnamed list')} ${id.toString(16).padStart(8, '0')}`, group: ST_HID, sec: 'more', cur, was, fac: was,
+      if (hid) { cats.push({id, c, hid: true, label: stChTxt(c.label, id, null, car.model, d.parts.categoryNames?.[id]) || `${T('Unnamed list')} ${id.toString(16).padStart(8, '0')}`, group: ST_HID, sec: 'more', cur, was, fac: was,
         slot: null, draws: stChDraws(d, id), changed: cur !== was, mod: cur !== was, opts: c.options.map(o => o >>> 0), name: w => (w == null ? T('None') : nameOf(c, w)), raw: w => String(labels[String(w)] || ''), sw: w => sw[String(w)] || null}); continue; }
-      cats.push({id, c, label: stChTxt(c.label, id, null, car.model), group: c.group, sec: stChSec(c.group), cur, was, fac: fac[String(id)] != null ? Number(fac[String(id)]) >>> 0 : null,
+      cats.push({id, c, label: stChTxt(c.label, id, null, car.model, d.parts.categoryNames?.[id]), group: c.group, sec: stChSec(c.group), cur, was, fac: fac[String(id)] != null ? Number(fac[String(id)]) >>> 0 : null,
         slot: slotOfCat.get(id) || null, draws: stChDraws(d, id), changed: cur !== was, mod: cur !== (fac[String(id)] != null ? Number(fac[String(id)]) >>> 0 : null), opts: c.options.map(o => o >>> 0), name: w => nameOf(c, w), raw: w => String(labels[String(w)] || ''), sw: w => sw[String(w)] || null});
     }
     return {a, d, cats, words, prints, configured};
@@ -26591,7 +26734,18 @@
     const open = ST.slot && info.slots.find(x => x.slot === ST.slot);
     const chOpen = CH && ST.ch ? CH.cats.find(x => x.id === ST.ch) : null;
     const dot = h => h ? `<span class="st-swd" style="--sw:#${mmHex(h)}"></span>` : '';
+    // Keep the full label where the row has moved out of its native
+    // group. In More the original section does not supply that context.
+    const routed = x => {
+      const sl = covered.get(x.id)?.sl;
+      if (!sl) return x;
+      // If the standard list is unnamed, use the actual picker title before
+      // any generic fallback. A named shop or factory control keeps its name.
+      const label = sl.extra && !stHasListTitle(sl.label) && stHasListTitle(x.label) ? x.label : stSlotText(sl, car.model);
+      return {...x, label, alias: x.label};
+    };
     const chShort = x => {
+      if (x.alias || ST.cat === 'more' || !stHasListTitle(x.c?.label)) return x.label;
       const said = new Set([...String(x.group === ST_HID ? '' : stChHead(String(x.group || '').split('.').slice(0, 2).join('.'))).split(/\s+/), ...String(ST_CATS_HQ.find(c => c[0] === ST.cat)?.[1] || '').split(/\s+/)].map(t => t.toLowerCase()).filter(Boolean));
       const kept = String(x.label).split(/\s+/).filter(t => !said.has(t.toLowerCase()));
       return kept.length ? kept.join(' ') : String(x.label);
@@ -26615,7 +26769,7 @@
     else if ((ST.cat === 'lights' || ST.cat === 'paint') && ST.light && CH && MMHQ.game?.tint) panel = stLightList(s, car, CH);   // EXPCODES' FORK: NEON, LAMP AND WINDOW TINTS
     else if (combined) panel = stSlotPanel(s, car, X, base, combined.sl, src, stHqSlotPreview(combined, CH, car, hq.look?.colours));
     else if (chOpen) {
-      const x = chOpen, q = ST.q.trim().toLowerCase();
+      const x = routed(chOpen), q = ST.q.trim().toLowerCase();
       const sorted0 = stNumSortHq(x.opts, x.name), down = sorted0 !== x.opts, sorted = down ? sorted0 : stNameSort(sorted0, x.name, x.sw), all = sorted.map(w => ({w, label: x.name(w), sw: x.sw(w)}));
       const none = x.fac == null && !x.opts.includes(x.cur) ? [] : [];
       const list = [...(x.fac == null ? [{w: null, label: T('None'), sw: null}] : []), ...all, ...none].filter(o => !q || o.label.toLowerCase().includes(q)
@@ -26684,7 +26838,7 @@
           const lamp = stLightSlotKind(x.slot?.slot) || (ST_LIGHT_SLOT[x.lk] && x.lk);
           if (lamp && stLampSwatches(lamp, x.slot)) continue;   // already under Lamp tint
           const route = covered.get(x.id);
-          const item = route ? {...x, label: stSlotText(route.sl, car.model), alias: x.label} : x;
+          const item = routed(x);
           if (!x.hid && first.includes(x.id)) { parts.set(x.id, chRow(item)); continue; }
           const g = route && x.sec !== k ? k + '.' + stSlotGroup(route.sl) : gk(x.group);
           if (!by.has(g)) by.set(g, []);
@@ -28858,15 +29012,16 @@
     const hasLook = (c, w) => c === RIM ? MMHQ.files.has(`rim_${w}.glb`) : (geo[String(c)]?.[String(w)]?.pieces || []).length > 0 || (geo[String(c)]?.[String(w)]?.effects?.wheels || []).length > 0;
     const cats = (dd.opts.categories || []).filter(c => c.group !== 'hidden' && c.facet !== 'internal').map(c => ({c, id: c.id >>> 0, opts: (c.options || []).map(o => o >>> 0).filter(w => hasLook(c.id >>> 0, w) || !!mmHqFitWord(dd, c.id >>> 0, w) || /^h_/.test(MMHQ.fitWords?.[String(w)]?.[2] || ''))})).filter(x => x.opts.length);
     const onW = new Set([...stMgMineHq(s, car).map(([, m]) => m.put[0]), ...(stChModel(s, car)?.words || []).filter(x => MMHQ.fitWords?.[String(x >>> 0)]).map(x => (x >>> 0).toString(16).padStart(8, '0'))]);
+    const titleOf = x => stChTxt(x.c.label, x.id, null, from, dd.parts.categoryNames?.[x.id]);
     const nm = (c, w) => { let t = stChTxt(dd.parts.labels?.[String(w)] || ''); const pre = stChTxt(c.label) + ' · '; if (t.startsWith(pre)) t = t.slice(pre.length); return stPanelName(c.id >>> 0, w, t) || `#${hex(w)}`; };
     const open = ST.mgCat && cats.find(x => x.id === ST.mgCat);
     // EXPCODES' FORK: a suspension setup says the ride height it brings (one column, so nothing is cut off)
     const kitList = !!open && open.opts.some(w => stKitRideTxt(w));
-    if (open) return `${back('st-mg-cat', `${stChTxt(open.c.label, open.id, null, from)} · ${stCarNameHq(X, from)}`)}<div class="st-list${kitList || open.id === ST_PLATE_DESIGN ? ' st-wide' : stNumSortHq(open.opts, w => nm(open.c, w)) !== open.opts ? ' st-down' : ''}" style="--n:${Math.ceil(open.opts.length / 2)}" role="group" aria-label="${esc(stChTxt(open.c.label, open.id, null, from))}">${kitList ? `<p class="st-note">${esc(T('A suspension setup brings the ride height it stands for, shown beside it. Whether the game applies it on this car is not tested: keep a backup.'))}</p>` : ''}${(o => (o !== open.opts ? o : stNameSort(o, w => nm(open.c, w))))(stNumSortHq(open.opts, w => nm(open.c, w))).map(w => { const on = onW.has(hex(w)), kr = stKitRideTxt(w);
-      return `<div class="st-choice"><button type="button" class="st-opt${on ? ' is-on' : ''}" aria-pressed="${on}" data-act="st-mg-pick" data-cat="${open.id}" data-w="${w}">${open.id === ST_PLATE_DESIGN ? stPlateThumb(s.file, w) : ''}<span class="st-opt-n" data-no-i18n>${esc(nm(open.c, w))}</span>${kr ? `<span class="st-tag st-tag-plain" data-no-i18n>${esc(kr)}</span>` : ''}${dd.opts.factory?.[String(open.id)] != null && (Number(dd.opts.factory[String(open.id)]) >>> 0) === w ? `<span class="st-tag">${esc(T('Its factory part'))}</span>` : ''}${mmHqLackTag(lacks(open.id, w, open.c.group))}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>${stFavStar(from, open.id, w, nm(open.c, w), stChTxt(open.c.label, open.id, null, from))}</div>`; }).join('')}</div>`;
+    if (open) return `${back('st-mg-cat', `${titleOf(open)} · ${stCarNameHq(X, from)}`)}<div class="st-list${kitList || open.id === ST_PLATE_DESIGN ? ' st-wide' : stNumSortHq(open.opts, w => nm(open.c, w)) !== open.opts ? ' st-down' : ''}" style="--n:${Math.ceil(open.opts.length / 2)}" role="group" aria-label="${esc(titleOf(open))}">${kitList ? `<p class="st-note">${esc(T('A suspension setup brings the ride height it stands for, shown beside it. Whether the game applies it on this car is not tested: keep a backup.'))}</p>` : ''}${(o => (o !== open.opts ? o : stNameSort(o, w => nm(open.c, w))))(stNumSortHq(open.opts, w => nm(open.c, w))).map(w => { const on = onW.has(hex(w)), kr = stKitRideTxt(w);
+      return `<div class="st-choice"><button type="button" class="st-opt${on ? ' is-on' : ''}" aria-pressed="${on}" data-act="st-mg-pick" data-cat="${open.id}" data-w="${w}">${open.id === ST_PLATE_DESIGN ? stPlateThumb(s.file, w) : ''}<span class="st-opt-n" data-no-i18n>${esc(nm(open.c, w))}</span>${kr ? `<span class="st-tag st-tag-plain" data-no-i18n>${esc(kr)}</span>` : ''}${dd.opts.factory?.[String(open.id)] != null && (Number(dd.opts.factory[String(open.id)]) >>> 0) === w ? `<span class="st-tag">${esc(T('Its factory part'))}</span>` : ''}${mmHqLackTag(lacks(open.id, w, open.c.group))}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>${stFavStar(from, open.id, w, nm(open.c, w), titleOf(open))}</div>`; }).join('')}</div>`;
     const by = new Map();
     for (const x of cats) { if (!by.has(x.c.group)) by.set(x.c.group, []); by.get(x.c.group).push(x); }
-    return `${back('st-mg-from', stCarNameHq(X, from))}<div class="st-list">${[...by].map(([g, xs]) => `<h4 class="st-gh">${esc(stChHead(g))}</h4>${xs.map(x => `<button type="button" class="st-row st-row-wide" data-act="st-mg-cat" data-cat="${x.id}"><span class="st-row-n" data-no-i18n>${esc(stChTxt(x.c.label, x.id, null, from))}</span><span class="st-row-v">${(n => n < x.opts.length ? `${nf.format(n)} ${esc(T('of'))} ${nf.format(x.opts.length)} ${esc(T('in 3D'))}` : nf.format(x.opts.length))(x.opts.filter(w => lacks(x.id, w) < 2).length)}</span>${ic('chevron-right')}</button>`).join('')}`).join('')}</div>`;
+    return `${back('st-mg-from', stCarNameHq(X, from))}<div class="st-list">${[...by].map(([g, xs]) => `<h4 class="st-gh">${esc(stChHead(g))}</h4>${xs.map(x => `<button type="button" class="st-row st-row-wide" data-act="st-mg-cat" data-cat="${x.id}"><span class="st-row-n" data-no-i18n>${esc(titleOf(x))}</span><span class="st-row-v">${(n => n < x.opts.length ? `${nf.format(n)} ${esc(T('of'))} ${nf.format(x.opts.length)} ${esc(T('in 3D'))}` : nf.format(x.opts.length))(x.opts.filter(w => lacks(x.id, w) < 2).length)}</span>${ic('chevron-right')}</button>`).join('')}`).join('')}</div>`;
   }
   // a merge picked (again: taken off): the donor's word in, this car's own words of that category out
   // EXPCODES' FORK: borrowed fitment of the same kind already on the car. "Both axles" clashes with front and with rear; front
