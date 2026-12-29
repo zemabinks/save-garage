@@ -2922,10 +2922,9 @@ def _mod_changes(st, want):
 
 
 # EXPCODES' FORK: PART SWAP. Parts of any car put on a parked car: each "put" word goes in the place of the first "drop" word
-# (else at the end), every "drop" word comes out, and a put word that is a shop part of one of this model's editor
-# slots takes that slot's old word (and the row the game keeps for it) out too, so a slot never holds two. Never a
-# tracker word or the marker. Rows go only with a word they stand for; no row is written for a foreign part (the game
-# writes a configuration's parts the same way, as words alone). EXPERIMENTAL, NOT TESTED ON A PS5.
+# (else at the end). Legacy slots still use the 1.54 first-pick rule. For later slots the caller explicitly
+# identifies the parts to replace, so existing stacks remain possible. A purchase follows its own word only.
+# No donor mount, tracker or marker is copied. EXPERIMENTAL, NOT TESTED ON A PS5.
 SWAP_MAX = 400
 SWAP_MAX_ADD = 40000                                 # EXPCODES' FORK: an added car's studio edits name every other option of each list they pick in
 SWAP_ROW_SLOTS = ('engine', 'brakediscs')       # EXPCODES' FORK: performance rows a swap may replace
@@ -2941,7 +2940,7 @@ def _swap_spec(raw, cap=None):
                                                           x['slot'] not in SWAP_ROW_SLOTS for x in rows):
         raise fl.FeatureError('bad_request')
     rows = [{'item': _hexid(x['item'], 'mod_unknown_part'), 'slot': x['slot']} for x in rows]
-    if any(not x['item'] or x['item'] in TRACKER_ITEMS for x in rows) or len({x['slot'] for x in rows}) != len(rows):
+    if any(not x['item'] or x['item'] in PARTSWAP_NEVER for x in rows) or len({x['slot'] for x in rows}) != len(rows):
         raise fl.FeatureError('mod_unknown_part')
     if not isinstance(put, list) or not isinstance(drop, list) or not (put or drop or rows) or len(put) + len(drop) > (cap or SWAP_MAX):
         raise fl.FeatureError('bad_request')
@@ -2949,7 +2948,7 @@ def _swap_spec(raw, cap=None):
     drop = [_hexid(w, 'mod_unknown_part') for w in drop]
     if any(not w for w in put + drop):
         raise fl.FeatureError('mod_unknown_part')
-    if set(put) & (set(TRACKER_WORDS) | set(TRACKER_ITEMS) | set(OMITTED_PARTS)):
+    if set(put) & PARTSWAP_NEVER:
         raise fl.FeatureError('mod_tracker')
     return {'put': list(dict.fromkeys(put)), 'drop': list(dict.fromkeys(w for w in drop if w not in put)), 'rows': rows}
 
@@ -3012,6 +3011,58 @@ def _ordered_factory_swaps(st, words, drop, new, requested=()):
     return [changes.get(w, w) for w in words]
 
 
+def _swap_purchase_rows(mh, before, after, sw, inventory):
+    """Inventory changes for slots added since 1.54. A match is not a one-part rule.
+
+    Only follow an explicitly replaced, unambiguous purchase. Configuration words
+    and intentional stacks normally have no purchase to move. A single native
+    exhaust effect has the shop's known word/item pair even when fitted by Merge.
+    Never take a slot ID from a donor or infer a mount on a different model.
+    """
+    import mm_gmods154 as legacy
+
+    old_slots = legacy.MODS.get(mh, {})
+    explicit = {x['slot'] for x in sw.get('rows', ())}
+    selected, dropped = set(sw['put']), set(sw['drop'])
+    prior, current = _slot_words(mh, before), _slot_words(mh, after)
+    edits = []
+    for slot, data in gmods.slots(mh).items():
+        if slot in old_slots or slot in explicit:
+            continue
+        was, now = prior[slot], current[slot]
+        # Re-selecting a native effect can repair a word-only merge made
+        # by an earlier release. Unrelated edits must never do this.
+        effect = (slot == 'exhaust_vfx' and len(now) == 1 and now[0] in selected
+                  and now[0] in data['options'])
+        removed = set(was).difference(now)
+        if not removed.issubset(dropped) or (not removed and not effect):
+            continue
+        sh = J('slotid_vmod_%s_base_%s' % (MODELS[mh]['name'], slot))
+        items = [i for i, s in inventory if s == sh]
+        if not items and not effect:
+            continue
+        if len(items) > 1:
+            raise fl.FeatureError('mod_slot_locked')
+        if items:
+            owners = {w for w in was if gmods.ITEM.get(w) == items[0]}
+            if not owners and not (effect and any(gmods.ITEM.get(w) == items[0] for w in data['options'])):
+                raise fl.FeatureError('mod_slot_locked')
+            if owners.intersection(now):
+                continue
+        # Removing one member of a stack cannot buy a different member.
+        # Only an explicitly chosen native replacement can carry an item.
+        single = len(now) == 1 and now[0] in selected
+        # A foreign part can still be a word-only merge. No inferred purchase.
+        item = 0
+        if single and now[0] in data['options']:
+            _, item = _check_mods(mh, [(slot, now[0])])[slot]
+        if item and any(i == item and s != sh for i, s in inventory):
+            raise fl.FeatureError('mod_slot_locked')
+        if items != ([item] if item else []):
+            edits.append((item, sh))                    # zero clears the old purchase
+    return edits
+
+
 def _swap_changes(st, sw):
     """(new words, rows to take out) for a PART SWAP on a car of state st (_car_mods)."""
     words = list(st['words'])
@@ -3036,15 +3087,21 @@ def _swap_changes(st, sw):
         for slot in slots:
             drop |= {x for x in st['slots'].get(slot, {}).get('words', ()) if x != w}
     sw = {**sw, 'put': put}
-    drop -= set(TRACKER_WORDS)
+    drop -= PARTSWAP_NEVER
     remove, gone_slots = [], set()
     for w in drop:
         sl = slot_of.get(w)
         if sl and sl in opts and sl not in gone_slots:  # EXPCODES' FORK: only slots 1.54 knew (1.55's new shop slots keep their rows)
             ss = st['slots'][sl]
-            if any(k['list'] != 1 for k in ss['rows']):
+            if len(ss['rows']) > 1 or any(k['list'] != 1 for k in ss['rows']):
                 raise fl.FeatureError('mod_slot_locked')
-            remove += ss['rows']
+            if ss['rows']:
+                row = ss['rows'][0]
+                owners = {x for x in ss['words'] if gmods.ITEM.get(x) == row['item']}
+                if not owners:
+                    raise fl.FeatureError('mod_slot_locked')
+                if owners.issubset(drop):
+                    remove.append(row)
             gone_slots.add(sl)
     append = garagedoorpaint.split_tail(st, words, drop, put)
     at = next((i for i, w in enumerate(words) if w in drop), None)
@@ -3313,17 +3370,24 @@ def _plan_mods(req, v, state):
                     raise fl.FeatureError('mod_slot_locked')
             add = []
             name = MODELS.get(st['model'], {}).get('name')
-            for x in e['mmswap'].get('rows') or []:        # EXPCODES' FORK: a performance row (engine, brake discs) put in place
+            kids = v['kids'].get(r['guid'], ())
+            if any(v['kids'].get(k['guid']) for k in remove):
+                raise fl.FeatureError('mod_slot_locked')
+            rows = _swap_purchase_rows(st['model'], st['words'], words, e['mmswap'],
+                                       [(k['item'], k['slot']) for k in kids])
+            for x in e['mmswap'].get('rows') or []:    # explicit engine and brake disc rows
                 if not name:
                     raise fl.FeatureError('read_only')
-                sh = J('slotid_vmod_%s_base_%s' % (name, x['slot']))
-                old = [k for k in v['kids'].get(r['guid'], ()) if k['slot'] == sh]
-                if any(k['list'] != 1 or v['kids'].get(k['guid']) for k in old):
+                rows.append((x['item'], J('slotid_vmod_%s_base_%s' % (name, x['slot']))))
+            for item, sh in rows:
+                old = [k for k in kids if k['slot'] == sh]
+                if len(old) > 1 or any(k['list'] != 1 or v['kids'].get(k['guid']) for k in old):
                     raise fl.FeatureError('mod_slot_locked')
-                if [k['item'] for k in old] == [x['item']]:
+                if [k['item'] for k in old] == [item]:
                     continue
                 remove += [k for k in old if k not in remove]
-                add.append((x['item'], sh))
+                if item:
+                    add.append((item, sh))
             if words != list(st['words']) or remove or add:
                 plan.append({'guid': r['guid'], 'row': r, 'state': st, 'words': words, 'remove': remove, 'add': add,
                              'changes': [], 'want': {}, 'swap': set(), 'mmswap': e['mmswap']})
@@ -3725,6 +3789,8 @@ def mod_catalogue(models):
     return {'experimental': True, 'tested': False, 'note': MODS_NOTE, 'newNote': MODS_NEW_NOTE,
             'slots': [{'slot': sl, 'hash': fl.hexid(J(sl)), 'label': lab, 'new': sl in gmods.NEW}
                       for sl, lab in gmods.SLOTS],
+            # Identify existing borrowed effects even on a model without a shop slot.
+            'exhaustEffects': sorted(fl.hexid(w) for w, slot in gmods.LOOSE_SLOT.items() if slot == 'exhaust_vfx'),
             'models': out, 'names': names, 'groups': groups, 'plates': plates,
             'plateGroups': [{'key': k, 'label': lab} for k, lab in gpd.GROUPS]}
 
@@ -3791,9 +3857,9 @@ def _mods_for_build(mh, d, pairs):
     return d2, [(item, slot, False) for item, slot in add]
 
 
-def _swap_for_build(mh, d, sw):
+def _swap_for_build(mh, d, sw, inventory=()):
     """EXPCODES' FORK: a build (a donor record, a garagestock entry or a police look) with the car studio's put/drop swap
-    (_swap_spec), worked out as for a parked car (_swap_changes), and the performance rows [(item, slot id)] it names."""
+    (_swap_spec), worked out as for a parked car (_swap_changes), and its row edits [(item, slot id)] (item zero clears a row)."""
     words = _build_words(d)
     st = {'words': words, 'model': mh, 'slots': {sl: {'words': ws, 'rows': []} for sl, ws in _slot_words(mh, words).items()}}
     new, _remove = _swap_changes(st, sw)
@@ -3805,7 +3871,9 @@ def _swap_for_build(mh, d, sw):
         raw, crc = record_set_words(bytes.fromhex(d['hex']), new)
         d2 = dict(d, hex=raw.hex(), crc=crc, words=len(new), bytes=len(raw))
     name = MODELS[mh]['name']
-    return d2, [(x['item'], J('slotid_vmod_%s_base_%s' % (name, x['slot']))) for x in sw.get('rows') or []]
+    rows = _swap_purchase_rows(mh, words, new, sw, [(i, s) for i, s, _ in inventory])
+    rows.extend((x['item'], J('slotid_vmod_%s_base_%s' % (name, x['slot']))) for x in sw.get('rows') or [])
+    return d2, rows
 
 
 # ---------------------------------------------------------------- parts from other cars (PARTS FROM OTHER CARS; EXPERIMENTAL)
@@ -5440,6 +5508,17 @@ def _choice(choice):
         amm = _swap_spec(a['mmswap'], cap=SWAP_MAX_ADD) if a.get('mmswap') is not None else None
         if amm and (edition or record == 'none' or 'standout' in a or a.get('armed')):
             raise fl.FeatureError('bad_request')
+        if amm and amods:
+            # A saved draft can contain a shop choice and its subsequent Merge
+            # replacement. Validate both and verify the final choice on read-back.
+            shop = gmods.slots(mh)
+            for i, (slot, word) in enumerate(amods):
+                if word not in amm['drop'] or slot not in shop:
+                    continue
+                chosen = [w for w in amm['put'] if w in shop[slot]['options']]
+                if len(chosen) == 1:
+                    amods[i] = slot, chosen[0]
+            _check_mods(mh, amods)
         asiren = _siren_spec(a['siren']) if a.get('siren') is not None else None
         if asiren:
             # LIGHTS AND SIREN on an added car: EXPERIMENTAL, and only on a police look or variant (its build's words)
@@ -6816,13 +6895,17 @@ def _build(v, ctx, gives, adds, upgrades=()):
             if rec_src is None:
                 raise fl.FeatureError('mod_no_record')
             before = set(_build_words(rec_src))
-            rec_src, sw_rows = _swap_for_build(mh, rec_src, a['mmswap'])
+            rec_src, sw_rows = _swap_for_build(mh, rec_src, a['mmswap'], child_specs + mod_rows)
             after = set(_build_words(rec_src))
             mm_check = (after - before, before - after)
-            for item, slot_h in sw_rows:                # a performance row (engine, brake discs) in place of the build's own
-                eq = next((c[2] for c in child_specs + mod_rows if c[1] == slot_h), False)
+            for item, slot_h in sw_rows:
+                old = [c for c in child_specs + mod_rows if c[1] == slot_h]
+                if len(old) > 1:
+                    raise fl.FeatureError('mod_slot_locked')
                 child_specs = [c for c in child_specs if c[1] != slot_h]
-                mod_rows = [c for c in mod_rows if c[1] != slot_h] + [(item, slot_h, eq)]
+                mod_rows = [c for c in mod_rows if c[1] != slot_h]
+                if item:
+                    mod_rows.append((item, slot_h, old[0][2] if old else False))
         if a.get('siren'):                              # LIGHTS AND SIREN on an added police car (EXPERIMENTAL)
             if rec_src is None:
                 raise fl.FeatureError('mod_no_record')
