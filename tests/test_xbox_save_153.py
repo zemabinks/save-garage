@@ -173,6 +173,29 @@ class SavedEditsReachTheDownload(Base):
         self.assertEqual((self.c.batch / save['dataPath']).read_bytes(), prepared)
         self.assertEqual(self.c.public()['pending'], 1)
 
+    def test_the_page_s_poll_reads_only_what_changed(self):
+        # 1.70.0 (steve_cannon, Discord, 28 Dec 2026): "Save Garage isn't answering" after saving an edit. The poll read
+        # every save and its original again after each edit, with the app's lock held.
+        slot, save = self.open()
+        reads, real = [], Path.read_bytes
+
+        def spy(path):
+            if path.is_relative_to(self.c.batch):
+                reads.append(path.name)
+            return real(path)
+        with patch.object(Path, 'read_bytes', spy):
+            self.assertEqual(self.c.public()['pending'], 0)
+        self.assertEqual(reads, [])                                      # the download read them all a moment ago
+        app.job_patch(slot['file'], self.cash_edit(slot, 777))
+        with patch.object(Path, 'read_bytes', spy):
+            self.assertEqual(self.c.public()['pending'], 1)
+        self.assertEqual(reads, [])                                      # the app wrote that file itself
+        other = self.c.batch / self.c.saves[1]['dataPath']
+        other.write_bytes(X.encode(outfit_jsav(50), template(X.XBOX, slot=self.c.saves[1]['slot']), KEYS))
+        with patch.object(Path, 'read_bytes', spy):
+            self.assertEqual(self.c.public()['pending'], 2)              # a file changed by hand is still noticed
+        self.assertEqual(reads, [other.name])
+
     def test_a_failed_write_into_the_download_keeps_the_save(self):
         slot, save = self.open()
         with patch.object(Controller, 'prepare_edits', side_effect=ToolError('xbox_keys_missing')):

@@ -83,6 +83,7 @@ class Controller:
         self.restored = False
         self.sent = False                       # this download is the cloud read back after a send (adopt)
         self._pending = None                    # pending()'s answer, kept while the editable files stay as they are
+        self._hashes = {}                       # _hash()'s answers, by path, while a file's size and time stay the same
         self._kept = {}                         # read_kept()'s answers, by folder, while its backup.json stays the same
         atexit.register(self.close)
         try:
@@ -114,6 +115,30 @@ class Controller:
                     'keys': self.app.xbox_keys() is not None,
                     'transfer': copy.deepcopy(self.transfer), 'canRestore': self.restore_point is not None,
                     'pending': len(self.pending()), 'sent': bool(self.batch and self.sent)}
+
+    def _read(self, path):
+        """A file's bytes, with their hash remembered for _hash()."""
+        st = path.stat()                        # before the read: a file written in between is hashed again
+        raw = path.read_bytes()
+        self._hashes[path] = (st.st_size, st.st_mtime_ns, sha(raw))
+        return raw
+
+    def _write(self, path, raw):
+        """Writes a file and remembers its hash, so pending() needn't open it again right after."""
+        self._hashes.pop(path, None)
+        path.write_bytes(raw)
+        st = path.stat()
+        if st.st_size == len(raw):
+            self._hashes[path] = (st.st_size, st.st_mtime_ns, sha(raw))
+
+    def _hash(self, path):
+        """The sha256 of a file, read only when its size or time changed since the last time."""
+        st = path.stat()
+        known = self._hashes.get(path)
+        if not known or known[:2] != (st.st_size, st.st_mtime_ns):
+            self._read(path)
+            known = self._hashes[path]
+        return known[2]
 
     def broker_for(self, target=None):
         from . import native_bridge
@@ -219,7 +244,7 @@ class Controller:
             atoms = {a['name']: a for a in c['atoms']}
             if X.BLOB_DATA not in atoms or X.BLOB_HEADER not in atoms:
                 continue
-            raw = safe_file(folder, atoms[X.BLOB_DATA]['path']).read_bytes()
+            raw = self._read(safe_file(folder, atoms[X.BLOB_DATA]['path']))
             try:
                 h = X.parse_header(raw)
                 X.check_story_header(h, len(raw))
@@ -251,7 +276,7 @@ class Controller:
                     'cloudAt': cloud_time(c['container'].get('clientFileTime')), 'replaced': None}
             shown = h
             try:
-                edited = safe_file(folder, save['dataPath']).read_bytes()
+                edited = self._read(safe_file(folder, save['dataPath']))
                 if edited != raw:
                     eh = X.parse_header(edited)
                     X.check_story_header(eh, len(edited))
@@ -401,7 +426,7 @@ class Controller:
                 else:
                     continue
                 if data.read_bytes() != raw:
-                    data.write_bytes(raw)
+                    self._write(data, raw)
                     safe_file(self.batch, save['headerPath']).write_bytes(X.save_game_header(raw))
                 if base.parent.is_dir():
                     if slot['modified']:
@@ -490,7 +515,7 @@ class Controller:
         self.prepare_edits()                    # keep edits already saved in the other slots
         self.leave_editor()
         self.editor = None
-        safe_file(self.batch, save['dataPath']).write_bytes(raw)
+        self._write(safe_file(self.batch, save['dataPath']), raw)
         safe_file(self.batch, save['headerPath']).write_bytes(X.save_game_header(raw))
         placed = read_json(self.batch / 'placed.json') if (self.batch / 'placed.json').is_file() else {}
         placed[save['container']] = save['replaced'] = dict(source, replacing=save['title'])
@@ -719,7 +744,10 @@ class Controller:
         """The containers Send to Xbox would write now: those whose story save in the editable files isn't the one
         downloaded, and those with edits the editor saved that aren't written there yet (sync failed, BASE_DIR's
         .written isn't what the file holds). Kept while the files' sizes and times and the edited saves stay the same
-        (state.xboxCloud is read every poll)."""
+        (state.xboxCloud is read every poll). 1.70.0: only a save whose own file changed is read again (_hash). Each
+        saved edit had every save and its original read again, up to 20 files with the app's lock held; with an
+        antivirus checking each one on open, nothing answered for 40 seconds and the window said Save Garage isn't
+        answering (steve_cannon, Discord, 28 Dec 2026)."""
         if not self.batch:
             return []
         context = self.app.STATE if self.app.STATE.get('xboxCloudSession') else self.editor
@@ -731,10 +759,10 @@ class Controller:
             if not self._pending or self._pending[0] != key:
                 out = []
                 for s in self.saves:
-                    raw = safe_file(self.batch, s['dataPath']).read_bytes()
+                    now = self._hash(safe_file(self.batch, s['dataPath']))
                     written = Path(context['session']) / BASE_DIR / (edited[s['container']] + '.written') if s['container'] in edited else None
-                    if raw != safe_file(self.batch, s['original']).read_bytes() or \
-                            (written and not (written.is_file() and written.read_text('utf-8').strip() == sha(raw))):
+                    if now != self._hash(safe_file(self.batch, s['original'])) or \
+                            (written and not (written.is_file() and written.read_text('utf-8').strip() == now)):
                         out.append(s['container'])
                 self._pending = (key, out)
             return list(self._pending[1])
