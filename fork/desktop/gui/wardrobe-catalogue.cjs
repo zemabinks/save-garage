@@ -232,6 +232,23 @@ const base = 'http://127.0.0.1:8123';
       });
     }
     await page.evaluate(()=>window.unwatch());
+    // The heart has a larger touch area than its icon. It must not swallow
+    // a tap on the picture or name in the list layout.
+    for (const dir of ['ltr','rtl']) {
+      await page.evaluate(dir=>{
+        document.documentElement.dir = dir;
+        const row = document.querySelector('.wdx');
+        row.innerHTML = '<div data-wdx-layout="list" style="width:312px;height:64px">' +
+          '<div class="wdx-tile"><button class="wdx-tile-b">Try on</button>' +
+          '<button class="wdx-tile-fav">Like</button></div></div>';
+        row.onclick = e => row.dataset.hit = e.target.className;
+      },dir);
+      for (const key of ['wdx-tile-b','wdx-tile-fav']) {
+        const b = await page.locator('.'+key).boundingBox();
+        await page.mouse.click(b.x+b.width/2,b.y+b.height/2);
+        assert.equal(await page.locator('.wdx').getAttribute('data-hit'),key,dir+' garment row');
+      }
+    }
     // A real builder with one synthetic colour family. Opening or moving
     // around its palette must leave the outfit unchanged until a choice.
     await page.setViewportSize({width:390,height:844});
