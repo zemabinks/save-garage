@@ -695,6 +695,19 @@ for (const [width, size] of [[320, '100'], [390, '150'], [1280, '100']]) {
     await bar.locator('[data-act="review"]').press('Enter');
     result.review = await bar.locator('.review').isVisible();
     result.canFoldReview = await toggle.count();
+    if (result.canFoldReview) {
+      // Copy and Review may be folded together. Keep the chosen destination,
+      // but never press Copy or Save on the fixture.
+      await bar.locator('[data-act="copy-open"]').press('Enter');
+      const box = bar.locator('[data-copy-to]').first();
+      await box.press('Space');
+      result.destination = await box.getAttribute('data-copy-to');
+      await toggle.press('Enter');
+      result.closedPanels = !await bar.locator('.review, .copy-panel').count();
+      await toggle.press('Space');
+      result.restoredPanels = await bar.locator('.review').isVisible() && await box.isChecked()
+        && await box.getAttribute('data-copy-to') === result.destination && await field.inputValue() === '90000';
+    }
   }
   await ctx.close();
 }

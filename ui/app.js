@@ -3018,7 +3018,9 @@
     if (!nav) return;
     const root = document.documentElement;
     const narrow = innerWidth <= 44 * parseFloat(getComputedStyle(root).fontSize);
-    const fold = innerHeight <= 440 || (narrow && root.hasAttribute('data-text-size'));
+    // A tall phone has room for all sections. On short screens or in large
+    // print keep the selected tab and the keyboard-operated Sections button.
+    const fold = innerHeight <= 440 || (narrow && (innerHeight <= 760 || root.hasAttribute('data-text-size')));
     const layout = fold ? 'compact' : narrow ? 'wrap' : 'wide';
     if (layout === nav.dataset.editNav) return;
     // Resizing must not hide the focused tab or leave focus on a disappearing button.
@@ -42400,10 +42402,15 @@
       : s.file === AUTOSAVE ? autosaveWarn('save') : '';     // 1.52.0: edits to it are easy to lose
     const localLine = localErrLine(gate, s) + (isDirty || S.saveAsk?.kind === 'undo' ? saveAskLine(S.saveAsk, s) : '') + (isDirty ? saveWaitLine(st) : '');
     const trunk = oeDraftMask(s.file) ? `<div class="job-line pb-trunk">${ic('car')}<span>${esc(MASK_TIP)}</span></div>` : '';   // 1.55.0: an edited outfit holds a mask
-    // Never fold away a question, a warning, an open panel or a job in progress.
-    const extra = localLine + jobLine + big + auto + trunk + (S.copyOpen ? copyPanel(st, s) : '') + review;
+    // A refusal, an oversized save or a running job must remain visible. Review
+    // and Copy can fold with their selections intact. Reveal newly arrived notes.
+    const extra = localLine + jobLine + big;
     const foldable = isDirty && n > 0 && !busy && !extra;
-    if (S.pendingFold && (!foldable || S.pendingFold.file !== s.file || S.pendingFold.selectionId !== st.selectionId)) S.pendingFold = null;
+    const notes = Number(!!auto) | (trunk ? 2 : 0);
+    if (S.pendingFold && (!foldable || S.pendingFold.file !== s.file || S.pendingFold.selectionId !== st.selectionId ||
+        (notes & ~(S.pendingFold.notes ?? notes)))) S.pendingFold = null;
+    if (S.pendingFold) S.pendingFold.notes = notes;
+    const panels = S.pendingFold ? '' : auto + trunk + (S.copyOpen ? copyPanel(st, s) : '') + review;
     if (S.pendingOpened && (S.pendingOpened.file !== s.file || S.pendingOpened.selectionId !== st.selectionId)) S.pendingOpened = null;
     const count = n === 1 ? '1 change not saved yet' : `${nf.format(n)} changes not saved yet`;
     const title = foldable
@@ -42431,7 +42438,7 @@
       : `<div class="sum"><span id="pending-title">Edits saved</span>${slotLine(s)}<small>${n === 1 ? '1 change.' : `${n} changes.`} ${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Edit another save, or send them back to the PS5.'}</small></div>
          <div class="row"><button class="btn quiet" data-act="review" aria-expanded="${S.reviewOpen}">${S.reviewOpen ? 'Hide list' : 'Review'}</button>${canUndoSaved(s) ? '<button class="btn quiet" data-act="undo-saved">' + ic('restore') + 'Undo these edits</button>' : ''}${copyButton(st)}${saveAllButton(st, busy)}
            <button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`;
-    const full = S.pendingFold ? title : html + extra;
+    const full = S.pendingFold ? title : html + extra + panels;
     if (pendingEl.dataset.html !== full) {
       const had = pendingEl.querySelector('.sv3-msg')?.outerHTML || '', back = keepLogs(pendingEl);
       const zema = pendingEl.ownerDocument?.documentElement?.dataset?.design === 'zema';
@@ -42465,9 +42472,9 @@
     const rising = pendingEl.hidden || pendingEl.classList.contains('is-leaving');
     pendingEl.classList.remove('is-leaving');
     pendingEl.hidden = false;
-    // Measure the actual translated bar once on first display. Leave enough room to
-    // edit on small windows. A deliberate expansion or a warning always stays open.
-    if (rising && foldable && !S.pendingFold && pendingEl.offsetHeight > window.innerHeight / 3) {
+    // Only collapse a plain draft automatically. A warning or an open panel
+    // stays visible until the user deliberately folds it.
+    if (rising && foldable && !panels && !S.pendingFold && pendingEl.offsetHeight > window.innerHeight / 3) {
       S.pendingFold = {file: s.file, selectionId: st.selectionId};
       return renderPendingBar();
     }
@@ -42502,11 +42509,12 @@
   pendingEl.addEventListener('scroll', () => pendingEl.classList.toggle('is-scrolled', pendingEl.scrollTop > 4), {passive: true});   // its first line stays at the top, over what scrolls (styles.css)
 
   // A window or text-size change can make an ordinary draft cover the
-  // editor long after it first appeared. Only a simple draft offers the
-  // fold control. Leave explicit expansions and work inside the bar alone.
+  // editor long after it first appeared. Keep panels, notes, explicit
+  // expansions and work inside the bar in view during automatic resizing.
   function fitPending() {
     if (!S.state || pendingEl.hidden || pendingEl.classList.contains('is-leaving') ||
         S.pendingFold || S.pendingOpened || pendingEl.contains(document.activeElement) ||
+        pendingEl.querySelector('.copy-panel, .review, .callout, .job-line') ||
         !pendingEl.querySelector('.pending-fold[aria-expanded="true"]') || pendingEl.offsetHeight <= innerHeight / 3) return;
     S.pendingFold = {file: S.slot, selectionId: S.state.selectionId};
     renderPending();
@@ -43157,10 +43165,6 @@
     if (a === 'return-pick' && returnFile) { S.slot = returnTarget = b.dataset.file; S.saveAsk = null; S.reviewOpen = false; S.copyOpen = false; S.copyTo = {}; S.mainKey = ''; decryptSlot(S.slot); renderMain(); renderPending(); return; }
     if (a === 'decrypt-slot') { decryptSlot(b.dataset.file, saveReturn(b)); S.mainKey = ''; renderMain(); renderPending(); return; }
     if (a === 'sendto') { S.sendTo = b.dataset.user || null; S.mainKey = ''; renderMain(); return; }
-    if (a === 'section-list') {
-      b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
-      return;
-    }
     if (a === 'find-open') { findOpen(); return; }
     if (a === 'open-local-pick') { findGo({open: 'localPick'}); return; }
     if (a === 'vodka-pick') { findGo({open: 'vodka'}); return; }
