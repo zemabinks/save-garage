@@ -2603,10 +2603,30 @@ export class Showroom extends Viewer {
           for (const zi of zs) if (zs.length < best[zi]) { best[zi] = zs.length; rimKey[zi] = k; }
         }
       }
-      // a rim file without zones: the whole rim in the save's rim colour 1, gloss
-      if (!z && !rz && mats.some(m => /^rim/.test(matName(m))) && colOf('1')) {
-        for (const m of mats) if (m?.isMeshStandardMaterial && /^rim/.test(matName(m))) { m.color.copy(colOf('1')); m.metalness = 0.35; m.roughness = 0.28; m.needsUpdate = true; }
-        return;
+      // Plain rims change the material itself. Keep its original finish across
+      // colour changes so Undo can also restore a rim with no saved colour.
+      if (!z && !rz && mats.some(m => /^rim/.test(matName(m)))) {
+        const colour = colOf('1');
+        for (const m of mats) {
+          if (!m?.isMeshStandardMaterial || !/^rim/.test(matName(m))) continue;
+          const base = this.mmPlainRimBases?.get(m);
+          if (colour) {
+            if (!base) {
+              this.mmPlainRimBases ||= new WeakMap();
+              this.mmPlainRimBases.set(m, {color: m.color.clone(), metalness: m.metalness, roughness: m.roughness});
+            }
+            m.color.copy(colour);
+            m.metalness = 0.35;
+            m.roughness = 0.28;
+          } else if (base) {
+            m.color.copy(base.color);
+            m.metalness = base.metalness;
+            m.roughness = base.roughness;
+            this.mmPlainRimBases.delete(m);
+          } else continue;
+          m.needsUpdate = true;
+        }
+        if (colour) return;
       }
       if (!z && !rz && !mats.some(layerOf) && !meshLayer) return;
       if (!o.userData.mmOwnGeo) {
