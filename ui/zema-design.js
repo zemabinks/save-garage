@@ -548,13 +548,14 @@
 
   // Only surface routes that exist for the current console. The Download
   // shortcut navigates to the step, never to its transfer button.
-  const downloadStep = () => $('#route .step:is([data-view="download"],[data-xbox-go="download"])', mast);
+  // PS5 uses aria-disabled so a blocked step can explain why. Xbox uses disabled.
+  const downloadStep = () => $('#route .step:is([data-view="download"],[data-xbox-go="download"]):not(:disabled):not([aria-disabled="true"])', mast);
   function saveShortcuts() {
     const route = downloadStep();
     const picker = $('details[data-keep="otherSave"]', main);
     const close = $('.edit-local [data-act="local-close"]', main);
     const download = $('.z-download', foot);
-    download.hidden = !route || route.disabled;
+    download.hidden = !route;
     $('.z-other-save', foot).hidden = !picker;
     $('.z-close-file', foot).hidden = !close || close.disabled || !!window.SG_EDITOR_EXAMPLE;
   }

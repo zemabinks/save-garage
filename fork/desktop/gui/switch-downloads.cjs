@@ -141,6 +141,9 @@ module.exports = async function switchDownloads(browser, local) {
     localFile = true;
     await page.reload({waitUntil: 'domcontentloaded'});
     await home();
+    const blocked = page.locator('#route .step[data-view="download"]');
+    assert.equal(await blocked.getAttribute('aria-disabled'), 'true');
+    assert(await blocked.getAttribute('title'), 'A blocked PS5 step still explains why in Menu');
     assert(!await download.isVisible());
     assert(!await history.isVisible());
     const close = page.locator('.z-foot .z-close-file');
