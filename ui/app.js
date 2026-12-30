@@ -19215,10 +19215,17 @@
   const vshSays = code => vshErr[code] || ERR['save_' + code] || ERR[code] || 'Couldn’t read that car.';
   const VSH_WHY_SHORT = {share_not_parked: 'Not parked in a garage', read_only: 'Story car', vehicle_active: 'Being driven',
     share_no_record: 'No parts record yet', model_held_back: 'Held back', share_edition_car: 'Edition car', share_edition_spot: 'Edition car'};
-  function vshReset(file) { Object.assign(VSH, {readToken:null,duplicateToken:null,file, text: '', err: null, detail: '', cars: null, pick: 0, target: '', chosen: false, plate: '', name: null, trial: null, checking: false, added: {}}); }
+  function vshReset(file) { Object.assign(VSH, {readToken:null,duplicateToken:null,file,selection:S.state?.selectionId, text: '', err: null, detail: '', cars: null, pick: 0, target: '', chosen: false, plate: '', name: null, trial: null, checking: false, added: {}}); }
   const vshDraft = file => { const g = gaDraft(file); g.shared ||= {}; return g.shared; };
   // a shared pick's way into the plan: the spot it takes, or the spot of the car it replaces
   const vshAt = (g, spot) => Object.values(g.shared || {}).find(x => x.spot === spot || x.replace === spot) || null;
+  // Track the actual staged entry, not just its position in a code. Undo,
+  // clearing the draft or losing a target in the plan can remove it.
+  function vshSyncAdded(g) {
+    for (const [i, entry] of Object.entries(VSH.added)) {
+      if (g.shared?.[entry.uid] !== entry) delete VSH.added[i];
+    }
+  }
   // Share on a car: Copy code and Download file, folded under one button (as an outfit's), and Duplicate (1.70.0, 99rpdt47 on
   // Discord: "is there a way to duplicate cars"): the car's own code read in Import a shared car, where it gets its spot
   const vshMenu = (key, label) => `<details class="osh-menu vsh-menu"><summary class="btn small quiet">${ic('send')}<span>Share</span></summary>
@@ -19322,8 +19329,11 @@
   // the trial of the whole Garage edit for the picked car and target (nothing kept): whether it goes in, and its log
   async function vshTrial(file) {
     const x = vshPicked();
-    if (!x || x.refused || !VSH.target) { VSH.trial = null; return; }
-    const sent = JSON.stringify([VSH.pick, VSH.target, VSH.plate, VSH.name]);
+    VSH.trial = null;
+    if (!x || x.refused || !VSH.target) { VSH.checking = false; return; }
+    // A different car can use the same name, plate, file and free spot.
+    // Only the latest request for this exact pick can enable Add.
+    const sent = Symbol(), session = S.state?.selectionId;
     VSH.checking = sent;
     const e = vshEntry(x, VSH.target), target = e.spot ? {spot: e.spot} : {replace: e.replace};
     let r;
@@ -19331,6 +19341,7 @@
     catch (err) { r = {refused: err.code || 'request_failed'}; }
     if (VSH.checking !== sent) return;
     VSH.checking = false;
+    if (session !== S.state?.selectionId || VSH.file !== file || x !== vshPicked()) return;
     VSH.trial = r.refused ? {refused: r.refused, detail: r.detail} : (r.cars?.[0]?.trial || {refused: r.cars?.[0]?.refused || 'request_failed'});
     if ($('#vsh-code') && slotOf(S.slot)?.file === file) gaRender();
   }
@@ -19448,7 +19459,8 @@
   // the Share & import tab: import a code or file, the shared cars picked so far, and Share for every car of this save
   function vshTab(s, plan) {
     const G = S.garage[s.file], X = gaIndex(G), g = gaDraft(s.file);
-    if (VSH.file !== s.file) vshReset(s.file);
+    if (VSH.file !== s.file || VSH.selection !== S.state?.selectionId) vshReset(s.file);
+    vshSyncAdded(g);
     const input = `<div class="osh-in"><label class="osh-lab" for="vsh-code">Vehicle code</label>
         <textarea id="vsh-code" class="in" data-vsh="code" rows="3" placeholder="SGV2-…" spellcheck="false" autocomplete="off" autocapitalize="off" data-no-i18n>${esc(VSH.text)}</textarea>
         <div class="row"><button type="button" class="btn small primary" data-act="vsh-read">${ic('search')}<span>Read the code</span></button>
@@ -19489,7 +19501,7 @@
   async function onVsh(a, b) {
     const s = slotOf(S.slot), G = s && S.garage[s.file];
     if (!G || G.failed || G.problem) return;
-    if (VSH.file !== s.file) vshReset(s.file);
+    if (VSH.file !== s.file || VSH.selection !== S.state?.selectionId) vshReset(s.file);
     const X = gaIndex(G), g = gaDraft(s.file);
     if (a === 'vsh-library' || a === 'vsh-copy' || a === 'vsh-file' || a === 'vsh-all' || a === 'vsh-dup') {
       const session=S.state?.selectionId;
@@ -19547,20 +19559,20 @@
     if (a === 'vsh-ready') { const x = VSH_READY[Number(b.dataset.i)]; if (x) { VSH.text = x.code; await vshRead(s.file, 'code', x.code); } return; }
     if (a === 'vsh-clear') { vshReset(s.file); gaRender(); $('#vsh-code')?.focus({preventScroll: true}); return; }
     if (a === 'vsh-undo') {
-      delete g.shared?.[b.dataset.uid]; gaTidy(s.file); gaRender();
+      delete g.shared?.[b.dataset.uid]; gaTidy(s.file); vshSyncAdded(g); gaRender();
       ($('[data-act="vsh-undo"]') || $('#vsh-code') || $('[data-ga-q]'))?.focus({preventScroll: true});
       return;
     }
     if (a === 'vsh-add') {
       const x = vshPicked();
-      if (!x || x.refused || !VSH.target || !VSH.trial || VSH.trial.refused) return;
+      if (!x || x.refused || VSH.added[VSH.pick] || VSH.checking || !VSH.target || !VSH.trial || VSH.trial.refused) return;
       const e = vshEntry(x, VSH.target), uid = String(++g.seq), m = X.byId.get(x.car.model);
       const spot = e.spot || e.replace;
       if (VSH.fromLibrary && e.replace && !confirm(T('Replace')+' '+(gaCarAt(s.file,spot).label||spot)+'?')) return;
       if (e.replace) { delete g.remove[spot]; delete g.replace[spot]; delete S.ga.open[`${s.file}:${spot}`]; const v = gaCarAt(s.file, spot).v; if (v?.key) { delete g.plates[v.key]; delete g.upgrades[v.key]; } }
       vshDraft(s.file)[uid] = {...e, uid, label: m?.label || x.check?.label || x.car.model, replaceLabel: e.replace ? gaCarAt(s.file, e.replace).label : '',
         appName: vshName(G, e.name || x.car.name)};
-      VSH.added[VSH.pick] = true;
+      VSH.added[VSH.pick] = g.shared[uid];
       gaTidy(s.file); gaRender();
       toast(T('Added to your changes. Save writes it with the rest.'), 'ok');
       const next = VSH.cars.findIndex((c, i) => !VSH.added[i] && !c.refused);
@@ -19570,7 +19582,7 @@
   }
   async function onVshChange(el) {
     const s = slotOf(S.slot); if (!s) return;
-    if (VSH.file !== s.file) vshReset(s.file);
+    if (VSH.file !== s.file || VSH.selection !== S.state?.selectionId) vshReset(s.file);
     const k = el.dataset.vsh;
     if (k === 'code') { VSH.text = el.value; return; }        // typed: read by Read the code
     if (k === 'file' && el.files?.[0]) {

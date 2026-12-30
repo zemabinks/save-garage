@@ -43,7 +43,70 @@ eval(cut('  function creationButton(', '\n  }\n') + '\n' + cut('  const vshMenu 
 """
 
 
+TRIALS = r"""
+const assert = require('node:assert/strict');
+const src = require('fs').readFileSync(process.argv[2], 'utf8');
+const cut = (a,b) => {const i = src.indexOf(a), j = src.indexOf(b,i); assert(i>0 && j>i); return src.slice(i,j);};
+const S = {slot:'f', state:{selectionId:'save A'}, garage:{f:{}}, ga:{open:{}}};
+const pending = [], $ = () => null, api = (path, body) => new Promise(resolve => pending.push(resolve));
+const vshName = () => '', slotOf = () => ({file:'f'}), gaIndex = () => ({byId:new Map()}), gaDraft = () => g;
+const gaTidy = () => {}, gaRender = () => {}, T = String, toast = () => {};
+const VSH = {}, g = {shared:{},seq:0};
+eval(cut('  function vshReset(file)', '  // Share on a car:') +
+  cut('  const vshPicked =', '  // a code or a file') +
+  cut('  async function onVsh(a, b) {', '  async function onVshChange(') +
+  '\nglobalThis.go=onVsh;globalThis.reset=vshReset;globalThis.check=vshTrial;');
+function choose(model) {
+  reset('f');
+  VSH.target='s:garage:1';
+  VSH.cars=[{car:{model,name:['0','0']}}];
+  return check('f');
+}
+(async () => {
+  // The target, name, plate and index are identical for two different cars.
+  const a=choose('Chavos'), b=choose('Comet');
+  pending.shift()({cars:[{trial:{ok:true}}]});
+  await a;
+  const oldAccepted=!!VSH.trial;
+  pending.shift()({refused:'held_back'});
+  await b;
+  const refused=VSH.trial?.refused;
+  const c=choose('Chavos');
+  S.state.selectionId='save B';
+  pending.shift()({cars:[{trial:{ok:true}}]});
+  await c;
+  const otherSave=!!VSH.trial;
+  const d=choose('Comet');
+  VSH.target='';
+  await check('f');
+  pending.shift()({cars:[{trial:{ok:true}}]});
+  await d;
+  const empty=!!VSH.trial;
+  const e=choose('Chavos');
+  pending.shift()({cars:[{trial:{ok:true}}]});
+  await e;
+  const action={dataset:{}};
+  await go('vsh-add',action);
+  await go('vsh-add',action);
+  const added=Object.keys(g.shared);
+  await go('vsh-undo',{dataset:{uid:added[0]}});
+  const afterUndo=!!VSH.added[VSH.pick];
+  console.log(JSON.stringify({oldAccepted,refused,otherSave,empty,added,afterUndo}));
+})();
+"""
+
+
 class Duplicate(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('node'), 'Node.js is not installed')
+    def test_trial_and_added_state_belong_to_one_car_in_one_save(self):
+        r = nodescript.run(['node', '-e', TRIALS, 'x', str(ROOT / 'ui' / 'app.js')], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        for key, expected in dict(oldAccepted=False, refused='held_back', otherSave=False, empty=False,
+                                  added=['1'], afterUndo=False).items():
+            with self.subTest(key=key):
+                self.assertEqual(out.get(key), expected)
+
     @unittest.skipUnless(shutil.which('node'), 'Node.js is not installed')
     def test_the_button_reads_the_cars_code_in_the_share_tab(self):
         r = nodescript.run(['node', '-e', NODE, 'x', str(ROOT / 'ui' / 'app.js')], capture_output=True, text=True, timeout=60)
