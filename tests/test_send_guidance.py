@@ -112,7 +112,10 @@ class AutosaveEdits(unittest.TestCase):
         # one-time tip comes first at the very first edit
         self.assertIn("const auto = st.localEdit || big ? '' : isDirty && isAuto(s) && autoHintOn() ? autoHint(st)", pending)
         self.assertIn(": s.file === AUTOSAVE ? autosaveWarn('save') : '';", pending)
-        self.assertIn('+ auto +', pending)
+        # The foldable bar puts the warning first in its expanded panels.
+        self.assertIn("const panels = S.pendingFold ? '' : auto + trunk +", pending)
+        self.assertIn('const full = S.pendingFold ? title : html + extra + panels;', pending)
+        self.assertIn('pendingEl.innerHTML = full;', pending)
 
     def test_look_repair_tested(self):
         block = JS[JS.index('function shRepairBlock'):JS.index('function shBlock')]
