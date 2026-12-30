@@ -70,7 +70,122 @@
   // expressions, each time it was drawn again, and the page draws the same texts again on every click and keystroke
   const seenOne = new Map();
   const SEEN_MAX = 50000;
-  function compile(dict) {
+  // Vehicle catalogues contain both game identifiers and ordinary UI labels.
+  // Match complete known labels only, independently of the source casing.
+  const garageTerms = new Map();
+  const garageShared = new Set((
+    'aerials|roof accessories|roof lights|towing|body kit|hood catches|left fender|right fender|plate position|side steps|front doors|front lights|front mud flaps|handlebars|hood accessories|interior accessories|plaques|rear bumper accessories|rear doors|rear mud flaps|roof scoops|spare wheels|sprocket|trunk accessories|decal|windshield|rear fairing|handguards|lime|turquoise|cream|style|' +
+    'black|white|grey|silver|gold|blue|brown|red|yellow|orange|pink|purple|green|beige|cyan|olive|transparent|' +
+    'factory|stock|none|livery|liveries|stickers|badges|paint|wheels|brakes|tyres|rims|plates|textures|headlights|windows|' +
+    'front bumper|rear bumper|side skirts|spoiler|hood|trunk|exhaust|grille|mirrors|roof|chassis|wheel type|' +
+    'interior|roll cage|doors|splitter|diffuser|suspension|turbo|transmission|body|plate|engine|metallic|' +
+    'primary body paint|secondary body paint|tertiary body paint|primary colour|secondary colour|roof spoiler|' +
+    'steering wheel|door handles|fuel cap|hood material|front lid|rear panel|rear engine cover|front lid trim|' +
+    'rear deck cover|roof panel|bumper|car paint|intakes|exterior|lights|materials|seats|tyre wear|brake calipers'
+  ).split('|'));
+  // Only for the read-only, generated handling summaries. Leave the values
+  // used for ordering, vehicle matching and saved records untouched.
+  function frHandling(part) {
+    const decimal = s => s.replace(/(\d)\.(?=\d)/g, '$1,');
+    if (/^#[0-9a-f]{6} package$/i.test(part)) return 'Ensemble ' + part.slice(0, 7);
+    const stage = /^Stage (\d+): (.+)$/.exec(part);
+    if (stage) return 'Niveau ' + stage[1] + ' · ' + garageLabel(stage[2]);
+    const axle = /^(.*?) grip, (all|front|rear) tyres$/i.exec(part);
+    if (axle) return 'Adhérence · ' + garageLabel(axle[1]) + ' · ' + garageLabel(axle[2] + ' tyres');
+    const count = /^([\d.,\s]+) parts the same$/.exec(part);
+    if (count) return count[1] + ' pièces identiques';
+    const warning = /^Sets (\d+) values to fixed numbers made for one car:/.exec(part);
+    if (warning) return 'Remplace ' + warning[1] + ' paramètres par des valeurs fixes propres à un modèle. Sur un autre véhicule, la tenue de route risque de se dégrader.';
+    if (/^(Estimate, |This car: |This car now: )/.test(part)) {
+      return decimal(part.replace(/^Estimate(, factory → now)?, out of 100 among (.+?) cars: /, (_, diff, n) =>
+        'Estimation' + (diff ? ' (origine → actuel)' : '') + ' sur 100 parmi ' + n + ' véhicules · ')
+        .replace(/^This car now: /, 'Configuration actuelle · ').replace(/^This car: /, 'Ce véhicule · ')
+        .replace(/\b(steering lock|steering angle|torque|brake force|factory|road grip|off-road grip|top speed|acceleration|braking|not saved yet|in the save|on)\b/gi,
+          s => garageTerms.get(s.toLowerCase()) || s));
+    }
+    const metric = /^(.+?)(?:, (front tyres|rear tyres))? ([-+−=\d(][^:]*|set to [^:]*)$/i.exec(part);
+    if (metric) {
+      const key = metric[1].toLowerCase();
+      const label = key === 'drag' ? 'Traînée' : garageTerms.get(key);
+      if (label && /^(?:[-+−= ]*\d|set to |\()/.test(metric[3])) {
+        const val = metric[3].replace(/set to /g, '= ').replace(/, 2nd value /g, ' · 2ᵉ valeur ').replace(/\(about /g, '(environ ').replace(/\(factory /g, '(origine ');
+        return label + (metric[2] ? ' · ' + garageLabel(metric[2]) : '') + ' ' + decimal(val);
+      }
+    }
+    return null;
+  }
+  function garageLabel(value) {
+    if (typeof value !== 'string' || !value || lang === 'en') return value;
+    if (!garageTerms.size || value.length > 512) return value;
+    const direct = garageTerms.get(norm(value).toLowerCase());
+    if (direct) return direct;
+    return value.split(/(\s*·\s*)/).map(part => {
+      const key = norm(part).toLowerCase();
+      if (garageTerms.has(key)) return garageTerms.get(key);
+      if (lang === 'fr') {
+        const generated = frHandling(part);
+        if (generated) return generated;
+        const metric = /^(.+?)(?::)?\s+([+−-]?\d+(?:[.,]\d+)?(?:\s*cm|°|%|×)?)$/i.exec(part);
+        if (metric && garageTerms.has(metric[1].toLowerCase())) return garageTerms.get(metric[1].toLowerCase()) + ' ' + metric[2].replace('.', ',');
+        if (/ \+ | × \d+$/.test(part)) return part.split(' + ').map(p => {
+          const extra = /^(\d+) more$/.exec(p);
+          if (extra) return extra[1] + (extra[1] === '1' ? ' autre' : ' autres');
+          const [, item, count] = /^([\s\S]*?)( × \d+)?$/.exec(p);
+          return (garageTerms.get(item.toLowerCase()) || item) + (count || '');
+        }).join(' + ');
+        if (/^mount centre \(/i.test(part)) return part.replace(/^mount centre/i, 'Centre de fixation');
+        const sep = part.indexOf(': ');
+        if (sep > 0) { const a = part.slice(0, sep), b = part.slice(sep + 2), x = garageLabel(a), y = garageLabel(b); if (a !== x || b !== y) return x.trimEnd() + ' : ' + y; }
+        const tint = /^(\d+)%? black$/.exec(key);
+        if (tint) return 'Noir à ' + tint[1] + ' %';
+        const clean = key.replace(/\bgray\b/g, 'grey').replace(/[_-]+/g, ' ');
+        if (garageTerms.has(clean)) return garageTerms.get(clean);
+        const decorated = /^(.*?)(\s*\(#[\da-f]{6}\)|\s*\[[\da-f]{8}\]|\s+0x[\da-f]{8})$/i.exec(part);
+        if (decorated && garageTerms.has(decorated[1].toLowerCase())) return garageTerms.get(decorated[1].toLowerCase()) + decorated[2];
+        const shade = /^(metallic|matte|satin|gloss|pearlescent|anodized|worn|chrome|brushed|leather|plastic) (.+)$/.exec(clean);
+        if (shade && garageTerms.has(shade[1]) && garageTerms.has(shade[2])) return garageTerms.get(shade[1]) + ' · ' + garageTerms.get(shade[2]);
+      }
+      if (key.endsWith(' respray')) {
+        const finish = garageTerms.get(key.slice(0, -8) + ' finish');
+        if (finish) return finish;
+        if (garageTerms.has(key.slice(0, -8))) return garageTerms.get(key.slice(0, -8));
+      }
+      if (key.endsWith(' stickers') && garageTerms.has(key.slice(0, -9))) return garageTerms.get(key.slice(0, -9));
+      const kit = /^(.+ build) - (standard|advanced|elite)$/.exec(key);
+      if (kit && garageTerms.has(kit[1]) && garageTerms.has(kit[2])) return garageTerms.get(kit[1]) + ' · ' + garageTerms.get(kit[2]);
+      const count = /^(\d+) (designs|placements|decal designs|material layers)$/.exec(key);
+      if (count && garageTerms.has(count[2])) return garageTerms.get(count[2]) + ' × ' + count[1];
+      const shade = /^(anodized|retro stripes|retro) (.+)$/.exec(key);
+      if (shade && garageTerms.has(shade[1]) && garageTerms.has(shade[2])) return garageTerms.get(shade[1]) + ' · ' + garageTerms.get(shade[2]);
+      const suffix = /^(.+?) (#[0-9a-f]{6}|[+-]?\d+(?:\.\d+)?)$/i.exec(part);
+      if (suffix && garageTerms.has(suffix[1].toLowerCase())) return garageTerms.get(suffix[1].toLowerCase()) + ' ' + suffix[2];
+      const id = /^unnamed parts\s+((?:0x)?[0-9a-f]{8})$/i.exec(part);
+      if (id) return (garageTerms.get('unnamed parts') || 'Unnamed parts') + ' ' + id[1];
+      const rawCarbon = /^(large )?(twill weave |plain |forged )?(gloss|dry|matte) carbon$/i.exec(key);
+      if (rawCarbon) {
+        const type = ['plain ', 'forged '].includes(rawCarbon[2]) ? rawCarbon[2] + 'carbon' : 'carbon';
+        const scale = !rawCarbon[2] ? 3 : rawCarbon[1] ? 2 : 1;
+        const finish = garageTerms.get(rawCarbon[3].toLowerCase() === 'gloss' ? 'gloss' : 'matte');
+        if (finish && garageTerms.has(type)) return [garageTerms.get(type), scale, finish].join(' · ');
+      }
+      const carbon = /^((?:plain |forged )?carbon) ([123]) (gloss|matte)$/i.exec(part);
+      if (carbon) return carbon.slice(1).map(x => garageTerms.get(x.toLowerCase()) || x).join(' · ');
+      return part;
+    }).join('');
+  }
+  // Localise only at display time. Paint selectors and model matching use English names.
+  function paintText(name) {
+    const out = garageLabel(name);
+    return out !== name ? out : tr(name) ?? name;
+  }
+  function compile(dict, catalogue) {
+    garageTerms.clear();
+    for (const [k, v] of Object.entries(lang === 'fr' ? dict : {})) {
+      if ((garageShared.has(k.toLowerCase()) || / finish$/i.test(k)) && v && !k.includes('{')) garageTerms.set(k.toLowerCase(), v);
+    }
+    for (const [k, v] of Object.entries(catalogue || {})) {
+      if (typeof v === 'string' && v) garageTerms.set(k.toLowerCase(), v);
+    }
     exact = new Map(); tpls = []; seenOne.clear();
     for (const [src, dst] of Object.entries(dict || {})) {
       if (!dst) continue;
@@ -141,7 +256,15 @@
     let en = node.data;
     if (rec && node.data === rec.out) en = rec.en;     // our own earlier write
     const lead = en.match(/^\s*/)[0], trail = en.match(/\s*$/)[0];
-    const x = tr(en);
+    const el = node.parentElement;
+    const slot = el?.hasAttribute?.('data-garage-slot') ||
+      (el?.classList?.contains?.('st-row-t') && el.parentElement?.hasAttribute?.('data-garage-slot'));
+    const garage = el?.hasAttribute?.('data-garage-i18n');
+    const full = garage && node.parentElement.getAttribute?.('data-garage-source');
+    const translated = full && garageLabel(full);
+    const group = node.parentElement?.hasAttribute?.('data-garage-group') && garageTerms.get('group ' + norm(en).toLowerCase());
+    const x = group || (slot && en.trim() ? paintText(en.trim()) : !garage ? tr(en) : !en.trim() ? null :
+      translated && translated !== full ? translated : garageLabel(en.trim()));
     const out = x == null ? en : lead + x + trail;
     seen.set(node, {en, out});
     if (node.data !== out) node.data = out;
@@ -154,7 +277,8 @@
       rec ??= {};
       const r = rec[a];
       const en = r && cur === r.out ? r.en : cur;
-      const x = tr(en), out = x == null ? en : x;
+      const x = el.hasAttribute('data-garage-i18n') ? garageLabel(en) : tr(en);
+      const out = x == null ? en : x;
       rec[a] = {en, out};
       if (cur !== out) el.setAttribute(a, out);
     }
@@ -193,12 +317,19 @@
   async function setLang(code, save) {
     const request = ++languageRequest;
     if (!LANGS.some(([c]) => c === code)) code = 'en';
-    let dict = {};
+    let dict = {}, catalogue = {};
     if (code !== 'en') {
-      try { dict = await (await fetch(`i18n/${code}.json`, {cache: 'no-cache'})).json(); } catch { code = 'en'; }
+      // A missing optional parts catalogue must not disable the regular translation.
+      const read = async path => (await fetch(path, {cache: 'no-cache'})).json();
+      try {
+        [dict, catalogue] = await Promise.all([
+          read(`i18n/${code}.json`),
+          code === 'fr' ? read('studio/garage-fr.json').catch(() => ({})) : {},
+        ]);
+      } catch { code = 'en'; }
     }
     if (request !== languageRequest) return;
-    lang = code; compile(dict);
+    lang = code; compile(dict, catalogue);
     if (save) try { localStorage.setItem(KEY, code); } catch { /* private mode */ }
     document.documentElement.lang = code;
     document.documentElement.dir = RTL.has(code) ? 'rtl' : 'ltr';
@@ -227,7 +358,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
   // used by the build script that collects the English text to translate
-  window.SGI18N = {units, templateOf, renumber, tr, setLang, LANGS,
+  window.SGI18N = {paintText, garageLabel, units, templateOf, renumber, tr, setLang, LANGS,
     // texts on the page left in English (for the coverage check)
     untranslated() {
       const out = new Set();

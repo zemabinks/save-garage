@@ -72,7 +72,7 @@
     d.className = 'dialog';
     d.setAttribute('aria-labelledby', 'feedback-heading');
     d.setAttribute('aria-describedby', 'feedback-info');
-    d.setAttribute('data-no-i18n', '');
+    // Only the form labels are translated. Keep the report and links verbatim.
     d.innerHTML = `<div class="dialog-box">
       <div class="feedback-head"><h2 id="feedback-heading" tabindex="-1">${error ? 'Report this issue' : 'Feedback &amp; support'}</h2>
       <button type="button" class="btn small quiet" aria-label="Close">${ic('x')}</button></div>
@@ -81,12 +81,12 @@
       <div class="feedback-details">
         <label for="feedback-text">Safe details</label>
         <button type="button" class="btn small quiet">${ic('copy')}Copy details</button>
-        <textarea id="feedback-text" dir="ltr" readonly></textarea>
+        <textarea id="feedback-text" data-no-i18n dir="ltr" readonly></textarea>
         <span role="status"></span>
       </div>
       <p class="note">Paste a screenshot or attach a cleaned log in the form. Hide personal details first. Never share saves or backups. Review before submitting.</p>
       <div class="feedback-foot"><a data-known>View known issues</a><a data-chooser>All forms</a></div>
-      <label class="note" hidden>Browser didn’t open? Copy this link into it.<input type="text" dir="ltr" readonly></label>
+      <label class="note" hidden>Browser didn’t open? Copy this link into it.<input type="text" data-no-i18n dir="ltr" readonly></label>
     </div>`;
     const box = d.querySelector('textarea');
     box.value = report.text;

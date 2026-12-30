@@ -574,3 +574,13 @@ body.st-open #toast { z-index: 960; }
 [data-text-size] .st-row:not(.st-layc) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .4rem; }
 [data-text-size] .st-row:not(.st-layc) > .st-row-v { grid-column: 1; margin: 0; text-align: start; }
 [data-text-size] .st-row:not(.st-layc) > .icon { grid-column: 2; grid-row: 1 / span 2; }
+
+/* Vehicle labels may span several words in translated editions. */
+html[lang="fr"] .st-row[data-act="st-chopen"] > [data-garage-i18n],
+html[lang="fr"] .st-opt-n[data-garage-i18n], html[lang="fr"] [data-act="ge-finish"] > [data-garage-i18n] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+html[lang="fr"] .st-row[data-act="st-chopen"] > .st-row-n[data-garage-i18n] { display: block; }
+html[lang="fr"] .st-row[data-act="st-chopen"] .st-no3d { display: block; }
