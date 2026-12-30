@@ -397,6 +397,53 @@ def _inspection(folder):
         return False
 
 
+# A preview-only rim supplied for specific bodies must not silently enable a shared
+# option on unrelated vehicles. These restrictions affect the preview only. They never
+# authorize a pack or change option IDs, factory choices or saved records.
+RIM_PREVIEW_HOSTS = {
+    '3934431976': ((897828, '84f22d88ba7410f2b8dbcc16e5e7a5399522361fe57b9f25ca847560ed562b20'), {
+        'trailerboats4': {
+            'trailerboats4.glb': (6954328, '58e184f3eaf739f2bd00caf31e9f5fa1bc2a1564b386425cdbd24e79beff42ef'),
+            'trailerboats4.opts.json': (7115, 'fa4e04ed00e6cf44db878fe0512d4c5a66d989cf708bc9047f4f18650023324a'),
+            'trailerboats4_parts.opts.json': (37361, '99f7489dba258fbdb611c54ea46bb3aa54333563245d13c8d2a4dda471d595b7'),
+        },
+        'trailerboats5': {
+            'trailerboats5.glb': (7297808, 'be7f2a4b2d93b05ec19ad44fc4b873959f70fe622dc3e5ce646d883ebff48006'),
+            'trailerboats5.opts.json': (7115, '794cf3b1df192b85bca33ea0a5632e32231099a167640583fd5efff30d10f9f6'),
+            'trailerboats5_parts.opts.json': (37361, '30f5ce7ff58f41d42b840758e7fbfa901fc0aed558394e09b261b074d4fa0d52'),
+        },
+    }),
+}
+
+
+def _preview_file(folder, name, proof):
+    size, expected = proof
+    path = Path(folder) / name
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
+            return False
+        with path.open('rb') as src:
+            return hashlib.sha256(src.read(size + 1)).hexdigest() == expected
+    except OSError:
+        return False
+
+
+def _rim_hosts(folder, names):
+    # A missing entry means ordinary shared availability. An empty list means no
+    # matching body. Derive this locally on every import, never trust a seed index.
+    scoped = {}
+    if 'sgpreview_map.json' in names:
+        for word, (rim, hosts) in RIM_PREVIEW_HOSTS.items():
+            f = 'rim_' + word + '.glb'
+            if f not in names:
+                continue
+            scoped[word] = []
+            if _preview_file(folder, f, rim):
+                scoped[word] = [a for a, files in hosts.items()
+                                if all(n in names and _preview_file(folder, n, proof) for n, proof in files.items())]
+    return scoped
+
+
 def build_index(dst, table=None, seed=None, tick=None, output=None):
     """Write <dst>/index.json from the files in dst. table: the vehicle table (parsed), when the source had one. seed:
     an index.json that came with the files (parsed), for its paint and colours when there is no table. Returns a summary."""
@@ -447,6 +494,7 @@ def build_index(dst, table=None, seed=None, tick=None, output=None):
     # (the kind's donor when it does), its category, its kind, its name]
     labelRegions, fitment, handling, fitOwners, kitRide = {}, {}, {}, {}, {}
     sx = _search_new()
+    sx['rimHosts'] = _rim_hosts(dst, names)
     hashOf = {a: h for h, a in cars.items()}
     order = sorted(cars.values())
     for i, a in enumerate(order):
@@ -509,6 +557,8 @@ def build_index(dst, table=None, seed=None, tick=None, output=None):
     index = {'studioIndex': 2, 'cars': cars, 'files': files, 'paint': paint, 'colours': colours, 'rimZones': rimZones, 'labelRegions': labelRegions,
              'fitment': fitment, 'handling': handling, 'fitWords': fitWords,
              'kitRide': {w: [by[k] for k in ('h_susp', 'h_susp_f', 'h_susp_r') if k in by] for w, by in kitRide.items()}}
+    if sx['rimHosts']:
+        index['rimHosts'] = sx['rimHosts']
     if INSPECTION in names and _inspection(dst):
         index['inspection'] = INSPECTION_SHA
     tmp = os.path.join(output, 'index.json.part')
@@ -592,11 +642,18 @@ def _search_car(sx, model, O, P, names):
             if t.startswith(clab + ' · '):
                 t = t[len(clab) + 3:]
             e = geo.get(str(w)) or {}
+            hosts = sx.get('rimHosts', {}).get(str(w)) if cid == RIM_CAT else None
+            rim = cid == RIM_CAT and 'rim_%s.glb' % w in names
+            if hosts is not None:
+                asset = O.get('model')
+                rim = rim and asset in hosts and P.get('asset') == asset and model == '%08x' % joaat(asset)
             # a kit (Suspension Kits: Dropped Stance) draws nothing itself but sets other lists: tyres, rim size, camber
             look = bool(e.get('pieces') or e.get('hide') or e.get('parts') or any((e.get('effects') or {}).values())
-                        or (cid == RIM_CAT and 'rim_%s.glb' % w in names)
+                        or rim
                         or (fit and any(float(n) for n in re.findall(r'[-+]?\d+(?:\.\d+)?', t)[:1])))
-            key = (int(w), ci, t)
+            # Keep identical labels searchable together without OR-ing a scoped
+            # 3D hint into a different vehicle. The on-disk word format is unchanged.
+            key = (int(w), ci, t, look if hosts is not None else None)
             at = sx['words'].get(key)
             if at is None:
                 at = sx['words'][key] = [len(sx['words']), 0]
@@ -613,7 +670,7 @@ def _search_write(dst, sx):
     cats, words, lists = [None] * len(sx['cats']), [None] * len(sx['words']), [None] * len(sx['lists'])
     for (cid, lab, group), i in sx['cats'].items():
         cats[i] = [cid, lab, group]
-    for (w, ci, t), (i, look) in sx['words'].items():
+    for (w, ci, t, _), (i, look) in sx['words'].items():
         words[i] = [w, ci, t, look]
     for ws, i in sx['lists'].items():
         lists[i] = list(ws)
@@ -633,6 +690,7 @@ def build_search(dst):
     """Write <dst>/search.json alone, from the files in dst (build_index writes it too). Returns a summary."""
     names = set(_named(dst))
     sx = _search_new()
+    sx['rimHosts'] = _rim_hosts(dst, names)
     for a in _cars_of(names):
         try:
             O, P = _load(os.path.join(dst, a + '.opts.json')), _load(os.path.join(dst, a + '_parts.opts.json'))

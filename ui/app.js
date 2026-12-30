@@ -26613,7 +26613,7 @@
   }
   // one change through the studio: kept for Undo when it changed anything, with a line that says what it was
   function stChange(s, car, fn, say) {
-    const snap = () => ST.hqWay ? {...stSnapHq(s.file), car: car.id, pm: JSON.stringify(S.ga.ge.pm?.[car.id] || {})} : stSnap(s.file, car);
+    const snap = () => ST.hqWay ? {...stSnapHq(s.file), car: car.id, pm: stPmSnapHq(car.id)} : stSnap(s.file, car);
     const before = snap();
     fn();
     if (stSame(before, snap())) return false;
@@ -27060,6 +27060,7 @@
       if (library !== MMHQ.data) return;
       const game = j?.files?.includes('game.json') ? await fetch('mm-hq/game.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null) : null;
       if (library !== MMHQ.data) return;
+      MMHQ.rimHosts = j?.rimHosts || {};
       MMHQ.game = game && typeof game === 'object' ? game : null;
       // One library labels the rear Blue word as a second Yellow. Correct only that entry in memory.
       const rear = MMHQ.game?.tint?.[0x33003d0a], front = MMHQ.game?.tint?.[0x7cbe8f76];
@@ -27306,7 +27307,15 @@
   // EXPCODES' FORK: the Rims rear list (joaat rims_rear) and the model a word of it draws: a word of the Rims list, read from
   // the game's element records (game.json rimr); a word not in the map names its own file
   const MM_RIMR = 3443262952;
-  const mmHqRimFile = (w, installedOnly = true) => { const t = MMHQ.game?.rimr?.[String(w >>> 0)] ?? (w >>> 0); return !installedOnly || MMHQ.files.has(`rim_${t}.glb`) ? t : null; };
+  // A scoped file belongs to the recipient, including for a merge and a mapped rear word.
+  function mmHqHasRim(w, asset) {
+    const hosts = MMHQ.rimHosts?.[w];
+    return MMHQ.files.has(`rim_${w}.glb`) && (hosts === undefined || (Array.isArray(hosts) && hosts.includes(asset)));
+  }
+  const mmHqRimFile = (w, installedOnly = true, asset) => {
+    const t = MMHQ.game?.rimr?.[String(w >>> 0)] ?? (w >>> 0);
+    return !installedOnly || mmHqHasRim(t, asset) ? t : null;
+  };
   // the look of a car from its words (viewer3d.js mmApplyLook): paint zones and what colours them, rim, rim size
   // These native pattern choices have a single colour texture in the body UV layout.
   // Keep unverified colour references, masks and placements unresolved.
@@ -27739,8 +27748,8 @@
         continue;
       }
       if (c == null) { if (airLiv(w, from)) continue; merged.push({w, from, drawn: false}); continue; }
-      if (c === 1606258253) { const got = MMHQ.files.has(`rim_${w}.glb`); look.rim = w; merged.push({w, from, drawn: got, lack: !got}); continue; }
-      if (c === MM_RIMR) { const t = mmHqRimFile(w); look.rimR = w; merged.push({w, from, drawn: t != null, lack: t == null}); continue; }
+      if (c === 1606258253) { const got = mmHqHasRim(w, a); look.rim = w; merged.push({w, from, drawn: got, lack: !got}); continue; }
+      if (c === MM_RIMR) { const t = mmHqRimFile(w, true, a); look.rimR = w; merged.push({w, from, drawn: t != null, lack: t == null}); continue; }
       // EXPCODES' FORK: a tyre decal of another car (its tyres' Decal list): on this car's tyres (mmHqPrints)
       if (c === MM_TYRE_DECAL) { (look.tyreDecal ||= []).push(w); merged.push({w, from, drawn: MMHQ.files.has(MM_PR_TYRE), print: true}); continue; }
       const e = dd.parts.partGeometry?.[String(c)]?.[String(w)];
@@ -27798,7 +27807,7 @@
       const rearOwn = look.rimR != null, rearNew = rearOwn && look.rimR !== Number(fac[String(MM_RIMR)]);
       // addRim checks availability and reports the mapped mesh, which can differ from the saved rear option.
       const rear = rearOwn ? (rearNew ? mmHqRimFile(look.rimR, false) : null) : front;
-      const addRim = (word, corners) => { const f = `rim_${word}.glb`; if (!MMHQ.files.has(f)) { missing.push(f); return; }
+      const addRim = (word, corners) => { const f = `rim_${word}.glb`; if (!mmHqHasRim(word, a)) { missing.push(f); return; }
         for (const c of corners) pieces.push({src: {url: 'mm-hq/' + f}, mount: `wheel_${c}`, rim: c, asset: `rim_${word}`, rimWord: word}); };
       if (front != null) addRim(front, ['lf', 'rf']);
       if (rear != null) addRim(rear, ['lr', 'rr']);
@@ -28177,7 +28186,7 @@
     if (m.has(id)) return m.get(id);
     const R = mmHqRegs(d), full = e => !!(e?.pieces?.length || e?.hide?.length || Object.values(e?.effects || {}).some(v => v && (Array.isArray(v) ? v.length : typeof v === 'object' ? Object.keys(v).length : true)));
     const c = (d.opts.categories || []).find(x => (x.id >>> 0) === id);
-    const ok = id === 1606258253 || (id === MM_RIMR && (c?.options || []).some(w => mmHqRimFile(w >>> 0) != null)) || Object.values(d.parts.partGeometry?.[String(id)] || {}).some(full) || R.byCat.has(String(id))
+    const ok = id === 1606258253 || (id === MM_RIMR && (c?.options || []).some(w => mmHqRimFile(w >>> 0, true, d.opts.model) != null)) || Object.values(d.parts.partGeometry?.[String(id)] || {}).some(full) || R.byCat.has(String(id))
       || (MMHQ.labelRegions?.[R.label.get(id)] || []).some(r => R.zoned.has(r) && !R.claimed.has(r))
       || (c?.options || []).some(w => mmHqWheelFx(d, id, w >>> 0).length)
       || (id === MM_TYRE_DECAL && MMHQ.files.has(MM_PR_TYRE));   // EXPCODES' FORK: the tyre decals (mmHqPrints)
@@ -28592,7 +28601,10 @@
       await digest(data) !== '9ef33df27ce86e83df9f1127d0c86b070c1b187ccdedfd85172bc2135f7168ab' ||
       !['b36431ac0730713cde52230e6d63bd35f9402d20fc13a463934f377cd6fa34a0',
           '36afc87269d53be35a14c50d8cdc5db4868f3fe337830adca117643c8d389c0c',
-          '64691213498d65b5176a222b4ab9e21224c257ab831cd3fee98ca60d074fa40c'].includes(await digest([...files].sort()))) throw Error();
+          '64691213498d65b5176a222b4ab9e21224c257ab831cd3fee98ca60d074fa40c',
+          'ccd0447ac4dec0f39210b67cba9c55d94c841a1ad4a86bf7e2ba237fb73a4beb',
+          '483d23ca4a81017cf9e7af28db8b33dbfba052c72b69dcf738d515e7365f89d1',
+          'bbd723c959bdaf7c32eb650dce208fd94e7f0ca24fdfcd0fa244d28f27a9a95c'].includes(await digest([...files].sort()))) throw Error();
     return {data, files};
   }
   async function stBundledBytes(name, allowed) {
@@ -28611,10 +28623,46 @@
       controller.abort();
     }
   }
+  // A file list identifies a reviewed pack, but cannot detect an altered model or payload.
+  // Verify the exact extension files for both the bundled and manually selected preview map.
+  async function stCheckedPreview(data, files) {
+    const verified = await stVerifyPreview(data, files);
+    const additions = {
+      'rim_1154309618.glb': [733288, '58fda3a6d8b02bd3abc62b2a42d11883a2f4dd60974f5fcc98a223c34b4a49e2'],
+      'rim_1190959250.glb': [435240, '8db18538b04677c712f17f291eb226598a69f997cf39bcabc2214385b6867cf0'],
+      'rim_121022021.glb': [738968, '8802d7b595dc8fd424a2b864bdbf6a995932e5459334f7025f6af8204aaf9fb8'],
+      'rim_1297917266.glb': [501060, 'cc8fca25a4f8451d3c70e6697573db6bed6124ae7ee724caa0c06eb17870ef61'],
+      'rim_1327104166.glb': [575220, '1e883531983936add8fede6fd1a12775dfe50656e42df3b43140827cbba22acc'],
+      'rim_1390798986.glb': [914736, '5bc37c88bf60defe4939395d60c7236137a2d6787b4e03d761adc6c40b5532e4'],
+      'rim_1590993080.glb': [490008, '0a23e79c956c46a840c0f3fb7dc532e0918a962f0e0c561661e5d8b269c8e8ed'],
+      'rim_1666179002.glb': [582480, '2e879c55f35583319427339eac4e258d1dcd52def7ff70575c50737c0456e6b3'],
+      'rim_2159564625.glb': [640576, '7757fcfe62b7d2d3269435f1954243aa182999730e5ccf9dbcbd7313986d139c'],
+      'rim_2594717672.glb': [693760, '16f59ec2c3c443099e27750ef7f752c903cec3d5b7ac027ddf7df6fe56a9dd25'],
+      'rim_2616181371.glb': [686556, '5b8f6b773c8ab6464230f4d731a4d3b160886bd1f28c7c591305865ba1399588'],
+      'rim_3649963885.glb': [593408, '3cc32b82579ce6d51b80d515f6c45b3dcbf9e87950b3a4839ef53ee2c7e81d65'],
+      'rim_378091436.glb': [547768, '4336aeb2768ef43d96587280258efd2183078b73963872004bcbfbcf02ec2ec6'],
+      'rim_812084072.glb': [746432, '2cca5f5f937cc91ce3d903b2badf07b9dfce30300d265ef4dda3aed2a4a8b931']
+    };
+    const active = Object.entries(additions).filter(([name]) => files.has(name));
+    if (!active.length) return verified;
+    const hash = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+      v => v.toString(16).padStart(2, '0')).join('');
+    const cars = Object.entries(MMHQ.cars || {}).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    const expected = 'ffab17fcbca749c91dc8078b7f3141a641b7e7807abba700884158af41a59833';
+    if (await hash(new TextEncoder().encode(JSON.stringify(cars))) !== expected) throw Error();
+    // Bound concurrent reads even on a large local library.
+    for (let i = 0; i < active.length; i += 2) {
+      await Promise.all(active.slice(i, i + 2).map(async ([name, [size, sha]]) => {
+        const bytes = await stBundledBytes(name, n => n === size);
+        if (!bytes || await hash(bytes) !== sha) throw Error();
+      }));
+    }
+    return verified;
+  }
   async function stBundledMap(files) {
     try {
       const bytes = await stBundledBytes('sgpreview_map.json', size => size === 207503);
-      return bytes ? await stVerifyPreview(JSON.parse(new TextDecoder().decode(bytes)), files) : null;
+      return bytes ? await stCheckedPreview(JSON.parse(new TextDecoder().decode(bytes)), files) : null;
     } catch { return null; }
   }
   function stPreviewUi(car, CH) {
@@ -28638,7 +28686,7 @@
     input.value = '';
     try {
       if (file.size > 512 * 1024) throw Error();
-      const map = await stVerifyPreview(JSON.parse(await file.text()), files);
+      const map = await stCheckedPreview(JSON.parse(await file.text()), files);
       if (token !== stPreviewRead || !box.isConnected || files !== MMHQ.files) return;
       stPreviewMap = map; GE.key = ''; geRefresh();
     } catch {
@@ -28956,8 +29004,8 @@
       if (local?.options.includes(p)) return true;
       if (!other.has(p) || !native.draws) return false;
       const w = parseInt(p, 16), id = native.id;
-      if (id === 1606258253) return MMHQ.files.has(`rim_${w}.glb`);
-      if (id === MM_RIMR) return mmHqRimFile(w) != null;
+      if (id === 1606258253) return mmHqHasRim(w, CH.a);
+      if (id === MM_RIMR) return mmHqRimFile(w, true, CH.a) != null;
       const geom = CH.d.parts.partGeometry?.[id]?.[w];
       return !!geom && !mmHqOptionLack(geom, id, native.group, car, w);
     };
@@ -29076,7 +29124,7 @@
           const on = (o.w ?? null) === (x.cur ?? null);
           // EXPCODES' FORK: its 3D model isn't on this PC yet (Import 3D models brings it in): picked, it writes, the 3D keeps the old part
           const ge = o.w == null ? null : CH.d.parts.partGeometry?.[String(x.id)]?.[String(o.w)];
-          const lack = o.w == null ? 0 : x.id === 1606258253 ? (MMHQ.files.has(`rim_${o.w}.glb`) ? 0 : 2) : x.id === MM_RIMR ? (mmHqRimFile(o.w) != null ? 0 : 2) : mmHqOptionLack(ge, x.id, x.group, car, o.w);   // 1: some of its pieces are here, 2: none
+          const lack = o.w == null ? 0 : x.id === 1606258253 ? (mmHqHasRim(o.w, hq.asset) ? 0 : 2) : x.id === MM_RIMR ? (mmHqRimFile(o.w, true, hq.asset) != null ? 0 : 2) : mmHqOptionLack(ge, x.id, x.group, car, o.w);   // 1: some of its pieces are here, 2: none
           return `<div class="st-choice"><button type="button" class="st-opt${on ? ' is-on' : ''}${ST.find != null && ST.find === o.w ? ' is-found' : ''}" aria-pressed="${on}" data-act="st-chpick" data-cat="${x.id}" data-w="${o.w ?? ''}">
             ${dot(o.sw || stPanelColour(hq.look?.colours, x.id, o.w))}${x.id === ST_PLATE_DESIGN ? stPlateThumb(s.file, o.w) : ''}<span class="st-opt-n" data-garage-i18n>${esc(o.label)}</span>${o.w != null && o.w === x.fac ? `<span class="st-tag">${esc(T('Factory'))}</span>` : ''}${mmHqLackTag(lack)}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>${o.w != null ? stFavStar(car.model, x.id, o.w, o.label, x.label) : ''}</div>`;
         }).join('')) || `<p class="st-note">${esc(T('No part matches.'))}</p>`}</div>`;
@@ -29171,7 +29219,7 @@
           (CH ? '' : `<h4 class="st-gh">${esc(T('Window tint'))} <span class="st-only">${esc(T('Shown only'))}</span></h4><div class="st-chips">${GE_TINTS.map((t, i) => `<button type="button" class="st-chip${(E.tint[car.id] || 0) === i ? ' is-on' : ''}" data-act="ge-tint" data-tint="${i}">${esc(T(t))}</button>`).join('')}</div><p class="note ge-tint-note">${esc(T('These change the 3D preview only; they are not saved. To save a tint, open a car of your garages in the Car Editor Studio: Lights has the game’s own window tints, the windscreen’s too.'))}</p>`),
         plate: () => car.kind === 'car' && car.v.plateEdit && car.v.key ? `<h4 class="st-gh">${esc(T('Plate text'))}</h4><div class="st-plate">${gaPlateCtl(s.file, car.v, 'st-car')}</div>` : '',
         more: () => `${stAeroUi(s.file, car)}${CH ? stShellUi(s, car) : ''}${stStatsUi(s, car)}${stDetails(s, car)}${stKitLinksUi(CH, MMHQ.game, CH?.words ? mmHqTints(CH.words) : null, hq?.look?.colours, mmFitName)}${stPreviewUi(car, CH)}${stColourPackUi(car)}${stEvidenceUi(car, MMHQ)}<h4 class="st-gh">${PM_BADGE} ${esc(T('More tools'))}</h4><button type="button" class="st-row" data-act="st-exit" data-to="merge"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button>`,
-      }[k]?.() || '') + (k === 'paint' ? geFinishUi(s.file, car, true) : '') + (k === 'car' && CH ? stHandUiHq(s, car, CH, X) : '') + (k === 'car' ? stArmorUi(s, car) : '');
+      }[k]?.() || '') + (k === 'car' && CH ? stHandUiHq(s, car, CH, X) : '') + (k === 'car' ? stArmorUi(s, car) : '');
       panel = `<div class="st-list">${partRows}${k === 'paint' || k === 'lights' || k === 'plate' || k === 'wheels' ? extra + groups : groups + extra}${!partRows && !groups && !extra ? `<p class="st-note">${esc(T(info.slots.length ? 'Nothing to change here on this car.' : 'Looking up this car’s parts…'))}</p>` : ''}</div>`;
     }
     const strip = cars.map((c,i) => { const n = counts[i];
@@ -31490,7 +31538,7 @@
     const geo = dd.parts.partGeometry || {}, RIM = 1606258253;
     // EXPCODES' FORK: a part of the donor whose model file isn't on this PC: it can be picked, the 3D view can't show it
     const lacks = (c, w, group) => c === RIM ? 0 : mmHqOptionLack(geo[String(c)]?.[String(w)], c, group);   // 1: some of its pieces are here, 2: none
-    const hasLook = (c, w) => c === RIM ? MMHQ.files.has(`rim_${w}.glb`) : (geo[String(c)]?.[String(w)]?.pieces || []).length > 0 || (geo[String(c)]?.[String(w)]?.effects?.wheels || []).length > 0;
+    const hasLook = (c, w) => c === RIM ? mmHqHasRim(w, MMHQ.cars[car.model]) : (geo[String(c)]?.[String(w)]?.pieces || []).length > 0 || (geo[String(c)]?.[String(w)]?.effects?.wheels || []).length > 0;
     const native = (dd.opts.categories || []).filter(c => c.group !== 'hidden' && c.facet !== 'internal').map(c => {
       const id = c.id >>> 0;
       const opts = (c.options || []).map(o => o >>> 0).filter(w => hasLook(id, w) || !!mmHqFitWord(dd, id, w)
@@ -31684,12 +31732,34 @@
     return {file, finish: JSON.stringify(g.finish || {}), mods: JSON.stringify(g.mods || {}), swaps: JSON.stringify(g.mm || {}), look: JSON.stringify(S.ga.ge.look || {}),
       adds: JSON.stringify(Object.fromEntries(Object.entries(g.add || {}).map(([k, a]) => [k, {mods: a.mods || null, mm: a.mm || null}]))), bp: stBpSnap(g)};
   }
+  // A missing entry and an empty draft behave differently when crossing Studio modes.
+  // Stored values are JSON strings, so null can record the absence of the key.
+  function stEntryHq(table, id) {
+    return table && Object.hasOwn(table, id) ? JSON.stringify(table[id]) : null;
+  }
+  function stPmSnapHq(id) {
+    return stEntryHq(S.ga.ge.pm, id);
+  }
+  // Merge Cars reset also drops ordinary donor parts and the preview of tried-on parts.
+  // Include only this recipient, and only for that action and its inverse.
+  function stResetSnapHq(file, car, key) {
+    return {...stSnapHq(file), car, pm: stPmSnapHq(car),
+      reset: {key, swaps: key ? stEntryHq(gaDraft(file).swaps, key) : null, parts: stEntryHq(S.ga.ge.psLook, car)}};
+  }
   function stRestoreHq(x) {
     const g = gaDraft(x.file);
     if (x.finish && (g.finish || x.finish !== '{}')) g.finish = JSON.parse(x.finish);
     g.mods = JSON.parse(x.mods); g.mm = JSON.parse(x.swaps); S.ga.ge.look = JSON.parse(x.look);
     for (const [k, m] of Object.entries(JSON.parse(x.adds))) if (g.add[k]) { for (const f of ['mods', 'mm']) if (m?.[f]) g.add[k][f] = m[f]; else delete g.add[k][f]; }
-    if (x.car && x.pm != null) { S.ga.ge.pm ||= {}; S.ga.ge.pm[x.car] = JSON.parse(x.pm); }   // a car that is shown only
+    if (x.reset) {
+      const {key, swaps, parts} = x.reset;
+      if (key && swaps === null) delete g.swaps?.[key];
+      else if (key) (g.swaps ||= {})[key] = JSON.parse(swaps);
+      if (parts === null) delete S.ga.ge.psLook?.[x.car];
+      else (S.ga.ge.psLook ||= {})[x.car] = JSON.parse(parts);
+    }
+    if (x.car && x.pm === null) delete S.ga.ge.pm?.[x.car];
+    else if (x.car && x.pm != null) { S.ga.ge.pm ||= {}; S.ga.ge.pm[x.car] = JSON.parse(x.pm); }   // a car that is shown only
     stBpRestore(g, x.bp);
     gaTidy(x.file); gaRender();
   }
@@ -31789,7 +31859,7 @@
       }
       keepY();
       const before = stSnapHq(s.file), cat = Number(b.dataset.cat) >>> 0, w = b.dataset.w === '' ? null : Number(b.dataset.w) >>> 0;
-      const pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+      const pmBefore = stPmSnapHq(car.id);
       // Draw the part and its Undo entry together, after linked choices settle.
       let repaint = false;
       // Keep Try it on in one per-slot draft when switching sources.
@@ -31797,7 +31867,7 @@
         geSelect({dataset: {geSlot: b.dataset.slot}, value: w.toString(16).padStart(8, '0')});
       } else repaint = stChPick(s, car, cat, w, true);
       const after = stSnapHq(s.file);
-      if (after.mods !== before.mods || after.swaps !== before.swaps || after.look !== before.look || after.adds !== before.adds || JSON.stringify(S.ga.ge.pm?.[car.id] || {}) !== pmBefore) {
+      if (after.mods !== before.mods || after.swaps !== before.swaps || after.look !== before.look || after.adds !== before.adds || stPmSnapHq(car.id) !== pmBefore) {
         ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
         const x = stChModel(s, car)?.cats.find(c => c.id === cat);
         ST.toast = {text: `${x ? x.label : ''}: ${x ? x.name(w) : ''}`, at: Date.now()};
@@ -31847,7 +31917,7 @@
         return;
       }
       else if (a === 'st-pre-apply' || a === 'st-preset' || a === 'st-fresh') {
-        const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+        const before = stSnapHq(s.file), pmBefore = stPmSnapHq(car.id);
         if (a === 'st-preset') { pmPreset(s, car, b.dataset.id, true); mmKeep(s.file, car); pmDropEmpty(s.file, car); if (pmWrites(s.file, car)) gaTidy(s.file); say(`${T('Look')}: ${PM_PRESETS.find(x => x.id === b.dataset.id)?.name || ''}`); }
         else if (a === 'st-fresh') { if (mmHqSpec(s.file, car) === 'wait') { say(T('Loading…'), true); return; } say(`${T('Back to factory')}: ${nf.format(stFreshHq(s, car))} ${T('parts')}`); }
         else if (p && !ST.preWait) { ST.preWait = true; stPreReady(p).then(() => { ST.preWait = false; const {n, skip, why} = stPreApplyHq(s, car, p); say(`${p.name}: ${nf.format(n)} ${T('parts put on')}${skip ? ` · ${stPreLeft(why)}` : ''}`, !n); if (n) { ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = []; } geRefresh(); }); return; }
@@ -31880,7 +31950,7 @@
       const car = geCar();
       if (!car) return;
       keepY();
-      const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+      const before = stSnapHq(s.file), pmBefore = stPmSnapHq(car.id);
       if (a === 'st-purple') {
         if (!stPurplePair() || ST.cat !== 'paint' || !ST.hqWay) return;
         const model = stChModel(s, car);
@@ -31904,7 +31974,7 @@
       const car = geCar();
       if (!car) return;
       keepY();
-      const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+      const before = stSnapHq(s.file), pmBefore = stPmSnapHq(car.id);
       const n = stCarbonHq(s, car, b.dataset.v || '');
       if (n) {
         ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
@@ -31989,7 +32059,7 @@
       const car = geCar(), rz = ST.rz;
       if (!car || !rz?.rows?.length) return;
       keepY();
-      const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {}), hex = x => (x >>> 0).toString(16).padStart(8, '0'), from0 = ST.mgFrom;
+      const before = stSnapHq(s.file), pmBefore = stPmSnapHq(car.id), hex = x => (x >>> 0).toString(16).padStart(8, '0'), from0 = ST.mgFrom;
       let n = 0;
       for (const f of rz.rows) {
         const M = stChModel(s, car);
@@ -32015,7 +32085,7 @@
       const car = geCar();
       if (!car) return;
       keepY();
-      const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+      const before = stSnapHq(s.file), pmBefore = stPmSnapHq(car.id);
       if (b.dataset.shopDecal) {
         const slot = 'tyres_sidewall_sticker', word = Number(b.dataset.w);
         const sl = stInfo(s, car).slots.find(x => x.slot === slot);
@@ -32069,7 +32139,9 @@
       const x = from.pop();
       if (!x) return;
       if (x.equipment) return stEquipmentRestore(s,x,to);
-      to.push(x.car ? {...stSnapHq(x.file), car: x.car, pm: JSON.stringify(S.ga.ge.pm?.[x.car] || {})} : stSnapHq(x.file)); ST.toast = null;
+      if (x.reset) to.push(stResetSnapHq(x.file, x.car, x.reset.key));
+      else to.push(x.car ? {...stSnapHq(x.file), car: x.car, pm: stPmSnapHq(x.car)} : stSnapHq(x.file));
+      ST.toast = null;
       stRestoreHq(x);
     }
   }
@@ -33900,7 +33972,7 @@
     if (a === 'ge-reset') {
       const car = geCar(), g = s && gaDraft(s.file);
       if (S.ga.sub === 'merge') {                          // EXPCODES' FORK: Merge Cars' undo: own-part picks and merges
-        if (ST.on && car) { ST.hist.push(ST.hqWay ? {...stSnapHq(s.file), pm: JSON.stringify(E.pm?.[car.id] || {}), car: car.id} : stSnap(s.file, car)); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = []; }   // EXPCODES' FORK: the studio can undo it
+        if (ST.on && car) { ST.hist.push(ST.hqWay ? stResetSnapHq(s.file, car.id, car.kind === 'car' ? car.v.key : null) : stSnap(s.file, car)); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = []; }   // EXPCODES' FORK: the studio can undo it
         // 1.57.0 (studiomerge): the studio's Undo changes to this car is the Mod shop's too, so its parts from other cars go
         if (ST.on && car) { if (car.kind === 'car') { delete g.swaps[car.v.key]; delete g.finish?.[car.v.key]; } if (E.psLook) delete E.psLook[car.id]; }
         if (car?.kind === 'car') {
@@ -33955,7 +34027,7 @@
       if (!reset && (!gaExpOn(s.file) || (it !== car.v.paintFinish.item && !catalog?.layers?.[it]))) return;
       if ((g.finish?.[car.v.key] || car.v.paintFinish.item) === it) return;
       if (!reset && it !== car.v.paintFinish.item && geFinishConflict(g, car)) return;
-      if (ST.on) { ST.hist.push(ST.hqWay ? {...stSnapHq(s.file), pm: JSON.stringify(S.ga.ge.pm?.[car.id] || {}), car: car.id} : stSnap(s.file, car)); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = []; }
+      if (ST.on) { ST.hist.push(ST.hqWay ? {...stSnapHq(s.file), pm: stPmSnapHq(car.id), car: car.id} : stSnap(s.file, car)); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = []; }
       if (reset || it === car.v.paintFinish.item) delete g.finish[car.v.key]; else g.finish[car.v.key] = it;
       if (ST.on && ST.hqWay) { const l = main.querySelector('.st .st-list'); ST.y = l ? l.scrollTop : 0; }
       gaTidy(s.file); gaRender(); return;

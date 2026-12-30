@@ -67,7 +67,7 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   assert.match(h, /Handling from other cars/);
   assert.match(h, /data-act="st-hmv" data-k="steer"/); assert.doesNotMatch(h, /data-k="engine"/);
   // the car's own steering option (one the list doesn't show) reads On
-  assert.match(h, /class="st-row is-mod" data-act="st-hmv" data-k="steer"[^>]*><span class="st-row-n">Steering angle<\\/span><span class="st-row-v" data-no-i18n>On</);
+  assert.match(h, /class="st-row is-mod" data-act="st-hmv" data-k="steer"[^>]*><span class="st-row-n">Steering angle<\\/span><span class="st-row-v" data-garage-i18n>On</);
   stAct({dataset: {act: 'st-hmv', k: 'steer'}});
   h = stEditor(s, {});
   assert.match(h, /data-act="st-hmv-pick" data-k="steer" data-w="ae9699a7"[^>]*disabled/);

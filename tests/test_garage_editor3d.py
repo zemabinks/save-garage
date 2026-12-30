@@ -163,7 +163,8 @@ assert.deepEqual(read(), [1, old, 2]);
 
     def test_rear_rim_reports_the_resolved_mesh_without_changing_the_selection(self):
         app = (ROOT / 'ui/app.js').read_text('utf-8')
-        helper = next(line for line in app.splitlines() if 'const mmHqRimFile = ' in line)
+        begin = app.index('  function mmHqHasRim(')
+        helper = app[begin:app.index('\n  };', app.index('  const mmHqRimFile =', begin)) + 5]
         start = app.index('      const fac = d.opts.factory || {};', app.index('a rear rim list of its own'))
         block = app[start:app.index('\n    }', start)]
         script = """
@@ -172,7 +173,7 @@ const MM_RIMR = 3443262952;
 const selected = 0x16119131, mesh = 0x4f1a00a6;
 const MMHQ = {game: {rimr: {[selected]: mesh}}, files: new Set()};
 """ + helper + """
-function check(rimR, factory = 0, rim = null) {
+function check(rimR, factory = 0, rim = null, a = 'local') {
   const d = {opts: {factory: {[MM_RIMR]: factory}}};
   const look = {rim, rimR}, pieces = [], missing = [];
 """ + block + """
@@ -193,6 +194,14 @@ assert.deepEqual(check(selected), [rear, []]);
 assert.deepEqual(check(mesh), [rear, []]);
 assert.deepEqual(check(selected, selected, mesh), [front, []]);
 assert.deepEqual(check(null, 0, mesh), [[...front, ...rear], []]);
+MMHQ.rimHosts = {[mesh]: ['local']};
+assert.deepEqual(check(selected), [rear, []]);
+assert.equal(mmHqRimFile(selected, true, 'elsewhere'), null);
+assert.deepEqual(check(selected, 0, null, 'elsewhere'), [[], [url.slice(6)]]);
+assert.deepEqual(check(null, 0, mesh, 'elsewhere'), [[], [url.slice(6), url.slice(6)]]);
+MMHQ.rimHosts = {[mesh]: 'local'};
+assert.equal(mmHqRimFile(selected, true, 'local'), null);
+MMHQ.rimHosts = {};
 MMHQ.files.delete(url.slice(6));
 assert.deepEqual(check(selected), [[], [url.slice(6)]]);
 """
