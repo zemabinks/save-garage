@@ -156,7 +156,10 @@
 /* what is worn: one piece a row, its picture large, its colours under its name */
 .wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) {
   & .wdx-wear-end { margin-inline-start: auto; }
-  & .wdx-acts .btn { padding-inline: 1rem; min-inline-size: 0; }
+  & .wdx-foot { min-inline-size: 0; max-block-size: 46dvh; overflow-y: auto; }
+  & .wdx-acts { min-block-size: max-content; }
+  & .wdx-acts .btn { padding-inline: 1rem; min-inline-size: 0; overflow-wrap: anywhere; }
+  & .wdx-acts .btn.primary { white-space: normal; }
   & .wdx-keep { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   & .wdx-keep .btn { padding-inline: .5rem; min-block-size: 2.5rem; font-size: var(--sg-text-small); line-height: 1.15; white-space: normal; text-align: center; }
   & .wdx-wear { grid-template-columns: minmax(0, 1fr); }
@@ -183,12 +186,47 @@
 /* Photo mode: the picture alone */
 .wds .wdx-shell[data-wdx-photo="true"]:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) { --wds-l: 0rem; --wds-r: 0rem; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--wds-bar) minmax(0, 1fr); grid-template-areas: "bar" "stage"; & :is(.wdx-side, .wdx-wearbox, .wdx-foot) { display: none; } }
 /* Quick mode: no room; Browse takes its place */
-.wds .wdx-shell[data-wdx-quick="true"]:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) { grid-template-areas: "bar bar bar" "side side wear" "side side foot"; }
+.wds .wdx-shell[data-wdx-quick="true"]:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) {
+  grid-template-columns: minmax(0, 1fr) var(--wds-r);
+  grid-template-areas: "bar bar" "side wear" "side foot";
+}
+
+/* Enlarging the type can also put a wide screen into the drawer layout.
+   Reserve the header for Done and Close before the two toolbars meet. */
+.wds { container: wds-window / inline-size; }
+.wds:has(.wdx-shell[data-wdx-layout="tablet"]) > .wdx-root { grid-row: 2; }
+@container wds-window (inline-size < 80rem) {
+  .wds-top .wds-save { display: none; }
+  .wds .wdx-shell:not([data-wdx-layout="phone"]) {
+    & :is(.wdx-chars-b, .wdx-npc-tag) { display: none; }
+    & .wdx-mi-chars { display: flex; }
+    & .wdx-bar { flex-wrap: wrap; }
+  }
+}
+@container wds-window (inline-size < 76rem) {
+  .wds > .wdx-root:has(.wdx-shell:not([data-wdx-layout="phone"])) { grid-row: 2; }
+  .wds-top { block-size: auto; }
+  .wds-top h2 { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  .wds .wdx-shell[data-wdx-layout="compact"] { --wds-bar: auto; }
+}
 
 /* a tablet: the stage fills what the frame leaves */
 .wds .wdx-shell[data-wdx-layout="tablet"] {
   position: relative; inset: auto; z-index: auto; padding: 0 var(--wdx-gap) var(--wdx-gap); background: transparent;
-  grid-template-areas: "bar" "stage" "wear" "foot"; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "bar" "stage" "wear" "foot";
+  /* Wrapped controls need a real row. Scroll the studio below Done on
+     short screens rather than letting a sticky footer cover the drawer. */
+  &:not([data-wdx-photo="true"]) {
+    grid-template-rows: max-content minmax(14rem, 1fr) max-content max-content;
+    overflow: hidden auto; overscroll-behavior: contain;
+    & :is(.wdx-wearbox, .wdx-foot) { position: static; }
+    & .wdx-side { scroll-margin-block-end: 0; }
+    & .wdx-acts { flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; }
+    & .wdx-acts .btn { flex: 1 1 auto; min-inline-size: 0; padding-inline: .5rem; white-space: normal; overflow-wrap: anywhere; }
+    &:is([data-wdx-quick="true"], [data-wdx-drawer="true"]) {
+      grid-template-rows: max-content minmax(clamp(22rem, 100dvh - 10rem, 30rem), 1fr) max-content max-content;
+    }
+  }
   & :is(.wdx-back, .wdx-full-b, .wdx-grip) { display: none; }
   & .wdx-wearbox { display: flex; }
   & .wdx-chip { flex-wrap: wrap; }

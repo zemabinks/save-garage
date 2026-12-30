@@ -495,10 +495,20 @@ function revealDrawer(ctx, opener) {
   });
 }
 
+// The standalone editor has two rails measured in rem. Give it the same
+// drawer at enlarged text as at a narrower window. The phone's sheet and
+// Back button still belong to windows below 700px, independent of text size.
+function editorLayout(sh, width) {
+  const size = Number(sh.ownerDocument?.documentElement?.dataset?.textSize);
+  if (sh.dataset.wdxStudio === 'true' && width >= 700 && size > 100)
+    return layoutFor(Math.max(700, width * 100 / size));
+  return layoutFor(width);
+}
+
 function setLayout(ctx, width) {
   const sh = shell(ctx);
   if (!sh) return;
-  const L = layoutFor(width);
+  const L = editorLayout(sh, width);
   if (sh.dataset.wdxLayout === L) return;
   const doc = sh.ownerDocument;
   const active = doc?.documentElement?.dataset?.design === 'zema' ? doc.activeElement : null;
@@ -1156,7 +1166,7 @@ export async function mount(root, host = {}) {
   ctx.css('shell.css');
   if (host.studio) ctx.css('studio.css');
   const sh = shell(ctx);
-  if (sh && typeof window !== 'undefined') sh.dataset.wdxLayout = layoutFor(window.innerWidth || 1280);
+  if (sh && typeof window !== 'undefined') sh.dataset.wdxLayout = editorLayout(sh, window.innerWidth || 1280);
   const loaded = await Promise.all(MODULES.map(n => import(`./${n}.js${v}`)));
   if (current !== me) return {ctx, update() {}, unmount() {}};          // unmounted while loading
   // The window can change size while the modules load, before onResize
@@ -1422,6 +1432,11 @@ export async function mount(root, host = {}) {
       });
     };
     window.addEventListener('resize', onResize, {signal: abort.signal});
+    if (host.studio && sh?.ownerDocument?.documentElement && typeof MutationObserver === 'function') {
+      const sizes = new MutationObserver(onResize);
+      sizes.observe(sh.ownerDocument.documentElement, {attributes: true, attributeFilter: ['data-text-size']});
+      me.offs.push(() => sizes.disconnect());
+    }
     me.offs.push(() => { if (revealFrame) cancelAnimationFrame(revealFrame); });
   }
   if (ctx.prefs.get('quick', false) === true) setQuick(ctx, true, false);   // Quick mode as this browser left it: no 3D load at all

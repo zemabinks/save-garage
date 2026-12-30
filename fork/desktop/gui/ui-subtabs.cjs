@@ -400,6 +400,55 @@ async function classicPicker(page) {
 
 // Resizing in the full-screen editor rechecks the original Wardrobe tabs.
 // They must stay unavailable behind the scene and return on the first Back.
+// The studio sits above the app, so the page footer must not offset these
+// controls. In particular Quick mode loses its stage and both sides
+// have to fit without pushing Copy or Share past the edge of the window.
+async function studioControls(page) {
+  const box = page.locator('.wds');
+  const shell = box.locator('.wdx-shell');
+  const more = shell.locator('[data-wdx-more]');
+  const quick = shell.locator('.wdx-quick-on');
+  const done = box.locator('.wds-done');
+  const resize = async (size, width, height, layout) => {
+    await page.setViewportSize({width, height});
+    await page.evaluate(size => {
+      if (size === 100) document.documentElement.removeAttribute('data-text-size');
+      else document.documentElement.dataset.textSize = String(size);
+    }, size);
+    await box.locator('.wdx-shell[data-wdx-layout=' + layout + ']').waitFor({timeout:3000});
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  const check = async () => {
+    await actionable(done);
+    await actionable(more, true);
+    for (const key of ['[data-wdx-keep=save]', '[data-wdx-keep=code]', '[data-wdx-keep=import]', '[data-wdx-share]', '[data-wdx-write]']) {
+      const btn = shell.locator('.wdx-acts ' + key);
+      // Preview deliberately disables some actions. Test the actual hit
+      // targets and boundaries without enabling or firing them.
+      const hit = await btn.evaluate(el => {
+        el.scrollIntoView({block:'nearest', inline:'nearest', behavior:'instant'});
+        const r = el.getBoundingClientRect();
+        const dialog = el.closest('.wds');
+        return r.width > 0 && r.height > 0 && r.left >= -1 && r.right <= innerWidth + 1 &&
+          !dialog.scrollLeft && !el.closest('.wdx-shell').scrollLeft &&
+          el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      assert(hit, 'Studio action covered or pushed off screen: ' + key);
+    }
+    await actionable(done);
+  };
+  await check();
+  await more.click();
+  await shell.locator('.wdx-quick-b').click();
+  await quick.waitFor();
+  await resize(200, 1024, 768, 'tablet');
+  await check();
+  await quick.click();
+  await quick.waitFor({state:'hidden'});
+  await check();
+  await resize(100, 1320, 805, 'desktop');
+}
+
 async function phoneEditor(page, zema) {
   const tab = page.locator(zema ? '#z-wd-tab-editor' : '#wd-tab-editor');
   await tab.click();
@@ -474,6 +523,7 @@ async function phoneEditor(page, zema) {
   await sheet.locator('[data-wdx-share-tab=share][aria-selected=true]').waitFor({timeout:3000});
   await sheet.locator('[data-wdx-share-act=close]').press('Enter');
   await focused(share);
+  await studioControls(page);
   const done = page.locator('.wds .wds-done[data-wds-done]');
   await actionable(done);
   await done.press('Enter');

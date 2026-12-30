@@ -51,18 +51,6 @@
     inline-size: min(36rem, 76%); margin: .25rem; padding: .4rem;
     gap: .45rem; border-radius: 0; scroll-margin-block-end: calc(var(--wdx-foot-h, 4rem) + .4rem);
   }
-  /* In the standalone studio the Wearing strip and actions share the
-     viewport with Browse. Let the studio scroll instead of squeezing
-     the filters into the space left by those rows. Keep Done outside. */
-  &[data-wdx-studio=true]:not([data-wdx-photo=true]) {
-    overflow: hidden auto; overscroll-behavior: contain;
-    grid-template-rows: auto minmax(14rem, 1fr) auto auto;
-    & .wdx-foot { position: static; }
-    & .wdx-side { scroll-margin-block-end: 0; }
-    &:is([data-wdx-drawer=true], [data-wdx-quick=true]) {
-      grid-template-rows: auto minmax(clamp(22rem, 100dvh - 10rem, 30rem), 1fr) auto auto;
-    }
-  }
   /* A 1ms transition on every descendant propagates inherited visibility
      one level per frame and briefly leaves search unable to take focus. */
   @media (prefers-reduced-motion: reduce) {
@@ -384,7 +372,9 @@
 /* Keep the action bar above the app footer. Wearing stays in its own grid
    cell, including when a long palette or enlarged text adds another row. */
 :root[data-z-outfit] .wdx-root .wdx-shell:not([data-wdx-full=true],[data-wdx-photo=true]) {
-  & .wdx-foot, &[data-wdx-quick=true] .wdx-wearbox { inset-block-end: calc(var(--z-footer) + var(--z-pending)); }
+  &:not([data-wdx-studio=true]) {
+    & .wdx-foot, &[data-wdx-quick=true] .wdx-wearbox { inset-block-end: calc(var(--z-footer) + var(--z-pending)); }
+  }
   &:not([data-wdx-quick=true]) .wdx-wearbox { position: static; }
   &:is([data-wdx-layout=phone], [data-wdx-layout=tablet]) .wdx-wearbox { position: static; }
 }
@@ -605,11 +595,15 @@
   --z-rail-w: clamp(17.5rem,24.5cqi,27rem); --wdx-gap: clamp(.65rem,1.3cqi,1.32rem);
   --wdx-browse-w: 34.2cqi;
   --z-side: min(var(--wdx-browse-w), max(18.75rem, 100cqi - var(--z-rail-w) - 22.5rem - 2 * var(--wdx-gap)));
-  grid-template-areas: "side bar wear" "side stage wear" "side stage foot";
+  /* The standalone 1.70 studio owns its viewport and top bar. Only the
+     inline editor has a page header and footer above and below it. */
+  &:not([data-wdx-studio=true]) {
+    grid-template-areas: "side bar wear" "side stage wear" "side stage foot";
+    grid-template-rows: auto minmax(0,1fr) auto; row-gap: .55rem;
+    block-size: max(31rem, calc(100dvh - 9.1rem - var(--z-footer) - var(--z-pending, 0px) - 1rem));
+    & .wdx-bar { container: wdx-cast / inline-size; }
+  }
   grid-template-columns: var(--z-side) minmax(0,1fr) var(--z-rail-w);
-  grid-template-rows: auto minmax(0,1fr) auto; row-gap: .55rem;
-  block-size: max(31rem, calc(100dvh - 9.1rem - var(--z-footer) - var(--z-pending, 0px) - 1rem));
-  & .wdx-bar { container: wdx-cast / inline-size; }
   & .wdx-foot { container: wdx-options / inline-size; }
   & .wdx-br { background: linear-gradient(90deg, var(--z-deep), color-mix(in srgb, var(--z-deep) 46%, transparent)); }
   & .wdx-br [data-wdx-layout=grid] .wdx-tile-name {
@@ -1146,4 +1140,9 @@
   & .wdx-oc-picwrap, & .wdx-oc-addinfo .wdx-oc-pic { background: linear-gradient(140deg, #714868, #3e304d 60%, #292136); }
   & .wdx-oc-picwrap .wdx-oc-pic { background: none; }
   & .wdx-oc-tile { background: rgb(24 20 34 / .83); }
+}
+
+:root[data-z-outfit] .wds .wdx-root .wdx-shell:is([data-wdx-layout=desktop],[data-wdx-layout=compact]) {
+  & .wdx-acts { flex-wrap: nowrap; }
+  & .wdx-keep .btn { margin: 0; min-block-size: 2.5rem; }
 }
