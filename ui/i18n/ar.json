@@ -7006,6 +7006,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "لا يحتوي حفظك على أي من الأماكن التي يمكن قراءتها حتى الآن (السلال والدبلونات الذهبية وحركات الجسور والطيران بين المباني).",
 "Zoom": "التكبير",
 "{0} floors": "{0} طوابق",
+"Loaded one place marked as found.": "تم تحميل مكان واحد مُعلَّم بأنه مكتشف.",
 "{0} found places loaded.": "حُمّلت {0} أماكن موجودة.",
 "{0} more: type a little more of the name.": "{0} أخرى: اكتب جزءًا أكبر من الاسم.",
 "{0} of {1} found, {2} left in this category.": "وُجد {0} من {1}، وبقي {2} في هذه الفئة.",
@@ -11806,8 +11807,6 @@
 "Forget pairing": "نسيان الإقران",
 "Remember pairing across restarts": "تذكّر الإقران بعد إعادة التشغيل",
 "When off, pairing is kept only until Save Garage closes.": "عند الإيقاف، يُحتفظ بالإقران فقط حتى يُغلق Save Garage.",
-"Add all missing": "إضافة كل الناقص",
-"Carries every standard ammo type already.": "يحمل بالفعل كل أنواع الذخيرة القياسية.",
 "Already carries every gun {0} has that can be copied.": "يحمل بالفعل كل سلاح لدى {0} يمكن نسخه.",
 "Lucia and Jason carry the same guns in this save.": "تحمل Lucia وJason الأسلحة نفسها في هذا الحفظ.",
 "Clear these": "مسح هذه",
@@ -11869,7 +11868,6 @@
 "Decryption service": "خدمة فك التشفير",
 "On the PS5: {0}.": "على PS5: {0}.",
 "Pick Save Garage when it appears.": "اختر Save Garage عندما يظهر.",
-"{0} standard ammo types not carried yet.": "أنواع الذخيرة القياسية غير المحمولة بعد: {0}.",
 "The guns in the lists above are added first. Then, for every gun a character has: {0} finishes and {1} extra parts can be added now (each is one inventory slot, so check the free slots shown above).": "تُضاف أولًا الأسلحة الموجودة في القوائم أعلاه. ثم لكل سلاح لدى الشخصية: يمكن الآن إضافة {0} من التشطيبات و{1} من القطع الإضافية (كل منها يشغل خانة واحدة في المخزون، فتحقق من الخانات الفارغة المعروضة أعلاه).",
 "{0} not yet in the compendium. Guns the compendium never lists are left out.": "غير الموجودة بعد في الموسوعة: {0}. الأسلحة التي لا تدرجها الموسوعة أبدًا مستثناة.",
 "{0} finishes no save has shown yet. Riskier: they have never been seen in a save.": "تشطيبات لم يظهرها أي ملف حفظ بعد: {0}. أكثر خطورة: لم تُشاهَد قط في أي ملف حفظ.",
@@ -12948,5 +12946,9 @@
 "No room to save the following. Remove other pieces to make space.": "لا توجد مساحة لحفظ القطع التالية. انزع قطعًا أخرى لإخلاء مساحة.",
 "Preview only. The console has no display data for the following.": "للمعاينة فقط. لا تتوفر على جهاز الألعاب بيانات عرض القطع التالية.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "ميزة تجريبية لم تُختبر على جهاز ألعاب. قد لا تظهر بعض الملابس في اللعبة.",
-"Also selected for {0} ({1})": "اختيارات إضافية لشخصية {0} ({1})"
+"Also selected for {0} ({1})": "اختيارات إضافية لشخصية {0} ({1})",
+"Add all missing": "أضف كل الأنواع الناقصة",
+"{0} standard ammo type not carried yet.": "عدد أنواع الذخيرة العادية الناقصة: {0}",
+"{0} standard ammo types not carried yet.": "عدد أنواع الذخيرة العادية الناقصة: {0}",
+"Carries every standard ammo type already.": "كل أنواع الذخيرة العادية موجودة بالفعل."
 }

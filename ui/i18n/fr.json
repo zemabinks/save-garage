@@ -7006,6 +7006,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "Ta sauvegarde n’a encore aucun des lieux que ceci peut lire (paniers, doublons d’or et cascades de ponts et de vol sur la tranche).",
 "Zoom": "Zoom",
 "{0} floors": "{0} étages",
+"Loaded one place marked as found.": "Un lieu marqué comme trouvé a été chargé.",
 "{0} found places loaded.": "{0} lieux trouvés chargés.",
 "{0} more: type a little more of the name.": "{0} de plus : tape un peu plus du nom.",
 "{0} of {1} found, {2} left in this category.": "{0} sur {1} trouvés, {2} restants dans cette catégorie.",
@@ -11806,8 +11807,6 @@
 "Forget pairing": "Oublier l’association",
 "Remember pairing across restarts": "Conserver l’association après redémarrage",
 "When off, pairing is kept only until Save Garage closes.": "Si cette option est désactivée, l’association prend fin à la fermeture de Save Garage.",
-"Add all missing": "Ajouter tout ce qui manque",
-"Carries every standard ammo type already.": "Toutes les munitions standard sont déjà disponibles.",
 "Already carries every gun {0} has that can be copied.": "Possède déjà toutes les armes de {0} qui peuvent être copiées.",
 "Lucia and Jason carry the same guns in this save.": "Lucia et Jason portent les mêmes armes dans cette sauvegarde.",
 "Clear these": "Effacer la sélection",
@@ -11869,7 +11868,6 @@
 "Decryption service": "Service de déchiffrement",
 "On the PS5: {0}.": "Sur la PS5 : {0}.",
 "Pick Save Garage when it appears.": "Choisis Save Garage quand il apparaît.",
-"{0} standard ammo types not carried yet.": "{0} types de munitions standard pas encore possédés.",
 "The guns in the lists above are added first. Then, for every gun a character has: {0} finishes and {1} extra parts can be added now (each is one inventory slot, so check the free slots shown above).": "Les armes des listes ci-dessus sont ajoutées en premier. Ensuite, pour chaque arme d’un personnage, {0} finitions et {1} pièces supplémentaires peuvent être ajoutées maintenant (chacune prend un emplacement d’inventaire, vérifie donc les emplacements libres affichés ci-dessus).",
 "{0} not yet in the compendium. Guns the compendium never lists are left out.": "{0} pas encore dans le compendium. Les armes que le compendium ne liste jamais sont exclues.",
 "{0} finishes no save has shown yet. Riskier: they have never been seen in a save.": "{0} finitions qu’aucune sauvegarde n’a encore montrées. Plus risqué : elles n’ont jamais été vues dans une sauvegarde.",
@@ -13644,5 +13642,9 @@
 "On the PS5: {0}. Pick Save Garage when it appears.": "Sur la PS5, {0}. Sélectionne Save Garage lorsqu’il apparaît.",
 "About {0} to go": "Encore environ {0}",
 "Waited": "Temps d’attente",
-"Save {0} of": "Sauvegarde {0} sur"
+"Save {0} of": "Sauvegarde {0} sur",
+"Add all missing": "Ajouter les types manquants",
+"{0} standard ammo type not carried yet.": "Il manque {0} type de munitions standard.",
+"{0} standard ammo types not carried yet.": "Il manque {0} types de munitions standard.",
+"Carries every standard ammo type already.": "Tous les types de munitions standard sont déjà dans l’inventaire."
 }

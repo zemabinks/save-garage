@@ -143,17 +143,22 @@
 }
 .zsg .zsg-list input.sg-radio::before { width: .72em; height: .72em; background: var(--zs-mark); transition: none; }
 .zsg .zsg-list input[type=checkbox] { inline-size: 1.07em; block-size: 1.07em; accent-color: var(--zs-mark); cursor: pointer; }
-.zsg .zsg-list input[role=switch] {
+.zsg .zsg-list input:is([role=switch], #ap-privacy-enabled) {
   appearance: none; -webkit-appearance: none; display: inline-grid; grid-template-columns: 1fr; align-items: center;
   inline-size: 2.36em; block-size: 1.21em; padding: .12em; border: .07em solid currentColor;
   border-radius: 2em; background: var(--sg-surface-3);
 }
-.zsg .zsg-list input[role=switch]::before {
+.zsg .zsg-list input:is([role=switch], #ap-privacy-enabled)::before {
   content: ""; justify-self: start; inline-size: .8em; block-size: .8em;
   border-radius: 50%; border: .07em solid var(--sg-bg); background: var(--sg-text-1);
 }
-.zsg .zsg-list input[role=switch]:checked { background: var(--zs-mark); border-color: var(--sg-bg); }
-.zsg .zsg-list input[role=switch]:checked::before { justify-self: end; }
+.zsg .zsg-list input:is([role=switch], #ap-privacy-enabled):checked { background: var(--zs-mark); border-color: var(--sg-bg); }
+.zsg .zsg-list input:is([role=switch], #ap-privacy-enabled):checked::before { transform: translateX(1.18em); }
+.zsg .zsg-list input:is([role=switch], #ap-privacy-enabled):checked:dir(rtl)::before { transform: translateX(-1.18em); }
+@media (prefers-reduced-motion: no-preference) {
+  .zsg .zsg-list input:is([role=switch], #ap-privacy-enabled)::before { transition: transform 145ms var(--z-motion); }
+  .zsg .zsg-list input.sg-radio::before { transition: transform 120ms var(--z-motion); }
+}
 .zsg .zsg-list .ap-colour input[type=color] { inline-size: 2.4em; block-size: max(1.5em, 36px); border-color: currentColor; }
 :root[data-design=zema] .zsg .dialog-actions {
   grid-area: actions; justify-content: flex-end; gap: .4rem .8rem; padding-block-start: 1rem;
@@ -163,6 +168,7 @@
   font-size: 1em; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; border-color: var(--zs-line);
 }
 :root[data-design=zema] .zsg .dialog-actions .btn:focus-visible { outline: 3px solid var(--sg-focus); outline-offset: -3px; }
+.zsg-position, .zsg-escape { display: none; }
 
 /* The compact layout is the fallback in older WebKit. Size queries use the
    actual dialog in rem so the app's text scale and page zoom both count. */
@@ -179,6 +185,22 @@
   .zsg .dialog-actions .btn { flex: 1 1 100%; }
 }
 @container zema-settings (min-width: 62rem) and (min-height: 34rem) {
+  .zsg .dialog-actions .zsg-position {
+    display: block; align-self: center; margin-inline-end: auto; font-variant-numeric: tabular-nums;
+    white-space: pre; color: var(--sg-text-2);
+  }
+  :root[data-design=zema] .zsg .dialog-actions .btn {
+    display: inline-flex; align-items: center; gap: .55em; border-color: transparent;
+    box-shadow: none; background: transparent;
+  }
+  :root[data-design=zema] .zsg .dialog-actions .btn:is(:hover, :focus-visible) {
+    background: var(--zs-hot); color: var(--zs-ink);
+  }
+  .zsg .dialog-actions .zsg-escape {
+    display: inline-block; font: 650 .77em/1.1 'Archivo SG', sans-serif;
+    padding: .18em .34em; border: 2px solid currentColor; border-radius: .32em;
+    text-transform: none; background: none; color: inherit; pointer-events: none;
+  }
   :root[data-design=zema] .zsg .dialog-box {
     grid-template-areas: "head head" "jumps jumps" "list help" "actions actions";
     grid-template-columns: minmax(0, 51.4%) minmax(0, 1fr); column-gap: 10.5%;
@@ -222,8 +244,8 @@
     --zs-line: CanvasText; --zs-ink: HighlightText; --zs-hot: Highlight; --zs-mark: CanvasText;
     background: Canvas; color: CanvasText;
   }
-  .zsg .zsg-list input:is([role=switch], .sg-radio) { appearance: auto; -webkit-appearance: auto; }
-  .zsg .zsg-list input:is([role=switch], .sg-radio)::before { display: none; }
+  .zsg .zsg-list input:is([role=switch], #ap-privacy-enabled, .sg-radio) { appearance: auto; -webkit-appearance: auto; }
+  .zsg .zsg-list input:is([role=switch], #ap-privacy-enabled, .sg-radio)::before { display: none; }
   .zsg .zsg-jumps button::before { display: none; }
   .zsg .zsg-jumps button { border: 1px solid ButtonText; }
   .zsg .zsg-jumps button[aria-current] { border-block-end: 4px solid Highlight; text-decoration: underline; }

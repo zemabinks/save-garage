@@ -372,6 +372,8 @@ export function create(ctx = {}) {
 
   // ---- state --------------------------------------------------------------------------------------------------------
   function setB(patch) {
+    // A previous keystroke must not undo Clear, Escape or an incoming search.
+    if ('q' in patch) clearTimeout(qTimer);
     const next = {...B(), ...patch};
     if (store) store.set({browse: next});
     else { localB = next; apply(); }
@@ -922,7 +924,21 @@ export function create(ctx = {}) {
     drawHead();
     if (focus) box?.querySelector('[data-wdx-filters-b]')?.focus();
   }
-  function focusSearch() { if (srcMode !== 'wardrobe' && views[srcMode]?.focusSearch) views[srcMode].focusSearch(); else box?.querySelector('[data-wdx-q]')?.focus(); }
+  function focusSearch(query) {
+    if (typeof query !== 'string' && srcMode !== 'wardrobe' && views[srcMode]?.focusSearch) {
+      views[srcMode].focusSearch();
+      return;
+    }
+    const input = box?.querySelector('[data-wdx-q]');
+    if (!input) return;
+    if (typeof query === 'string') {
+      setSource('wardrobe');
+      focusIdx = 0; scroller.scrollTop = 0;
+      input.value = query;
+      setB({q: query, cat: 'all', sub: 'all', facets: {}, fav: false});
+    }
+    input.focus();
+  }
   function refresh() {
     favMemo = null;
     local = null;

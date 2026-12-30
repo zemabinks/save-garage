@@ -151,6 +151,37 @@ assert.deepEqual(starts.map(s=>s.key), [9,10], 'leaving the page cancels queued 
 """, str(UI / 'zema-vehicle.js')], check=True, timeout=15)
 
     @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_outfit_metadata_arriving_after_category_change_keeps_the_clothing_grid(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        loaders = js[js.index('  function gmIndex()'):js.index('  const gmNote =')]
+        subprocess.run(['node', '--input-type=module', '-e', loaders + r"""
+import assert from 'node:assert/strict';
+const S = {tab:'wardrobe', wd:{sub:'clothing'}};
+const document = {documentElement:{dataset:{design:'zema'}}};
+let GMX, grid = true, paints = 0;
+const $ = selector => grid && selector === '#wd-main .gg3-wtile';
+const wardrobeReady = () => true, viewFor = () => 'edit', renderMain = () => paints++;
+const api = async () => ({garments:[{id:'a',note:'loaded'}],items:{a:'picture'}});
+const load = async () => {
+  S.garments = S.outfitArt = null;
+  paints = 0;
+  await Promise.all([gmLoad(), oaLoad()]);
+  assert.equal(gmIndex().byId.get('a').note, 'loaded');
+  assert.equal(S.outfitArt.items.a, 'picture');
+  return paints;
+};
+assert.equal(await load(), 0, 'unrelated requests must leave the grid in place');
+grid = false;
+assert.equal(await load(), 2, 'the plain item list still receives garment notes');
+grid = true;
+S.wd.sub = 'outfits';
+assert.equal(await load(), 2, 'the outfits panel still receives artwork');
+S.wd.sub = 'clothing';
+document.documentElement.dataset.design = 'default';
+assert.equal(await load(), 2, 'preserve Default updates');
+"""], check=True, timeout=15)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
     def test_closet_reads_once_per_revision_even_if_models_finish_first(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')
         editor = js[js.index('  const needsDetail ='):js.index('  function renderCounts()')]
@@ -190,6 +221,45 @@ await retry;
 assert.equal(S.items.a.id, 3);
 assert.deepEqual(prunes, ['a', 'a']);
 """], check=True, cwd=ROOT)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_crew_switches_share_parsing_and_paint_the_last_tab_once(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        editor = js[js.index('  const needsDetail ='):js.index('  function renderCounts()')]
+        subprocess.run(['node', '--input-type=module', '-e', editor + r"""
+import assert from 'node:assert/strict';
+const S = {slot:'a', detail:{}, items:{}}, SECTIONS = [['npcswap'], ['body'], ['wardrobe']];
+const slotOf = file => ({file}), viewFor = () => 'edit', pendingDec = () => false;
+const reads = [], paints = [], prunes = [];
+const itemsGet = () => new Promise((resolve, reject) => reads.push({resolve, reject}));
+const renderMain = () => paints.push(S.tab), ofPrune = f => prunes.push(f);
+function open(tab) { S.tab = tab; return afterEdit(); }
+const initial = ['npcswap', 'body', 'npcswap', 'body'].map(open);
+assert.equal(reads.length, 1);
+reads[0].resolve({id: 1});
+await Promise.all(initial);
+assert.deepEqual(paints, ['body']);
+assert.deepEqual(prunes, ['a']);
+S.items = {}; S.detail = {};
+const stale = open('body');
+S.items = {}; S.detail = {};
+const fresh = open('npcswap');
+reads[2].reject({code: 'missing'});
+await fresh;
+reads[1].resolve({id: 2});
+await stale;
+assert.equal(S.items.a.failed, 'missing');
+assert.deepEqual(paints, ['body', 'npcswap']);
+assert.deepEqual(prunes, ['a']);
+delete S.items.a;
+const retry = open('npcswap');
+S.tab = 'wardrobe';
+reads[3].resolve({id: 3});
+await retry;
+assert.equal(S.items.a.id, 3);
+assert.deepEqual(paints, ['body', 'npcswap']);
+assert.deepEqual(prunes, ['a', 'a']);
+"""], check=True, cwd=ROOT, timeout=15)
 
     def test_design_switch_and_preview(self):
         index = (UI / 'index.html').read_text(encoding='utf-8')
@@ -329,6 +399,82 @@ assert.equal(S.sd.file.cur.problem, undefined);
 """], check=True, timeout=30)
 
     @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_file_step_focus_uses_the_heading_without_stealing_later_focus(self):
+        source = (UI / 'zema-design.js').read_text(encoding='utf-8')
+        helper = source[source.index('  function focusFileStep('):source.index('  function beforeXbox(')]
+        subprocess.run(['node', '-e', helper + r"""
+const assert = require('node:assert/strict');
+const body = {}, main = {}, document = {activeElement: body};
+let zema = false, picked = false;
+const enabled = () => zema;
+const calls = [];
+const card = {scrollIntoView: o => calls.push(o.block)};
+const heading = {
+  hasAttribute: () => false, focus() { calls.push('title'); }, closest: () => card
+};
+const tile = {
+  hasAttribute: k => k === 'tabindex', tabIndex: 0,
+  focus() { calls.push('tile'); }, closest: () => null,
+  scrollIntoView: o => calls.push(o.block)
+};
+const $ = s => s.includes('#rf-h') ? (picked ? null : heading) : tile;
+focusFileStep();
+zema = true;
+document.activeElement = {};
+focusFileStep();
+assert.deepEqual(calls, []);
+document.activeElement = body;
+focusFileStep();
+assert.equal(heading.tabIndex, -1);
+picked = true;
+focusFileStep();
+assert.equal(tile.tabIndex, 0);
+assert.deepEqual(calls, ['title', 'start', 'tile', 'nearest']);
+"""], check=True, timeout=15)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_transfer_focus_follows_only_the_same_control(self):
+        source = (UI / 'zema-design.js').read_text(encoding='utf-8')
+        xbox = source[source.index('  function beforeXbox('):source.index('  function beforeSwitch(')]
+        app = (UI / 'app.js').read_text(encoding='utf-8')
+        logs = app[app.index('  function keepLogs('):].split('\n  }\n', 1)[0] + '\n  }'
+        subprocess.run(['node', '-e', xbox + logs + r"""
+const assert = require('node:assert/strict');
+const body = {}, main = {}, document = {body, activeElement: body, documentElement: {dataset: {design: 'zema'}}};
+const enabled = () => document.documentElement.dataset.design === 'zema';
+const control = (id, value) => ({id, value, focus() { document.activeElement = this; }, scrollIntoView() { this.seen = true; }});
+const screen = () => ({dataset: {sgxbScreen:'operations'}, contains: () => true});
+let page, next;
+const $ = (sel, node) => node === main ? page : sel === '#' + next.id ? next : null;
+for (const id of ['xbox-place-save', 'xbox-place-slot']) {
+  for (const change of ['same', 'disabled', 'value', 'screen', 'focus']) {
+    page = screen();
+    document.activeElement = control(id, '7');
+    const restore = beforeXbox();
+    page = screen();
+    if (change === 'screen') page.dataset.sgxbScreen = 'send';
+    next = control(id, change === 'value' ? '1' : '7');
+    next.disabled = change === 'disabled';
+    const current = document.activeElement = change === 'focus' ? {} : body;
+    restore();
+    assert.equal(document.activeElement, change === 'same' ? next : current);
+    assert.equal(!!next.seen, change === 'same');
+  }
+}
+const job = {matches: () => true, contains: () => true, querySelectorAll: () => [],
+  querySelector: s => s === 'button[data-act="job-alerts"]:enabled' ? next : null};
+for (const change of ['same', 'focus', 'removed', 'other', 'default']) {
+  document.documentElement.dataset.design = change === 'default' ? 'default' : 'zema';
+  document.activeElement = {tagName: 'BUTTON', dataset: {act: change === 'other' ? 'unrelated' : 'job-alerts', on: '1'}};
+  const restore = keepLogs(job);
+  next = change === 'removed' ? null : {...control('', ''), dataset: {on:'0'}};
+  const current = document.activeElement = change === 'focus' ? {} : body;
+  restore();
+  assert.equal(document.activeElement, change === 'same' ? next : current);
+}
+"""], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
     def test_save_action_follows_its_file_without_stealing_later_focus(self):
         source = (UI / 'app.js').read_text(encoding='utf-8')
         helper = source[source.index('  function saveReturn('):source.index('  async function removeSave(')]
@@ -372,21 +518,23 @@ assert.equal(saveReturn(opener), undefined);
 const assert = require('node:assert/strict');
 const calls = [];
 const undo = {focus() { calls.push('focus'); }, scrollIntoView() { calls.push('reveal undo'); }};
-const note = {contains: el => el === undo, scrollIntoView() { calls.push('reveal notice'); }};
+const note = {contains: el => el === undo, remove() { calls.push('detach'); },
+  scrollIntoView() { calls.push('reveal notice'); }};
 const document = {activeElement: undo}, main = {};
 let available = true;
 const enabled = () => true, $ = () => note;
 function placeOutfitNotice(n) { assert.equal(n, note); return available && undo; }
 const restore = keepOutfitNotice();
+assert.deepEqual(calls, ['detach'], 'Keep the notice out of the editor’s positional DOM patch');
 document.activeElement = {};  // the transient fallback while replacing the previous controls
 restore();
-assert.deepEqual(calls, ['focus', 'reveal undo', 'reveal notice']);
+assert.deepEqual(calls, ['detach', 'focus', 'reveal undo', 'reveal notice']);
 calls.length = 0;
 keepOutfitNotice()();  // the user already tabbed out of the notice
 document.activeElement = undo;
 available = false;
 keepOutfitNotice()();  // the edited slot is no longer visible
-assert.deepEqual(calls, []);
+assert.deepEqual(calls, ['detach', 'detach']);
 """], check=True, timeout=30)
 
     @unittest.skipUnless(shutil.which('node'), 'Needs Node')
@@ -428,6 +576,50 @@ dlg.open = false;
 say('Closed', notice);
 assert.equal(status.textContent, 'Try again');
 assert.equal(notes.length, 2);
+"""], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which('node'), 'Needs Node')
+    def test_character_switch_only_dresses_the_last_request(self):
+        source = (UI / 'wardrobe' / 'index.js').read_text(encoding='utf-8')
+        helper = source[source.index('async function setWho('):source.index('// 1.60.0 (editpremade)', source.index('async function setWho('))]
+        subprocess.run(['node', '-e', helper + r"""
+const assert = require('node:assert/strict');
+const syncBar = () => {}, drawFooter = syncBar, charsCard = syncBar;
+const models = [], items = [], drawn = [], events = [];
+const stage = {dataset:{}, setAttribute(k,v) {this[k]=v;}};
+const state = {who:'lucia',ui:{busy:0}};
+const ctx = {
+  t: s => s, announce() {}, region: () => ({closest: () => stage}),
+  store: {get: () => state, set: patch => Object.assign(state,patch), outfit: who => ({pieces:[who]})},
+  bus: {emit: k => events.push(k)}, builder: {}, browse: {refresh(){}},
+  data: {load: () => new Promise(resolve => items.push(resolve))},
+  viewer: {
+    setCharacter: (who, opts) => new Promise(resolve => {assert(opts.deferDress); models.push(resolve);}),
+    dress: async pieces => drawn.push(...pieces)
+  }
+};
+(async () => {
+  const first = setWho(ctx,'jason'), duplicate = setWho(ctx,'jason');
+  assert.equal(models.length,1);
+  assert.equal(items.length,1);
+  const middle = setWho(ctx,'lucia'), last = setWho(ctx,'jason');
+  assert.equal(models.length,3);
+  models[1](); items[1](); await middle;
+  assert.equal(stage['aria-busy'],'true');
+  assert.equal(stage.dataset.wdxChanging,'Dressing Jason.');
+  items[2](); models[2]();
+  assert.equal(await last,true);
+  models[0](); items[0]();
+  assert.deepEqual(await Promise.all([first,duplicate]),[false,false]);
+  assert.deepEqual(drawn,['jason']);
+  assert.equal(stage['aria-busy'],'false');
+  assert.equal(stage.dataset.wdxChanging,undefined);
+  ctx.data.load = async () => { throw Error('missing catalogue'); };
+  assert.equal(await setWho(ctx,'lucia'),false);
+  assert.equal(events.at(-1),'error');
+  assert.equal(stage['aria-busy'],'false');
+  assert.deepEqual(drawn,['jason']);
+})().catch(err => {console.error(err); process.exitCode = 1;});
 """], check=True, timeout=30)
 
     def test_browser(self):

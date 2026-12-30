@@ -7032,6 +7032,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "Tệp lưu của bạn chưa có chỗ nào có thể đọc được (vòng, tiền vàng và các pha nguy hiểm trên cầu và dao).",
 "Zoom": "Thu phóng",
 "{0} floors": "Sàn {0}",
+"Loaded one place marked as found.": "Đã tải một địa điểm được đánh dấu là đã tìm thấy.",
 "{0} found places loaded.": "{0} đã tìm thấy địa điểm được tải.",
 "{0} more: type a little more of the name.": "{0} thêm: gõ thêm một chút tên.",
 "{0} of {1} found, {2} left in this category.": "Đã tìm thấy {0} của {1}, {2} còn lại trong danh mục này.",
@@ -11806,8 +11807,6 @@
 "Forget pairing": "Quên ghép nối",
 "Remember pairing across restarts": "Nhớ ghép nối sau khi khởi động lại",
 "When off, pairing is kept only until Save Garage closes.": "Khi tắt, ghép nối chỉ được giữ đến khi đóng Save Garage.",
-"Add all missing": "Thêm tất cả còn thiếu",
-"Carries every standard ammo type already.": "Đã có mọi loại đạn tiêu chuẩn.",
 "Already carries every gun {0} has that can be copied.": "Đã có mọi súng của {0} có thể sao chép.",
 "Lucia and Jason carry the same guns in this save.": "Trong bản lưu này, Lucia và Jason mang súng giống nhau.",
 "Clear these": "Xóa những mục này",
@@ -11869,7 +11868,6 @@
 "Decryption service": "Dịch vụ giải mã",
 "On the PS5: {0}.": "Trên PS5: {0}.",
 "Pick Save Garage when it appears.": "Chọn Save Garage khi nó hiện ra.",
-"{0} standard ammo types not carried yet.": "Còn {0} loại đạn tiêu chuẩn chưa mang.",
 "The guns in the lists above are added first. Then, for every gun a character has: {0} finishes and {1} extra parts can be added now (each is one inventory slot, so check the free slots shown above).": "Súng trong các danh sách ở trên được thêm trước. Sau đó, với mọi súng nhân vật đang có: hiện có thể thêm {0} lớp hoàn thiện và {1} bộ phận phụ (mỗi cái chiếm một khe kho đồ, hãy xem số khe trống ở trên).",
 "{0} not yet in the compendium. Guns the compendium never lists are left out.": "{0} mục chưa có trong bản tóm tắt. Súng mà bản tóm tắt không bao giờ liệt kê được bỏ qua.",
 "{0} finishes no save has shown yet. Riskier: they have never been seen in a save.": "{0} lớp hoàn thiện chưa bản lưu nào cho thấy. Rủi ro hơn: chúng chưa từng xuất hiện trong bản lưu.",
@@ -12948,5 +12946,9 @@
 "No room to save the following. Remove other pieces to make space.": "Không đủ chỗ lưu các món sau. Hãy tháo bớt đồ khác để có chỗ.",
 "Preview only. The console has no display data for the following.": "Chỉ xem trước. Máy chơi game không có dữ liệu hiển thị các món sau.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "Tính năng thử nghiệm, chưa thử trên máy chơi game. Một số món có thể không hiện trong trò chơi.",
-"Also selected for {0} ({1})": "Cũng đã chọn cho {0} ({1})"
+"Also selected for {0} ({1})": "Cũng đã chọn cho {0} ({1})",
+"Add all missing": "Thêm tất cả loại còn thiếu",
+"{0} standard ammo type not carried yet.": "Còn thiếu {0} loại đạn tiêu chuẩn.",
+"{0} standard ammo types not carried yet.": "Còn thiếu {0} loại đạn tiêu chuẩn.",
+"Carries every standard ammo type already.": "Đã có đủ các loại đạn tiêu chuẩn."
 }

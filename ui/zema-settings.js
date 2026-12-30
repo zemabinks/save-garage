@@ -17,6 +17,11 @@
     const head = make('div', 'zsg-head'), prefix = make('span', 'zsg-prefix', 'Settings');
     const help = make('div', 'zsg-help'), mirror = make('div', 'zsg-mirror');
     const name = make('h3'), detail = make('p'), jumps = make('nav', 'zsg-jumps');
+    const position = make('span', 'zsg-position'), escape = make('kbd', 'zsg-escape', 'Esc');
+    for (const hint of [position, escape]) {
+      hint.setAttribute('aria-hidden', 'true');
+      hint.setAttribute('data-no-i18n', '');
+    }
     prefix.setAttribute('aria-hidden', 'true');
     mirror.setAttribute('aria-hidden', 'true');
     mirror.setAttribute('data-no-i18n', '');
@@ -55,6 +60,11 @@
     }
 
     let active;
+    function countRows() {
+      const rows = [...list.querySelectorAll('label')].filter(row => !row.closest('[hidden]') && row.querySelector('input'));
+      const index = rows.indexOf(active);
+      position.textContent = index < 0 ? '' : (index + 1) + '  /  ' + rows.length;
+    }
     function show(target) {
       const row = target?.closest('label');
       if (!jumps.parentNode || !row || !list.contains(row)) return;
@@ -73,6 +83,7 @@
         (row.matches('.ap-colour') && list.querySelector('#ap-palette-custom-desc'));
       const label = row.querySelector('.cv-opt-name, .ap-size-name, span');
       name.textContent = (label || title).textContent;
+      countRows();
       detail.textContent = description ? description.textContent : '';
       // Mirror the current privacy selection without copying any private data.
       if (group?.hasAttribute('data-privacy-panel')) {
@@ -85,9 +96,25 @@
           : tr('Privacy Mode') + ' · ' + tr(enabled ? 'On' : 'Off');
       }
     }
-    const focused = () => list.contains(document.activeElement) ? document.activeElement : list.querySelector('input:checked');
+    // Reset applies the new values directly, without firing input events.
+    // Keep the user's section while focus is on a footer action.
+    const focused = () => list.contains(document.activeElement) ? document.activeElement :
+      active?.closest(sections)?.querySelector('input[type=radio]:checked') || list.querySelector('input:checked');
+    d.querySelector('#ap-reset')?.addEventListener('click', () => {
+      const group = active?.closest(sections) || list.querySelector('.ap-palettes');
+      requestAnimationFrame(() => {
+        if (!d.open || !jumps.parentNode || list.contains(document.activeElement)) return;
+        const field = group.querySelector('input[type=radio]:checked') || group.querySelector('input');
+        show(field);
+        field?.closest('label')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      });
+    });
+    // Some choices reveal more rows after the page handles the change.
+    list.addEventListener('change', () => requestAnimationFrame(countRows));
     for (const event of ['focusin', 'change']) list.addEventListener(event, e => show(e.target));
-    list.addEventListener('pointerover', e => {
+    // Scrolling a keyboard selection into view can move another row under
+    // a stationary mouse. Only real pointer movement should preview it.
+    list.addEventListener('pointermove', e => {
       if (e.pointerType === 'mouse' && !e.buttons && !active?.contains(e.target)) show(e.target);
     });
     list.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') show(focused()); });
@@ -100,8 +127,12 @@
       d.classList.toggle('zsg', on);
       // Last in the cycle, immediately before the first input. Remove completely
       // when off because the existing traps count even visually hidden buttons.
-      if (on && !jumps.parentNode) box.append(jumps);
-      if (!on) jumps.remove();
+      if (on && !jumps.parentNode) {
+        box.append(jumps);
+        box.querySelector('.dialog-actions').prepend(position);
+        box.querySelector('#ap-close, #cv-close').append(escape);
+      }
+      if (!on) { jumps.remove(); position.remove(); escape.remove(); }
       // Read the translated source after SGI18N has walked the added dialog.
       requestAnimationFrame(() => {
         if (!d.isConnected || !d.open) return;

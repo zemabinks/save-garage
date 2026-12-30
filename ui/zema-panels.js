@@ -303,6 +303,24 @@
       const [selector, art] = configs[c.tab], blocks = list(selector);
       if (blocks.length < 2) return;
       if (c.tab === 'completion') gate(find('.cp3-cards'));
+      // Start with the choice the player came here to make. Keep the
+      // original instructions, code tools and save warnings reachable.
+      if (c.tab === 'npcswap') {
+        const picker = find('.ns-pick');
+        if (picker) {
+          add('ns-pick-h', 'Pick a character', picker, {art, on: true});
+          const instructions = blocks.filter(block => block.matches('.wd3-fold'));
+          const tools = blocks.filter(block => !block.matches('.wd3-fold'));
+          for (const block of [...tools, ...instructions]) {
+            if (block === picker) continue;
+            const name = title(block) || label('h2, h3, h4', block);
+            add(block.dataset.keep || block.id || 'section' + rows.length, name, block,
+              {art, group: block.matches('.wd3-fold') ? 'About' : 'More'});
+          }
+          about(find('.ns-head'), [], art);
+          return;
+        }
+      }
       for (const [i, block] of blocks.entries()) {
         const name = label(':scope > .cp3-card-head > h3, :scope > .cp3-exp-head > h2, :scope > .section-head > h2', block)
           || title(block) || label('h2, h3, .mg3-name, h4, .st3-other-h', block);

@@ -7006,6 +7006,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "Kaydınızda henüz bunun okuyabildiği yerlerden hiçbiri yok (potalar, altın dublonlar ve köprü altı ile bıçak uçuşu akrobasileri).",
 "Zoom": "Yakınlaştırma",
 "{0} floors": "{0} kat",
+"Loaded one place marked as found.": "Bulundu olarak işaretlenen bir yer yüklendi.",
 "{0} found places loaded.": "Bulunan {0} yer yüklendi.",
 "{0} more: type a little more of the name.": "{0} tane daha: adın biraz daha fazlasını yazın.",
 "{0} of {1} found, {2} left in this category.": "{1} içinden {0} bulundu, bu kategoride {2} kaldı.",
@@ -11806,8 +11807,6 @@
 "Forget pairing": "Eşleştirmeyi unut",
 "Remember pairing across restarts": "Yeniden başlatmalarda eşleştirmeyi hatırla",
 "When off, pairing is kept only until Save Garage closes.": "Kapalıyken eşleştirme yalnızca Save Garage kapanana kadar tutulur.",
-"Add all missing": "Eksiklerin tümünü ekle",
-"Carries every standard ammo type already.": "Tüm standart cephane türleri zaten var.",
 "Already carries every gun {0} has that can be copied.": "{0} karakterinin kopyalanabilen tüm silahları zaten var.",
 "Lucia and Jason carry the same guns in this save.": "Bu kayıtta Lucia ve Jason aynı silahları taşıyor.",
 "Clear these": "Bunları temizle",
@@ -11869,7 +11868,6 @@
 "Decryption service": "Şifre çözme hizmeti",
 "On the PS5: {0}.": "PS5’te: {0}.",
 "Pick Save Garage when it appears.": "Göründüğünde Save Garage’ı seçin.",
-"{0} standard ammo types not carried yet.": "Henüz taşınmayan standart cephane türü: {0}.",
 "The guns in the lists above are added first. Then, for every gun a character has: {0} finishes and {1} extra parts can be added now (each is one inventory slot, so check the free slots shown above).": "Önce yukarıdaki listelerdeki silahlar eklenir. Ardından bir karakterin sahip olduğu her silah için şimdi {0} kaplama ve {1} ek parça eklenebilir (her biri bir envanter yuvası kaplar, yukarıda gösterilen boş yuvaları kontrol edin).",
 "{0} not yet in the compendium. Guns the compendium never lists are left out.": "Henüz kompendiyumda olmayan: {0}. Kompendiyumun hiç listelemediği silahlar dahil edilmez.",
 "{0} finishes no save has shown yet. Riskier: they have never been seen in a save.": "Henüz hiçbir kayıtta görülmeyen kaplama: {0}. Daha riskli: bir kayıtta hiç görülmediler.",
@@ -12948,5 +12946,9 @@
 "No room to save the following. Remove other pieces to make space.": "Şunları kaydetmek için yer yok. Yer açmak için başka parçaları çıkar.",
 "Preview only. The console has no display data for the following.": "Yalnızca önizleme. Konsolda şu parçaların görüntüleme verileri yok.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "Deneysel. Konsolda denenmedi. Kıyafetler oyunda görünmeyebilir.",
-"Also selected for {0} ({1})": "{0} için de seçildi ({1})"
+"Also selected for {0} ({1})": "{0} için de seçildi ({1})",
+"Add all missing": "Tüm eksikleri ekle",
+"{0} standard ammo type not carried yet.": "Eksik standart mühimmat türü sayısı: {0}.",
+"{0} standard ammo types not carried yet.": "Eksik standart mühimmat türü sayısı: {0}.",
+"Carries every standard ammo type already.": "Tüm standart mühimmat türleri zaten var."
 }

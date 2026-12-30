@@ -7,6 +7,20 @@
   const all = (selector, parent = document) => Array.from(parent?.querySelectorAll(selector) || []);
   const main = $('#main'), mast = $('#mast');
   const enabled = () => root.dataset.design === 'zema';
+  // The classic editor rebuilds its controls after each change. A replacement
+  // can receive focus while the save bar and Add clothes drawer are moving.
+  const classicField = field => field.matches('#panel :is([data-act="oe-undo"], [data-act="oe-takeoff"], [data-act="oe-keepon"], [data-act="osh-open"], #osh-code, .w3e-save-txt, [data-wdx-preview])')
+    && !field.closest('.w3e-picker.is-open');
+  function showClassicField(field) {
+    if (document.activeElement !== field || !foot?.isConnected || !enabled()) return;
+    const handle = $('.w3e-picker:not(.is-open) .w3e-sheetb', main);
+    const edge = Math.min(innerHeight, foot.getBoundingClientRect().top,
+      handle?.offsetHeight ? handle.getBoundingClientRect().top : innerHeight) - 8;
+    const box = field.getBoundingClientRect();
+    if (box.height && edge > 8 && (box.top < 8 || box.bottom > edge)) {
+      window.scrollBy({top: box.top - Math.max(8, (edge - box.height) / 2), behavior: 'instant'});
+    }
+  }
   // Keep the loaded sheets in memory. An inactive design should not add
   // selector invalidation work when the original editor redraws its lists.
   const layoutSheets = ['menu', 'panels', 'sections', 'studio'].map(
@@ -87,7 +101,8 @@
     if (prior?.section !== c.tab) arrive($('.z-rail', main), -10);
     // A translated ancestor would reposition fixed overlays and sticky
     // tools. Move only the incoming section's heading or selected label.
-    arrive($('.ga3-lead-t, .wd3-lead, .pp3-jump, .cp3-hero, .section-head > h3', panel), 0, 7);
+    const catalogue = $('#ga-stage > :is(.ga-add, .gp, .ga-eds) > .section-head > h3', panel);
+    arrive(catalogue || $('.ga3-lead-t, .wd3-lead, .pp3-jump, .cp3-hero, .section-head > h3', panel), 0, 7);
   }
   const tr = s => api?.translate(s) ?? s;
   const foldState = new WeakMap(), positions = new WeakMap();
@@ -121,6 +136,12 @@
     if (medium !== root.hasAttribute('data-z-medium')) {
       root.toggleAttribute('data-z-medium', medium);
       board?.resizePhoto();
+      // The sticky list becomes an inline strip when the window narrows.
+      // Keep the focused link on screen through the change of layout.
+      const link = document.activeElement;
+      if (link?.matches('.z-closet-index a')) requestAnimationFrame(() => {
+        if (link === document.activeElement) link.scrollIntoView({block: 'nearest', behavior: 'instant'});
+      });
     }
     header?.placeStandouts?.();
   }
@@ -142,22 +163,56 @@
     });
     if (body.classList.contains('st-open')) revealStudioTab();
   }
-  // Resize only the strip's scroll position. scrollIntoView here would
-  // pull the user out of an editor much further down the page.
+  // Reveal the selected tab horizontally without disturbing the editor.
+  // At large text sizes a late warning can also push the focused tab
+  // beneath the footer. Only move down while focus is still on that tab.
   function revealPageTab() {
     if (!header?.isConnected) return;
     const rail = $('.z-tabs', header);
-    if (!rail || rail.scrollWidth <= rail.clientWidth) return;
-    const tab = $('.z-tab:focus', rail) || $('.z-tab[aria-pressed=true]:not([hidden])', rail);
-    if (tab) revealInRail(rail, tab);
+    if (!rail) return;
+    const focused = $('.z-tab:focus', rail);
+    if (rail.scrollWidth > rail.clientWidth) {
+      const tab = focused || $('.z-tab[aria-pressed=true]:not([hidden])', rail);
+      if (tab) revealInRail(rail, tab);
+    }
+    if (!focused || !foot?.offsetHeight) return;
+    const box = focused.getBoundingClientRect();
+    // Leave room for the first option too, even when the heading alone
+    // takes up an entire screen at 200% text.
+    const edge = Math.min(innerHeight, foot.getBoundingClientRect().top);
+    const need = box.bottom + Math.min(box.height * 2.5, edge * .45) - edge;
+    if (need > 0 && box.top > 6) window.scrollBy({top: Math.min(need, box.top - 6), behavior: 'instant'});
   }
   // A parts search can change the selected category without focusing its tab.
+  function refreshStudio() {
+    // Give the category filter its own name below the global search.
+    // Paint and glass already describe the accepted formats.
+    const local = $('.st-panel input[data-st-q]', main);
+    if (local && local.placeholder === tr('Search parts…')) {
+      local.placeholder = tr('Search this category');
+      local.setAttribute('aria-label', local.placeholder);
+    }
+    revealStudioTab();
+  }
   // Keep the label visible after a resize or redraw without moving focus.
   function revealStudioTab() {
     const rail = $('.st .st-rail', main);
-    if (!rail || rail.scrollWidth <= rail.clientWidth) return;
+    if (!rail || !rail.clientWidth) return;
+    const track = $('.z-st-track', rail);
+    if (track) {
+      // Measure against the whole strip, including the space the arrows
+      // will give back. Resizing must not make the arrows flicker.
+      const style = getComputedStyle(rail);
+      const full = rail.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const row = style.display === 'flex' && style.flexDirection === 'row' && style.flexWrap === 'nowrap';
+      const over = track.clientWidth ? track.scrollWidth > Math.ceil(full) : rail.scrollWidth > rail.clientWidth + 1;
+      // The editor compares the rail to fresh markup before retaining a
+      // focused search field. Keep measured layout on its parent.
+      rail.parentElement.toggleAttribute('data-z-paged', row && over);
+    }
+    const scroller = track?.clientWidth ? track : rail;
     const tab = $('.st-rail-b:focus', rail) || $('.st-rail-b.is-on', rail);
-    if (tab) revealInRail(rail, tab);
+    if (tab && scroller.scrollWidth > scroller.clientWidth) revealInRail(scroller, tab);
   }
   // Capture the route before the shop replaces the menu. A model arriving,
   // pressing the active tab again or picking a part must not replay it.
@@ -189,7 +244,9 @@
           return;
         }
       } else if (button.isConnected || (!back && !$('.st-ph .st-back', panel))) return;
-      const target = $('.st-ph h3, .st-row:focus .st-row-n', panel) ||
+      const heading = tabs && $('.z-st-heading', panel);
+      const target = (heading?.offsetWidth && heading) ||
+        $('.st-ph h3, .st-row:focus .st-row-n', panel) ||
         $('.st-list .st-gh, .st-row-n, .st-list .st-note', panel);
       arrive(target, 12 * direction, 0, 150);
     });
@@ -347,22 +404,53 @@
     if (data) describe('garage', tr(data.count === 1 ? '1 vehicle' : `${data.count} vehicles`) + ', ' +
       tr(data.free === 1 ? '1 free spot' : `${data.free} free spots`), data.names.join(', ') || tr('Add a car'));
   }
+  function crewSummary(c) {
+    const tile = $('#z-home-crew', deck);
+    if (!tile) return;
+    const skills = [['muscle', tr('Strength')], ['cardio', tr('Cardio')], ['focus', tr('Focus')]];
+    const people = [];
+    for (const x of c.levels || []) {
+      const scores = skills.map(([key]) => {
+        const saved = x.levels?.[key], value = c.changedLevels?.[x.key]?.[key] ?? saved?.value;
+        return Number.isFinite(value) && Number.isFinite(saved?.max) ? (value + 1) + '/' + (Math.max(saved.value, saved.max) + 1) : '';
+      });
+      if (scores.every(Boolean)) people.push({name: x.key === 'lucia' ? 'Lucia' : 'Jason', scores});
+    }
+    let grid = $('.z-levels', tile);
+    if (!people.length) {
+      if (grid) {
+        grid.remove();
+        tile.removeAttribute('aria-label');
+        describe('crew', tr('Lucia and Jason'), tr('Body sliders'));
+      }
+      return;
+    }
+    // Keep the compact summary on a stacked menu. A spoken score always
+    // includes the character and skill, independent of the visual layout.
+    const label = [tr('Crew'), ...people.map(p => p.name + ' · ' +
+      skills.map(([, skill], i) => skill + ' ' + p.scores[i]).join(', '))].join('. ');
+    if (tile.getAttribute('aria-label') === label) return;
+    tile.setAttribute('aria-label', label);
+    const lines = people.map(p => p.name + '  ' + p.scores.join(' · '));
+    describe('crew', lines[0], lines[1] || tr('Strength, cardio and focus'));
+    if (!grid) {
+      grid = make('span', 'z-levels');
+      grid.setAttribute('aria-hidden', 'true');
+      $('.z-expanded', tile).append(grid);
+    }
+    grid.replaceChildren(make('span'), ...skills.map(([, skill]) => make('span', '', skill)));
+    for (const p of people) grid.append(make('b', '', p.name), ...p.scores.map(score => make('bdi', '', score)));
+  }
   function populateHome(c) {
     if (!deck) return;
     if (Number.isFinite(c.bank) || Number.isFinite(c.savings))
       describe('money', tr('Bank') + ' ' + cash(c.bank), tr('Family Savings') + ' ' + cash(c.savings));
     if (c.progress != null) describe('progress', tr(`${amounts.format(c.progress)}% complete`), [tr('Missions'), tr('Trophies'), tr('Stats')].join(' · '));
     if (c.ammo != null) describe('guns', tr('Ammo') + ' · ' + c.ammo, c.weapons == null ? tr('Add guns') : tr('Weapons carried') + ' · ' + c.weapons);
-    const levels = c.levels?.map(x => {
-      const parts = ['muscle', 'cardio', 'focus'].map(k => {
-        const saved = x.levels?.[k], value = c.changedLevels?.[x.key]?.[k] ?? saved?.value;
-        return Number.isFinite(value) && Number.isFinite(saved?.max) ? (value + 1) + '/' + (Math.max(saved.value, saved.max) + 1) : '';
-      });
-      return parts.every(Boolean) ? (x.key === 'lucia' ? 'Lucia' : 'Jason') + '  ' + parts.join(' · ') : '';
-    }).filter(Boolean);
-    if (levels?.length) describe('crew', levels[0], levels[1] || tr('Strength, cardio and focus'));
-    if (c.items?.lucia?.items != null) describe('closet', 'Lucia · ' + amounts.format(c.items.lucia.items),
-      c.items.jason?.items == null ? tr('Saved outfits') : 'Jason · ' + amounts.format(c.items.jason.items));
+    crewSummary(c);
+    const pieces = n => tr(n === 1 ? '1 piece' : `${amounts.format(n)} pieces`);
+    if (c.items?.lucia?.items != null) describe('closet', 'Lucia · ' + pieces(c.items.lucia.items),
+      c.items.jason?.items == null ? tr('Saved outfits') : 'Jason · ' + pieces(c.items.jason.items));
     if (lastGarage?.revision === c.revision && lastGarage.file === c.file && lastGarage.summary === c.garageEdits) {
       garageSummary(lastGarage.value);
       return;
@@ -535,7 +623,9 @@
         n + (/[\u3000-\u9fff\uac00-\ud7ff]/.test(ch) ? 1.88 : /[^\u0000-\u024f]/.test(ch) ? 1.65 : 1), 0);
       if (units > 6) tile.style.setProperty('--z-word-scale', (index === 0 ? 5.55 : 5.72) / units);
       expanded.append(make('strong', 'z-word', headline), make('span', 'z-brief', tr(line)), make('span', 'z-sub', tr(sub)));
-      tile.append(artwork, label, expanded);
+      const face = make('span', 'z-face');
+      face.append(artwork, label, expanded);
+      tile.append(face);
       track.append(tile);
       return tile;
     });
@@ -594,7 +684,9 @@
             // The first edit can raise the pending bar across its new Undo button
             // or a field. Reapply the page's scroll padding once the bar has a size.
             const field = document.activeElement;
-            if (field?.matches('#panel :is(input, select, textarea, [role="textbox"], button)')) {
+            if (field && classicField(field)) {
+              showClassicField(field);
+            } else if (field?.matches('#panel :is(input, select, textarea, [role="textbox"], button)')) {
               const box = field.getBoundingClientRect();
               // Keep the first newly picked piece visible beside Random glitch.
               const pick = field.closest('.mc > .mm-oncar')?.querySelector('.mm-chip');
@@ -730,7 +822,7 @@
       if (full) main.removeAttribute('data-z-reading');
     }
   }
-  function headerFor(c, panel, group) {
+  function headerFor(c, panel, group, openGuide) {
     const head = make('header', 'z-head');
     const prev = changePage(action(group[2].length === 1 && group[0] === 'money' ? 'Home' : group[1], 'z-parent'), 'overview');
     prev.prepend(make('span', 'z-chevron', '‹'));
@@ -834,7 +926,7 @@
       for (const tab of group[2]) {
         const source = document.getElementById('tab-' + tab);
         if (!section(tab) || !source || source.hidden) continue;
-        const name = {world: 'Lucia and Jason', body: 'Body', npcswap: 'Play as', completion: '100%', ammo: 'Weapons and ammo'}[tab] || section(tab);
+        const name = {world: 'Lucia and Jason', body: 'Body shape', npcswap: 'Play as', completion: '100%', ammo: 'Weapons and ammo'}[tab] || section(tab);
         const b = changePage(action(name, 'z-tab'), tab);
         b.disabled = source.disabled || source.getAttribute('aria-disabled') === 'true';
         b.id = 'z-tab-' + tab;
@@ -845,7 +937,7 @@
         tabs.append(b);
       }
     }
-    text(h, c.tab === 'ammo' ? 'Weapons and ammo' : title);
+    text(h, c.tab === 'ammo' ? 'Weapons and ammo' : c.tab === 'npcswap' ? 'Play as' : title);
     pageTitle.append(h);
     const badge = $('.mx-head .risk, :scope > .section-head > .risk, :scope > :is(.mg3, .ns-page, .bs-view, .wd3-page, .ga3-page) > .section-head > .risk', panel);
     if (badge && !badge.querySelector('button, a')) {
@@ -894,18 +986,47 @@
       });
       tools.append(jump);
     }
-    // On a phone the generic introduction and step list can fill a whole
-    // screen before the first choice. Keep the specific instructions,
-    // limits and Experimental warning in place, with the full guide nearby.
+    // The emergency catalogue follows a full viewer and a long compatibility
+    // guide. Jump to the live controls without starting a download or changing
+    // the selected car. The viewer can be replaced while its model loads.
+    if (c.tab === 'garage' && !c.studio && $('#ga-stage .gp .gp-groups', panel)) {
+      head.dataset.zPolice = '';
+      const pick = action(tr('Pick a look'), 'z-police-pick');
+      pick.addEventListener('click', () => {
+        const group = $('.gp-groups [aria-pressed=true]', panel);
+        group?.focus({preventScroll: true});
+        group?.scrollIntoView({block: 'start', behavior: 'instant'});
+      });
+      tools.append(pick);
+      if ($('#gp-editor', panel)) {
+        const preview = action(tr('3D preview'), 'z-police-preview');
+        preview.setAttribute('aria-controls', 'gp-editor');
+        preview.addEventListener('click', () => {
+          const editor = $('#gp-editor', panel);
+          const control = $('[data-act="ga-pol-load"]:enabled', editor) ||
+            $('.gp-poster .note', editor) || $('[data-gp3d-host]', editor);
+          if (control?.matches('.note')) control.tabIndex = -1;
+          control?.focus({preventScroll: true});
+          editor?.scrollIntoView({block: 'start', behavior: 'instant'});
+          control?.scrollIntoView({block: 'nearest', behavior: 'instant'});
+        });
+        tools.append(preview);
+      }
+    }
+    // Keep limits, the Experimental warning and the destination controls
+    // outside the guide, including on narrow screens.
     if (c.tab === 'garage' && !c.studio && $('#ga-stage > .ga3-lead .ga3-steps', panel)) {
       const guide = action(tr('How it works'), 'z-guide');
-      guide.setAttribute('aria-expanded', 'false');
-      head.dataset.zGuide = 'closed';
+      const owner = $('#ga-stage', panel).getAttribute('aria-labelledby');
+      const expanded = !!owner && openGuide === owner;
+      if (owner) head.dataset.zGuideFor = owner;
+      guide.setAttribute('aria-expanded', String(expanded));
+      head.dataset.zGuide = expanded ? 'open' : 'closed';
       guide.addEventListener('click', () => {
         const open = head.dataset.zGuide !== 'open';
         head.dataset.zGuide = open ? 'open' : 'closed';
         guide.setAttribute('aria-expanded', String(open));
-        if (open) arrive($('.ga3-page > .mx-head .mx-lead', panel), 0, -5, 135);
+        if (open) arrive($('#ga-stage > .ga3-lead', panel), 0, -5, 135);
       });
       tools.append(guide);
     }
@@ -931,7 +1052,9 @@
     } else if (part === 'wd-tab-tools') {
       groups = all('.wd-tools-grid > .wd-tool-sec, .wd-fixes-wrap > .wd-foot', stage);
     } else return;
-    sectionIndex(groups, main, panel, 'closet', $('#z-section-title')?.textContent || tr('Wardrobe and gear'));
+    const space = $(':scope > .wd3-foot', panel);
+    if (space) groups.push(space);
+    sectionIndex(groups, panel, panel.firstChild, 'closet', $('#z-section-title')?.textContent || tr('Wardrobe and gear'));
     // A section link can land well below the safety switch. Take the
     // reader to the setting and its warning without changing the setting.
     const experimental = $('input[data-wd-exp]:not(:checked)', panel);
@@ -1085,7 +1208,7 @@
         group.scrollIntoView({block: 'start', behavior: 'instant'});
         group.focus({preventScroll: true});
         const above = group.previousElementSibling;
-        if (above?.matches('.ga-standouts')) anchorJump(group, above);
+        if (above?.matches('.ga-standouts, #wd-stage')) anchorJump(group, above);
         arrive($('h3, h4', group), 6, 0, 130);
       });
     }
@@ -1106,6 +1229,8 @@
   function watchSections(links, top = '-8%') {
     if (!links.length || !window.IntersectionObserver) return;
     const groups = links.map(a => document.getElementById(a.hash.slice(1)));
+    const tail = groups.at(-1);
+    const space = tail?.matches('.wd3-foot') ? tail : null;
     // Let native fragment navigation put the keyboard at the section it
     // reveals. Leave existing Tab stops and the other design untouched.
     const marked = groups.filter(el => el && !el.hasAttribute('tabindex'));
@@ -1118,11 +1243,18 @@
         if (entry.isIntersecting) seen.add(entry.target);
         else seen.delete(entry.target);
       }
-      const next = links[groups.findIndex(group => seen.has(group))];
+      // The space summary ends the page. It can never scroll past the
+      // section above, even when reached directly from the shortcuts.
+      const next = space && seen.has(space) ? links.at(-1) : links[groups.findIndex(group => seen.has(group))];
       if (next === activeLink) return;
       activeLink?.removeAttribute('aria-current');
       activeLink = next;
       next?.setAttribute('aria-current', 'location');
+      const nav = next?.parentElement;
+      if (nav?.matches('.z-closet-index') && !nav.contains(document.activeElement) && nav.scrollHeight > nav.clientHeight) {
+        const y = next.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+        if (y < 0 || y + next.offsetHeight > nav.clientHeight) nav.scrollTop += y - (nav.clientHeight - next.offsetHeight) / 2;
+      }
     }, {rootMargin: top + ' 0px -14% 0px'});
     for (const el of groups) if (el) observer.observe(el);
     function stop() {
@@ -1247,6 +1379,9 @@
     else if (drawer) showMenu(false, false);
     saveShortcuts();
     active = true;
+    // A view change or late model response can rebuild the header. Keep the
+    // guide open for this file and subtab only.
+    const openGuide = same && header?.dataset.zGuide === 'open' && header.dataset.zGuideFor;
     // Removing a focused header can synchronously measure the layout.
     // Do it while the old rail still hides its inactive sections.
     removeHeader();
@@ -1282,7 +1417,7 @@
           grid.style.setProperty('--z-vehicles', grid.childElementCount);
         }
       }
-      header = headerFor(c, panel, group);
+      header = headerFor(c, panel, group, openGuide);
       main.prepend(header);
       if (c.tab === 'garage' && !c.studio) plateFeedback(panel);
       if (catalogue) {
@@ -1499,7 +1634,18 @@
   }
 
   function returnToLook(button) {
-    if (!enabled() || !button.closest?.('.cl-back, .cl-lookback')) return false;
+    if (!enabled()) return false;
+    // Removing a draft disables its Undo. Return to this precise control,
+    // even if an earlier row still has an enabled button.
+    if (button.dataset.act === 'cl-sl-x') {
+      const {who, layer} = button.dataset;
+      const slider = document.getElementById(`cl-sl-${who}-${layer}`);
+      if (slider?.matches('.bs-view [data-cl-slider]:enabled')) {
+        slider.focus({preventScroll: true});
+        return true;
+      }
+    }
+    if (!button.closest?.('.cl-back, .cl-lookback')) return false;
     const panel = $(button.dataset.act.startsWith('ns-') ? '.ns-pick' : '.cl-sec', main);
     const next = $('.cl-back button:enabled, .cl-lookback button:enabled', panel);
     if (!next) return false;
@@ -1575,6 +1721,18 @@
   // action row between the compact navigation and the pending strip.
   function placeOutfitNotice(note) {
     const {source, item} = note.dataset;
+    if (source === 'oe-allow-on') {
+      const slot = $('.w3e-slot.is-on', main);
+      if (!slot) return null;
+      slot.closest('.w3e-slots').after(note);
+      return slot;
+    }
+    if (source === 'oe-remove') {
+      const head = $('.w3e-wearing .w3e-sec-h', main);
+      if (!head) return null;
+      head.after(note);
+      return $('button', note);
+    }
     if (source === 'oe-bare') {
       const row = $('#wd-stage [data-act="oe-bare"]', main)?.closest('.w3e-adv-row');
       if (!row) return null;
@@ -1593,6 +1751,8 @@
 
   function outfitAdded(button, message, render) {
     if (!enabled() || !button.closest('#wd-stage')) return false;
+    const removing = button.dataset.act === 'oe-remove';
+    if ((removing || button.dataset.act === 'oe-allow-on') && !root.hasAttribute('data-z-small')) return false;
     render();
     const note = make('div', 'z-wardrobe-notice z-outfit-added');
     note.dataset.source = button.dataset.act;
@@ -1606,9 +1766,10 @@
     const target = placeOutfitNotice(note);
     if (!target) return false;
     status.textContent = message;
+    if (removing) return true; // Keep the next worn piece as the keyboard target.
     target.focus({preventScroll: true});
     target.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
-    note.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    if (button.dataset.act !== 'oe-allow-on') note.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
     return true;
   }
 
@@ -1619,6 +1780,9 @@
     if (!note) return null;
     const active = document.activeElement;
     const hadFocus = note.contains(active);
+    // The classic editor patches children by position. Keep the inserted
+    // status out of that pass so it cannot become the next garment row.
+    note.remove();
     return () => {
       if (!placeOutfitNotice(note) || !hadFocus) return;
       // The old Undo disappeared during the check. The fallback target
@@ -1632,7 +1796,20 @@
   function returnToOutfit(button) {
     if (!enabled()) return false;
     const from = button.closest('.z-outfit-added')?.dataset;
-    const target = from?.source === 'oe-bare' ? $('#wd-stage [data-act="oe-bare"]', main)
+    // At the end of the Undo stack both editor buttons are disabled. Focus
+    // the result in the same panel instead of the dismissed toast's action.
+    if (!from && button.closest('.w3e-save') && button.dataset.act === 'oe-undo'
+      && !$('.w3e-save [data-act="oe-undo"]:enabled', main)) {
+      const status = $('.w3e-save-txt', main);
+      if (status) {
+        status.tabIndex = -1;
+        status.focus({preventScroll: true});
+        return true;
+      }
+    }
+    const target = from?.source === 'oe-remove' ? $(`.w3e-wearing [data-w3d-row="${CSS.escape(from.item)}"] .w3e-wpic`, main)
+      : from?.source === 'oe-allow-on' ? $('.w3e-slot.is-on', main)
+      : from?.source === 'oe-bare' ? $('#wd-stage [data-act="oe-bare"]', main)
       : from ? $(`#wd-stage [data-act="${from.source}"][data-id="${CSS.escape(from.item)}"]`, main)
       : button.dataset.act === 'of-none' && $('#wd-stage [data-act="of-all"]:enabled', main);
     if (!target || target.matches(':disabled, [aria-disabled=true]')) return false;
@@ -1688,6 +1865,19 @@
     button.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
   }
 
+  // Closing a file replaces the page. Land on the next step, never a button
+  // that could attach or send a save on the next key press.
+  function focusFileStep() {
+    if (!enabled() || document.activeElement !== body) return;
+    const target = $('#rf-h, .return-note .rn-text > p, [data-file-waits]', main) ||
+      $('#z-section-title, .z-tile.is-picked, .title-card h1, .sgpm h1', main) || main;
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({preventScroll: true});
+    // Include the choices below the heading, even in a short window.
+    const card = target.closest('.return-file, .return-note, .title-card');
+    (card || target).scrollIntoView({block: card ? 'start' : 'nearest', inline: 'nearest', behavior: 'instant'});
+  }
+
   // Xbox redraws its entire page after a backup is ticked and when a
   // transfer advances. A long backup history can leave the result offscreen.
   function beforeXbox() {
@@ -1696,6 +1886,16 @@
     if (!old || (field !== body && !old.contains(field))) return;
     return () => {
       if (old.isConnected || document.activeElement !== body) return;
+      if (field.id === 'xbox-place-save' || field.id === 'xbox-place-slot') {
+        const page = $('[data-sgxb-screen]', main);
+        if (page?.dataset.sgxbScreen !== old.dataset.sgxbScreen) return;
+        const choice = $('#' + field.id, page);
+        if (choice && !choice.disabled && choice.value === field.value) {
+          choice.focus({preventScroll: true});
+          choice.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+        }
+        return;
+      }
       const kept = field.dataset.xboxKept;
       if (kept) {
         const input = all('[data-xbox-kept]', main).find(b => b.dataset.xboxKept === kept && b.value === field.value);
@@ -1891,9 +2091,85 @@
       }
     }
   }
+  function stepStudioTab(studio, step) {
+    const tabs = all('.st-rail .st-rail-b:enabled', studio).filter(el => el.getClientRects().length);
+    const at = tabs.findIndex(el => el.classList.contains('is-on'));
+    if (at < 0 || tabs.length < 2) return;
+    const next = tabs[(at + tabs.length + step) % tabs.length];
+    next.click();
+    const selected = $('.st .st-rail-b.is-on', main);
+    if (selected?.dataset.cat === next.dataset.cat) {
+      selected.focus({preventScroll: true});
+      revealStudioTab();
+    }
+  }
+  // Keep the 3D stage, input fields, import windows and the original editor's
+  // own controls in charge of their keys. Navigation never selects a part.
+  function shopKeys(e) {
+    const studio = e.target?.closest?.('.st[data-st]');
+    if (!studio || e.shiftKey || e.target.closest('[data-st-imp], [data-st-ask]') ||
+        studio.querySelector('[data-st-imp], [data-st-ask]')) return;
+    const key = e.key?.toLowerCase();
+    if (key === 'f') {
+      const field = $('#st-gq:enabled', studio);
+      if (!field?.getClientRects().length) return;
+      e.preventDefault();
+      field.focus({preventScroll: true});
+      field.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      field.select();
+      return;
+    }
+    if (key === 'q' || key === 'e') {
+      if (e.repeat) return;
+      e.preventDefault();
+      stepStudioTab(studio, key === 'e' ? 1 : -1);
+      return;
+    }
+    const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+    const cell = e.target.matches('.st-swg > .st-swo');
+    if (!vertical && !(cell && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key))) return;
+    const panel = e.target.closest('.st-panel');
+    if (!panel) return;
+    const row = '.st-list > .st-row, .st-list > .st-opt, .st-list > .st-choice > .st-opt';
+    const onTab = e.target.matches('.st-rail-b');
+    if (!cell && !onTab && !e.target.matches(row)) return;
+    const up = e.key === 'ArrowUp';
+    let target;
+    if (cell) {
+      // The grid reflows as the window, font or scrollbar changes.
+      const grid = e.target.parentElement, cells = grid.children;
+      const style = getComputedStyle(grid);
+      const columns = style.gridTemplateColumns.split(' ').length;
+      const i = Array.prototype.indexOf.call(cells, e.target);
+      const forward = style.direction === 'rtl' ? -1 : 1;
+      const index = {
+        ArrowLeft: i - forward, ArrowRight: i + forward,
+        ArrowUp: i - columns, ArrowDown: i + columns,
+        Home: 0, End: cells.length - 1,
+      }[e.key];
+      target = cells[index];
+      if (!target && e.key === 'ArrowDown' && Math.floor(i / columns) < Math.floor((cells.length - 1) / columns))
+        target = grid.lastElementChild;
+    }
+    if (!target && vertical) {
+      // Paint puts the factory option above the colours. Part pickers
+      // put uncoloured options below them. Enter either grid at its edge.
+      const rows = all(row + ', .st-list > .st-swg:not(:empty)', panel)
+        .filter(el => !el.disabled && el.getClientRects().length);
+      if (!rows.length) return;
+      const i = rows.indexOf(cell ? e.target.parentElement : e.target);
+      target = onTab ? (up ? rows.at(-1) : rows[0]) :
+        up && i === 0 ? $('.st-rail-b.is-on', panel) : rows[i + (up ? -1 : 1)];
+      if (target?.matches('.st-swg')) target = up ? target.lastElementChild : target.firstElementChild;
+    }
+    e.preventDefault();
+    target?.focus({preventScroll: true});
+    target?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+  }
   function keys(e) {
     if ((!active && !outerMenu) || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey ||
-        isTyping(e) || $('dialog[open]') || document.fullscreenElement || body.classList.contains('st-open')) return;
+        isTyping(e) || $('dialog[open]') || document.fullscreenElement) return;
+    if (body.classList.contains('st-open')) return shopKeys(e);
     if (drawer && mast.contains(e.target) && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
       const entries = all(controls, mast).filter(el => el.tabIndex >= 0 && el.getClientRects().length && !el.closest('[inert]'));
       if (!entries.length) return;
@@ -1992,6 +2268,11 @@
     // wait keyboard-visible in place. A Tab away cancels focus restoration.
     main.addEventListener('click', e => {
       if (!enabled()) return;
+      const step = e.target.closest?.('[data-z-st-step]');
+      if (step) {
+        stepStudioTab(step.closest('.st'), Number(step.dataset.zStStep));
+        return;
+      }
       if (!reduceMotion.matches && root.dataset.zView === 'garage') {
         const jump = e.target.closest?.('.st-rail-b, .st-row[data-act], .st-back, .mm-tab');
         if (jump) shopTransition(jump);
@@ -2022,7 +2303,27 @@
       // A new draft bar or a shorter replacement page can leave the
       // restored control behind the header or footer after layout.
       const target = e.target;
+      if (target.matches('.st-panel .st-swo')) {
+        const caption = $('[data-st-pvn]', target.closest('.st-list'));
+        if (caption) {
+          caption.textContent = target.title;
+          target.addEventListener('blur', () => {
+            caption.textContent = caption.dataset.now || '';
+          }, {once: true});
+        }
+      }
       if (target.matches('.w3e-sw, .w3e-swmore')) revealOutfitColour(target);
+      if (target.matches('.ns-pick [data-ns-q], .ns-pick [data-act="ns-f"]')) {
+        requestAnimationFrame(() => {
+          if (target !== document.activeElement) return;
+          const first = target.closest('.ns-pick')?.querySelector('.z-ns-results .ns-card, .z-ns-results > .note:not(.ns-count)');
+          if (!first) return;
+          const bottom = Math.min(innerHeight, foot.getBoundingClientRect().top);
+          const need = first.getBoundingClientRect().top + 92 - bottom;
+          const space = target.getBoundingClientRect().top - 12;
+          if (space > 0 && need > 0) window.scrollBy({top: Math.min(need, space), behavior: 'instant'});
+        });
+      }
       // The preview menus open on the current preset. Translated labels
       // can reflow after focus. Scroll only the menu, keeping the model still.
       const menu = target.closest('.wdx-cam-pop, .wdx-lt-pop');
@@ -2053,7 +2354,12 @@
       const picture = target.matches('.vehicles li > .pic-btn:focus-visible, .weapons:not(.guns) li > .pic-btn:focus-visible');
       const vehicle = target.matches('.ga-eds [data-act="ga-ed"], .ga-eds [data-act="ga-ed-undo"], .ga-vcard-pic:focus-visible, .ga3-gcard:focus-visible, .ga-loose-filters .ga-pill:focus-visible');
       const carEdit = target.closest('#ga-mine-body :is(.ga-mod-panel, .ga-up-bar, .ga-lmore), .ga-bulk-d, .gtr-wrap');
-      if (picture || vehicle || carEdit || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
+      const saveChoice = target.matches('.saves > [data-act="return-pick"], .saves > [data-act="slot"]');
+      if (classicField(target) || target.matches('.w3e-wearing .w3e-wpic, .w3e-save [data-wd3-problem] button, .w3e-slot.is-on')) {
+        requestAnimationFrame(() => showClassicField(target));
+      }
+      const bodyControl = target.closest('.bs-view :is(.cl-sl-list, .cl-sl-share)');
+      if (picture || vehicle || carEdit || saveChoice || bodyControl || target.matches('.of-srow [data-act="of-unpick"], .of-srow [data-act="of-sadd"], input[data-act="rc-pick"], .pp3-data [data-act="sd-open"]')) {
         requestAnimationFrame(() => {
           if (document.activeElement !== target) return;
           // A preset radio is only the first line of a labelled choice.
@@ -2119,8 +2425,19 @@
       if (act.startsWith('ga-up-car-')) selector += attr('key', previous.dataset.key);
     } else if (act === 'stunt-pick-none' && group) {
       selector = attr('sp-group', group) + ' input[data-sp-q]';
-    } else if ((act === 'world-fill' || act === 'world-undo') && previous.dataset.what === 'armour') {
-      selector = attr('act', act === 'world-fill' ? 'world-undo' : 'world-fill') + '[data-what="armour"]';
+    } else if (act === 'world-fill' || act === 'world-undo') {
+      const {what, who, q, mode, to} = previous.dataset;
+      if (what === 'levelsFix' || what === 'levels') {
+        selector = '.lvl.changed input[data-world]' + attr('who', who);
+      } else {
+        // The two map reveals share an Undo. Radio choices, capacity bars
+        // and body levels also need their original option on the way back.
+        const undo = act === 'world-undo';
+        const part = what === 'fogLeave' ? 'fog' : what === 'fog' && mode === 'leave' ? 'fogLeave' : what;
+        selector = attr('act', undo ? 'world-fill' : 'world-undo') + attr('what', part) +
+          attr('who', who) + attr('q', q);
+        if (undo) selector += attr('to', to) + (what === 'radio' ? attr('mode', mode) : '');
+      }
     } else if (act === 'eq-none') {
       selector = '#eq-hash';
     } else if (act === 'ga-tr-reset') {
@@ -2164,6 +2481,11 @@
         selector.tabIndex = -1;
         selector.addEventListener('blur', () => selector.removeAttribute('tabindex'), {once: true});
       }
+    } else if (act === 'gg3-editor') {
+      // The header precedes the picker in DOM order. Prefer the actual
+      // search; a preview still loading will take focus once mounted.
+      selector = ['[data-w3e="q"]', '[data-wdx-q]', '[data-act="w3e-sheet"]', '#z-wd-tab-editor']
+        .map(q => $(q, main)).find(el => el?.getClientRects().length && !el.closest('[inert]'));
     } else if (act === 'mc-add' && previous.closest('.mc-ntats')) {
       const fold = $('.mc-ntats', main);
       if (fold) fold.open = true;
@@ -2179,7 +2501,6 @@
       'wd-clear-all': '[data-act="wd-everything"]',
       'wd-tt-all': '[data-act="wd-tt-off"]',
       'gg3-who': '[data-wd-q]',
-      'gg3-editor': '[data-w3e="q"], [data-act="w3e-sheet"], #z-wd-tab-editor',
       'oe-from-current': '.w3e-slot.is-on',
       'oe-goto': '.w3e-slot.is-on',
       'oe-allow-goto': '.w3e-slot.is-on',
@@ -2197,13 +2518,13 @@
       !el.matches(':disabled') && el.getClientRects().length) : selector;
     target?.focus({preventScroll: true});
     // Let the first pick mount the draft bar and update scroll padding
-    // before bringing the vehicle or wardrobe edit into view.
-    if ((act === 'ic-add' || act === 'ga-standout-add') && target) {
+    // before bringing the new action into view.
+    if ((act === 'ic-add' || act === 'ga-standout-add' || act === 'world-fill' || act === 'world-undo') && target) {
       queueMicrotask(() => {
         if (document.activeElement === target) target.scrollIntoView({block: 'nearest', inline: 'nearest'});
       });
     } else target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
-  window.SGZema = {connect, draw, refresh, welcome, revealStudioTab, keepPresetFields, presetFeedback, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
-    arrive, standoutNotice, restoreGarageSpot, modelsChanged: () => board?.modelsChanged(), presentationFold: e => foldState.has(e)};
+  window.SGZema = {connect, draw, refresh, refreshStudio, welcome, revealStudioTab, keepPresetFields, presetFeedback, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
+    arrive, standoutNotice, restoreGarageSpot, focusFileStep, modelsChanged: () => board?.modelsChanged(), presentationFold: e => foldState.has(e)};
 })();

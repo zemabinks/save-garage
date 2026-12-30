@@ -18,11 +18,36 @@ module.exports = async function checkCloset(page) {
   await page.waitForSelector('#z-pick-cat-tops[aria-pressed=true]:focus');
   assert.equal(await firstItem(), first);
   await main.dispose();
+  await checkCostumeSearch(page);
   await checkOutfits(page);
   await checkClassic(page);
   await page.click('.z-back');
   await page.waitForSelector('.z-deck');
 };
+
+// The first visit has to wait for the outfits to load. Enter from a
+// costume result must reveal the phone picker and carry the query over.
+async function checkCostumeSearch(page) {
+  const size = page.viewportSize();
+  await page.setViewportSize({width: 390, height: 844});
+  const source = page.locator('[data-wd-q]').first();
+  await source.fill('costume');
+  await page.locator('[data-act=gg3-editor]').first().press('Enter');
+  const field = page.locator('[data-w3e=q]:focus');
+  await field.waitFor();
+  assert.equal(await field.inputValue(), 'costume');
+  assert(await field.evaluate(node => {
+    const r = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }), 'Picker search is underneath another control');
+  await field.press('Escape');
+  assert.equal(await field.inputValue(), '');
+  await page.locator('[data-act=w3e-sheet]').press('Enter');
+  await page.locator('#z-wd-tab-clothing').press('Enter');
+  await source.fill('');
+  await page.setViewportSize(size);
+  await page.locator('#z-pick-cat-tops').waitFor();
+}
 
 // Filtering must keep the actual field, not try to repair focus after replacing it.
 async function checkOutfits(page) {
@@ -76,7 +101,7 @@ async function checkOutfits(page) {
   const [current, first, ...translated] = await labels();
   assert.equal(current, selected);
   assert.deepEqual(first, [keep[0], keep[1] === 'Keep it' ? 'Behalten' : 'Leer lassen']);
-  const expected = title.startsWith('Put ') ? title.slice(4, -5) + ' einfügen' : 'Durch ' + title.slice(13) + ' ersetzen';
+  const expected = title.startsWith('Put ') ? title.slice(4, -5) + ' hierher setzen' : 'Durch ' + title.slice(13) + ' ersetzen';
   assert.deepEqual(translated.find(([id]) => id === value), [value, expected]);
   await page.evaluate(() => window.SGI18N.setLang('en', false));
   assert.deepEqual(await labels(), [selected, keep, ...choices]);
@@ -118,6 +143,21 @@ async function checkClassic(page) {
   await page.waitForSelector('.w3e-slots li:nth-child(2) [aria-pressed=true]:focus');
   await jump.press('Enter');
   assert(await inView(slots.nth(1)));
+
+  // Both ends of the import flow rebuild the sheet. Focus needs to survive
+  // the rebuild and fit between the viewport edge and the Add clothes handle.
+  const command = '.wd3-imp [data-act="osh-open"]';
+  const visibleFocus = selector => page.waitForFunction(s => {
+    const el = document.activeElement;
+    if (!el.matches(s)) return false;
+    const rect = el.getBoundingClientRect();
+    return [rect.top + 3, rect.bottom - 3].every(y =>
+      el.contains(document.elementFromPoint(rect.x + rect.width / 2, y)));
+  }, selector);
+  await page.locator(command).press('Enter');
+  await visibleFocus('#osh-code');
+  await page.locator('[data-act="osh-close"]').press('Enter');
+  await visibleFocus('[data-act="osh-open"]');
 
   await page.locator('[data-act=w3e-sheet][aria-expanded=false]').press('Enter');
   const search = page.locator('[data-w3e=q]');

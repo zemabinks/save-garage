@@ -289,7 +289,7 @@ function contract(originals) {
 
 // An individual edit updates both the parked card and the bulk plate editor.
 // Check the common live path before expanding the alternate navigation.
-async function plateEdit(page) {
+async function plateEdit(page, releaseModels) {
   const action = page.locator('.ga3-car:visible [data-act="ga-customize"]').first();
   await reachable(action);
   const spot = await action.getAttribute('data-spot');
@@ -311,9 +311,19 @@ async function plateEdit(page) {
   assert.equal(await field.getAttribute('aria-invalid'), 'false');
   assert((await badge.textContent()).includes('Z9'), 'stale plate badge');
   await reachable(reset);
+  if (releaseModels) {
+    // Finish the background read between focus and activation. Pressing
+    // Enter must still reset this plate rather than edit its text.
+    const before = await reset.elementHandle();
+    releaseModels();
+    await page.waitForFunction(button => !button.isConnected, before);
+    await before.dispose();
+    assert(await reset.evaluate(el => el === document.activeElement), 'Late model list moved focus off Reset');
+  }
   await page.keyboard.press('Enter');
   await reset.waitFor({state:'hidden'});
   assert.equal(await badge.textContent(), original);
+  if (releaseModels) assert(await field.evaluate(el => el === document.activeElement), 'Reset lost the plate field');
   if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
   await page.locator('.ga-mod-panel').waitFor({state:'detached'});
   assert(!await toggle.getAttribute('aria-controls'), 'collapsed control references a missing panel');
@@ -340,7 +350,68 @@ async function unavailableMap(browser, base, zema) {
   await reachable(page.locator('.tp-custom summary').first());
   await page.keyboard.press('Enter');
   await reachable(page.locator('#tp-x'));
+  if (zema) {
+    // Even when the 3D panel fails, a typed coordinate should still
+    // explain the accepted range and clear the hint after correction.
+    for (const axis of ['x', 'y', 'z']) {
+      const field = page.locator('#tp-' + axis);
+      const [min, max] = await field.evaluate(el => [el.min, el.max]);
+      await field.fill(String(Number(max) + 1));
+      assert(await field.evaluate(el => {
+        const msg = document.getElementById(el.getAttribute('aria-describedby'));
+        return el.getAttribute('aria-invalid') === 'true' && msg?.getClientRects().length &&
+          msg.textContent.includes(el.min) && msg.textContent.includes(el.max);
+      }), 'Missing visible limits for ' + axis);
+      await field.fill(min);
+      assert.equal(await field.getAttribute('aria-invalid'), 'false');
+      assert.equal(await field.getAttribute('aria-describedby'), null);
+      await field.clear();
+    }
+  }
   await finish();
+}
+
+// The same space at the bottom of a small map holds the place card
+// and the filters. Test actual pointer hits as well as keyboard return.
+async function checkMapSheet(page) {
+  const saved = page.viewportSize();
+  const map = page.locator('#panel [data-tpm-host] .lm3');
+  const card = map.locator('.lm3-card');
+  const menu = map.locator('.lm3-menu');
+  try {
+    await page.setViewportSize({width:390, height:844});
+    const search = map.locator('.lm3-q');
+    await search.fill('#@467,219,640,0,0&p=6gui5p&d=2');
+    await map.locator('.lm3-result[aria-selected=true]').waitFor();
+    await search.press('Enter');
+    const title = card.locator('.lm3-ctitle h3');
+    await title.waitFor();
+    const name = await title.textContent();
+    await menu.click();
+    assert(!await card.isVisible(), 'The current place blocked the filters');
+    await map.locator('.lm3-handle').click();
+    assert.equal(await map.getAttribute('data-sheet'), 'full');
+    // The built-in example disables all file inputs. Read its own
+    // progress to exercise the same live feedback and card refresh.
+    assert(await map.locator('.lm3-file input').isDisabled());
+    const read = map.locator('[data-act="read-found"]');
+    await read.focus();
+    await page.keyboard.press('Enter');
+    const message = map.locator('.lm3-pfoot .lm3-pnote[aria-live]');
+    await message.filter({hasText:/places ticked|none of the places/}).waitFor();
+    assert(await message.evaluate(el => {
+      const box = el.getBoundingClientRect(), list = el.closest('.lm3-pbody').getBoundingClientRect();
+      return box.top >= list.top && box.bottom <= list.bottom;
+    }), 'Progress feedback was clipped by the end of the list');
+    assert(await read.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Escape');
+    assert(await menu.evaluate(el => el === document.activeElement));
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert(await card.isVisible());
+    assert.equal(await title.textContent(), name);
+    await page.keyboard.press('Escape');
+    assert(!await card.isVisible());
+  } finally { await page.setViewportSize(saved); }
 }
 
 async function mapGroups(page, zema) {
@@ -463,6 +534,54 @@ async function completionIndex(page) {
   return checked;
 }
 
+// Play As moves the original notes and parts behind disclosures. Verify
+// their contents and keyboard access before counting the original controls.
+async function characterDisclosures(page) {
+  const parts = page.locator('#panel .ns-pick details.z-ns-parts');
+  const notes = page.locator('#panel .ns-card details.z-ns-note');
+  assert.equal(await parts.count(), 1);
+  const count = await notes.count();
+  assert(count > 0, 'Expected example character notes');
+  const checked = [];
+  for (let i = -1; i < count; ++i) {
+    const fold = i < 0 ? parts : notes.nth(i);
+    const summary = fold.locator(':scope > summary');
+    const detail = fold.locator(i < 0 ? ':scope > fieldset.cl-parts' : ':scope > .ns-card-note');
+    assert.equal((await summary.textContent()).trim(), i < 0 ? 'What to change' : 'Details');
+    await reachable(summary);
+    const open = await fold.evaluate(el => el.open);
+    if (open) await summary.press('Enter');
+    assert(await detail.isHidden());
+    await summary.press('Enter');
+    assert(await detail.isVisible());
+    assert((await detail.textContent()).trim().length > 0);
+    if (!open) await summary.press('Enter');
+    assert.equal(await fold.evaluate(el => el.open), open);
+    assert(await summary.evaluate(el => document.activeElement === el));
+    checked.push(await summary.elementHandle());
+  }
+  return checked;
+}
+
+// A Crew action can replace the whole panel. Keyboard focus belongs to
+// the same character and the exact option, including the return from Undo.
+async function checkCrewFocus(page) {
+  const fill = page.locator('[data-act="world-fill"][data-what="meter"][data-who="lucia"]');
+  const undo = page.locator('[data-act="world-undo"][data-what="meter"][data-who="lucia"]');
+  await fill.press('Enter');
+  assert(await undo.evaluate(el => el === document.activeElement), 'Meter action must focus its own Undo');
+  await undo.press('Enter');
+  assert(await fill.evaluate(el => el === document.activeElement), 'Undo must focus the same character’s meter');
+
+  const skills = page.locator('input[data-world="skills"][data-who="lucia"]');
+  const initial = await skills.inputValue();
+  const high = page.locator('[data-act="world-fill"][data-what="skills"][data-who="lucia"][data-to="99"]');
+  await high.press('Enter');
+  assert.equal(await skills.inputValue(), '99');
+  assert(await high.evaluate(el => el === document.activeElement), 'Keep focus on 99 instead of the first preset');
+  await skills.fill(initial);
+}
+
 async function audit(browser, base, zema, originals, plate, rails, map) {
   const {page, enter, finish} = await start(browser, base, zema), result = {};
   const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -482,12 +601,22 @@ async function audit(browser, base, zema, originals, plate, rails, map) {
       const expected = Object.keys(screens).sort();
       const names = await page.locator('#editor-sections [data-tab]').evaluateAll(nodes => nodes.map(n => n.dataset.tab).sort());
       assert.deepEqual(names, expected, 'Review the complete section map');
+      if (zema) await checkCrewFocus(page);
     }
     const shortcuts = zema && tab === 'completion' ? await completionIndex(page) : [];
+    if (tab === 'npcswap') {
+      const notes = await page.locator('#panel .ns-card .ns-card-note').evaluateAll(nodes =>
+        nodes.map(n => [n.closest('.ns-card').dataset.nsid, n.textContent.trim()]));
+      if (zema) {
+        assert.deepEqual(notes, originals[tab].notes, 'Preserve every character warning and its owner');
+        shortcuts.push(...await characterDisclosures(page));
+      } else originals[tab] = {notes};
+    }
     const items = await page.evaluate(inventory, shortcuts), disclosures = await checkHelp(page);
-    if (!zema) originals[tab] = {items, disclosures};
+    if (!zema) originals[tab] = {...originals[tab], items, disclosures};
     else result[tab] = {...compareControls(tab, originals[tab].items, items),
       helpTested: {Default:originals[tab].disclosures, Zema:disclosures}};
+    if (zema && tab === 'teleport') await checkMapSheet(page);
   }
   await finish();
   return result;
@@ -603,6 +732,50 @@ async function reachable(locator) {
   await locator.click({trial:true});
 }
 
+function delayModels(page, base, models) {
+  return page.route(url => url.origin === base.origin && url.pathname === '/api/models3d', async route => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    await models;
+    await route.fulfill({json:{assets:null}});
+  });
+}
+
+// Exercise a late model list on a fresh page for each destination. It
+// must not discard a keyboard action while it redraws the loading view.
+async function delayedFocus(browser, base, tab) {
+  let releaseModels, releaseOutfits;
+  const models = new Promise(resolve => { releaseModels = resolve; });
+  const outfits = new Promise(resolve => { releaseOutfits = resolve; });
+  const {page, enter, finish} = await start(browser, base, true, false, async p => {
+    await delayModels(p, base, models);
+    if (tab === 'wardrobe') await p.route(url =>
+      url.origin === base.origin && url.pathname === '/api/editor-example/outfit-editor', async route => {
+      if (route.request().method() === 'GET') await outfits;
+      await route.fallback();
+    });
+  });
+  try {
+    await enter(tab);
+    if (tab === 'garage') return await plateEdit(page, releaseModels);
+    await page.locator('[data-wd-q]').first().fill('costume');
+    await page.locator('[data-act=gg3-editor]').first().press('Enter');
+    const loading = page.locator('#z-wd-tab-editor:focus');
+    const before = await loading.elementHandle();
+    releaseModels();
+    await page.waitForFunction(button => !button.isConnected, before);
+    await before.dispose();
+    assert(await loading.isVisible(), 'Loading tab lost focus during a refresh');
+    releaseOutfits();
+    const field = page.locator('[data-w3e=q]:focus');
+    await field.waitFor();
+    assert.equal(await field.inputValue(), 'costume');
+  } finally {
+    releaseModels();
+    releaseOutfits();
+    await finish();
+  }
+}
+
 async function example(browser, base, zema) {
   // The parked preview reads the handling catalogue in the background. Make
   // it arrive *during* confirmation, when losing a DOM-only choice is visible.
@@ -610,11 +783,7 @@ async function example(browser, base, zema) {
   const pending = new Promise(resolve => { releaseStats = resolve; });
   const models = new Promise(resolve => { releaseModels = resolve; });
   const {page, enter, finish} = await start(browser, base, zema, true, async p => {
-    await p.route(url => url.origin === base.origin && url.pathname === '/api/models3d', async route => {
-      if (route.request().method() !== 'GET') return route.fallback();
-      await models;
-      await route.fulfill({json:{assets:null}});
-    });
+    await delayModels(p, base, models);
     if (zema) await p.route(url => url.origin === base.origin && url.pathname === '/studio/studio-cars.json', async route => {
       if (route.request().method() !== 'GET') return route.fallback();
       await pending;
@@ -710,6 +879,9 @@ module.exports = async function verifyCompatibility(browser, base, progress = ()
   progress('Zema controls');
   const sections = await audit(browser, base, true, originals, plate, rails, map);
   assert.deepEqual(map.Zema, map.Default);
+  progress('Keyboard focus during model loading');
+  assert.deepEqual(await delayedFocus(browser, base, 'garage'), plate.Zema);
+  await delayedFocus(browser, base, 'wardrobe');
   progress('Default editing');
   const original = await example(browser, base, false);
   progress('Zema editing');

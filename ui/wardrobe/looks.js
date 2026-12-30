@@ -861,6 +861,7 @@ export function create(ctx = {}) {
     if (sec !== 'mine') counts.mine = (await list('mine', who())).length;      // how many are saved, with the section closed too
     if (n !== drawing || !body) return;
     if (sec) counts[sec] = section.count;
+    const previousCount = visibleLooks.length;
     visibleLooks = section?.shown || [];
     const inner = section?.html || '';
     // A picture, a catalogue update or a design switch may finish while
@@ -905,7 +906,12 @@ export function create(ctx = {}) {
       }
       // A completed or cancelled action can remove its own button. Follow
       // the same card or its Undo action only while it still owns focus.
-      const next = !x && zema && lookFocusAfterRedraw(act, saved);
+      // Show more moves below the new rows, or disappears on the final
+      // page. Continue from the first new look if the button kept focus.
+      const appended = zema && keep && act.dataset.wdxLkAct === 'more' &&
+        act.closest('[data-wdx-lk-sec]')?.dataset.wdxLkSec === sec && previousCount < visibleLooks.length &&
+        body.querySelector(`[data-wdx-lk-list] > :nth-child(${previousCount + 1}) [data-wdx-lk-act="wear"]`);
+      const next = appended || (!x && zema && lookFocusAfterRedraw(act, saved));
       const target = next || x;
       target?.focus({preventScroll: true});
       if (x && typed) x.setSelectionRange?.(...typed);
@@ -918,7 +924,7 @@ export function create(ctx = {}) {
           const actions = body.querySelector('.wdx-lk-acts');
           const inset = actions && getComputedStyle(actions).position === 'sticky' ? actions.offsetHeight : 0;
           const room = rail.clientHeight - inset;
-          const caption = saved && target.querySelector('.wdx-lk-name');
+          const caption = (saved || appended) && target.querySelector('.wdx-lk-name');
           const rect = (caption && target.offsetHeight > room ? caption : target).getBoundingClientRect();
           rail.scrollTop += rect.top - rail.getBoundingClientRect().top - inset + (rect.height - room) / 2;
         }

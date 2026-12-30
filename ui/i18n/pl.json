@@ -7006,6 +7006,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "Twój zapis nie ma jeszcze żadnego z miejsc, które da się odczytać (kosze, złote dublony i akrobacje pod mostami i lot na nożu).",
 "Zoom": "Powiększenie",
 "{0} floors": "{0} pięter",
+"Loaded one place marked as found.": "Wczytano jedno miejsce oznaczone jako znalezione.",
 "{0} found places loaded.": "Wczytano {0} znalezionych miejsc.",
 "{0} more: type a little more of the name.": "Jeszcze {0}: wpisz trochę więcej nazwy.",
 "{0} of {1} found, {2} left in this category.": "Znaleziono {0} z {1}, w tej kategorii zostało {2}.",
@@ -11806,8 +11807,6 @@
 "Forget pairing": "Zapomnij parowanie",
 "Remember pairing across restarts": "Pamiętaj parowanie po ponownym uruchomieniu",
 "When off, pairing is kept only until Save Garage closes.": "Gdy wyłączone, parowanie jest trzymane tylko do zamknięcia Save Garage.",
-"Add all missing": "Dodaj wszystkie brakujące",
-"Carries every standard ammo type already.": "Ma już wszystkie standardowe rodzaje amunicji.",
 "Already carries every gun {0} has that can be copied.": "Ma już każdą broń postaci {0}, którą da się skopiować.",
 "Lucia and Jason carry the same guns in this save.": "Lucia i Jason mają w tym zapisie te same bronie.",
 "Clear these": "Wyczyść te",
@@ -11869,7 +11868,6 @@
 "Decryption service": "Usługa deszyfrowania",
 "On the PS5: {0}.": "Na PS5: {0}.",
 "Pick Save Garage when it appears.": "Wybierz Save Garage, gdy się pojawi.",
-"{0} standard ammo types not carried yet.": "Jeszcze nienoszone standardowe rodzaje amunicji: {0}.",
 "The guns in the lists above are added first. Then, for every gun a character has: {0} finishes and {1} extra parts can be added now (each is one inventory slot, so check the free slots shown above).": "Najpierw dodawane są bronie z list powyżej. Potem dla każdej broni postaci można teraz dodać wykończenia ({0}) i dodatkowe części ({1}) (każde zajmuje jedno miejsce w ekwipunku, więc sprawdź wolne miejsca pokazane wyżej).",
 "{0} not yet in the compendium. Guns the compendium never lists are left out.": "Jeszcze nie w kompendium: {0}. Broń, której kompendium nigdy nie wymienia, jest pomijana.",
 "{0} finishes no save has shown yet. Riskier: they have never been seen in a save.": "Wykończenia, których żaden zapis jeszcze nie pokazał: {0}. Bardziej ryzykowne: nigdy nie widziano ich w zapisie.",
@@ -12948,5 +12946,9 @@
 "No room to save the following. Remove other pieces to make space.": "Brak miejsca na zapisanie poniższych ubrań. Zdejmij inne, aby zwolnić miejsce.",
 "Preview only. The console has no display data for the following.": "Tylko podgląd. Na konsoli brakuje danych do wyświetlenia poniższych ubrań.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "Funkcja eksperymentalna. Bez testów na konsoli. W grze może brakować części ubrań.",
-"Also selected for {0} ({1})": "Wybrano też dla postaci {0} ({1})"
+"Also selected for {0} ({1})": "Wybrano też dla postaci {0} ({1})",
+"Add all missing": "Dodaj wszystkie brakujące",
+"{0} standard ammo type not carried yet.": "Brakuje {0} rodzaju standardowej amunicji.",
+"{0} standard ammo types not carried yet.": "Brakujące rodzaje standardowej amunicji: {0}.",
+"Carries every standard ammo type already.": "Ma już wszystkie rodzaje standardowej amunicji."
 }

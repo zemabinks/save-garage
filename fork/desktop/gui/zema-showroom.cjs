@@ -23,9 +23,126 @@ function triangle() {
     description,header(body.length,0x004e4942),body]);
 }
 
+// The same catalogue in both designs. It has two real choices on the
+// synthetic second car and enough donors to go well beyond Show all.
+function sampleParts() {
+  // Sort this car's options deep into the expanded list.
+  const count = 3946;
+  const words = Array.from({length:count}, (_, i) =>
+    [i < 2 ? 1201 + i : 5000 + i, 0, 'Sample rim ' + (1 + (i + 2000) % count), true]);
+  // Distinct factory options can share a name.
+  words[0][2] = words[1][2];
+  return {cars:['16186345','440851d8'], cats:[[1234,'Long sample description for a donor vehicle', 'body.exhaust']],
+    words, lists:[words.map((_, i) => i).slice(2), [0,1]], has:[[0],[1]]};
+}
+
+async function partSearch(page, zema) {
+  const query = page.locator('.st [data-st-gq]');
+  const rows = page.locator('.st .st-list .st-g-main');
+  const more = page.locator('.st [data-act=st-gall]');
+  const undo = page.locator('.st .st-ur [data-act=st-undo]');
+  const at = async index => {
+    const row = rows.nth(index);
+    assert(await row.evaluate((button, z) => {
+      const r = button.getBoundingClientRect(), list = button.closest('.st-list').getBoundingClientRect();
+      const small = button.querySelector('small');
+      return button === document.activeElement && r.top >= list.top - 1 && r.bottom <= list.bottom + 1 &&
+        button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) &&
+        small && small.clientWidth > 0 && small.scrollWidth <= small.clientWidth + 1 &&
+        (!z || getComputedStyle(small).color === getComputedStyle(button).color);
+    }, zema), 'Unreachable part or unreadable description at ' + index);
+    return row.getAttribute('data-w');
+  };
+  await page.mouse.move(2, 2);
+  await query.fill('sample rim');
+  await more.waitFor();
+  assert.equal(await rows.count(), 150);
+  const guide = page.locator('.st .st-g-guide');
+  assert.equal(await guide.count(), zema ? 1 : 0);
+  assert(await page.locator('.st .st-g-note3d').isVisible());
+  if (zema) {
+    const help = guide.locator('summary');
+    await help.press('Enter');
+    assert(await guide.locator('.st-note').isVisible());
+    await help.press('Space');
+    assert(await guide.locator('.st-note').isHidden());
+  }
+  await query.press('Home');
+  assert.equal(await query.evaluate(el => el.selectionStart), 0);
+  await query.press('ArrowDown');
+  await at(0);
+  await page.keyboard.press('ArrowUp');
+  assert(await query.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  assert(await more.evaluate(async el => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const r = el.getBoundingClientRect();
+    return el === document.activeElement && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }), 'End must keep Show all in view after layout');
+  await page.keyboard.press('ArrowUp');
+  await at(149);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await rows.count(), 3946);
+  await at(150);
+  await page.keyboard.press('ArrowDown');
+  await at(151);
+  await page.keyboard.press('End');
+  const last = await at(3945);
+  await page.keyboard.press('Tab');
+  const star = page.locator('.st .st-list .st-fav:focus');
+  assert.equal(await star.getAttribute('data-w'), last);
+  const original = await star.elementHandle();
+  for (const [key, pressed] of [['Enter','true'], ['Space','false']]) {
+    await page.keyboard.press(key);
+    assert(await original.evaluate(el => el.isConnected && el === document.activeElement),
+      'A bookmark must keep the original list and keyboard position');
+    assert.equal(await star.getAttribute('aria-pressed'), pressed);
+    assert.equal(await page.locator('.st .st-toast [data-act=st-undo]').count(), 0);
+    assert(await undo.isDisabled());
+  }
+  await original.dispose();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator('.st .st-g-go:focus').getAttribute('data-w'), last);
+  // Applying a choice also changes the tab count. An unrelated area
+  // must stay mounted, and the focus must land inside the viewport.
+  const untouched = await rows.first().elementHandle();
+  const deep = rows.and(page.locator('[data-act=st-chpick][aria-pressed=false]')).first();
+  const index = await deep.evaluate(el => [...el.closest('.st-list').querySelectorAll('.st-g-main')].indexOf(el));
+  assert(index > 1000);
+  const deepWord = await deep.getAttribute('data-w');
+  await deep.press('Enter');
+  assert.equal(await at(index), deepWord);
+  assert.equal(await rows.nth(index).getAttribute('aria-pressed'), 'true');
+  assert(await untouched.evaluate(el => el.isConnected), 'Rebuilt the entire catalogue on a single edit');
+  await untouched.dispose();
+  await undo.press('Enter');
+  assert.equal(await rows.nth(index).getAttribute('aria-pressed'), 'false');
+  assert(await undo.isDisabled());
+  const own = page.locator('.st [data-act=st-gown][data-v="1"]');
+  await own.press('Enter');
+  assert(await own.evaluate(el => el.matches(':focus[aria-pressed=true]')));
+  assert.equal(await rows.count(), 2);
+  assert.equal(await page.locator('.st .st-ph-n').innerText(), '2');
+  assert.equal(await page.locator('.st .st-g-results .st-gh .st-only').innerText(), '2');
+  assert.notEqual(await rows.first().innerText(), await rows.last().innerText());
+  const choice = rows.and(page.locator('[aria-pressed=false]')).first();
+  const word = await choice.getAttribute('data-w');
+  await choice.press('Enter');
+  const picked = page.locator(`.st .st-g-main[data-w="${word}"]`);
+  assert(await picked.evaluate(el => el.matches(':focus[aria-pressed=true]')));
+  await undo.press('Enter');
+  assert.equal(await picked.getAttribute('aria-pressed'), 'false');
+  assert(await undo.isDisabled());
+  await page.locator('.st [data-act=st-gown][data-v=""]').press('Enter');
+  await query.fill('');
+  return {last, word};
+}
+
 module.exports = async function check(start, browser, base) {
   const requests = [];
-  const {page,enter,finish} = await start(browser, base, true, false, async page => {
+  const fixture = async page => {
     await page.route(url => url.origin === base.origin &&
       ['/api/models3d','/viewer3d.js','/mm-hq/'].some(p => url.pathname.startsWith(p)), async route => {
       const req = route.request(), path = new URL(req.url()).pathname;
@@ -63,7 +180,12 @@ module.exports = async function check(start, browser, base) {
       }
       requests.push(path);
       if (path === '/mm-hq/index.json') return route.fulfill({json:{studioIndex:2,
-        cars:{'16186345':'first', '440851d8':'second'}, files:['first.glb', 'second.glb']}});
+        cars:{'16186345':'first', '440851d8':'second'}, files:['first.glb', 'second.glb', 'game.json']}});
+      if (path === '/mm-hq/game.json') {
+        const words = Array.from({length: 93}, (_, i) => 3000 + i);
+        const col = words.map((w, i) => [(w * 251).toString(16).padStart(6, '0'), 'Sample ' + i]);
+        return route.fulfill({json:{tint:{}, paint:{col, w:{P:[[], words, []]}}}});
+      }
       if (path.endsWith('.glb')) return route.fulfill({body:triangle(),contentType:'model/gltf-binary'});
       if (path.endsWith('_parts.opts.json')) return route.fulfill({json:{
         labels:{1302:'Interior panel insert with multiple material layers and a secondary textile colour'},
@@ -71,10 +193,11 @@ module.exports = async function check(start, browser, base) {
       if (path.endsWith('.opts.json')) return route.fulfill({json:{factory:{1235:1302},
         categories:[{id:1234, group:'body.exhaust', label:'Sample exhaust', options:[1201,1202]},
           {id:1235, group:'interior.trim', label:'Interior door panel insert respray', options:[1301,1302,1303]}]}});
-      if (path.endsWith('search.json')) return route.fulfill({json:{words:[],lists:[],has:[],cars:[],cats:[]}});
+      if (path.endsWith('search.json')) return route.fulfill({json:sampleParts()});
       return route.fulfill({status:404,json:{error:'not_found'}});
     });
-  });
+  };
+  const {page,enter,finish} = await start(browser, base, true, false, fixture);
   page.setDefaultTimeout(30000);
   await page.evaluate(() => {
     sessionStorage.setItem('mm-hq-ask','0');
@@ -123,6 +246,81 @@ module.exports = async function check(start, browser, base) {
       && document.querySelectorAll('.st .z-st-facts').length === 1;
   });
   assert.equal((await camera(1440,900)).lens,stage.lens, 'A settled frame keeps its lens shift');
+  // The offline fixture has no room asset. Use the same optional switch
+  // as the live viewer to check the space reserved beside the shortcuts.
+  assert(await page.evaluate(() => {
+    const host = document.querySelector('.st .st-stage .m3d-canvas');
+    const toggle = host.querySelector('.bd3-toggle:not([hidden])') || document.createElement('button');
+    const temporary = !toggle.isConnected;
+    if (temporary) {
+      toggle.className = 'bd3-toggle';
+      toggle.textContent = 'Simple background';
+      host.append(toggle);
+    }
+    try {
+      const a = toggle.getBoundingClientRect();
+      const b = document.querySelector('.st .z-st-keys').getBoundingClientRect();
+      toggle.focus();
+      // Refresh twice without moving pointer focus to Help.
+      const help = () => document.querySelector('.st [data-act=st-help]');
+      const before = help().getAttribute('aria-pressed');
+      help().click();
+      const kept = document.activeElement === toggle && help().getAttribute('aria-pressed') !== before;
+      help().click();
+      return kept && document.activeElement === toggle && a.width > 0 && b.width > 0 &&
+        (a.right < b.left || b.right < a.left);
+    } finally {
+      if (temporary) toggle.remove();
+    }
+  }), 'Keep keyboard focus on the background switch and its label clear of workshop hints');
+  // Browse and search the live parts catalogue without changing the model.
+  const activeCategory = page.locator('.st .st-rail-b.is-on');
+  const originalCategory = await activeCategory.getAttribute('data-cat');
+  await page.locator('.st .st-rail-b[data-cat=body]').press('Enter');
+  assert.equal(await page.locator('.st .z-st-heading').innerText().then(s => s.toLowerCase()), 'body');
+  assert(await activeCategory.evaluate(tab => {
+    const rail = tab.closest('.st-rail').getBoundingClientRect();
+    const tools = document.querySelector('.st .st-cams').getBoundingClientRect();
+    return rail.right <= tools.left && tools.top < rail.bottom;
+  }), 'Keep the workshop camera beside the category strip');
+  await activeCategory.press('ArrowDown');
+  assert(await page.locator('.st-list .st-row:focus').count(), 'Down should focus a part');
+  await page.keyboard.press('ArrowUp');
+  assert(await activeCategory.evaluate(b => b === document.activeElement));
+  await page.keyboard.press('e');
+  assert.equal(await activeCategory.getAttribute('data-cat'), 'lights');
+  await page.keyboard.press('q');
+  assert.equal(await activeCategory.getAttribute('data-cat'), 'body');
+  const step = by => page.locator(`.st .st-rail [data-z-st-step="${by}"]`);
+  await step(1).click();
+  assert.equal(await activeCategory.getAttribute('data-cat'), 'lights');
+  await step(-1).click();
+  assert.equal(await activeCategory.getAttribute('data-cat'), 'body');
+  assert(await activeCategory.evaluate(tab => tab === document.activeElement));
+  await page.keyboard.press('f');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'st-gq');
+  await page.keyboard.press('q');
+  assert.equal(await page.locator('#st-gq').inputValue(), 'q', 'Typing must never switch tabs');
+  await page.locator('#st-gq').fill('');
+  await page.locator('.st .st-rail-b[data-cat=paint]').press('Enter');
+  await page.locator('.st [data-act=st-light][data-k=pPc]').press('Enter');
+  const swatches = page.locator('.st .st-swg .st-swo');
+  const clearPaint = page.locator('.st .st-list .st-opt[data-act=st-light-pick]');
+  const columns = await swatches.evaluateAll(cells => cells.filter(b => b.offsetTop === cells[0].offsetTop).length);
+  assert(columns > 1 && columns < 92);
+  await clearPaint.focus();
+  for (const [key,index] of [['ArrowDown',0],['ArrowRight',1],['ArrowDown',columns+1],['End',92],['Home',0]]) {
+    await page.keyboard.press(key);
+    assert(await swatches.nth(index).evaluate(b => {
+      const r = b.getBoundingClientRect();
+      return b === document.activeElement && b.title === document.querySelector('.st [data-st-pvn]').textContent &&
+        b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }), key + ' should reveal the focused swatch and its name');
+  }
+  await page.keyboard.press('ArrowUp');
+  assert(await clearPaint.evaluate(b => b === document.activeElement));
+  assert(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled(), 'Browsing paint must not apply it');
+  await page.locator(`.st .st-rail-b[data-cat="${originalCategory}"]`).click();
   await camera(1040,940);
   await page.click('.st-cams [data-do=left]');
   await page.click('.st-cams [data-do=in]');
@@ -232,6 +430,9 @@ module.exports = async function check(start, browser, base) {
     return note && note.getClientRects().length > 0 && getComputedStyle(note).color === getComputedStyle(b).color;
   }), true, 'Keep the preview limitation legible on a highlighted row');
   await page.click('.st [data-act=st-chopen][data-cat="1234"]');
+  const localSearch = page.locator('.st [data-st-q]');
+  assert.equal(await localSearch.getAttribute('placeholder'), 'Search this category');
+  assert.notEqual(await localSearch.getAttribute('placeholder'), await page.locator('#st-gq').getAttribute('placeholder'));
   const stars = page.locator('.st [data-act=st-fav]');
   await stars.nth(1).waitFor();
   const star = stars.nth(1);
@@ -277,15 +478,33 @@ module.exports = async function check(start, browser, base) {
   assert.equal(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled(), true);
   assert.equal(await choice.getAttribute('aria-pressed'), current);
   await page.click('.st [data-act=st-chclose]');
+  await more.press('Enter');
+  for (const action of ['st-redo','st-undo']) {
+    await page.locator(`.st .st-ur [data-act=${action}]`).click();
+    await page.waitForFunction(() => {
+      const tab = document.querySelector('.st .st-rail-b.is-on[data-cat=more]');
+      if (!tab) return false;
+      const r = tab.getBoundingClientRect(), rail = tab.parentElement.getBoundingClientRect();
+      return r.left >= rail.left - 1 && r.right <= rail.right + 1 &&
+        tab.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+  }
+  assert(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled());
+  await page.locator('.st .st-rail-b[data-cat=body]').press('Enter');
   await camera(original.width,original.height);
+  const zemaSearch = await partSearch(page, true);
   // Reopening a search must leave the browser editing the same input.
   // Detaching on focus can insert the next query before the old one.
   const search = page.locator('.st [data-st-gq]');
   await search.fill('rim');
   await page.click('.st [data-act=st-gclose]');
   assert.equal(await search.inputValue(), 'rim');
+  const field = await search.elementHandle();
   await search.fill('bumper');
   assert.equal(await search.inputValue(), 'bumper');
+  assert(await field.evaluate(el => el.isConnected && el === document.activeElement),
+    'Reopening a part search should retain the original input and selection');
+  await field.dispose();
   assert.equal(await search.evaluate(el => el === document.activeElement), true);
   await search.fill('');
   await page.click('.st [data-act=st-chopen][data-cat="1234"]');
@@ -315,5 +534,19 @@ module.exports = async function check(start, browser, base) {
   assert.equal(await problem.count(), 0);
   assert.equal(await code.getAttribute('aria-invalid'), null);
   await finish();
+
+  const standard = await start(browser, base, false, false, fixture);
+  await standard.page.evaluate(() => {
+    sessionStorage.setItem('mm-hq-ask','0');
+    localStorage.setItem('save-garage-studio-tips','1');
+  });
+  await standard.enter('garage');
+  await standard.page.click('#ga-tab-merge');
+  const second = standard.page.locator('.st .st-car[data-car="v:00001002"]');
+  if (await second.getAttribute('aria-pressed') !== 'true') await second.click();
+  await standard.page.waitForFunction(() => renderChecks.builds.some(b => b.where === 'studio' && b.asset === 'second'));
+  await standard.page.locator('.st .st-rail-b[data-cat=body]').press('Enter');
+  assert.deepEqual(await partSearch(standard.page, false), zemaSearch);
+  await standard.finish();
   return {sameRecord:true, installedAgain:true, privateBuffersFreed:true, reducedMotion:true};
 };

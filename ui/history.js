@@ -78,6 +78,7 @@
     form.onsubmit=async e=>{
       e.preventDefault();
       if (!cfg || save.disabled || !form.reportValidity()) return;
+      const focused=document.activeElement;
       input.disabled=save.disabled=true;
       status.textContent='';
       try {
@@ -85,7 +86,13 @@
         show(); status.textContent=T('Saved');
       } catch (err) {
         status.textContent=T(errors[err.code]||errors.checkpoint_settings);
-      } finally { input.disabled=save.disabled=false; }
+      } finally {
+        input.disabled=save.disabled=false;
+        // Disabling the submitted field drops keyboard focus. Leave a new
+        // destination alone if the user moved on while the request ran.
+        if (document.documentElement.dataset.design === 'zema' && details.open && form.isConnected &&
+            (focused === input || focused === save) && document.activeElement === document.body) focused.focus();
+      }
     };
   }
 

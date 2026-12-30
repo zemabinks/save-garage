@@ -64,6 +64,26 @@ module.exports = async function checkVehicles(page) {
   for (const size of [{width: 1440, height: 900}, {width: 740, height: 550}, {width: 360, height: 600}]) {
     await page.setViewportSize(size);
     await page.mouse.move(1, 1);
+    if (size.width === 1440) {
+      const guide = page.locator('.z-head .z-guide');
+      const steps = page.locator('#ga-stage > .ga3-lead');
+      const help = page.locator('.ga-add > .section-head > p').first();
+      await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
+      assert(await jump.isVisible() && await guide.isVisible());
+      assert(!await steps.isVisible() && !await help.isVisible());
+      assert(await page.locator('.ga-add > .section-head .risk').isVisible());
+      assert(await tile.evaluate(el => el.getBoundingClientRect().top <
+        document.querySelector('.z-foot').getBoundingClientRect().top), 'First vehicles are in view on entry');
+      await guide.press('Enter');
+      assert(await steps.isVisible() && await help.isVisible());
+      await view('list').press('Enter');
+      assert.equal(await guide.getAttribute('aria-expanded'), 'true');
+      await view('grid').press('Enter');
+      await guide.press('Enter');
+      assert(!await steps.isVisible() && !await help.isVisible());
+      await jump.press('Enter');
+      assert(await search.evaluate(el => document.activeElement === el));
+    }
     if (size.width === 360) {
       await sub('add').focus();
       await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
@@ -288,12 +308,13 @@ module.exports = async function checkVehicles(page) {
   await second.press('Enter');
   assert(await second.evaluate(el => document.activeElement === el && el.getAttribute('aria-pressed') === 'true'),
     'Keep focus on the chosen vehicle when rebuilding its trunk');
-  // Both cars in the built-in example start without a trunk.
-  const size = await page.locator('.gtr-slot.is-empty').count()
-    ? page.locator('.gtr-sz.is-on') : page.locator('.gtr-sz[data-size="2"]');
+  // The example can start with no trunk. Give it space for the slot checks below.
+  const size = page.locator('.gtr-sz[data-size="4"]');
   await size.press('Enter');
   assert(await size.evaluate(el => document.activeElement === el && el.getAttribute('aria-pressed') === 'true'),
     'Keep the selected size focused instead of returning to None');
+  assert.equal(await page.locator('.gtr-slot').count(), 4);
+  assert(await page.locator('.gtr-slot.is-empty').count(), 'Expected room for a preset in the example trunk');
   const preset = page.locator('.gtr-slot.is-empty').last().locator('.gtr-pre').first();
   const slot = await preset.getAttribute('data-slot');
   await preset.press('Enter');

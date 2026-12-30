@@ -7006,6 +7006,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "Je savegame heeft nog geen van de plekken die dit kan lezen (basketbalringen, gouden dubloenen en de brug- en mesvluchtstunts).",
 "Zoom": "Zoomen",
 "{0} floors": "{0} verdiepingen",
+"Loaded one place marked as found.": "Eén als gevonden gemarkeerde locatie geladen.",
 "{0} found places loaded.": "{0} gevonden plekken geladen.",
 "{0} more: type a little more of the name.": "Nog {0}: typ iets meer van de naam.",
 "{0} of {1} found, {2} left in this category.": "{0} van {1} gevonden, {2} over in deze categorie.",
@@ -11806,8 +11807,6 @@
 "Forget pairing": "Koppeling vergeten",
 "Remember pairing across restarts": "Koppeling onthouden na herstarten",
 "When off, pairing is kept only until Save Garage closes.": "Als dit uit staat, blijft de koppeling alleen bewaard tot Save Garage wordt gesloten.",
-"Add all missing": "Alles wat ontbreekt toevoegen",
-"Carries every standard ammo type already.": "Heeft al elke standaard munitiesoort.",
 "Already carries every gun {0} has that can be copied.": "Heeft al elk wapen van {0} dat gekopieerd kan worden.",
 "Lucia and Jason carry the same guns in this save.": "Lucia en Jason dragen in deze savegame dezelfde wapens.",
 "Clear these": "Deze wissen",
@@ -11869,7 +11868,6 @@
 "Decryption service": "Ontsleutelingsdienst",
 "On the PS5: {0}.": "Op de PS5: {0}.",
 "Pick Save Garage when it appears.": "Kies Save Garage wanneer het verschijnt.",
-"{0} standard ammo types not carried yet.": "{0} standaard munitiesoorten nog niet bij zich.",
 "The guns in the lists above are added first. Then, for every gun a character has: {0} finishes and {1} extra parts can be added now (each is one inventory slot, so check the free slots shown above).": "Eerst worden de wapens uit de lijsten hierboven toegevoegd. Daarna kunnen voor elk wapen van een personage nu {0} afwerkingen en {1} extra onderdelen worden toegevoegd (elk neemt een inventarisplek in, dus controleer de vrije plekken hierboven).",
 "{0} not yet in the compendium. Guns the compendium never lists are left out.": "{0} nog niet in het compendium. Wapens die het compendium nooit vermeldt, tellen niet mee.",
 "{0} finishes no save has shown yet. Riskier: they have never been seen in a save.": "{0} afwerkingen die nog geen savegame heeft laten zien. Riskanter: ze zijn nooit in een savegame gezien.",
@@ -12948,5 +12946,9 @@
 "No room to save the following. Remove other pieces to make space.": "Geen ruimte om het volgende op te slaan. Trek andere kledingstukken uit om plaats te maken.",
 "Preview only. The console has no display data for the following.": "Alleen voorbeeld. De console mist de gegevens om het volgende te tonen.",
 "Experimental. Untested on console. Clothes may be missing in the game.": "Experimenteel en niet getest op een console. Sommige kleding kan in de game ontbreken.",
-"Also selected for {0} ({1})": "Ook gekozen voor {0} ({1})"
+"Also selected for {0} ({1})": "Ook gekozen voor {0} ({1})",
+"Add all missing": "Alle ontbrekende toevoegen",
+"{0} standard ammo type not carried yet.": "Er ontbreekt nog {0} soort standaardmunitie.",
+"{0} standard ammo types not carried yet.": "Er ontbreken nog {0} soorten standaardmunitie.",
+"Carries every standard ammo type already.": "Alle soorten standaardmunitie zijn al aanwezig."
 }

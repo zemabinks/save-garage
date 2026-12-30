@@ -174,6 +174,11 @@ async function walk(page, section, zema, release) {
         await actionable(back.stage.locator(parked).first());
       } else {
         await focused(button);
+        if (zema && sub === 'police') {
+          await policeShortcuts(page);
+          await button.focus();
+          await focused(button);
+        }
         if (zema && sub === 'barber') {
           await salonShortcuts(page);
           await button.focus();
@@ -196,6 +201,46 @@ async function walk(page, section, zema, release) {
     }
   }
   return visited;
+}
+
+async function policeShortcuts(page) {
+  const guide = page.locator('.z-head .z-guide');
+  const notes = page.locator('#ga-stage .gp > .section-head > p');
+  assert.equal(await guide.getAttribute('aria-expanded'), 'false');
+  const poster = page.locator('#gp-editor .gp-poster');
+  if (await poster.isVisible() && await page.locator('html:not([data-z-medium])').count()) {
+    assert(await poster.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const heading = el.closest('#gp-editor').querySelector('.gp-ed-head').getBoundingClientRect();
+      return box.top < heading.bottom && box.bottom > heading.top && el.scrollWidth <= el.clientWidth + 1;
+    }), 'An unloaded preview shares a row with the selected Police look');
+  }
+  assert.equal(await notes.first().isVisible(), false);
+  assert(await page.locator('#ga-stage .gp > .section-head .risk').isVisible());
+  await guide.press('Enter');
+  assert(await notes.first().isVisible() && await notes.last().isVisible());
+  // Reapplying the same filter refreshes the header without adding cars.
+  await page.locator('.gp-groups [aria-pressed=true]').press('Enter');
+  assert.equal(await guide.getAttribute('aria-expanded'), 'true');
+  await guide.press('Enter');
+  assert.equal(await guide.getAttribute('aria-expanded'), 'false');
+  const group = page.locator('.gp-groups [aria-pressed=true]');
+  const before = await group.getAttribute('data-group');
+  for (const [key, dest] of [
+    ['preview', '#gp-editor :is([data-act=ga-pol-load], .gp-poster .note, [data-gp3d-host])'],
+    ['pick', '.gp-groups [aria-pressed=true]']
+  ]) {
+    const jump = page.locator('.z-head .z-police-' + key);
+    await actionable(jump);
+    await jump.press('Enter');
+    await page.waitForFunction(selector => {
+      const el = document.activeElement;
+      if (!el.matches(selector)) return false;
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }, dest);
+  }
+  assert.equal(await group.getAttribute('data-group'), before);
 }
 
 // The example has a local, read-only catalogue. Exercise an empty search
@@ -234,7 +279,31 @@ async function lookSearch(page) {
 async function salonShortcuts(page) {
   const size = page.viewportSize();
   try {
+    // The last jump passes a long, deferred catalogue. After it lays out,
+    // the space heading and its selected shortcut should both be reachable.
+    await page.setViewportSize({width:1152, height:676});
+    const rail = page.locator('.z-closet-index');
+    const space = page.locator('#panel > .wd3-foot');
+    const last = rail.locator('a').last();
+    assert(await rail.evaluate(el => el.getBoundingClientRect().top < innerHeight - 80));
+    await last.press('Enter');
+    await focused(space);
+    await page.waitForFunction(() => {
+      const last = document.querySelector('.z-closet-index a:last-child[aria-current]');
+      const heading = document.querySelector('#wd3-foot-h');
+      return [last, heading].every(el => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left + 5, r.top + r.height / 2));
+      });
+    });
+    await last.focus();
     await page.setViewportSize({width:740, height:390});
+    await page.waitForFunction(() => {
+      const link = document.querySelector('.z-closet-index a:focus');
+      const r = link?.getBoundingClientRect();
+      return !!r && link.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
     for (const kind of ['colour', 'style', 'colour']) {
       const section = page.locator('.bb-sec[aria-labelledby="bb-h-' + kind + '"]');
       const id = await section.getAttribute('id');
@@ -335,7 +404,7 @@ async function phoneEditor(page, zema) {
   const tab = page.locator(zema ? '#z-wd-tab-editor' : '#wd-tab-editor');
   await tab.click();
   if (zema) await classicPicker(page);
-  const preview = page.locator('input[data-wdx-preview]');
+  const preview = page.locator('[data-act="nw-open"]');
   await preview.focus();
   // Simulate a slow first module load. Resize after the shell appears but
   // before the editor attaches its normal window resize handler.
@@ -350,34 +419,60 @@ async function phoneEditor(page, zema) {
   }, {times:1});
   try {
     await Promise.all([page.waitForRequest(request => part(new URL(request.url()))), page.keyboard.press('Space')]);
-    await page.locator('[data-wdx-host] .wdx-shell[data-wdx-layout=desktop]').waitFor();
+    await page.locator('.wds .wdx-shell[data-wdx-layout=desktop]').waitFor();
     await page.setViewportSize({width:390, height:780});
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => done())));
   } finally { release(); }
   const full = page.locator('.wdx-shell[data-wdx-full=true]');
   const back = full.locator('[data-wdx-full-off]');
-  const reopen = page.locator('.wdx-shell[data-wdx-full=false] [data-wdx-full-on]');
+  const reopen = preview;
   await actionable(back);
   await page.setViewportSize({width:408, height:780});
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   await actionable(back);
   assert(!await tab.isVisible(), 'A Wardrobe tab is visible behind the phone editor');
-  assert(!await preview.isVisible(), 'The preview switch is visible behind the phone editor');
+  assert(!await preview.isVisible(), 'The opener is visible behind the phone editor');
   assert.equal(await page.locator('[data-z-reading]').count(), 0, 'Phone editor left the background exposed');
   if (zema) {
     await phoneActions(page, full);
     await phoneBrowse(page, full);
+    // Closing the standalone studio unloads the test catalogue.
+    await browseFilters(page);
   }
+  // 1.70 mounts a standalone studio. Back closes it and restores
+  // the opener. Re-enter it from the keyboard, then exit with Done.
   await back.click();
+  await full.waitFor({state:'detached'});
   await focused(reopen);
   await actionable(reopen);
   assert(await tab.isVisible(), 'The active Wardrobe tab did not return');
   await page.keyboard.press('Enter');
-  await focused(back);
-  await page.keyboard.press('Enter');
+  await full.waitFor();
+  await actionable(back);
+  assert(await page.locator('.wds').evaluate(el => el.contains(document.activeElement)),
+    'Reopening left keyboard focus outside the studio');
+  await back.press('Enter');
+  await full.waitFor({state:'detached'});
+  await focused(reopen);
+  // A phone has Back in the studio. The separate Done bar starts at 700px.
+  await page.setViewportSize({width:1320, height:805});
+  await reopen.press('Enter');
+  await page.locator('.wds .wdx-shell[data-wdx-layout=desktop]').waitFor();
+  const keep = page.locator('.wds .wdx-acts [data-wdx-keep]');
+  await keep.first().waitFor();
+  assert.deepEqual(await keep.evaluateAll(buttons => buttons.map(b => b.dataset.wdxKeep)),
+    ['save', 'code', 'import'], 'The studio should have one set of outfit actions');
+  await actionable(page.locator('.wds [data-wdx-keep=import]'));
+  const done = page.locator('.wds .wds-done[data-wds-done]');
+  await actionable(done);
+  await done.press('Enter');
+  await page.locator('.wds').waitFor({state:'detached'});
   await focused(reopen);
   await actionable(tab);
-  if (zema) await browseFilters(page);
+  const classic = page.locator('[data-act="nw-classic"]');
+  await classic.press('Enter');
+  await page.locator('.wds-classic').waitFor();
+  await focused(reopen);
 }
 
 // A centred icon can be clickable while the word below it is split into
@@ -416,7 +511,10 @@ async function phoneActions(page, full) {
       if (command === 'cam-menu') await page.keyboard.press('End');
       await page.waitForFunction(key => {
         const el = document.activeElement;
-        if (!el.closest('[data-wdx-' + key + ']')) return false;
+        const menu = el.closest('[data-wdx-' + key + ']');
+        if (!menu) return false;
+        const bounds = menu.getBoundingClientRect();
+        if (bounds.left < -1 || bounds.right > innerWidth + 1) return false;
         const b = el.getBoundingClientRect();
         return b.height && [b.y + 2, b.bottom - 2].every(y =>
           el.contains(document.elementFromPoint(b.x + b.width / 2, y)));
@@ -507,7 +605,15 @@ async function phoneBrowse(page, full) {
     await full.locator('[data-wdx-reload][aria-disabled=true]').waitFor({timeout:3000});
     release();
     await full.locator('[data-wdx-try]').first().waitFor({timeout:5000});
-    await focused(full.locator('[data-wdx-q]'));
+    const search = full.locator('[data-wdx-q]');
+    await focused(search);
+    await search.fill('zzzz-no-such-piece');
+    await search.press('Escape');
+    // Let the pending search debounce expire. A stale query would
+    // replace the grid with "Nothing matches" on the next resize.
+    await page.waitForTimeout(180);
+    assert.equal(await search.inputValue(), '');
+    assert(await full.locator('[data-wdx-try]').first().isVisible());
     for (const [width, height] of [[390,844],[320,488]]) {
       await page.setViewportSize({width,height});
       const fold = full.locator('[data-wdx-fold]');

@@ -7009,6 +7009,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "你的存档中还没有可读取的地点（篮筐、金币以及桥下和侧飞特技）。",
 "Zoom": "缩放",
 "{0} floors": "{0} 层",
+"Loaded one place marked as found.": "已加载 1 个标记为已发现的地点。",
 "{0} found places loaded.": "已载入 {0} 个已找到的地点。",
 "{0} more: type a little more of the name.": "还有 {0} 个：再多输入一点名称。",
 "{0} of {1} found, {2} left in this category.": "已找到 {0}/{1}，此类别还剩 {2} 个。",
@@ -11809,8 +11810,6 @@
 "Forget pairing": "忘记配对",
 "Remember pairing across restarts": "重启后记住配对",
 "When off, pairing is kept only until Save Garage closes.": "关闭后，配对只保留到 Save Garage 关闭为止。",
-"Add all missing": "添加所有缺少的",
-"Carries every standard ammo type already.": "已经带有所有标准弹药类型。",
 "Already carries every gun {0} has that can be copied.": "{0} 拥有的可复制武器都已经带上了。",
 "Lucia and Jason carry the same guns in this save.": "在这个存档里，Lucia 和 Jason 携带的武器相同。",
 "Clear these": "清除这些",
@@ -11872,7 +11871,6 @@
 "Decryption service": "解密服务",
 "On the PS5: {0}.": "在 PS5 上：{0}。",
 "Pick Save Garage when it appears.": "出现 Save Garage 时选择它。",
-"{0} standard ammo types not carried yet.": "还有 {0} 种标准弹药类型没带。",
 "The guns in the lists above are added first. Then, for every gun a character has: {0} finishes and {1} extra parts can be added now (each is one inventory slot, so check the free slots shown above).": "会先添加上面列表中的武器。然后，针对角色拥有的每把武器：现在可添加 {0} 个涂装和 {1} 个额外配件（每个占一个物品栏槽位，请查看上方显示的空余槽位）。",
 "{0} not yet in the compendium. Guns the compendium never lists are left out.": "图鉴中尚未收录：{0} 个。图鉴永远不会列出的武器不计在内。",
 "{0} finishes no save has shown yet. Riskier: they have never been seen in a save.": "{0} 个涂装还没有在任何存档中出现过。风险较高：从未在存档中见过。",
@@ -12951,5 +12949,9 @@
 "No room to save the following. Remove other pieces to make space.": "没有足够的空间保存以下服装。请脱下其他服装以腾出空间。",
 "Preview only. The console has no display data for the following.": "仅可预览。主机缺少以下服装的显示数据。",
 "Experimental. Untested on console. Clothes may be missing in the game.": "实验性功能，未经主机测试。部分服装可能不会在游戏中显示。",
-"Also selected for {0} ({1})": "也已为 {0} 选择（{1}）"
+"Also selected for {0} ({1})": "也已为 {0} 选择（{1}）",
+"Add all missing": "添加所有缺少的类型",
+"{0} standard ammo type not carried yet.": "还缺少 {0} 种普通弹药。",
+"{0} standard ammo types not carried yet.": "还缺少 {0} 种普通弹药。",
+"Carries every standard ammo type already.": "已携带所有类型的普通弹药。"
 }

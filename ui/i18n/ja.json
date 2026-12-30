@@ -7006,6 +7006,7 @@
 "Your save has none of the places this can read yet (hoops, gold doubloons and the bridge and knife flight stunts).": "このセーブには、今読める場所（ゴール、金のダブロン、橋くぐりとナイフフライトのスタント）がまだありません。",
 "Zoom": "ズーム",
 "{0} floors": "{0}階建て",
+"Loaded one place marked as found.": "発見済みの場所を1件読み込みました。",
 "{0} found places loaded.": "見つけた場所{0}か所を読み込みました。",
 "{0} more: type a little more of the name.": "ほかに{0}件: 名前をもう少し入力してください。",
 "{0} of {1} found, {2} left in this category.": "{1}件中{0}件発見、このカテゴリーの残りは{2}件。",
@@ -11806,8 +11807,6 @@
 "Forget pairing": "ペアリングを削除",
 "Remember pairing across restarts": "再起動後もペアリングを記憶する",
 "When off, pairing is kept only until Save Garage closes.": "オフにすると、ペアリングは Save Garage を閉じるまでしか保持されません。",
-"Add all missing": "不足分をすべて追加",
-"Carries every standard ammo type already.": "標準の弾薬タイプはすべて持っています。",
 "Already carries every gun {0} has that can be copied.": "{0}が持っているコピー可能な武器はすべて持っています。",
 "Lucia and Jason carry the same guns in this save.": "このセーブデータでは、Lucia と Jason は同じ武器を持っています。",
 "Clear these": "これらをクリア",
@@ -11869,7 +11868,6 @@
 "Decryption service": "復号サービス",
 "On the PS5: {0}.": "PS5側：{0}。",
 "Pick Save Garage when it appears.": "Save Garage が表示されたら選んでください。",
-"{0} standard ammo types not carried yet.": "まだ持っていない標準弾薬タイプ：{0}種類。",
 "The guns in the lists above are added first. Then, for every gun a character has: {0} finishes and {1} extra parts can be added now (each is one inventory slot, so check the free slots shown above).": "まず上のリストの武器が追加されます。次に、キャラクターが持つすべての武器について、仕上げ{0}個と追加パーツ{1}個を今追加できます（それぞれ持ち物スロットを1つ使うので、上に表示されている空きスロットを確認してください）。",
 "{0} not yet in the compendium. Guns the compendium never lists are left out.": "図鑑にまだ載っていないもの：{0}件。図鑑に掲載されない武器は除きます。",
 "{0} finishes no save has shown yet. Riskier: they have never been seen in a save.": "どのセーブデータでもまだ確認されていない仕上げ：{0}個。よりリスクがあります：セーブで一度も確認されていません。",
@@ -12948,5 +12946,9 @@
 "No room to save the following. Remove other pieces to make space.": "以下の服を保存する空きがありません。ほかの服を外してください。",
 "Preview only. The console has no display data for the following.": "プレビュー専用です。以下の服を表示するためのデータがゲーム機にありません。",
 "Experimental. Untested on console. Clothes may be missing in the game.": "試験的な機能です。ゲーム機では未検証のため、服がゲームに表示されない場合があります。",
-"Also selected for {0} ({1})": "{0}にも選択中（{1}）"
+"Also selected for {0} ({1})": "{0}にも選択中（{1}）",
+"Add all missing": "不足分をすべて追加",
+"{0} standard ammo type not carried yet.": "未所持の通常弾薬は{0}種類です。",
+"{0} standard ammo types not carried yet.": "未所持の通常弾薬は{0}種類です。",
+"Carries every standard ammo type already.": "通常弾薬はすべて所持しています。"
 }

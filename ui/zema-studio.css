@@ -6,6 +6,42 @@
    would push focused controls below the bottom of short parts lists. */
 :root[data-design="zema"] #main .st .st-panel :is(button, input, label, summary) { scroll-margin-block: .2rem; }
 :root[data-design="zema"] .st-colour-controls { display: contents; }
+:root[data-design="zema"] :is(.st-panel > .st-colour-info, .st-g-results > .st-g-guide) {
+  margin: 0 0 .36rem; padding-inline: .5rem; border: 0; background: none;
+  flex: none; color: var(--sg-text-1);
+  & summary {
+    display: flex; align-items: center; gap: .58rem; min-height: 2rem;
+    cursor: pointer; list-style: none; font-weight: 580;
+  }
+  & summary::-webkit-details-marker { display: none; }
+  & summary::after {
+    content: ""; height: .42rem; width: .42rem;
+    border-bottom: 2px solid; border-right: 2px solid; transform: translateY(-.1rem) rotate(45deg);
+  }
+  &[open] summary::after { transform: translateY(.1rem) rotate(225deg); }
+  & summary:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+  & .st-note { margin: .15rem 0 .5rem; line-height: 1.4; }
+}
+:root[data-design=zema] .st :is(.z-st-heading, .z-st-keys) { display: none; }
+:root[data-design=zema] .st .st-panel {
+  & .z-st-track { display: contents; }
+  &[data-z-paged] .z-st-track {
+    display: flex; flex: 1 1 0; min-width: 0; gap: inherit;
+    overflow: auto hidden; scrollbar-width: thin; scroll-padding-inline: .5rem;
+  }
+  & .z-st-step { display: none; }
+  &[data-z-paged] .z-st-step {
+    display: grid; place-items: center; flex: none; width: 44px; min-height: 44px;
+    background: var(--shop-base, var(--sg-surface-2)); border: 1px solid var(--z-line);
+    color: var(--sg-text-1); border-radius: 0; padding: 0;
+    &:is(:hover, :focus-visible) { background: var(--z-selected); color: var(--z-ink); }
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+    & .icon { width: 1.15rem; height: 1.15rem; }
+    &:first-child .icon { transform: rotate(180deg); }
+    &:first-child:dir(rtl) .icon { transform: none; }
+    &:last-child:dir(rtl) .icon { transform: rotate(180deg); }
+  }
+}
 :root[data-design=zema] .st[data-st] .st-strip {
   & .st-car-pic {
     border: 0; background: transparent;
@@ -76,16 +112,71 @@
     border-block-start: 2px solid #ff94bc;
   }
 }
+/* Retain the same search hierarchy when enlarged text moves the
+   controls beside the model. One scrollable strip leaves space for
+   results without reducing the chosen type size. */
 @media (min-width: 800px) and (min-height: 600px) and (forced-colors: none) {
+  :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):not([data-st-workshop]) .st[data-st] {
+    & .st-g-results { --st-hit-size: 4.65rem; grid-template-columns: minmax(0, 1fr); }
+    & .st-panel > .st-g-f {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .22rem; margin-inline: 0;
+      & .st-chip { padding-inline: .35rem; font: 650 1.15rem/1.12 var(--sg-font-display); font-stretch: 67%; }
+      & [data-act="st-gown"][aria-pressed=true] {
+        background: #fff; color: var(--z-ink); border-color: #fff;
+      }
+      & .st-g-no3d { grid-column: 1 / -1; margin: 0; width: 100%; }
+    }
+    /* A result can have both a part name and a donor vehicle. Keep
+       the second line readable when the selection turns white. */
+    & .st-g-results .st-g {
+      gap: 1px; border-block-end: 1px solid #fff3;
+      & .st-g-main {
+        min-width: 0; padding: .48rem .7rem; border: 0;
+        &:not(.is-on) { background: transparent; }
+        /* Several matching parts can be fitted. Reserve the bright row
+           for the pointer or keyboard, with a tick on each fitted part. */
+        &.is-on:enabled:not(:hover, :focus-visible) {
+          background: #ffffff10; color: white;
+          & .st-check { color: #ff99c6; }
+        }
+        &:is(:hover, :focus-visible):enabled { background: var(--z-menu-hilite); color: var(--z-ink); }
+        &:focus-visible { outline-offset: -3px; }
+      }
+      & .st-g-t {
+        display: grid; grid-template-columns: minmax(0, 1fr); gap: .16rem;
+        text-align: start; overflow-wrap: anywhere;
+        & .st-opt-n { text-wrap: balance; }
+        & small {
+          margin: 0; text-align: start;
+          font: 470 clamp(.84rem, .92vw, 1.14rem)/1.27 var(--sg-font-text); color: inherit;
+        }
+      }
+      & .st-g-main:not(:hover, :focus-visible, .is-on) small { color: #ded8e5; }
+      & :is(.st-g-go, .st-fav) {
+        min-width: 2.45rem; border: 0; border-radius: 0; background: transparent;
+        &:is(:hover, :focus-visible):enabled { color: var(--z-ink); background: white; }
+      }
+    }
+  }
+  :root[data-design="zema"][data-text-size]:not([data-cv], [data-theme="light"], [data-palette]):not([data-st-workshop]) .st[data-st] {
+    & .st-panel .st-rail {
+      display: flex; flex-flow: row nowrap; flex: none; align-items: stretch;
+      overflow: auto hidden; scrollbar-width: thin; gap: .25rem;
+    }
+    & .st-rail .st-rail-b { flex: none; flex-wrap: nowrap; min-width: fit-content; }
+    & .st-rail .st-rail-t { white-space: nowrap; }
+    & .st-panel > .st-g-f { margin-inline: var(--sg-space-3); }
+  }
   :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette], [data-text-size]):not([data-st-workshop]) .st[data-st] {
     --z-showroom: wide;
     --shop-gap: clamp(.85rem, 1.7vw, 2.4rem);
-    --shop-rail: clamp(22rem, 26.1vw, 38rem);
-    --shop-stats: clamp(14.5rem, 21.8vw, 30rem);
+    --shop-rail: clamp(22rem, 24vw, 38rem);
+    --shop-stats: clamp(14.5rem, 21vw, 30rem);
     --shop-width: calc(100vw - 2 * var(--shop-gap));
     --shop-base: rgb(30 30 43 / 92%);
     --shop-ink: #232331;
-    --st-row-h: clamp(2.6rem, 5.85vh, 4.5rem);
+    --st-row-h: clamp(2.75rem, 4.9vh, 4rem);
     grid-template-columns: var(--shop-rail) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     padding: calc(var(--shop-gap) * .55) var(--shop-gap) calc(var(--shop-gap) * .53) !important;
@@ -106,7 +197,7 @@
       align-items: center; flex-wrap: wrap; gap: .45rem;
       background: none; border: 0; padding: 0;
     }
-    & .st-top .st-brand { order: -1; font-size: clamp(1.46rem, 1.98vw, 2.7rem); letter-spacing: .03em; }
+    & .st-top .st-brand { order: -1; font-size: clamp(1.3rem, 1.38vw, 2rem); letter-spacing: .03em; }
     & .st-top :is(.st-save, .st-icon, .st-impb) { background-color: var(--shop-base); border-radius: 0; }
     & .st-top .st-title {
       order: 0; min-width: 0; flex: 0 1 auto; flex-wrap: wrap; margin: 0; padding: 0;
@@ -174,7 +265,7 @@
     & .st-rail .st-rail-b {
       min-width: fit-content; flex: none; flex-wrap: nowrap; align-self: stretch;
       min-height: max(var(--z-action-h), 3.38vh); margin: 0;
-      padding: .18rem clamp(.58rem, .76vw, 1.53rem);
+      padding: .18rem clamp(.55rem, .56vw, 1.3rem);
       transform: none; color: #eeeaf1; background: none; white-space: nowrap;
       --zg-tab: rgb(32 32 45 / 72%);
     }
@@ -182,7 +273,11 @@
     & .st-rail .st-rail-b:is(:focus-visible, .is-on) { color: #1b1b24; --zg-tab: #fff; }
     & .st-rail .st-rail-b::before { border: 1px solid #fff4; }
     & .st-rail .st-rail-ic { display: none; }
-    & .st-rail .st-rail-t { white-space: nowrap; font-size: clamp(1.06rem, 1.35vw, 1.82rem); }
+    & .st-rail .st-rail-t { white-space: nowrap; font-size: clamp(1.06rem, 1.18vw, 1.7rem); }
+    & .st-rail .st-dot {
+      padding: 0; min-width: .8rem; font: 700 .88rem/1 var(--sg-font-text);
+      border: 0; background: none; color: #ffda65;
+    }
     & .st-gbar { padding: .1rem 0 .45rem; margin: 0; background: none; }
     & .st-ph { padding-inline: .5rem; }
     & .st-panel .st-list {
@@ -190,6 +285,28 @@
       grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none;
     }
     & .st-panel .st-list:has(.st-pvn) { scroll-padding-block: 2.25rem .25rem; }
+    & .st-panel .st-pvn {
+      font-weight: 580; min-height: 1.8rem; margin-bottom: .12rem;
+      padding-inline: .5rem; border-inline-start: .2rem solid var(--sg-text-accent);
+      color: #fff; background: #232131; overflow-wrap: anywhere;
+    }
+    & .st-panel .st-swg {
+      gap: .28rem; margin-block-start: .28rem;
+      @media (pointer: coarse) { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+    }
+    & .st-panel .st-swo {
+      border-radius: 0; border: 1px solid #fff4; transform: none;
+      &:is(:hover, .is-pv) { border-color: white; }
+      &:is(.is-on, .is-found, :focus-visible) {
+        border-color: white; box-shadow: inset 0 0 0 2px #161421;
+        outline: 2px solid white; outline-offset: -2px;
+      }
+      &:focus-visible { outline-color: var(--sg-focus); }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      & :is(.st-colour-info, .st-g-guide)[open] .st-note { animation: z-reveal .13s var(--z-motion); }
+      & .st-panel .st-swo { transition: border-color .1s, box-shadow .1s; }
+    }
     & .st-panel .st-colour-controls {
       display: flex; flex: none; align-items: center; gap: .3rem; margin-block-end: .4rem;
       & .st-search { min-width: 0; flex: 1; margin: 0; min-height: 2.25rem; }
@@ -206,8 +323,14 @@
       background: var(--z-menu-hilite); color: var(--shop-ink);
       & :is(.st-row-v, .st-opt-n, .st-opt-sub, .icon, .st-tag, .st-row-n, .st-row-t, .st-check, .st-no3d, .st-only) { color: inherit; }
     }
-    & .st-row-n, & .st-opt-n { font-size: clamp(.99rem, 1.25vw, 1.68rem); font-weight: 500; line-height: 1.26; }
-    & .st-row-v { font-weight: 500; font-size: clamp(.83rem, .96vw, 1.15rem); color: #ddd6e2; }
+    & .st-row-n, & .st-opt-n { font-size: clamp(.99rem, 1.03vw, 1.55rem); font-weight: 570; line-height: 1.26; }
+    & .st-row-v { font-weight: 480; font-size: clamp(.89rem, .96vw, 1.22rem); color: #ddd6e2; }
+    & :is(.st-list, .st-g-group) > .st-gh {
+      padding-inline: .12rem; margin-block: 1em .33em; color: #c9c4d2;
+      font: 680 clamp(.9rem, .97vw, 1.28rem)/1.22 var(--sg-font-text);
+      text-transform: uppercase; letter-spacing: .055em;
+    }
+    & .st-list > .st-gh:first-child { margin-block-start: .2em; }
     & .st-list .st-row:is([data-act=st-chopen], [data-act=st-open]):has(> .st-row-v) {
       grid-template-columns: minmax(0, 1fr) auto auto;
       & > .st-row-n { white-space: normal; overflow-wrap: anywhere; }
@@ -273,8 +396,8 @@
       & button { flex: none; color: #ffaccf; }
     }
     & .st-view .bd3-toggle {
-      position: absolute; bottom: var(--shop-bottom, 6.5rem); inset-inline-end: var(--shop-gap); min-height: 2.25rem;
-      max-width: calc(17vw - .4rem);
+      position: absolute; bottom: var(--shop-bottom, 6.5rem); inset-inline: auto var(--shop-gap); min-height: 2.25rem;
+      max-width: calc(.17 * var(--shop-width) - .55rem); overflow-wrap: anywhere;
       background: #1b1924ef; color: white; border-radius: 0;
     }
     & .st-cams {
@@ -365,6 +488,115 @@
     & .z-st-facts .vs-bar { grid-column: 1/-1; grid-row: 2; width: auto; height: clamp(.42rem, .92vh, .7rem); background: #ffffff40; border-radius: 0; }
     & .z-st-facts .vs-bar i { background: #fff; border-radius: 0; }
     & .z-st-facts .vs-bar b { background: #ff94c3; }
+    /* With room for the category name, promote it above the grouped rows.
+       Keep the actual input in the bar so search and paste work immediately. */
+    @media (min-width: 70rem) and (min-height: 43rem) {
+      & .st-gbar {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+        margin-block: 0 clamp(.55rem, 1.45vh, 1.3rem); gap: .34rem;
+      }
+      & .st-gbar > .z-st-heading {
+        flex: 1; min-width: 0; display: block; margin: 0; overflow-wrap: anywhere;
+        font: 780 clamp(2.25rem, 2.95vw, 4.1rem)/1 var(--sg-font-display);
+        font-stretch: 72%; text-transform: uppercase; color: white; letter-spacing: .015em;
+      }
+      /* Keep a single header row. The real search field expands in place
+         on click or F, and stays open while a query is present. */
+      & .st-gbar:has(> .z-st-heading) {
+        display: flex; align-items: center; min-height: max(44px, 2.95vw);
+        &:has(.st-gsearch:focus-within, .st-gsearch.is-on, .st-gsearch input:not(:placeholder-shown)) .z-st-heading {
+          position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+        }
+        & .st-gsearch:not(:focus-within, .is-on):has(input:placeholder-shown) {
+          flex: 0 0 44px; position: relative; justify-content: center; padding: 0;
+          & input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+          &:hover { background: var(--z-menu-hilite); color: var(--shop-ink); }
+        }
+      }
+      & .st-gbar > :is(.st-gsearch, .st-helpb) {
+        border-radius: 0; height: auto; min-height: 44px; margin: 0;
+        background: rgb(16 15 26 / 60%); border: 1px solid #fff4;
+      }
+      & .st-gbar .st-helpb { width: 44px; }
+      & .st-gbar .st-helpb:is(:hover, :focus-visible, .is-on) { background: var(--z-menu-hilite); color: var(--shop-ink); }
+      & .st-gbar .st-search:focus-within { border-color: var(--sg-text-accent); }
+      & .st-top > .st-icon[data-act="st-exit"] { order: -2; }
+      & .st-top :is(.st-save, .st-done, .st-impb, .st-icon) { min-height: 44px; min-width: 44px; }
+      & .st-rail .st-rail-b { min-height: max(44px, 3.9vh); }
+      & .st-panel .st-rail { margin-block-end: clamp(.6rem, 1.32vh, 1.1rem); }
+    }
+    /* A second toolbar at the upper right keeps the lower edge of the
+       model clear. Reserve its full width even when the labels wrap. */
+    @media (min-width: 78rem) and (min-height: 43rem) {
+      --shop-tools: clamp(29.5rem, 29vw, 34rem);
+      & .st-panel .st-rail { width: calc(var(--shop-width) - var(--shop-tools) - 1rem); }
+      & .st-view .st-cams {
+        inset-block: 1px auto; inset-inline: auto 0; width: var(--shop-tools);
+        justify-content: safe end; gap: .16rem; scrollbar-width: thin;
+        & button { min-width: 44px; min-height: 44px; padding-inline: .5rem; border: 0; }
+        & button:enabled:not([aria-pressed=true]) { background-color: var(--shop-base); color: #fff; }
+        & button:enabled:is(:hover, :focus-visible) { background: white; color: var(--shop-ink); }
+      }
+      & .st-view > .st-toast { top: max(4.5rem, 7.7vh); }
+      /* With cameras at the top, put the live room switch next to the
+         parts list. The keyboard guide keeps the far end of this row. */
+      --shop-switch: min(22vw, 18rem);
+      & .st-view .st-stage .bd3-toggle {
+        inset-inline: calc(var(--shop-gap) + var(--shop-rail) + 1.5rem) auto;
+        max-width: var(--shop-switch); min-height: 44px;
+        &:is(:hover, :focus-visible) { background: white; color: var(--shop-ink); }
+      }
+      & .z-st-facts {
+        bottom: 3.2rem; background: rgb(27 25 40 / 88%);
+        border-block-end: 1px solid #fff3;
+      }
+      & .z-st-facts > header {
+        gap: .18rem; padding: .8rem .9rem .62rem;
+        & b { font-size: clamp(1.5rem, 1.72vw, 2.4rem); }
+        & span { font-size: clamp(.83rem, .77vw, 1.03rem); letter-spacing: .05em; }
+      }
+      & .z-st-facts .vs-card { padding: .55rem .9rem .75rem; }
+      & .z-st-facts .st-card-k { font-size: clamp(1.05rem, 1.07vw, 1.4rem); }
+      & .z-st-facts .vs-r {
+        align-items: center; gap: .2rem .42rem; padding-block: .32rem;
+        font: 510 clamp(.88rem, .88vw, 1.13rem)/1.18 var(--sg-font-text);
+        letter-spacing: normal; text-transform: none; overflow-wrap: anywhere;
+      }
+      & .z-st-facts .vs-k { text-align: start; }
+      & .z-st-facts .vs-v { min-width: 2em; text-align: end; font-weight: 680; font-variant-numeric: tabular-nums; }
+      & .z-st-facts .vs-d { grid-column: 2 / -1; text-align: end; }
+      & .z-st-facts .vs-bar { height: clamp(.36rem, .8vh, .66rem); }
+      /* Use the full-width meters on smaller cards. Where the labels
+         fit beside them, align all three to the longest translation. */
+      @media (min-width: 90rem) {
+        @supports (grid-template-columns: subgrid) {
+          & .z-st-facts .vs-card {
+            display: grid; grid-template-columns: minmax(36%, max-content) minmax(22%, 1fr) auto;
+            gap: 0 .42rem;
+          }
+          & .z-st-facts .st-card-k { grid-column: 1 / -1; }
+          & .z-st-facts .vs-r { grid-column: 1 / -1; grid-template-columns: subgrid; }
+          & .z-st-facts .vs-bar { grid-column: 2; grid-row: 1; }
+        }
+      }
+      & .st-view > .z-st-keys {
+        display: flex; position: absolute; inset-inline-end: 0; bottom: .125rem;
+        gap: 1em; justify-content: end; pointer-events: none; z-index: 2;
+        flex-wrap: wrap; align-items: center; min-height: 44px;
+        max-width: calc(100% - var(--shop-rail) - var(--shop-switch) - 2.5rem);
+        font: 580 clamp(.82rem, .8vw, 1.1rem)/1.16 var(--sg-font-text);
+        color: white; text-shadow: 0 1px 3px #100f17;
+        & span { display: inline-flex; gap: .28rem; align-items: center; }
+        & kbd {
+          background: #fff; color: var(--shop-ink); text-shadow: none; font: 740 .9em/1.53 var(--sg-font-text);
+          text-align: center; min-width: 1.56em;
+        }
+      }
+      @media (pointer: coarse) {
+        & .st-view > .z-st-keys { display: none; }
+        & .z-st-facts { bottom: .36rem; }
+      }
+    }
   }
 }
 
@@ -479,6 +711,32 @@
   & .gp-poster .note { padding: .55rem 1rem; background: var(--z-rail-bg); color: var(--sg-text-1); }
   & .gp-tools { padding: .65rem 0; gap: .5rem; border-block-end: 1px solid var(--z-line); }
   & .gp-tools .btn { min-height: 2.5rem; border-radius: 0; }
+}
+
+/* Until a Police model is requested, keep the current look and its load
+   action together. An empty 16:8 stage would push all the choices away.
+   The renderer takes its normal space as soon as the poster goes away. */
+:root[data-z-view=garage]:not([data-z-medium]) #gp-editor:has(.gp-poster):not(:has(.gp-canvas)) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 0;
+  & > * { grid-column: 1 / -1; }
+  & .gp-ed-head {
+    grid-area: 1 / 1; align-content: center; padding: .8rem 1rem;
+    background: var(--z-rail-bg);
+  }
+  & .gp-stage-wrap { grid-area: 1 / 2; background: var(--z-rail-bg); min-width: 0; }
+  & .gp-stage {
+    position: absolute; inset: 0; height: 100%; max-height: none; width: 100%;
+    aspect-ratio: auto; background: none;
+  }
+  & .gp-poster {
+    position: relative; display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: end; padding: .55rem 1rem; min-height: 100%;
+    & .btn { min-height: 44px; white-space: normal; }
+    & .note { background: none; padding: .3rem; text-align: end; }
+  }
+  & .gp-msg:empty { min-height: 0; }
+  /* The unavailability message also appears below the camera controls. */
+  &:not(:has(.gp-poster button)) > .m3d-src { display: none; }
 }
 
 /* Fullscreen promotes the canvas alone. Carry the stage behind transparent pixels. */

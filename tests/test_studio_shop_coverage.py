@@ -200,6 +200,7 @@ assert.deepEqual(action(first, build(null, first.lsig)), ['load']);
     def test_render_shop_rows_and_gates(self):
         vehicles = section('  function stVehicleIds()', '  function stAllCars(X)')
         strip = section('  function stStrip(html, refresh)', '  function stEmergencyCount(')
+        strip += section('  function stToast()', '  function stSay(')
         code = vehicles + strip + section('  const GE_GROUPS =', '  // 1.57.0 PAINT FINISH') + section(
             '  const ST_GROUPS_HQ =', '  function stInfoHq(') + section(
             '  function stShopExtras(', '  // EXPCODES\' FORK: IMPORT 3D MODELS. A folder')
