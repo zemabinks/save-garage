@@ -22,11 +22,16 @@ def fn(name):
 
 @unittest.skipUnless(shutil.which('node'), 'Node.js is not installed')
 class StepWhy(unittest.TestCase):
-    def why(self, step, state, running=False):
-        js = f"const T = s => s, running = () => {json.dumps(running)};\n{fn('available')}\n{fn('stepWhy')}\nconsole.log(stepWhy({json.dumps(step)}, {json.dumps(state)}));"
+    def why(self, step, state, running=False, preview=False):
+        js = f"const S = {{editorPreview: {json.dumps(preview)}}}, T = s => s, running = () => {json.dumps(running)};\n{fn('available')}\n{fn('stepWhy')}\nconsole.log(stepWhy({json.dumps(step)}, {json.dumps(state)}));"
         r = nodescript.run(['node', '-e', js], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.rstrip('\n')
+
+    def test_preview_opens_the_editor_only(self):
+        self.assertEqual(self.why('edit', {}, preview=True), '')
+        self.assertTrue(self.why('send', {}, preview=True).startswith('No save downloaded yet.'))
+        self.assertIn('Another task', self.why('edit', {}, preview=True, running=True))
 
     def test_each_reason(self):
         paired = {'garlic': {}, 'console': {'name': 'PS5'}, 'paired': True}

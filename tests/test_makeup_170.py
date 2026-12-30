@@ -199,7 +199,7 @@ class NothingOverTheFace(unittest.TestCase):
     "Masks and glasses are hidden while you look". What the panel hides stays hidden when the outfit is dressed again."""
     def test_a_later_dress_keeps_it_hidden(self):
         v = (WD / 'viewer.js').read_text('utf-8')
-        dress = v[v.index('  async function dress(pieces = []) {'):]
+        dress = v[v.index('  async function dress(pieces = [], {reframe = false} = {}) {'):]
         want = dress[dress.index('    want = '):dress.index('    if (!base')]
         veil = v[v.index('  function veil(id, on) {'):v.index('  function setHidden(id, hidden) {')]
         out = node("""

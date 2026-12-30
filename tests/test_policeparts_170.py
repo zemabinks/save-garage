@@ -61,6 +61,25 @@ class PartsOfAPoliceCar(unittest.TestCase):
                 out[slot] = fl.hexid(w)
         return out
 
+    def test_shop_livery_replaces_the_fitted_pattern_on_police_spec(self):
+        for name, old in (('bison1800', '32703d1c'), ('granger', 'c2eb1a2b'), ('sovereign107', '7fa17810')):
+            with self.subTest(model=name):
+                h = J(name)
+                plain, police = self.pair(h)
+                car = self.car(plain)
+                chosen = self.slots(h, car)['livery']
+                edit = {'experimental': True, 'mods': [{'key': car['key'], 'set': {'livery': chosen}}]}
+                self.assertIn(old, self.car(police)['mods']['words'])
+                expected = self.spec(g.apply(plain, edit)[0], True)
+                out = g.apply(police, edit)[0]
+                after = self.car(out)
+                self.assertTrue(after['policeSpec'])
+                self.assertNotIn(old, after['mods']['words'])
+                self.assertEqual(after['mods']['words'].count(chosen), 1)
+                self.assertEqual(after['mods']['slots']['livery']['part'], chosen)
+                self.assertEqual(file(out), file(expected))
+                self.assertEqual(file(g.apply(out, edit)[0]), file(out))
+
     def test_every_edit_is_the_same_as_the_long_way_round(self):
         n = parts = 0
         for name, h in MODELS:
@@ -71,7 +90,24 @@ class PartsOfAPoliceCar(unittest.TestCase):
                 continue
             car, on = self.car(plain), self.car(police)
             self.assertTrue(on['policeSpec'], name)
-            for k in ('plateEdit', 'plateWhy', 'upgradeEdit', 'upgradeWhy', 'upgrades', 'modEdit', 'modWhy', 'mods', 'specEdit'):
+            # The fork adds empty base-only lens and purchase lists on four models.
+            # No extra list can authorize police-spec writes. Compare every native
+            # slot and every installed part, and check these exact additions separately.
+            lenses = ('indicator_tint_front', 'indicator_tint_rear', 'light_tint_rear')
+            extra = {'ambulance2': lenses + ('light_tint_front', 'respray_int_stitching'),
+                     'patriot3': lenses, 'riot': lenses + ('light_tint_front',),
+                     'stockade': lenses + ('light_tint_front',)}.get(name, ())
+            if extra:
+                self.assertFalse(on.get('lampLists'))
+                self.assertFalse(on.get('extraShop'))
+                self.assertTrue(set(extra).isdisjoint(on['mods']['slots']))
+                self.assertTrue(set(extra).isdisjoint(g.gmods.slots(h)))
+                expected = {**on['mods']['slots'],
+                            **{slot: {'part': None, 'item': None, 'locked': False} for slot in extra}}
+                self.assertEqual(car['mods'], {**on['mods'], 'slots': expected}, name)
+            else:
+                self.assertEqual(on['mods'], car['mods'], name)
+            for k in ('plateEdit', 'plateWhy', 'upgradeEdit', 'upgradeWhy', 'upgrades', 'modEdit', 'modWhy', 'specEdit'):
                 self.assertEqual(on[k], car[k], (name, k))
             n += 1
             if name not in FULL:

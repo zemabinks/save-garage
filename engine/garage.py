@@ -2773,8 +2773,12 @@ def _car_mods(v, recs, cars=None):
         slots = _slot_words(m['hash'], words)
         # Some base records have a factory-only livery outside the shop catalog.
         # Count it in the existing slot so a shop edit replaces it in place.
-        base_spec = struct.unpack_from('<I', raw, 16)[0]
-        if base_spec == J(m['name'] + '_base_spec'):
+        # A police-spec switch leaves all the fitted parts in place. Recognize
+        # the same livery words for replacement in an existing shop slot.
+        # Offers below are still gated by the record's actual spec.
+        actual_spec = struct.unpack_from('<I', raw, 16)[0]
+        base_spec = J(m['name'] + '_base_spec')
+        if actual_spec == base_spec or (actual_spec == POLICE_SPEC.get(m['hash']) and 'livery' in slots):
             entry = garagelivery.MODELS.get(m['hash'])
             if 'livery' in slots:
                 import garagefactory as gf
@@ -2803,7 +2807,7 @@ def _car_mods(v, recs, cars=None):
         if car['why'] in (None, 'no_plate', 'street_record'):
             import garageshop
             catalog = gmods.slots(m['hash'])
-            spec = struct.unpack_from('<I', raw, 16)[0]
+            spec = actual_spec
             import garagefactory as gf
             if m['hash'] in gf.CARGO_ADDITIONS and spec == J(m['name'] + '_base_spec'):
                 st['factoryCargo'] = _cargo_choices(m['hash'], words, kids)
