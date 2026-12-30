@@ -62,5 +62,7 @@ Changes made for Save Garage:
   passes), it stops at once when the PS5 closes that connection meanwhile (`KeysAbandoned`, a `TimeoutError`). With the
   `keyRetry` option (seconds), a pairing whose PS5 gave up while its keys were slow (`KeysLate`) keeps listening and
   says so (`{"type": "keywait"}`), for up to that long in all; without it, it ends with the same error as before.
+- In zema’s fork, `dt_pair.py` reports a busy discovery or command port separately. Only the local listener
+  setup can give this result. The app can suggest retrying Pair without guessing which program owns the port.
 - Modules this app doesn't use (`dt_export_zip.py`, `dt_ftp_server.py`, `dt_save_editor.py`) and the `local_worker`
   and `ncdt_oracle` folders for jailbroken consoles are not included.

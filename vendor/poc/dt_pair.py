@@ -7,6 +7,7 @@ are retained. This listener never answers the encrypted request or opens the
 data port.
 """
 
+import errno
 import ipaddress
 import json
 import os
@@ -407,6 +408,24 @@ def announce_after(options):
     return value
 
 
+class PairPortBusy(OSError):
+    """Only our local listener failed. A connection later in pairing can raise the same errno."""
+    def __init__(self, port):
+        self.port = port
+        super().__init__(errno.EADDRINUSE, f"Pairing listener port {port} is already in use.")
+
+
+def open_listener(sock, host, port, *, listen=False):
+    try:
+        sock.bind((host, port))
+        if listen:
+            sock.listen(1)
+    except OSError as exc:
+        if exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) == 10048:
+            raise PairPortBusy(port) from None
+        raise
+
+
 def pair(options, discovery_port=1006, command_port=1004, bind_ip=None):
     ps5_ip, host_id, system_version, oracle_host, oracle_port, destination, duration = validate_options(options)
     discovery_port, command_port = listen_ports(options, discovery_port, command_port)
@@ -422,14 +441,13 @@ def pair(options, discovery_port=1006, command_port=1004, bind_ip=None):
         key_retry = 0.0
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as discovery, \
          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as command:
-        discovery.bind(("0.0.0.0", discovery_port))
+        open_listener(discovery, "0.0.0.0", discovery_port)
         if hasattr(socket, "IP_PKTINFO"):
             try: discovery.setsockopt(socket.IPPROTO_IP, socket.IP_PKTINFO, 1)
             except OSError: pass
         # macOS lets a normal user bind ports below 1024 only on the wildcard
         # address. The accept loop below already drops non-PS5 peers.
-        command.bind((bind_ip if options.get("bindIp") else "0.0.0.0", command_port))
-        command.listen(1)
+        open_listener(command, bind_ip if options.get("bindIp") else "0.0.0.0", command_port, listen=True)
         drop_privileges_from_environment()
         announcers = []
 
@@ -546,6 +564,9 @@ def main():
         raise SystemExit("usage: python -m poc.dt_pair - (JSON options on standard input)")
     try:
         pair(json.loads(sys.stdin.readline()))
+    except PairPortBusy as exc:
+        emit("error", code="port_in_use", port=exc.port, message=exc.strerror)
+        raise SystemExit(1)
     except (EOFError, KeyError, OSError, TimeoutError, TypeError, ValueError) as exc:
         # Do not print the console request, pairing prefix, or account identifier.
         # A timeout's own text says only how far the PS5 got (1.56.0), so it goes in the details.

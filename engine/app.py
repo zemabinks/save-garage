@@ -3582,6 +3582,12 @@ def job_pair():
         if ev.get('type') == 'paired':
             ok = True
         if ev.get('type') == 'error':
+            # The pair helper can identify a busy listener, never its owner.
+            # Do not offer the send-back tool's stop action on this evidence.
+            port = ev.get('port')
+            if (ev.get('code') == 'port_in_use' and type(port) is int
+                    and port in (DT_PORTS['command'], DT_PORTS['discovery'])):
+                raise Fail('port_in_use', f'Pairing listener port {port} is already in use.', info={'port': port})
             refused_key_request(t0)             # GarlicSaves turned the sign-in down: say so, not just "pairing failed"
             raise Fail('pair_failed', ev.get('message'))
     p.wait()
