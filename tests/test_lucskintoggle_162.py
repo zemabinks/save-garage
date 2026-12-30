@@ -133,14 +133,15 @@ class On(unittest.TestCase):
         """Written over the look first (default), then the box on: her own skin comes back, same as straight on. Vicki
         is the one exception (1.63.0 vicki1to1): its default write drops Lucia's own upper-body skin c4a50ff5 (to match
         the full-body Vicki save, which holds none), and the box on afterwards cannot bring back a kit the save no
-        longer holds, so the look record is short exactly that one kit versus writing the box on straight away. The
+        longer holds, so the look record is short exactly that one kit versus writing the box on straight away (1.70.0: and her
+        strand colour 776b20b8, GitHub #488). The
         worn and cache records, and every other look, still match straight-on byte for byte."""
         for pid in CONFIRMED:
             whole, _ = go(self.b, preset=pid)
             mine, _ = go(whole, preset=pid, ownSkin=True)
             direct, _ = go(self.b, preset=pid, ownSkin=True)
-            if pid == 'vicki':                               # the only own-keep skin kit any look drops (c4a50ff5)
-                self.assertEqual(sorted(set(look(direct)) - set(look(mine))), ['c4a50ff5'], pid)
+            if pid == 'vicki':                               # the own-keep kits this look drops
+                self.assertEqual(sorted(set(look(direct)) - set(look(mine))), ['776b20b8', 'c4a50ff5'], pid)
                 self.assertFalse(set(look(mine)) - set(look(direct)), pid)
             else:
                 self.assertEqual(sorted(look(mine)), sorted(look(direct)), pid)

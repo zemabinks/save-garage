@@ -203,7 +203,7 @@ class Page(unittest.TestCase):
     def test_tested_on_a_ps5(self):
         """1.58.0: obossip-pixel confirmed it on a PS5 (#231): the fold says so, and no longer says not tested."""
         js = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
-        body = js[js.index('function stuntTicks('):js.index('const cp3Fold =')]
+        body = js[js.index('function stuntTicks('):js.index('// ---- street encounters that won')]
         self.assertIn("<h3>Stunt challenges on the map</h3>${riskTag('ps5Player')}", body)
         self.assertNotIn("riskTag('experimental')", body)
         self.assertNotIn('not tested on a PS5', body)

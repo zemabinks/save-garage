@@ -374,6 +374,7 @@ const sameRest = (rest, b) => rest && rest[0].distanceTo(b.position) < 1e-3 && r
   && Math.abs(rest[1].dot(b.quaternion)) > 0.99999;
 const HIGHLIGHT = new THREE.Color(0.22, 0.42, 1);
 
+const SHOE_LAYERS = new Set(['6593dc29', 'bf1f8f5f']);        // the game's layers for shoes and for boots (cull)
 export class Viewer {
   // host: the element the canvas goes in. onChange(): after anything is drawn differently (for the page's status)
   // view: the direction the camera looks from, [x, y, z] (vehicles face -z, so they are looked at from the front)
@@ -765,7 +766,8 @@ export class Viewer {
   }
   // the game's layer rule: a triangle of a mesh on layer L is hidden when its three vertices' regions (COLOR_1's first
   // byte) are all in the masks other worn pieces give for L. An inner garment the outer ones cover mostly goes whole,
-  // so it can't poke through
+  // so it can't poke through; shoes never do: what is left of tall boots under long trousers is the foot (1.70.0, SWAT
+  // boots gone under SWAT trousers)
   cull(draw = true) {
     const owners = [{root: this.base?.root, base: true}, ...[...this.slots.entries()].filter(([, s]) => !s.hidden).map(([k, s]) => ({...s, key: k}))];
     for (const own of owners) {
@@ -800,7 +802,7 @@ export class Viewer {
         g.index.needsUpdate = true;
         g.setDrawRange(0, k);
         U.sgCount = k;
-        if (!own.base && (all.length / 3 - byMask) * 3 < all.length * 0.5) o.visible = false;
+        if (!own.base && !SHOE_LAYERS.has(layer) && (all.length / 3 - byMask) * 3 < all.length * 0.5) o.visible = false;
       }
     }
     if (draw) this.render();
@@ -3047,8 +3049,10 @@ export class Showroom extends Viewer {
           m.blending = THREE.NormalBlending; m.userData.mmTinted = false; m.needsUpdate = true;
           continue;
         }
-        const b = b0 || (m.userData.mmTint0 = {color: m.color.clone(), opacity: g ? g.opacity : m.opacity, emissive: m.emissive ? (m.userData.mmBulb0?.e || m.emissive).clone() : null});
+        const b = b0 || (m.userData.mmTint0 = {color: m.color.clone(), opacity: m.opacity, emissive: m.emissive ? (m.userData.mmBulb0?.e || m.emissive).clone() : null});
         if (g) {
+          // The film supplies the transmission. Do not mix in the showroom shader as well.
+          g.k.value = 0;
           const clear = 1 - b.opacity;             // what the untinted glass lets through
           Object.assign(m, {blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.ConstantColorFactor,
             blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor});
@@ -3526,13 +3530,18 @@ export class Showroom extends Viewer {
           // glass: see-through and glossy, tinted a little where the file gives it no picture
           Object.assign(c, {transparent: true, opacity: Math.min(c.opacity, 0.35), roughness: 0.02, metalness: 0, envMapIntensity: 1.2, depthWrite: false});
           if (!c.map) c.color.set(0x20262c);
-          c.userData.sgGlass = {opacity: c.opacity, colour: c.color.clone()};
+          // the tint (setWindowTint) goes over the glass's own picture: most glass has one that is nearly clear, so the
+          // material's opacity and colour alone changed nothing to see
+          const tint = {k: {value: 0}, to: {value: new THREE.Color(0x050608)}};
+          c.userData.sgGlass = tint;
           // see-through glass lost its reflections with its opacity (the windscreen looked like a hole): what it reflects
           // stays as bright as it would on solid glass, as on the cars in the game (from expcodes' fork)
           const before = c.onBeforeCompile, key0 = c.customProgramCacheKey?.bind(c);
           c.onBeforeCompile = (sh, r) => {
             before?.call(c, sh, r);
-            sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
+            sh.uniforms.sgTint = tint.k; sh.uniforms.sgTintTo = tint.to;
+            sh.fragmentShader = 'uniform float sgTint;\nuniform vec3 sgTintTo;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+              '#include <map_fragment>\ndiffuseColor = mix(diffuseColor, vec4(sgTintTo, 0.97), sgTint);').replace('#include <opaque_fragment>',
               'diffuseColor.a = clamp(max(diffuseColor.a, dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(0.3333)) * 1.8), 0.0, 1.0);\n#include <opaque_fragment>');
           };
           c.customProgramCacheKey = () => (key0 ? key0() : '') + '|sg-glass';
@@ -3581,16 +3590,18 @@ export class Showroom extends Viewer {
         this.photoDirection();
       }
     }
+    // the floor is unlit (a spotlit disc under a key light looks like a stage, not a studio). On every quality and in a
+    // mid grey since 1.70.0: black tyres on a near-black view looked as if the car had none (hiddenagenda724, Discord)
+    const r = Math.max(size.x, size.z) * 1.5;
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.MeshBasicMaterial({color: 0x4a4d59, transparent: true,
+      opacity: 0.9, alphaMap: this.fadeTex, depthWrite: false, toneMapped: false}));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(c.x, y, c.z);
+    floor.userData.sgDisc = true; floor.visible = !this.bd?.on;
+    this.floor.add(floor);
     if (this.quality === 'hd') {
-      const r = Math.max(size.x, size.z) * 1.5;
-      // no mirror image: the car's pieces are skinned, and a clone(true) of a skinned mesh keeps the original's bones, so
-      // a flipped copy came out as wheels, suspension and panels scattered under the car (the owner's 5 Dec screenshots)
-      // the floor is unlit (a spotlit disc under a key light looks like a stage, not a studio), the shadow a layer of its own
-      const floor = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.MeshBasicMaterial({color: 0x101116, transparent: true,
-        opacity: 0.9, alphaMap: this.fadeTex, depthWrite: false}));
-      floor.rotation.x = -Math.PI / 2; floor.position.set(c.x, y, c.z);
-      floor.userData.sgDisc = true; floor.visible = !this.bd?.on;
-      this.floor.add(floor);
+      // the shadow a layer of its own; no mirror image: the car's pieces are skinned, and a clone(true) of a skinned mesh
+      // keeps the original's bones, so a flipped copy came out as wheels, suspension and panels scattered under the car
+      // (the owner's 5 Dec screenshots)
       const shade = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.ShadowMaterial({opacity: 0.45, depthWrite: false}));
       shade.rotation.x = -Math.PI / 2; shade.position.set(c.x, y + 0.002, c.z); shade.receiveShadow = true; shade.renderOrder = 1;
       this.floor.add(shade);
@@ -3879,10 +3890,22 @@ export class Showroom extends Viewer {
     while (o && o.parent !== car) o = o.parent;
     return o || null;
   }
+  // the windows' glass: a step of the preview (0-4), or a tint of the game's as 'rrggbb' (1.70.0): what it lets through,
+  // so a grey one darkens by what it holds back and a coloured one gives the glass its colour
   setWindowTint(level = 0, draw = true) {
     if (!this.vehicle) return;
-    this.vehicle.windowTint = Math.max(0, Math.min(4, level | 0));
-    const k = [0, 0.3, 0.55, 0.75, 0.9][this.vehicle.windowTint];
+    const colour = typeof level === 'string' && /^[0-9a-f]{6}$/i.test(level);
+    this.vehicle.windowTint = colour ? level : Math.max(0, Math.min(4, level | 0));
+    let k = colour ? 0 : [0, 0.3, 0.55, 0.75, 0.9][this.vehicle.windowTint];
+    const to = new THREE.Color(0x050608);
+    if (colour) {
+      const c = [0, 2, 4].map(i => parseInt(level.slice(i, i + 2), 16) / 255), top = Math.max(...c);
+      if (top - Math.min(...c) > 0.05) { k = 0.45; to.set('#' + level).multiplyScalar(0.35); } else k = Math.min(0.95, 1 - top);
+    }
+    // the lamps' glass is glass too, but no window: it sits low (under 60% of the car's height and under a metre)
+    // HQ already identifies panes by mount. Avoid a whole-car bounds walk on every colour edit.
+    const box = this.vehicle.hq ? null : new THREE.Box3().setFromObject(this.vehicle.root);
+    const low = box && Math.min(box.min.y + 0.6 * (box.max.y - box.min.y), box.min.y + 1);
     this.vehicle.root.traverse(o => {
       if (!o.isMesh) return;
       // HQ exports also mark lamp lenses and transparent trim as glass.
@@ -3890,12 +3913,15 @@ export class Showroom extends Viewer {
       if (this.vehicle.hq) {
         const zone = mmTintKind(o.name) || mmTintKind(o.parent?.name);
         if (zone !== 'ws' && zone !== 'rw' && zone !== 'fs' && zone !== 'rs') return;
+      } else {
+        if (![].concat(o.material).some(m => m.userData.sgGlass)) return;
+        box.setFromObject(o);
+        if ((box.min.y + box.max.y) / 2 < low) return;
       }
       for (const m of [].concat(o.material)) {
         const g = m.userData.sgGlass;
         if (!g || m.userData.mmTinted) continue;         // EXPCODES' FORK: a tint of the save (mmTints) stays
-        m.opacity = g.opacity + (0.97 - g.opacity) * k;
-        m.color.copy(g.colour).lerp(new THREE.Color(0x050608), k);
+        g.k.value = k; g.to.value.copy(to);
       }
     });
     if (draw) this.render();

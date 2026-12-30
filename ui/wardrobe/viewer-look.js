@@ -65,8 +65,36 @@ export function pieceUniforms(THREE) {
 // the skin's wrap width per colour channel (red light travels furthest)
 export const SKIN_WRAP = Object.freeze([0.3, 0.14, 0.1]);
 
+// a make-up over the face (1.70.0): one see-through picture (ui/art/makeup) in the head's own texture space, laid over
+// whichever face texture is on (Normal, High or HD+), mixed in sRGB as the pictures were made. The picture covers
+// FACE_BOX of the face texture ([x, y, size], 0 to 1). faceUniforms: one set for the whole view, so a face swapped for
+// its sharper version keeps the make-up
+export const HEAD_SHADER = '379efcef';
+export const FACE_BOX = Object.freeze([0.0625, 0, 0.875]);
+export const isFace = m => shaderOf(m?.name) === HEAD_SHADER;
+export function faceUniforms(THREE) {
+  const none = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  none.needsUpdate = true;
+  return {sgMakeup: {value: none}, sgMakeupOn: {value: 0}, none};
+}
+const MAKEUP_PARS = `
+uniform sampler2D sgMakeup; uniform float sgMakeupOn;
+vec3 sgToS( vec3 c ) { return mix( c * 12.92, 1.055 * pow( max( c, vec3( 0.0 ) ), vec3( 1.0 / 2.4 ) ) - 0.055, step( vec3( 0.0031308 ), c ) ); }
+vec3 sgToL( vec3 c ) { return mix( c / 12.92, pow( ( max( c, vec3( 0.0 ) ) + 0.055 ) / 1.055, vec3( 2.4 ) ), step( vec3( 0.04045 ), c ) ); }
+`;
+const MAKEUP_MAP = `#include <map_fragment>
+#ifdef USE_MAP
+  if ( sgMakeupOn > 0.0 ) {
+    vec2 sgMuv = ( vMapUv - vec2( ${FACE_BOX[0].toFixed(4)}, ${FACE_BOX[1].toFixed(4)} ) ) / ${FACE_BOX[2].toFixed(4)};
+    if ( all( greaterThan( sgMuv, vec2( 0.0 ) ) ) && all( lessThan( sgMuv, vec2( 1.0 ) ) ) ) {
+      vec4 sgM = texture2D( sgMakeup, sgMuv );
+      diffuseColor.rgb = sgToL( mix( sgToS( diffuseColor.rgb ), sgM.rgb, sgM.a * sgMakeupOn ) );
+    }
+  }
+#endif`;
+
 // a mesh material patched with the piece's uniforms (and the skin's light when skin): compiled once per kind and shared
-export function patchMaterial(THREE, m, U, {skin = false, base = false} = {}) {
+export function patchMaterial(THREE, m, U, {skin = false, base = false, face = null} = {}) {
   if (!m || m.isShaderMaterial) return m;
   const scatter = skin ? {value: scatterColour(THREE, m)} : null;
   // the body's inset is its own per material (viewer.js sets each body mesh's from what covers its layer)
@@ -88,13 +116,17 @@ export function patchMaterial(THREE, m, U, {skin = false, base = false} = {}) {
         f = f.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  sgFlatN = nonPerturbedNormal;');
       }
     }
-    f = f.replace('void main() {', `${FADE}void main() {
+    if (face) {
+      sh.uniforms.sgMakeup = face.sgMakeup; sh.uniforms.sgMakeupOn = face.sgMakeupOn;
+      f = f.replace('#include <map_fragment>', MAKEUP_MAP);
+    }
+    f = f.replace('void main() {', `${face ? MAKEUP_PARS : ''}${FADE}void main() {
   { float sgH = sgHash( gl_FragCoord.xy ); if ( sgFadeSide < 0.5 ? sgH >= sgFade : sgH < sgFade ) discard; }`);
     f = f.replace('#include <opaque_fragment>', `outgoingLight += sgRim * pow( 1.0 - saturate( abs( dot( normal, normalize( vViewPosition ) ) ) ), 2.5 );
   #include <opaque_fragment>`);
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => (skin ? 'sgwdx-skin-2' : 'sgwdx-2');
+  m.customProgramCacheKey = () => (skin ? 'sgwdx-skin-2' : 'sgwdx-2') + (face ? '-face' : '');
   m.needsUpdate = true;
   return m;
 }
@@ -102,7 +134,8 @@ export function patchMaterial(THREE, m, U, {skin = false, base = false} = {}) {
 // the body's vertices that may be drawn inset under clothes: all but those of the hands and the face (their main bone),
 // which sit in front of clothes (a hand against a jacket) and are never covered. A per-vertex attribute, sginset (0 or
 // 1), made once per kept body
-const NO_INSET = /hand|finger|head|facial|^fb_|jaw|lip|eye|brow|lid|tongue|cheek|nose/i;
+// "_head": not the upper arm's MH_L_HumerusHead, whose skin came through short sleeves (1.70.0)
+const NO_INSET = /hand|finger|_head|facial|^fb_|jaw|lip|eye|brow|lid|tongue|cheek|nose/i;
 export function markInset(THREE, root) {
   let n = 0;
   root.traverse(o => {
@@ -124,8 +157,8 @@ export function markInset(THREE, root) {
 
 // every material of a copy patched with its piece's uniforms; hair materials (ShaderMaterial) get the piece's and the
 // view's uniform objects (a material's copy has copies of its uniforms). base: the body (its skin is lit as skin);
-// raycast and lod: strand hair's pointer test and level of detail (a copy keeps neither)
-export function patchTree(THREE, root, U, {base = false, shared = null, raycast = null, lod = null} = {}) {
+// raycast and lod: strand hair's pointer test and level of detail (a copy keeps neither); face: faceUniforms, for the head
+export function patchTree(THREE, root, U, {base = false, shared = null, raycast = null, lod = null, face = null} = {}) {
   root.traverse(o => {
     if (!o.material) return;
     if (raycast && o.userData?.sgHair && o.geometry?.userData?.sgLine) o.raycast = raycast;
@@ -133,7 +166,7 @@ export function patchTree(THREE, root, U, {base = false, shared = null, raycast 
     for (const m of [].concat(o.material)) {
       if (m.isShaderMaterial && m.userData?.sgHair) {
         Object.assign(m.uniforms, {sgFade: U.sgFade, sgFadeSide: U.sgFadeSide, sgRim: U.sgRim}, shared || {});
-      } else if (o.isMesh) patchMaterial(THREE, m, U, {skin: base && isSkin(m), base});
+      } else if (o.isMesh) patchMaterial(THREE, m, U, {skin: base && isSkin(m), base, face: base && isFace(m) ? face : null});
     }
   });
 }

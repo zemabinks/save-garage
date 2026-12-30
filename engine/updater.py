@@ -63,6 +63,7 @@ NOTES = 'https://github.com/NotHGM/save-garage/releases/tag/v%s'
 CHECK_EVERY = 6 * 3600                  # seconds between automatic checks
 FIRST_CHECK = 1                         # seconds after start-up: straight away, once the page can be served
 NOTES_LIMIT, TITLE_LIMIT = 20000, 120   # characters of a release's notes and name kept for the page
+WAKE_EVERY = 10 * 60                    # the thread looks at the clocks this often, see Updater._due
 MANUAL_GAP = 10                         # a manual check this soon after the last one just shows that one
 SUMS, SIG = 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig'
 API_LIMIT, SUMS_LIMIT, SIG_LIMIT = 1 << 20, 64 << 10, 1024
@@ -1072,25 +1073,32 @@ class Updater:
         except OSError as e:
             log(self.dir, 'could not write state.json: %r' % (e,))
 
+    def _due(self, last):
+        """Whether the next automatic check is due; last: (time.monotonic(), time.time()) of the last one, or None. Both
+        clocks count: time.monotonic() stands still while a Mac or a Linux computer sleeps, so a laptop that is closed
+        a lot said "up to date" on an answer of the day before. A wall clock set back to before the last check is
+        no reason to check again (time.monotonic() still gets there)."""
+        return last is None or time.monotonic() - last[0] >= CHECK_EVERY or time.time() - last[1] >= CHECK_EVERY
+
     def _loop(self):
         self.wake.wait(FIRST_CHECK)
-        due = time.monotonic()
+        last = None
         while True:
             with self.lock:
                 manual, self.manual = self.manual, False
-            if manual or (self.auto and time.monotonic() >= due):
+            if manual or (self.auto and self._due(last)):
                 try:
                     self.check(manual)
                 except Exception as e:          # never let the thread die
                     self._set(status='failed', error='internal', progress=None, phase=None)
                     log(self.dir, 'check failed: %r' % e)
                 if self.auto:
-                    due = time.monotonic() + CHECK_EVERY
+                    last = (time.monotonic(), time.time())
             self.wake.clear()
             with self.lock:
                 again = self.manual
             if not again:
-                self.wake.wait(max(1.0, due - time.monotonic()) if self.auto else None)
+                self.wake.wait(WAKE_EVERY if self.auto else None)
 
     def check(self, manual=False):
         """One check, and the download when it finds an update to install. Runs in the thread (tests call it directly)."""

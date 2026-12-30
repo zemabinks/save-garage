@@ -47,20 +47,23 @@ THE OTHER MISSABLES (1.49.0, detect only; No Paws Clause re-offer since 1.50.0, 
     * No Paws Clause (the "furry" event; the game's own name, text 4e808b50 = joaat('ie_polcc')). A night-time random
       encounter from Chapter 3 on: police corner Chase, a man in a fox costume, on Miramar Drive in Crosstown; give
       him a ride, lose the cops and take him to the Furverts' hideout on Starfish Island. Reward: the Furry DW-9 or
-      $12,500, and the hideout. It is lost when the police kill Chase. 'missed' is either of (the first that matches
-      is the evidence):
-        - ScriptContentPersistent (c5c89169 / 45a134ec) GlobalPersistentBoolData 7e28a2a9 holds 170620f5 = true,
-          2831d744 = false, 2cd19999 = true and aa20df6a = true (all four, these values: every killed save, 4 of 4
-          players, and no other save);
+      $12,500, and the hideout. It is lost when the police kill Chase. 'missed' is any of (the first that matches is the
+      evidence):
         - the news article ed837404 "Vice City police release furry from its miserable life" (ScriptNewsApp
-          94038a79, NewsArticleSaveData fd98f03c, ArticleId 4e58752b).
-      'done' (Chase survived) when neither matches and the save holds GlobalPersistentIntData 0924889d 222ce3c0
-      (written when the encounter happens, whatever the outcome) or the post 43eb0f17 "AWOOO AWOOO! Isn't it funny cops
-      hate furries..." (the furry account's slot 1707; slots 1703-1706 hold its four earlier posts from the game's
-      start). Up to the first 1.50.0 build that post was a 'missed' sign, but the first rescued save (an Xbox save,
-      the Furry DW-9 received; events-research notes 2c) has it too: it marks "met Chase", not "killed". Then 'open'
-      from Chapter 3, 'not_reached' before. The Furry DW-9 (item and unlock 879291fc) decides nothing: the rescued
-      save has it at unlock 15, but so does a never-met save another editor touched, and two killed saves own it.
+          94038a79, NewsArticleSaveData fd98f03c, ArticleId 4e58752b);
+        - ScriptFlow's "killed" node ed699cde, or 5b2a230b (all three died);
+        - the encounter's own cooldown that never ends (THE LOCK), in a save with no sign that Chase was rescued.
+      'done' (Chase survived) is ScriptFlow's "rescued" node d263d73e, or, in a save with none of the first two signs, the
+      post 43eb0f17 "AWOOO AWOOO! Isn't it funny cops hate furries..." (the furry account's slot 1707; slots 1703-1706
+      hold its four earlier posts from the game's start): it is in saves that rescued him and in killed ones, and in none
+      that never met him. Then 'open' from Chapter 3, 'not_reached' before. The Furry DW-9 (item and unlock 879291fc)
+      decides nothing: the rescued save has it at unlock 15, but so does a never-met save another editor touched, and two
+      killed saves own it.
+      NOT SIGNS (1.70.0, magvlas, GitHub #862): GlobalPersistentIntData 222ce3c0 and the bools 170620f5, 2831d744,
+      2cd19999 and aa20df6a of ScriptContentPersistent belong to other things in the story. Up to 1.69.1 222ce3c0 alone
+      read 'done' and the four bools read 'missed'. In 114 different saves here, 222ce3c0 is in 14 that never met Chase
+      (no cooldown, no node, no tag, no post, the waiting node still active) and the four bools are in one more of that
+      kind, in 6 rescued saves and only in some of the killed ones.
       'done' too, before that aftermath is written, when ActiveContentTags holds both the "over" tag 289f15b1 and the
       rescue-only tag 0308b043 (see WHAT MARKS IT OVER): up to 1.59.x such a save read 'open', "can still turn up",
       though Chase was already rescued (GitHub #373, thanks almarar10 for the report and the shape). The "over" tag
@@ -79,22 +82,29 @@ THE OTHER MISSABLES (1.49.0, detect only; No Paws Clause re-offer since 1.50.0, 
           3+ save that never met Chase (it waits for the encounter), and gains short-lived nodes whose timers run in
           ScriptCachedTimer (f8a16809 both, f3ec076f and 4b5f36ad killed, c68c257c and 05d7f1a2 rescued). Those
           timers are gone in every later save: they are the delay before the aftermath.
-      The four bools, 222ce3c0, the article and post 43eb0f17 are that aftermath, written later (none of them is in
-      the captures). Checked on every save we have: the tag and 7393ef18 + ed699cde are in all 53 killed saves (4
-      players), 7393ef18 + d263d73e and both tags in the rescued one, none of them in any save that never met Chase.
-      An owner save from Chapter 3 right after a kill has exactly the capture's killed shape, timers included. The
-      noise baseline (the capture's two "running" saves, from one "before" save) differs in none of them. 1.50.0's
-      re-offer left all three in place, which fits dewrano's PS5 test where the encounter never came back.
-      Note: VIC's 100% save has 222ce3c0 = 0 but none of the three markers, so 222ce3c0 doesn't prove Chase was met.
-      Note: the #373 reporter's rescued PS5 save (Chapter 3, no aftermath yet) still has a3cc9723 in the active list,
-      so the waiting node may only go with the aftermath after a rescue. Nothing reads it for the state.
-      RE-OFFER (experimental, 1.52.0, not tested on a PS5 yet): only on a 'missed' save (the bools or the article:
-      never on a rescued or met save), put back what the "before" save held, where the save differs: remove
-      {222ce3c0} from 0924889d and the four bools from 7e28a2a9, the tag 289f15b1 from ActiveContentTags, the nodes
-      7393ef18 and ed699cde from ScriptFlow's done list, and put a3cc9723 back in its active list (at its sorted
-      place, written as the game writes it), nothing else (the article, the post, 3eeac45c, 0308b043, the timers and
-      the inventory stay). Whether this re-arms the encounter and whether the reward is given again need a PS5 test.
-      See NP_BOOLS, NP_MET, NP_TAG, NP_FLOW_DONE, NP_FLOW_WAIT, _nopaws_plan() and _apply_nopaws().
+      The article and post 43eb0f17 are that aftermath, written later (neither is in the captures). Checked on every save
+      we have: the tag and 7393ef18 + ed699cde are in all 53 killed saves (4 players), 7393ef18 + d263d73e and both tags
+      in the rescued one, none of them in any save that never met Chase. An owner save from Chapter 3 right after a kill
+      has exactly the capture's killed shape, timers included. The noise baseline (the capture's two "running" saves,
+      from one "before" save) differs in none of them. 1.50.0's re-offer left all three in place, which fits dewrano's PS5
+      test where the encounter never came back.
+      THE LOCK (1.70.0; magvlas, GitHub #862). The game knows the encounter as policechopperhunt (its joaat is 8833c1bc).
+      When it ends, Cooldowns (749dffa7, see encounters.py) keeps records of that family: two or three rows in
+      FamilyCooldowns, two of them with an ExpireTimes that never ends, and Attract 1, Engage 1, Exhaust 1 in
+      FamilyEngagement. That is why clearing the markers alone never brought Chase back (dewrano; DeathyC1398, #862).
+      magvlas took the rows out, set the counters to 1, 0, 0, cleared the tag and the two nodes, left the waiting node
+      active, and played the whole encounter to the end. In 114 different saves here: all 34 killed and all 12 rescued
+      ones have rows that never end, and so do 27 copies of one save with no other sign of what became of him; in the
+      two saves made while the encounter runs they are on a running time with the counters 1, 0, 0; none in the saves
+      that never met Chase (no counters, or n, 0, 0).
+      RE-OFFER (experimental; 1.52.0, the lock since 1.70.0): only on a 'missed' save, put back what the save held before
+      Chase was met, where it differs: take the family's rows out of FamilyCooldowns and set its counters to 1, 0, 0,
+      take the tag 289f15b1 out of ActiveContentTags and the nodes 7393ef18 and ed699cde out of ScriptFlow's done list,
+      and put a3cc9723 back in its active list (at its sorted place, written as the game writes it), nothing else (the
+      article, the post, 222ce3c0, the bools, 0308b043, the timers and the inventory stay). A save re-offered by an older
+      version still has the lock, so it can be re-offered once more. The change works when made by hand (magvlas);
+      this module's own write hasn't been tested on a console, and nobody knows whether the reward is given again.
+      See NP_FAMILY, NP_TAG, NP_FLOW_DONE, NP_FLOW_WAIT, _nopaws_plan() and _apply_nopaws().
     * Bad Driver! (completion record 0aabbf63). A Chapter 4 task: find Felipe at the bar in Millport before Power
       Play. Done = the record is in ScriptGameCompletion; missed = no record once flowchapter4complete is set (a 100%
       save from another player has every other side task and not this one). Re-offering it would mean re-opening a
@@ -102,6 +112,8 @@ THE OTHER MISSABLES (1.49.0, detect only; No Paws Clause re-offer since 1.50.0, 
   The chapter comes from ContentTags 8496351d (ActiveContentTags 87fcfc4b, TagId 964561c1): flowchapterN while in
   chapter N, flowchapterNcomplete after it (named in the issue #29 research). A save without the tags reads as
   'chapter unknown', and every state that needs it is 'unknown' then.
+    * Vanessa's Growler (1.70.0, GitHub #531): the keypad at the Del Rio Boulevard Garage, read and re-offered by
+      growlerkeypad.py (experimental).
   Not covered, because nothing in our saves records them (no id, post or article found): Race Against Yago (Chapter
   3 hourglass race), "This Is a Free Call From..." (Chapter 4 hourglass pickup), Shirley's rum and scooter
   (Chapter 1), Vicki's private dance (Chapter 2) and the balcony meditation (Chapter 1, a "done" stat per spot only).
@@ -115,9 +127,12 @@ WITHDRAWN in 1.52.0's first build: tested on a PS5 by dewrano (Discord, 6 Dec 20
 encounter didn't come back over about ten in-game nights.
 BACK in 1.52.0 (experimental, NOT tested on a PS5 yet): dewrano's capture series found the markers the five keys
 missed (WHAT MARKS IT OVER), and the re-offer now clears them too. Credit: dewrano, for the PS5 test and the captures.
-PS5 test wanted: a killed save re-offered with 1.52.0, then Miramar Drive at night.
+That didn't bring him back either (DeathyC1398 on a PS5 with 1.67.0, #862).
+1.70.0: the missing piece is the encounter's own cooldown (THE LOCK). Credit: magvlas, who found it and tested it.
 """
 import featurelib as fl
+import encounters
+import growlerkeypad
 
 FEATURE = 'missedEvents'
 SEC = 0x557e6aef                                  # ScriptSocialMedia
@@ -143,26 +158,31 @@ SEEN = 0x10001                                    # bit 0 (Lucia) / 16 (Jason): 
 
 # The other missables (see THE OTHER MISSABLES). 'missed' / 'done': the evidence that marks it in a save, in the order
 # it is checked (missed first), as (kind, id): 'article' = a ScriptNewsApp ArticleId, 'post' = a social PostId anywhere
-# in the table, 'record' = a ScriptGameCompletion content id, 'bools' = a {key: value} set of
-# ScriptContentPersistent bools that must all be there with these values, 'int' = a ScriptContentPersistent int key
-# that is there (any value), 'tags' = a set of ContentTags ids that must all be in ActiveContentTags. 'closed' = the
+# in the table, 'record' = a ScriptGameCompletion content id, 'cooldown' = an encounter family whose cooldown never ends,
+# 'tags' = a set of ContentTags ids that must all be in ActiveContentTags. 'closed' = the
 # chapter after which no record means missed.
 # 'doneGrade' says how sure the 'done' reading is. 'reoffer': the event can be re-offered (_nopaws_plan).
-NP_BOOLS = {0x170620f5: True, 0x2831d744: False, 0x2cd19999: True, 0xaa20df6a: True}   # written when Chase is killed
 NOPAWS_REOFFER = True                            # back in 1.52.0 (experimental): it now also clears the "over" markers
-NP_MET = 0x222ce3c0                               # Int: the encounter happened (either outcome)
+NP_FAMILY = 0x8833c1bc                            # Cooldowns: joaat('policechopperhunt'), the encounter's own records (#862)
 # The encounter's own "over" markers (dewrano's capture series, 6 Dec 2026; see THE OTHER MISSABLES): written the moment
 # it ends, rescued or killed, and the re-offer takes them back to what the save held before Chase was met.
 NP_TAG = 0x289f15b1                               # ContentTags: the encounter is over (both outcomes)
 NP_RESCUED_TAG = 0x0308b043                       # ContentTags: Chase was rescued (read only, never written)
 NP_FLOW_DONE = [0x7393ef18, 0xed699cde]           # ScriptFlow done list: the encounter's node, its "killed" node
+NP_FLOW_RESCUED = 0xd263d73e                      # ScriptFlow done list: its "rescued" node (read only, never written)
+NP_FLOW_KILLED = 0xed699cde
+NP_FLOW_TRIO = 0x5b2a230b                         # ... all three died on the way (StackTheFennec, GitHub #525; read only)
 NP_FLOW_WAIT = 0xa3cc9723                         # ScriptFlow active list: the node waiting for the encounter
 NP_FLOW_WAIT_ROW = b'{"$0xe30a73b2":%d,"$0xfd24cf9c":1,"$0x7c27f103":0}' % (NP_FLOW_WAIT - (1 << 32))   # as the game writes it
 MISSABLES = [
     {'key': 'noPawsClause', 'name': 'No Paws Clause', 'chapter': 3, 'kind': 'encounter', 'label': 0x4e808b50,
-     'missed': [('bools', NP_BOOLS), ('article', 0xed837404)],
-     'done': [('int', NP_MET), ('post', 0x43eb0f17),                                    # met Chase, not killed
+     # 1.70.0: the rescued node first: a save re-offered and then finished keeps the article. The killed node stands in
+     # the save before the article does
+     'sure': [('flow', NP_FLOW_RESCUED)],
+     'missed': [('article', 0xed837404), ('flow', NP_FLOW_KILLED), ('flow', NP_FLOW_TRIO)],
+     'done': [('post', 0x43eb0f17),                                                     # met Chase, not killed
               ('tags', (NP_TAG, NP_RESCUED_TAG))], 'doneGrade': 'confirmed',             # rescued, no aftermath yet (#373)
+     'over': [('cooldown', NP_FAMILY)],               # its cooldown never ends and nothing says he was rescued
      'reoffer': 'experimental'},
     {'key': 'badDriver', 'name': 'Bad Driver!', 'chapter': 4, 'kind': 'task',
      'done': [('record', 0x0aabbf63)], 'closed': 4, 'doneGrade': 'confirmed'},
@@ -181,9 +201,6 @@ K_RECORDS, K_RECORD_ID = '$0x7ed0c5af', '$0xea0ddfb4'
 # flowchapterN / flowchapterNcomplete, by joaat (issue #29 research: present exactly during / after each chapter)
 CHAPTER_TAGS = {0x01612dbb: 1, 0x63f7f2eb: 2, 0x35c1167e: 3, 0x47b03a5c: 4, 0x98175b29: 5}
 CHAPTER_DONE_TAGS = {0xb09393b7: 1, 0xb3156907: 2, 0xcc9b51b9: 3, 0x009dfbed: 4}
-SEC_SCP = 0xc5c89169                              # ScriptContentPersistent (script block)
-K_GP_INTS, K_GP_BOOLS = '$0x0924889d', '$0x7e28a2a9'   # GlobalPersistentIntData / GlobalPersistentBoolData
-K_GP_ID, K_GP_VAL = '$0x6098a50e', '$0xf4e53011'       # each entry: {key: {"$data": "0x........"}, value}
 SEC_FLOW = 0xd9851844                             # ScriptFlow (script block)
 K_FLOW = '$0xb1c573d9'
 K_FLOW_ACTIVE, K_FLOW_DONE = '$0xaabfe8db', '$0xe528edb8'   # active nodes {id, fd24cf9c, 7c27f103}; done nodes {id}
@@ -308,45 +325,29 @@ def _post_state(ch, present, flags, done=False):
     return 'missed' if ch is not None and ch[1] >= 3 else 'unopened'
 
 
-def _globals(save):
-    """({key: [values]} of GlobalPersistentBoolData, the same of GlobalPersistentIntData) from ScriptContentPersistent,
-    or None when the save has no such section or another layout. Values are lists so a key written twice shows."""
-    d = _section_doc(save, SEC_SCP, 'script')
-    if not isinstance(d, dict):
+def _locked(save):
+    """The encounter families with a cooldown that never ends (Cooldowns' FamilyCooldowns), or None when unknown."""
+    try:
+        _, names, expires, _, _, _ = encounters._table(save.text(encounters.SEC))
+    except (fl.FeatureError, fl.money.SaveError, ValueError, KeyError, IndexError):
         return None
-    out = []
-    for k in (K_GP_BOOLS, K_GP_INTS):
-        lst = d.get(k)
-        if not isinstance(lst, list):
-            return None
-        got = {}
-        for e in lst:
-            h = _id(e.get(K_GP_ID)) if isinstance(e, dict) else None
-            if h is None or K_GP_VAL not in e:
-                return None
-            got.setdefault(h, []).append(e[K_GP_VAL])
-        out.append(got)
-    return tuple(out)
+    return {n for n, x in zip(names, expires) if x == encounters.NEVER}
 
 
-def _bools_match(bools, want):
-    """True when every key of want is in the bool list once, with exactly that value."""
-    return all(bools.get(k) == [v] for k, v in want.items())
-
-
-def _missable_state(m, ch, articles, post_ids, records, gp=None, tags=None):
+def _missable_state(m, ch, articles, post_ids, records, tags=None, flow=None, locked=None):
     """(state, evidence) of a missable: 'missed', 'done' ('done_likely' for a done sign graded likely), 'open' (in or
     past its window, no sign either way), 'not_reached' or 'unknown'. evidence: the (kind, hex id) that decided it, or
-    None ('bools' and 'tags' give their ids joined with '/'). Missed is checked first: a sign of the miss outranks
-    anything else the save holds (1.49.0 checked 'done' first and read a killed No Paws Clause save as probably done).
-    tags: [tag id] of ActiveContentTags (_tag_ids) or None when unknown."""
-    bools, ints = gp if gp else (None, None)
-    stores = {'article': articles, 'post': post_ids, 'record': records, 'int': ints, 'tags': tags}
+    None ('tags' gives its ids joined with '/'). Missed is checked before 'done': a sign of the miss outranks
+    them (1.49.0 checked 'done' first and read a killed No Paws Clause save as probably done). Only 'sure', a sign no
+    missed save has, comes before it. tags: [tag id] of ActiveContentTags (_tag_ids), flow: the ids of ScriptFlow's done
+    list, locked: the encounter families whose cooldown never ends (_locked), or None when unknown. 'over': signs that only
+    count when nothing says done."""
+    stores = {'article': articles, 'post': post_ids, 'record': records, 'tags': tags, 'flow': flow, 'cooldown': locked}
+    for kind, x in m.get('sure', ()):
+        if stores[kind] is not None and x in stores[kind]:
+            return 'done', (kind, fl.hexid(x))
     for kind, x in m.get('missed', ()):
-        if kind == 'bools':
-            if bools is not None and _bools_match(bools, x):
-                return 'missed', ('bools', '/'.join(fl.hexid(k) for k in x))
-        elif stores[kind] is not None and x in stores[kind]:
+        if stores[kind] is not None and x in stores[kind]:
             return 'missed', (kind, fl.hexid(x))
     done = 'done' if m.get('doneGrade') == 'confirmed' else 'done_likely'
     for kind, x in m.get('done', ()):
@@ -355,6 +356,9 @@ def _missable_state(m, ch, articles, post_ids, records, gp=None, tags=None):
                 return done, ('tags', '/'.join(fl.hexid(h) for h in x))
         elif stores[kind] is not None and x in stores[kind]:
             return done, (kind, fl.hexid(x))
+    for kind, x in m.get('over', ()):
+        if stores[kind] is not None and x in stores[kind]:
+            return 'missed', (kind, fl.hexid(x))
     reached = _reached(ch, m['chapter'])
     if 'closed' in m and ch is not None and ch[1] >= m['closed']:
         need = [k for k, _ in m['done']]
@@ -369,7 +373,7 @@ def _missable_state(m, ch, articles, post_ids, records, gp=None, tags=None):
 
 
 # ---------------------------------------------------------------- No Paws Clause re-offer (experimental)
-NP_EMPTY = {'ints': [], 'bools': [], 'tags': [], 'flowDone': [], 'flowWait': False}
+NP_EMPTY = {'cooldown': False, 'tags': [], 'flowDone': [], 'flowWait': False}
 
 
 def _signed(h):
@@ -401,22 +405,15 @@ def _tag_ids(save):
 
 
 def _nopaws_plan(s):
-    """What the No Paws Clause re-offer changes in this parsed save, only what is there to change: {'ints': [int keys
-    to remove from GlobalPersistentIntData], 'bools': [bool keys to remove from GlobalPersistentBoolData], 'tags':
-    [NP_TAG if the save has it], 'flowDone': [the NP_FLOW_DONE ids in ScriptFlow's done list], 'flowWait': True when
-    the waiting node NP_FLOW_WAIT is missing from ScriptFlow's active list}. Raises FeatureError event_layout when any
-    of it isn't as the game writes it (a key or id twice, an int that isn't an int, the four bools only partly there or
-    with other values, the waiting node with other values, a list or section that can't be read): a state no save of
-    ours has, so it is refused rather than guessed at."""
-    gp = _globals(s)
-    if gp is None:
-        raise fl.FeatureError('event_layout')
-    bools, ints = gp
-    have = [k for k in NP_BOOLS if k in bools]
-    if have and not _bools_match(bools, NP_BOOLS):
-        raise fl.FeatureError('event_layout')                # some of the four, or other values: not the killed record
-    met = ints.get(NP_MET)
-    if met is not None and (len(met) != 1 or not isinstance(met[0], int) or isinstance(met[0], bool)):
+    """What the No Paws Clause re-offer changes in this parsed save, only what is there to change: {'cooldown': True when
+    Cooldowns still holds the encounter's records or counters (encounters.kept), 'tags': [NP_TAG if the save has it],
+    'flowDone': [the NP_FLOW_DONE ids in ScriptFlow's done list], 'flowWait': True when the waiting node NP_FLOW_WAIT is
+    missing from ScriptFlow's active list}. Raises FeatureError event_layout when any of it isn't as the game writes it
+    (an id twice, the waiting node with other values, a list or section that can't be read): a state no save of ours has,
+    so it is refused rather than guessed at."""
+    try:
+        cooldown = encounters.kept(s.text(encounters.SEC), NP_FAMILY)
+    except (fl.FeatureError, fl.money.SaveError, ValueError, KeyError, IndexError):
         raise fl.FeatureError('event_layout')
     tags, flow = _tag_ids(s), _flow(s)
     if tags is None or None in tags or flow is None or tags.count(NP_TAG) > 1:
@@ -427,22 +424,36 @@ def _nopaws_plan(s):
     wait = rows.get(NP_FLOW_WAIT)
     if wait and wait[0] != {K_FLOW_ID: _signed(NP_FLOW_WAIT), '$0xfd24cf9c': 1, '$0x7c27f103': 0}:
         raise fl.FeatureError('event_layout')                # the node is there with other values: not save 2's state
-    return {'ints': [NP_MET] if met is not None else [], 'bools': have, 'tags': [NP_TAG] if NP_TAG in tags else [],
+    return {'cooldown': cooldown, 'tags': [NP_TAG] if NP_TAG in tags else [],
             'flowDone': [h for h in NP_FLOW_DONE if h in done], 'flowWait': not wait}
 
 
 def _plan_keys(plan):
     """(ids the re-offer removes, ids it puts back) as hex strings, in the order the log gives them."""
-    return ([fl.hexid(k) for k in plan['ints'] + plan['bools'] + plan['tags'] + plan['flowDone']],
+    return ([fl.hexid(k) for k in [NP_FAMILY] * plan['cooldown'] + plan['tags'] + plan['flowDone']],
             [fl.hexid(NP_FLOW_WAIT)] if plan['flowWait'] else [])
 
 
-def _nopaws_info(s, state):
+def _flow_done(save):
+    f = _flow(save)
+    return None if f is None else f[1]
+
+
+def _nopaws_early(evidence):
+    """Missed by a ScriptFlow node alone: the game hasn't written what follows yet (killed), or never does (all three
+    died). Neither is a state the re-offer was made for, and the pending aftermath would write over it."""
+    return bool(evidence) and evidence[0] == 'flow'
+
+
+def _nopaws_info(s, state, evidence=None):
     """read()'s re-offer fields for No Paws Clause: canReoffer (missed, and something left to change), alreadyOn
     (missed, and nothing left to change: re-offered, or a save that never had the markers), and what would change:
-    'remove' (the five keys, the tag and the done nodes that are there) and 'restore' (the waiting node, if missing)."""
+    'remove' (the encounter's cooldown, the tag and the done nodes that are there) and 'restore' (the waiting node, if missing)."""
     if state != 'missed':
         return {'canReoffer': False, 'alreadyOn': False, 'reason': 'not_missed', 'remove': [], 'restore': []}
+    if _nopaws_early(evidence):
+        return {'canReoffer': False, 'alreadyOn': False, 'remove': [], 'restore': [],
+                'reason': 'early' if evidence[1] == fl.hexid(NP_FLOW_KILLED) else 'not_working'}
     try:
         keys, back = _plan_keys(_nopaws_plan(s))
     except fl.FeatureError:
@@ -482,17 +493,18 @@ def read(b):
                        'flags': flags if present else None, 'alreadyOn': bool(present and flags in MODES.values()),
                        'state': state, 'canReoffer': state in ('missed', 'unopened'), 'status': ev['status'],
                        'chapterWindow': ev['chapter']})
-    articles, records, gp, tags = _articles(s), _records(s), _globals(s), _tag_ids(s)
+    articles, records, tags, flow, locked = _articles(s), _records(s), _tag_ids(s), _flow_done(s), _locked(s)
     for m in MISSABLES:
-        state, evidence = _missable_state(m, ch, articles, post_ids, records, gp, tags)
+        state, evidence = _missable_state(m, ch, articles, post_ids, records, tags, flow, locked)
         ev = {'key': m['key'], 'name': m['name'], 'kind': m['kind'], 'state': state,
               'evidence': list(evidence) if evidence else None, 'canReoffer': False, 'status': None,
               'reason': 'edit_unknown', 'chapterWindow': m['chapter']}
         if m.get('label') is not None:
             ev['label'] = fl.hexid(m['label'])                # the game's text key for its name
         if m.get('reoffer'):
-            ev.update(_nopaws_info(s, state), status=m['reoffer'])
+            ev.update(_nopaws_info(s, state, evidence), status=m['reoffer'])
         events.append(ev)
+    events.append(growlerkeypad.read_event(s, b))
     return {'feature': FEATURE, 'events': events, 'values': dict(MODES), 'default': DEFAULT_MODE, 'risk': 'tested',
             'chapter': list(ch) if ch else None}
 
@@ -506,16 +518,21 @@ def _pairs(t):
 
 def apply(b, choice):
     """choice: {event key: True | 'read' | 'delivered'} for each missed post event to re-offer; True means the default
-    mode ('read'); for 'noPawsClause': True (or 'remove'). -> (new bytes, log). A post event adds the mode's bits to
+    mode ('read'); for 'noPawsClause': True (or 'remove'); for 'growlerKeypad': True (growlerkeypad.apply). -> (new bytes, log). A post event adds the mode's bits to
     exactly its post's PostStateFlags, nothing else; a slot that already has them is left as it is, so applying the same
     choice twice changes nothing. No Paws Clause: see _apply_nopaws. A detect-only missable is refused with
     'not_reofferable', an unknown key with 'unknown_event'."""
     choice = choice or {}
     if not isinstance(choice, dict):
         raise fl.FeatureError('bad_request')
-    wanted, nopaws = {}, False
+    wanted, nopaws, growler = {}, False, False
     for key, val in choice.items():
         if not val:
+            continue
+        if key == growlerkeypad.KEY:
+            if val is not True:
+                raise fl.FeatureError('bad_request')
+            growler = True
             continue
         if key in REOFFER_MISSABLES:
             if val is not True and val != 'remove':
@@ -535,6 +552,9 @@ def apply(b, choice):
         b, log = _apply_posts(b, wanted)
     if nopaws:
         b, more = _apply_nopaws(b)
+        log += more
+    if growler:
+        b, more = growlerkeypad.apply(b)
         log += more
     return b, log
 
@@ -589,7 +609,7 @@ def _nopaws_state(s):
         post_ids = {_post_id(t, span) for span in _posts(t)[1]}
     except (fl.FeatureError, fl.money.SaveError, ValueError, KeyError, IndexError):
         post_ids = None
-    return _missable_state(m, chapter(s), _articles(s), post_ids, _records(s), _globals(s), _tag_ids(s))
+    return _missable_state(m, chapter(s), _articles(s), post_ids, _records(s), _tag_ids(s), _flow_done(s), _locked(s))
 
 
 def _compact(t, span, els):
@@ -611,54 +631,6 @@ def _rewrite(before, edits):
         pos_a += ls - pos_b + n
         pos_b = le
     if before[pos_b:] != t[pos_a:]:
-        raise fl.FeatureError('verify_failed')
-    return t
-
-
-def _gp_lists(t):
-    """{list key: ((start, end), [(element start, end)], [key id])} of the two global persistent lists, from the
-    section text. Raises FeatureError event_layout when a list isn't the compact array the game writes."""
-    try:
-        inner_s, _ = fl.walk(t, SCRIPT, fl.key(SEC_SCP), INNER)
-        out = {}
-        for k in (K_GP_INTS, K_GP_BOOLS):
-            ls, le = fl.member(t, inner_s, k)
-            els = fl.elements(t, ls)
-            if not _compact(t, (ls, le), els):
-                raise fl.FeatureError('event_layout')
-            ids = []
-            for x, _ in els:
-                vs, ve = fl.member(t, x, K_GP_ID)
-                ds, de = fl.member(t, vs, '$data')
-                ids.append(int(t[ds + 1:de - 1], 16) & fl.M32)
-            out[k] = ((ls, le), els, ids)
-        return out
-    except (fl.FeatureError, ValueError, IndexError):
-        raise fl.FeatureError('event_layout')
-
-
-def _np_scp(before, plan):
-    """ScriptContentPersistent text without the planned int and bool entries (each list keeps its other entries, byte
-    for byte and in order; a list is never left empty). Read back: the parsed section equals the old one minus exactly
-    those entries."""
-    import json
-    lists = _gp_lists(before)
-    remove = {K_GP_INTS: set(plan['ints']), K_GP_BOOLS: set(plan['bools'])}
-    edits = []
-    for k, ((ls, le), els, ids) in lists.items():
-        hit = [i for i, h in enumerate(ids) if h in remove[k]]
-        if len(hit) != len(remove[k]):
-            raise fl.FeatureError('event_layout')             # a key twice, or the parsed and the raw lists disagree
-        keep = [before[x:y] for i, (x, y) in enumerate(els) if i not in hit]
-        if not keep:
-            raise fl.FeatureError('event_layout')             # never leave a list empty: how the game writes that is unknown
-        edits.append(((ls, le), keep))
-    t = _rewrite(before, edits)
-    exp = json.loads(before)
-    inner = exp[SCRIPT][fl.key(SEC_SCP)][INNER]
-    for k in (K_GP_INTS, K_GP_BOOLS):
-        inner[k] = [e for e in inner[k] if _id(e[K_GP_ID]) not in remove[k]]
-    if json.loads(t) != exp:
         raise fl.FeatureError('verify_failed')
     return t
 
@@ -735,24 +707,24 @@ def _np_flow(before, plan):
 
 def _apply_nopaws(b):
     """Re-offer No Paws Clause (experimental, see THE OTHER MISSABLES): on a save that reads 'missed', put back what
-    the save held before Chase was met (dewrano's save 2), only where it differs: remove the entry 222ce3c0 from
-    GlobalPersistentIntData and the four killed-Chase bools from GlobalPersistentBoolData in ScriptContentPersistent,
-    the tag 289f15b1 from ActiveContentTags, the done nodes 7393ef18 and ed699cde from ScriptFlow's done list, and put
+    the save held before Chase was met (dewrano's save 2, magvlas's test), only where it differs: take the encounter's
+    records out of Cooldowns and set its counters back (encounters.forget), the tag 289f15b1 out of ActiveContentTags and
+    the done nodes 7393ef18 and ed699cde out of ScriptFlow's done list, and put
     the waiting node a3cc9723 back in ScriptFlow's active list. -> (new bytes, log). Refused with event_not_missed on
     any other state, event_layout when something isn't as the game writes it (or a list would be left empty). Nothing
     left to change (re-offered already) changes nothing. Read back: every other section byte-identical, each edited
     section identical outside its edited lists, every other entry kept byte for byte and in order, each parsed section
     equal to the old one with exactly the planned changes, and the plan empty on the result."""
     s = fl.Save(b)
-    state, _ = _nopaws_state(s)
-    if state != 'missed' or not NOPAWS_REOFFER:
+    state, evidence = _nopaws_state(s)
+    if state != 'missed' or not NOPAWS_REOFFER or _nopaws_early(evidence):
         raise fl.FeatureError('event_not_missed')
     plan = _nopaws_plan(s)
     if plan == NP_EMPTY:
         return b, []
     new = {}
-    if plan['ints'] or plan['bools']:
-        new[SEC_SCP] = _np_scp(s.text(SEC_SCP), plan)
+    if plan['cooldown']:
+        new[encounters.SEC] = encounters.forget(s.text(encounters.SEC), NP_FAMILY)
     if plan['tags']:
         new[SEC_TAGS] = _np_tags(s.text(SEC_TAGS))
     if plan['flowDone'] or plan['flowWait']:

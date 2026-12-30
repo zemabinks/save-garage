@@ -120,16 +120,17 @@ class LuxuryWatches(unittest.TestCase):
     default, as they do story items."""
 
     def test_every_watch_is_tagged(self):
-        watches = {e['id'] for e in itemcatalog.ITEMS if e['l'] == 4 and e.get('n', '').startswith('garment_s01_watch')}
-        self.assertEqual(len(watches), 26)
+        watches = {e['id'] for e in itemcatalog.ITEMS if e['l'] == 4 and (e.get('n', '').startswith('garment_s01_watch') or e['id'] in G.WATCH_IDS)}
+        self.assertEqual(len(watches), 35)                     # 1.70.0: with the nine Novak watches (#604)
         self.assertEqual({e['id'] for e in itemcatalog.ITEMS if 'watch' in e['tg']}, watches)
         self.assertIn('watch', itemcatalog.TAGS)
 
     def test_left_out_unless_included(self):
+        WATCHES = {'lucia': 17, 'jason': 14}                   # without Jason's four Novak ones never seen in a save (itemdb)
         for who in ('lucia', 'jason'):
             all_ids, no_watch = items.clothing_ids(who), items.clothing_ids(who, watches=False)
             watch = {i for i in all_ids if 'watch' in items.ITEMS[int(i, 16)]['tg']}
-            self.assertEqual(len(watch), {'lucia': 14, 'jason': 12}[who])
+            self.assertEqual(len(watch), WATCHES[who])
             self.assertEqual(set(no_watch), set(all_ids) - watch)
             both = set(items.clothing_ids(who, story=False, watches=False))
             self.assertFalse(both & watch)

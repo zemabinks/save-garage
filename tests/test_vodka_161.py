@@ -524,7 +524,7 @@ def texts(html):
 
 ERR_CODES = ('vodka_not_a_folder', 'vodka_no_folder', 'vodka_running', 'vodka_no_saves_yet', 'vodka_damaged', 'vodka_legacy',
              'vodka_no_save', 'vodka_backup_failed')
-RISK = 'Experimental, not tested with VODKA by players yet'
+RISK = 'Experimental: tested with VODKA by a player'
 
 
 class Page(unittest.TestCase):

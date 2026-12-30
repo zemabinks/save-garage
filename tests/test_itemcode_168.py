@@ -4,7 +4,9 @@ part of it. itemcode.parse now trims that stray punctuation and an optional 0x, 
 eight hex digits, and when the hex is the wrong length raises 'incomplete_code' (so the page can say the code looks
 incomplete) instead of the generic 'bad_code'. A real internal name still hashes as before, and genuine nonsense is
 still 'bad_code'. Display only: parse reads no save and writes nothing."""
+import json
 import pathlib
+import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -58,6 +60,21 @@ class Parse(unittest.TestCase):
     def test_lookup_round_trip(self):
         """A stray-character paste reaches lookup and resolves to the same item a clean paste does."""
         self.assertEqual(itemcode.lookup('  0x0DB60FAF ')['hash'], itemcode.lookup('0db60faf')['hash'])
+
+
+class CodeInSearch(unittest.TestCase):
+    def test_a_code_typed_into_a_clothes_search(self):
+        """1.70.0 (keisubi, Discord: "I type the code in the search bar but it doesn't work"): a code no list holds is
+        recognised, and each clothes search offers the place that reads codes."""
+        js = (pathlib.Path(__file__).resolve().parents[1] / 'ui' / 'app.js').read_text(encoding='utf-8')
+        line = next(x for x in js.splitlines() if x.strip().startswith('const codeInQ ='))
+        got = subprocess.run(['node', '-e', line + '''
+console.log(JSON.stringify(['0x1DA907AF', ' 1da907af ', '1da907a', 'bunny', '1da907af boots', '', null].map(codeInQ)))'''],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(got), ['1da907af', '1da907af', '', '', '', '', ''])
+        self.assertEqual(js.count('data-act="ic-open" data-code="${esc(codeInQ(W.q))}"'), 2)
+        self.assertEqual(js.count('data-act="oe-code-go" data-code="${esc(codeInQ(W3E.q))}"'), 1)
+        self.assertIn("a === 'oe-code-go'", js)
 
 
 if __name__ == '__main__':

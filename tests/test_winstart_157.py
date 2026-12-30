@@ -27,6 +27,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / 'engine'
@@ -104,6 +105,57 @@ class StartDump(unittest.TestCase):
         self.assertIn('Save Garage running: http://127.0.0.1:%d' % port, out.stdout, out.stderr[-3000:])
         self.assertIn('still running', out.stdout)
         self.assertNotIn('Timeout (', out.stderr, 'the dump was called off when the address opened')
+
+
+class QuietStart(unittest.TestCase):
+    """1.70.0: a start whose address is open and that answers nobody says why in the log (Discord, 26 Dec 2026)."""
+
+    def real_start(self, before, during):
+        """app.main() with START_QUIET at 1 s: `before` runs first, `during` once the address is open."""
+        import tempfile
+        port = free_port()
+        code = ('import sys, threading, time, os, socket; sys.path.insert(0, %r)\n'
+                'import app\n'
+                'app.START_QUIET = 1\n'
+                'port = %d\n'
+                '%s\n'
+                'threading.Thread(target=app.main, daemon=True).start()\n'
+                'for _ in range(200):\n'
+                '    try:\n'
+                '        c = socket.create_connection(("127.0.0.1", port), 1); break\n'
+                '    except OSError:\n'
+                '        time.sleep(0.05)\n'
+                '%s\n'
+                'time.sleep(2.5)\n'
+                'os._exit(0)\n' % (str(ENGINE), port, before, during))
+        with tempfile.TemporaryDirectory() as home:
+            out = run_py(code, env={'SAVEGARAGE_PORT': str(port), 'SAVEGARAGE_NO_BROWSER': '1', 'SAVEGARAGE_DESKTOP': '1',
+                                    'HOME': home, 'XDG_DATA_HOME': home, 'LOCALAPPDATA': home,
+                                    'SAVEGARAGE_UPDATE_SERVER': 'http://127.0.0.1:9'}, timeout=120)
+        self.assertIn('Save Garage running: http://127.0.0.1:%d' % port, out.stdout, out.stderr[-3000:])
+        return out.stdout
+
+    def test_connections_with_nothing_in_them(self):
+        out = self.real_start('', '')
+        self.assertIn('slow start: 1 connections came in, but no request came through them', out)
+
+    def test_stuck_before_it_serves(self):
+        out = self.real_start('def stuck_reading_the_page(*a, **k):\n    time.sleep(30)\n'
+                              'app.pagecheck.problems = stuck_reading_the_page', '')
+        self.assertIn('slow start: the address is open, but nothing is answered yet. Where it is:', out)
+        self.assertIn('stuck_reading_the_page', out)
+
+    def test_a_start_that_answers_says_nothing(self):
+        out = self.real_start('', 'c.sendall(b"GET /api/state HTTP/1.0\\r\\n\\r\\n"); assert c.recv(9)')
+        self.assertNotIn('slow start', out)
+
+    def test_nobody_asked(self):
+        seen = {'connections': 0, 'requests': 0, 'serving': True}
+        with mock.patch.object(app, 'START_SEEN', seen):
+            with mock.patch.object(app, 'TOKEN', ''):
+                self.assertEqual(app.start_report(), [])        # the zip: no page may have been opened yet
+            with mock.patch.object(app, 'TOKEN', 'x' * 32):
+                self.assertIn('no connection has come in', app.start_report()[0])
 
 
 class SlowAnswers(unittest.TestCase):

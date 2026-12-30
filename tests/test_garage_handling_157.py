@@ -237,7 +237,7 @@ class Wiring(unittest.TestCase):
         new = {'Background', 'Game garage', 'Studio hall', 'Plain', 'Lists with no name', 'Handling from other cars', 'Ready-made',
                'Steering angle', 'Grip and drag', 'Tyre grip type', 'Engine upgrade', 'Air intake', 'Turbo and supercharger',
                'Ride height, whole car', 'Ride height, front', 'Ride height, rear', 'Tight turning', 'Carbon like the game’s special Elegy',
-               'Pick the one that is on again to go back to factory.', 'That is a vehicle code. Preset codes start with SGP.'}
+               'Pick the one that is on again to go back to factory.', 'That is the code of a whole car. Paste it in the Garage tab, under Import a shared car.'}
         for lang in LANGS:
             d = json.loads((ROOT / 'ui' / 'i18n' / ('%s.json' % lang)).read_text('utf-8'))
             for s in new:

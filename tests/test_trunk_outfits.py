@@ -50,6 +50,12 @@ class TrunkPieces(unittest.TestCase):
         self.assertTrue({'44f79a15', '7b4ab8f2', '6fa0a94b', '796bab68'} <= set(ids))
         self.assertTrue(all(O.trunk_piece(g) for g in ids))
 
+    def test_masks_from_other_tools_carry_the_tip(self):
+        # 1.70.0: the black surgical mask and the scuba ski mask, gone when the outfit is put on (several players)
+        for g in ('b1b4c74d', 'fb2eb321'):
+            self.assertTrue(O.trunk_piece(g), g)
+            self.assertIn(g, O.mask_ids())
+
     def test_reads_carry_them(self):
         b = T.save()
         for c in O.read(b)['characters']:

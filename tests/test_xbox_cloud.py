@@ -156,11 +156,42 @@ class CloudRoundTrips(unittest.TestCase):
             self.c.upload()
         self.assertEqual(self.c.storage.writes, [])
 
-    def test_wrong_slot_and_tampered_backup_refused(self):
+    def test_a_save_of_another_slot_in_the_editable_folder_is_fitted(self):
+        # 1.70.0 (Discord): it stopped every save in the editor and every send with xbox_slot_mismatch
         s, _ = self.change_moderate_save()
-        wrong = X.encode(sample_jsav(), template(X.XBOX, slot='SARC0010'), KEYS)
-        (self.c.batch / s['dataPath']).write_bytes(wrong)
-        with self.assertRaisesRegex(ToolError, 'xbox_slot_mismatch'):
+        other = X.encode(story_jsav(70), template(X.XBOX, slot='SARC0010'), KEYS)
+        self.assertNotEqual(s['slot'], 'SARC0010')
+        (self.c.batch / s['dataPath']).write_bytes(other)
+        self.c.upload()
+        self.assertEqual(self.c.storage.writes, [s['container']])
+        manifest, _ = self.c.storage.manifest(s['container'])
+        sent = self.c.storage.download(next(a for a in manifest['atoms'] if a['name'] == X.BLOB_DATA)['atom'])
+        jsav, h = X.decode(sent, KEYS)
+        self.assertEqual((h.slot, h.index, jsav), (s['slot'], int(s['slot'][4:]), story_jsav(70)))
+
+    def test_a_slot_the_cloud_holds_twice_opens(self):
+        # 1.70.0: another tool copied one slot's save into another slot's container, header and all
+        raw = X.encode(story_jsav(30), template(X.XBOX, slot='SARC0015'), KEYS)
+        self.c.storage.add('SARC0007,savedGame', {X.BLOB_DATA: raw, X.BLOB_HEADER: X.save_game_header(raw)})
+        self.c.download()
+        self.assertEqual({s['container']: s['slot'] for s in self.c.saves}['SARC0007,savedGame'], 'SARC0007')
+        self.assertEqual(len({s['slot'] for s in self.c.saves}), 3)
+        self.c.open_editor()
+        slot = next(s for s in app.STATE['slots'] if s['xboxContainer'] == 'SARC0007,savedGame')
+        item = slot['items'][0]
+        app.job_patch(slot['file'], {'money': [{'inv': item['inv'], 'idx': item['idx'], 'value': item['value'], 'newValue': 20}]})
+        self.c.upload()
+        self.assertEqual(self.c.storage.writes, ['SARC0007,savedGame'])
+        manifest, _ = self.c.storage.manifest('SARC0007,savedGame')
+        sent = self.c.storage.download(next(a for a in manifest['atoms'] if a['name'] == X.BLOB_DATA)['atom'])
+        self.assertEqual(X.parse_header(sent).slot, 'SARC0007')
+
+    def test_tampered_save_and_backup_refused(self):
+        s, _ = self.change_moderate_save()
+        bad = bytearray(X.encode(sample_jsav(), template(X.XBOX, slot='SARC0010'), KEYS))
+        bad[-40] ^= 1
+        (self.c.batch / s['dataPath']).write_bytes(bytes(bad))
+        with self.assertRaises((ToolError, X.XboxSaveError)):
             self.c.upload()
         self.assertEqual(self.c.storage.writes, [])
         (self.c.batch / s['original']).write_bytes(b'tampered')
@@ -405,7 +436,7 @@ class WayBackText(unittest.TestCase):
         self.assertNotIn('back onto an Xbox console yet', app_js)
         self.assertIn("window.SGPlatformChoice?.isSupported() === true", app_js)
         files = sorted((self.REPO / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for s in self.EN:
             self.assertIn(s, app_js)
             for f in files:

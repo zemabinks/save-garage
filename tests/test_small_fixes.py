@@ -36,6 +36,7 @@ def compendium_save(animals=(), studied=0, studied2=0, extra_rows=()):
 class CompendiumAnimals(unittest.TestCase):
     def test_second_counter_stops_at_the_tabs(self):
         cand = [c['hash'] for c in CP.CANDIDATES[CP.T_ANIMALS]]
+        self.assertEqual(len(cand), 245 + 15)
         b = compendium_save(animals=cand[:230], studied=240, studied2=230)
         out, _ = CP.apply(b, {'groups': ['animals']})
         st = synth.stats_of(out)
@@ -49,6 +50,27 @@ class CompendiumAnimals(unittest.TestCase):
         self.assertEqual((ok['listedCounting'], ok['listed'], ok['consistent']), (10, 10, True))
         bad = CP.read(compendium_save(animals=cand[:10], studied=100, studied2=100))['counters']['animals']
         self.assertIs(bad['consistent'], False)                                     # 100 counted for 10 listed
+
+    def test_pets_in_costume_count_as_animals_but_on_no_tab(self):                  # GitHub #553, #805: 'Others'
+        cand = CP.CANDIDATES[CP.T_ANIMALS]
+        named, pets = [c['hash'] for c in cand if 'tabs' in c['counts']], [c['hash'] for c in cand if 'tabs' not in c['counts']]
+        self.assertEqual((len(named), len(pets)), (245, 15))
+        self.assertIn(fl.joaat('discoverable_name_dog_poi_salon'), pets)
+        # a finished save from before still takes just these, and the tabs' counter stays put
+        b = compendium_save(animals=named, studied=245, studied2=CP.ANIMAL_TABS)
+        r = next(t for t in CP.read(b)['types'] if t['group'] == 'animals')
+        self.assertEqual((r['discovered'], r['candidates']), (245, 260))
+        out, log = CP.apply(b, {'groups': ['animals']})
+        st = synth.stats_of(out)
+        self.assertEqual((st.value('studied', 'animals'), st.value('studied', CP.C_ANIMALS2)), (260, 232))
+        self.assertEqual({h for h, _ in CP._lists(fl.Save(out).text(CP.SEC))[CP.T_ANIMALS]}, set(named + pets))
+        self.assertEqual(CP.apply(out, {'groups': ['animals']}), (out, []))          # nothing left to add
+        # early game: one pet more in the first counter only, as the game writes it (19 animals and one pet: 20 and 19)
+        b = compendium_save(animals=named[:19], studied=19, studied2=19)
+        st = synth.stats_of(CP.apply(b, {'groups': ['animals'], 'ids': ['%08x' % pets[0]]})[0])
+        self.assertEqual((st.value('studied', 'animals'), st.value('studied', CP.C_ANIMALS2)), (20, 19))
+        # the 100% save counts 255 with all of them listed: no alarm
+        self.assertIs(CP.read(compendium_save(animals=named + pets, studied=255, studied2=232))['counters']['animals']['consistent'], True)
 
 
 class VehiclePageSum(unittest.TestCase):

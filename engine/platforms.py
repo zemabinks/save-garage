@@ -393,10 +393,18 @@ SLOT_NAME_RE = re.compile(r'(?:(SARC[0-9]{4})%s|(memory)%s\.dat%s)(?:\.[A-Za-z0-
                           % (X.COPY_SUFFIX, X.COPY_SUFFIX, X.COPY_SUFFIX), re.I)
 
 
+# 1.70.0 (upfundsss on Discord: a save edited in another tool): one save's name inside a longer one, "SARC0002 new outfit"
+SLOT_INSIDE_RE = re.compile(r'(?<![A-Za-z0-9])SARC[0-9]{4}(?![A-Za-z0-9])', re.I)
+
+
 def _jsav_name(name):
     """The local-file name (SARC0001, memory.dat) a decrypted file's name gives, or None."""
-    m = SLOT_NAME_RE.fullmatch((name or '').replace('\\', '/').rsplit('/', 1)[-1])
-    return None if not m else 'memory.dat' if m.group(2) else _canon_save(m.group(1))
+    base = (name or '').replace('\\', '/').rsplit('/', 1)[-1]
+    m = SLOT_NAME_RE.fullmatch(base)
+    if m:
+        return 'memory.dat' if m.group(2) else _canon_save(m.group(1))
+    inside = {x.upper() for x in SLOT_INSIDE_RE.findall(base.replace('_', ' '))}
+    return _canon_save(inside.pop()) if len(inside) == 1 else None
 
 
 def _canon_save(name):

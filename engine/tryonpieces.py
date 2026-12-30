@@ -1028,8 +1028,10 @@ DROPPED_OK = frozenset(int(p['id'], 16) for p in PIECES if p['dropped'])   # MAS
 # 1.57.0: the pieces no longer offered (offered=False: Vicki's dancer boots, GitHub #263), by character: the game doesn't
 # show them on that character, so the Outfit editor notes an outfit that holds one (outfiteditor 'notShown')
 NOT_SHOWN = {w: sorted(p['id'] for p in PIECES if not p['offered'] and p['who'] == w) for w in ('jason', 'lucia')}
-NOT_SHOWN_NOTE = ('Not offered any more: the game doesn’t show it on Lucia. On an Xbox (GitHub #263) she was left barefoot '
-                  'with it on, worn directly and from the car trunk alike. Pick one of her own shoes instead.')
+# 1.70.0 (GitHub #636, Superpouik): on a PS5 b9871841 shows on Lucia in a saved outfit with its drawing data, also after
+# a save in the game and a restart; the Xbox test (#263) was made without drawing data
+NOT_SHOWN_NOTE = ('Not offered: on an Xbox (GitHub #263) Lucia was left barefoot with it on, worn directly and from the car '
+                  'trunk alike. On a PS5 one player does see it on her. If she is barefoot, pick one of her own shoes instead.')
 _WHO = {'jason': 'Jason', 'lucia': 'Lucia'}
 # 1.57.0 (GitHub #297, NOT SHOWN ON XBOX in the module docstring): pieces still offered that a player's console test
 # showed the game doesn't show on the character. {id: the console}. The only reason so far is 'xbox': a single Xbox

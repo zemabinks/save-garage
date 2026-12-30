@@ -38,6 +38,13 @@ def owned(b):
 class Prevention(unittest.TestCase):
     """A blanket give never silently hands over a story safehouse / unavailable / not-in-game garage (#544)."""
 
+    def test_170_scuttlebutt_drive_has_its_name(self):
+        """theofficialrhett (#848): 5f5294a6 is Scuttlebutt Drive Garage, from Cal's fishing story; still never given in a
+        blanket give. 3bb3ec12 has no real estate entry and keeps its code."""
+        self.assertEqual(garage.property_label(0x5f5294a6), 'Scuttlebutt Drive Garage')
+        self.assertEqual(garage.PROPERTIES[0x5f5294a6]['kind'], 'unavailable')
+        self.assertEqual(garage.property_label(0x3bb3ec12), 'Garage 3bb3ec12')
+
     def setUp(self):
         self.base = t.fresh()
 

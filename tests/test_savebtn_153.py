@@ -283,6 +283,7 @@ const reset = () => { S.saving = null; S.localError = null; S.saveAsk = null; S.
   saveSlot('A'); await tick(); await tick(); out.gateRefused = [S.saving, calls.length];
   reset(); DL.A = 'throw'; out.crash = [saveGuard(() => saveSlot('A')), S.localError.code, /an old draft/.test(S.localError.detail)];
   for (const [name, err] of [['bad', Object.assign(new Error('bad_request'), {code: 'bad_request', detail: "KeyError('slot')"})],
+                             ['old', Object.assign(new Error('forbidden'), {code: 'forbidden'})],
                              ['net', new TypeError('Failed to fetch')],
                              ['sel', Object.assign(new Error('selection_changed'), {code: 'selection_changed', detail: ''})],
                              ['outfit', Object.assign(new Error('save_unowned_garment'), {code: 'save_unowned_garment', detail: '563e915a', part: 'outfitEditor'})]]) {
@@ -335,6 +336,8 @@ class SaveClick(unittest.TestCase):
     def test_failed_requests_are_said(self):
         self.assertEqual(self.out['bad'], ['save_unexpected', "bad_request: KeyError('slot')", None, None])
         self.assertEqual(self.out['net'][0], 'request_failed')
+        self.assertEqual(self.out['old'][:2], ['save_page_old', 'forbidden'])       # 1.70.0: the engine refuses this page (403)
+        self.assertEqual(JS.count('    save_page_old: '), 2)                        # its words and its card
         self.assertEqual(self.out['sel'][0], 'selection_changed')
         self.assertEqual(self.out['outfit'][:3], ['save_unowned_garment', '563e915a', 'outfitEditor'])
 
@@ -471,7 +474,7 @@ class Wiring(unittest.TestCase):
 
     def test_every_language(self):
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for s in self.NEW:
             self.assertNotIn('—', s)
             self.assertIn(s.split('{')[0], JS)

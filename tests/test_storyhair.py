@@ -417,9 +417,13 @@ class Variants(unittest.TestCase):
         c2, = H.read(out)['characters']
         self.assertEqual((c2['style'], c2['colour'], c2['styles']), ('a187dec1', 'b9691420', ['a187dec1']))
         self.assertEqual(c2['otherState'], [{'record': 'a714bf1a', 'kit': 'a187dec1', 'state': '5981c47e'}])
-        if os.path.exists(MODDED_SAVE):                    # a colour and no hairstyle Save Garage knows
-            c, = H.read(open(MODDED_SAVE, 'rb').read())['characters']
-            self.assertEqual((c['problem'], c['problemReason'], c['colour']), ('no_hair', 'style_unknown', '1121b4aa'))
+        if os.path.exists(MODDED_SAVE):       # an NPC's hairstyle: unknown until 1.70.0 (hairkits.py), and now changeable
+            m = open(MODDED_SAVE, 'rb').read()
+            c, = H.read(m)['characters']
+            self.assertEqual((c['problem'], c['problemReason'], c['colour']), (None, None, '1121b4aa'))
+            self.assertTrue(H.hairkits.body(c['style']))
+            out, _ = H.apply(m, {'lucia': {'style': 'a187dec1'}})
+            self.assertEqual(H.read(out)['characters'][0]['styles'], ['a187dec1'])
 
 
 

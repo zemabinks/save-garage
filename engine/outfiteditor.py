@@ -38,7 +38,8 @@ WHAT IS EDITABLE, AND WHAT COUNTS AS EVIDENCE
     of its model have in that evidence (family_state, 1.51.0), or a state the game's own outfit definitions give it
     (wearstates, game_states, 1.51.0: the item itself, or the other colours of its model on one drawing in one state).
     Otherwise 'unknown_state' (or 'untested_state', UNTESTED below). A
-    StateName no record of this save, no bundled outfit and no known word (equip.STATES) has at all is 'bad_state',
+    StateName no record of this save, no bundled outfit, no known word (equip.STATES) and none of the game's other
+    people's clothes (NPC_STATES) has at all is 'bad_state',
     never written (a value the game never wrote).
   * A garment and state in PS5_SEEN, worn in a saved outfit on a PS5, are accepted for that character as well.
   * The name (WardrobeName) is a hash of a game text label, not free text: it must be a label this character's records
@@ -207,6 +208,7 @@ import garmentdrops
 import garmentnames
 import items
 import money
+import npcclothes
 import npcpieces
 import outfitdata as D
 import outfits as O
@@ -350,6 +352,11 @@ def _recs(entry):
 _parsed = fl.TextMemo(json.loads, size=3)
 
 
+# 1.70.0: the ways the game's own people wear their clothes (npcclothes): words the game writes, whichever piece they are
+# on. VCPD shirts worn with a vest are in 2b21d9eb, tops worn under armour in 19a78fbc (GitHub #659)
+NPC_STATES = frozenset(int(e['state'], 16) for e in npcclothes.ENTRIES)
+
+
 def _drawn_state(g, s):
     """Boyley1996 (local change): a state the garment's own drawing data lists (charlookshash.states_of) is one the
     game draws it in, so it isn't bad_state (the body piercings' versions, 809a989f). Read only (CUSTOM_CACHE), it
@@ -359,6 +366,12 @@ def _drawn_state(g, s):
         return ('%08x' % s) in charlookshash.states_of('%08x' % g)
     except Exception:
         return False
+
+
+def _npc_drawn(g, s):
+    """An NPC's garment (outfitdrawing.garment: Save Garage writes its drawing data) in a state that data lists."""
+    import outfitdrawing
+    return outfitdrawing.garment('%08x' % g) and _drawn_state(g, s)
 
 
 class _Evidence:
@@ -400,7 +413,7 @@ class _Evidence:
         # bundled outfits and the PS5 pairs. A state outside it is bad_state (never written)
         self.known_states = (set(equip.STATES) | {x for v in self.states.values() for x in v} | {st for _, st in PS5_SEEN[who]}
                              | {x for _, sts in wearstates.GAME[who].values() for x in sts}
-                             | {x for v in self.story_states.values() for x in v})
+                             | {x for v in self.story_states.values() for x in v} | NPC_STATES)
         if who == 'jason':                              # the fursuit heads' expressions (fursuit.HEAD_STATES)
             self.known_states |= {int(x, 16) for x in fursuit.HEAD_STATES}
         self.labels = {GENERIC: 'Outfit'}
@@ -491,6 +504,9 @@ class _Evidence:
             out.append('unwritten_garment')
         if s in story:                                  # a state the game's own look wears it in (STORY OUTFITS)
             pass
+        elif allow and s not in (seen or ()) and _npc_drawn(g, s):   # 1.70.0: an NPC's clothes in a slot that allows them,
+            if 'unwritten_garment' not in out:          # worn the way their own drawing data lists
+                out.append('unwritten_garment')
         elif seen:
             if s not in seen and s not in self.kind_states(g):  # 1.53.0: a hoodie in BASE in this save may be put hood down
                 out.append('unknown_state')

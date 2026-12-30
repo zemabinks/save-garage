@@ -257,7 +257,7 @@ class RealSave(unittest.TestCase):
 
 class CallWarning(unittest.TestCase):
     def test_reported_models_carry_the_call_warning_with_a_reason(self):
-        for n in ('sandking_4dr', 'ganado', 'coquette', 'buffalo6', 'buffalo', 'akane'):
+        for n in ('sandking_4dr', 'ganado', 'coquette', 'buffalo6', 'buffalo', 'akane', 'mambagt'):
             self.assertIn(g.J(n), g.CRASH_WARN_CALL, n)
             self.assertTrue(g.CRASH_WARN_CALL[g.J(n)].strip(), n)
         self.assertIn('kit', g.CRASH_WARN_CALL[g.J('ganado')])
@@ -271,6 +271,9 @@ class CallWarning(unittest.TestCase):
         cat = {c['model']: c for c in out['catalogue']}
         self.assertTrue(cat['%08x' % g.J('sandking_4dr')]['crashWarnCall'])
         self.assertFalse(cat[ALLANDER]['crashWarnCall'])
+        # 1.70.0 (GitHub #883, mattia39casti): one standout of a model whose plain car isn't listed
+        self.assertFalse(cat['%08x' % g.J('sultan')]['crashWarnCall'])
+        self.assertEqual([x['name'] for x in out['standouts'] if x['crashWarnCall']], ["Moses' Sultan"])
         self.assertFalse(cat[ALLANDER]['crashWarn'])
 
     def test_the_warning_changes_nothing_written(self):
@@ -289,6 +292,7 @@ const S = {garage: {f: {crashWarnText: 'SPAWN', crashWarnCallText: 'CALL', maxVe
 eval((line('  const gaCrashProne =') + line('  const gaCrashWarn =')).replace(/^  const /gm, 'var ') + grab('gaLooseWhere'));
 const out = {};
 out.call = gaCrashWarn('f', {}, {crashWarnCall: true});
+out.callStandout = gaCrashWarn('f', {standout: '701f3482'}, {}, {crashWarnCall: true});
 out.callSlot = gaCrashWarn('f', {slotModel: 'c1e908d2'}, {crashWarnCall: true});
 out.plain = gaCrashWarn('f', {}, {});
 out.spawn = gaCrashWarn('f', {}, {crashWarn: true});
@@ -303,8 +307,8 @@ NEW_KEYS = [
     'In a garage',
     'A car in a garage shows here when another car holds its spot, or when its spot isn’t one this page lists, so it '
     'can still be removed.',
-    'A player reports that at 40, with every spot full, ScooterBrothers couldn’t deliver cars and the game froze. If '
-    'you call cars, keep a place or two free.',
+    'Some players report that with more than 30 vehicles, ScooterBrothers stops delivering cars, or the game freezes or '
+    'crashes on the call. Others have 40 without trouble. If you call cars, 30 or fewer is safer.',
 ]
 
 
@@ -319,6 +323,7 @@ class Page(unittest.TestCase):
 
     def test_call_warning_on_the_add_card(self):
         self.assertIn('CALL', self.out['call'])
+        self.assertIn('CALL', self.out['callStandout'])
         self.assertNotIn('SPAWN', self.out['call'])
         self.assertEqual(self.out['plain'], '')
         self.assertIn('SPAWN', self.out['spawn'])

@@ -86,6 +86,9 @@ body.st-open { overflow: hidden; }
 .st-msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; color: var(--st-dim); font-size: 13px; pointer-events: none; text-shadow: 0 1px 8px #000; }
 .st-msg:empty { display: none; }
 .st-msg.is-err { color: #ff9a9a; }
+.st-ronote { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; background: rgba(14, 15, 20, .94); border: 1px solid var(--st-line); }
+.st-ronote p { flex: 1 1 100%; margin: 0; font-size: 12px; }
+button.st-pill.is-ro { cursor: pointer; background: transparent; }
 .st-toast { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; z-index: 3;
   padding: 0 0 0 12px; height: 32px; font-size: 12.5px; animation: st-in .18s ease-out; max-width: 60%; }
 .st-toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

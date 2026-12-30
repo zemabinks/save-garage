@@ -6,7 +6,8 @@ read_only, though read() offered all three on that car.
 The spec switch was written in place before the rest of the edit was planned, and a car on its police spec reads as
 'layout' for PLATES and UPGRADES (its record no longer names the model's base spec), so the plate or the upgrade planned
 after it found a car it couldn't change. The spec now goes after the rest, as if the plate and the upgrade had been saved
-first, which a PS5 save takes: the same bytes as the two edits one after the other."""
+first, which a PS5 save takes: the same bytes as the two edits one after the other. Since 1.70.0 a car already on its
+police spec takes the plate, the upgrades and the parts as well (test_policeparts_170)."""
 import os
 import pathlib
 import sys
@@ -50,7 +51,7 @@ class SpecWithPlateAndUpgrade(unittest.TestCase):
         now = next(v for v in g.read(out)['vehicles'] if v['key'] == k)
         self.assertTrue(now['policeSpec'])
         self.assertEqual(now['plate'].replace(' ', ''), 'ABC123')
-        # a car on its police spec reads no upgrades ('layout'), so the turbo is read on the edit before the spec
+        self.assertIn('turbo', now['upgrades']['installed'])         # read on the police spec too, since 1.70.0
         self.assertIn('turbo', next(v for v in g.read(first)['vehicles'] if v['key'] == k)['upgrades']['installed'])
         # the spec alone and the rest alone are as before
         self.assertEqual(len(g.apply(plain, spec)[1]), 1)

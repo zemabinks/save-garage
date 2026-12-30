@@ -135,7 +135,7 @@ class Page(unittest.TestCase):
         self.assertIn('${returnFile ? returnPanel(s) : \'\'}', pending)
 
     def test_every_new_text_in_14_languages_without_dashes(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for code, table in LANGS.items():
             for k in NEW:
                 self.assertIn(k, table, (code, k[:40]))
@@ -157,7 +157,7 @@ const S = {state: null, mainKey: 'x'}; const log = [];
 let returnFile = {name: 'SARC0001'}, returnTarget = null, returnFrom = null, returnAwait = null, busy = false;
 const running = () => busy; const mustSignIn = () => false; const otherPlatform = () => false;
 const pendingDec = s => !!s?.decrypt; const slotOf = f => (S.state?.slots || []).find(s => s.file === f);
-const decryptSlot = f => log.push(['decrypt', f]); const recoverIntoSlot = (file, slot, sel) => log.push(['recover', file.name, slot.file, sel]);
+const olderFile = () => null; const decryptSlot = f => log.push(['decrypt', f]); const recoverIntoSlot = (file, slot, sel) => log.push(['recover', file.name, slot.file, sel]);
 const renderMain = () => {}; const draftOf = () => ({}); const editCount = () => 0; const slotLabel = n => n; const esc = s => String(s);
 const slotIdTag = () => ''; const missionName = () => 'M'; const noteTag = () => ''; const ic = () => ''; const jobBox = () => '';
 const platTag = () => ''; const riskTag = () => ''; const journey = () => '';

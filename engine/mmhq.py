@@ -272,6 +272,91 @@ def _put(src, out):
         return 'copy'
 
 
+def _older(ui):
+    """The mm-hq folders an earlier version may have left: in the app's folder, and in the version the update kept
+    (engine/bootstrap.py: <install>/.update/previous or backup; Linux: .<name>.previous or backup next to the folder)."""
+    ui = Path(os.path.abspath(str(ui)))
+    out = [ui / 'mm-hq']
+    for up in list(ui.parents)[:5]:
+        rel = ui.relative_to(up)
+        for kept in ('previous', 'backup'):
+            out += [up / '.update' / kept / rel / 'mm-hq', up.parent / ('.%s.%s' % (up.name, kept)) / rel / 'mm-hq']
+    return [p for p in out if not p.is_symlink() and (p / 'index.json').is_file() and not (p / 'index.json').is_symlink()]
+
+
+def _unmanaged(data):
+    # A missing preference on first launch is different from a temporarily
+    # unreadable one. Never populate the system drive in the latter case.
+    try:
+        (Path(data) / 'model-location.json').lstat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def where(ui, data=None):
+    """Only fall back to the old app location before a managed library is selected."""
+    if not data:
+        return Path(ui) / 'mm-hq'
+    import car_models
+    root = car_models.store(data, active=True)
+    own, old = root / 'mm-hq', Path(ui) / 'mm-hq'
+    if (root == Path(data) / 'car-editor' and _unmanaged(data) and not own.exists() and not old.is_symlink()
+            and not (old / 'index.json').is_symlink() and (old / 'index.json').is_file()
+            and not _inside(old, data)):
+        return old
+    return own
+
+
+def adopt(ui, data):
+    """Migrate old app-folder models once, without changing a selected or offline drive.
+
+    The same lock as the download and import jobs protects the target. Build
+    beside it, so interrupted copies are never visible to the viewer.
+    """
+    if not data:
+        return False
+    import car_models
+    root = Path(data) / 'car-editor'
+    own = root / 'mm-hq'
+    if not _unmanaged(data) or root.is_symlink() or own.exists() or own.is_symlink():
+        return False
+    previous = _older(ui)
+    if not previous:
+        return False
+    try:
+        lock = car_models._acquire(data)
+    except ImportError_:
+        return False
+    with lock:
+        if (lock.target != root or not _unmanaged(data) or own.exists() or own.is_symlink()
+                or (root / '.model-install.json').exists()):
+            return False
+        for old in previous:
+            # Legacy indices do not all have the modern manifest. Check the
+            # named payload before copying and again on the staged library.
+            if _inside(old, data) or not library_counts(old.parent)['cars']:
+                continue
+            try:
+                with tempfile.TemporaryDirectory(dir=root, prefix='.models-adopt-') as tmp:
+                    staged = Path(tmp) / 'mm-hq'
+                    staged.mkdir()
+                    for entry in os.scandir(old):
+                        if (entry.name != 'index.json' and NAME.fullmatch(entry.name)
+                                and entry.is_file(follow_symlinks=False)):
+                            _put(entry.path, str(staged / entry.name))
+                    _put(str(old / 'index.json'), str(staged / 'index.json'))
+                    if not library_counts(staged.parent)['cars']:
+                        continue
+                    staged.rename(own)
+                return True
+            except OSError:
+                continue
+    return False
+
+
 def _load(path):
     if os.path.getsize(path) > MAX_JSON:
         raise ValueError('JSON model metadata is too large')
@@ -884,8 +969,17 @@ def start(folder, ui, data=None):
         CANCEL.clear()
         JOB.update(state='running', stage='scan', done=0, total=0, error='', source=folder, result=None, started=time.time())
         JOB.pop('detail', None)
-    threading.Thread(target=_run, args=(folder, ui), kwargs={'data': data}, name='mmhq-import', daemon=True).start()
-    return status(ui)
+    def run():
+        if data:
+            import car_models
+            adopt(ui, data)
+            target = car_models.store(data)
+        else:
+            target = ui
+        _run(folder, target, data=data)
+
+    threading.Thread(target=run, name='mmhq-import', daemon=True).start()
+    return status(ui, data)
 
 
 def job_status():
@@ -913,10 +1007,10 @@ def library_counts(ui):
     return {'cars': 0, 'files': 0}
 
 
-def status(ui):
-    """The import now (state idle / running / done / error) and what <ui>/mm-hq holds."""
+def status(ui, data=None):
+    """The import now (state idle / running / done / error) and what the active library holds."""
     out = job_status()
-    out['have'] = library_counts(ui) if out['state'] != 'running' else {'cars': 0, 'files': 0}
+    out['have'] = library_counts(where(ui, data).parent) if out['state'] != 'running' else {'cars': 0, 'files': 0}
     return out
 
 

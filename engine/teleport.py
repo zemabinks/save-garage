@@ -12,8 +12,9 @@ WHERE THE GAME KEEPS THE PLAYER'S POSITION (82 different saves, 80 with a player
   Positions are world metres, x east, y north, z up; a saved z is the player's root, about 1 m above the floor.
 
 WHAT IT CHANGES
-  Both positions are set to the same x/y/z, each number replaced in place (jsonedit, '%.6f'), nothing else. A save
-  that is already at that spot (both copies, to the written digits) is left as it is. Three ways to choose:
+  Both positions are set to the same x/y/z, each number replaced in place (jsonedit, '%.6f'), and an old save's
+  RealWorldTimeStamp is renewed (see OLD SAVES), nothing else. A save that is already at that spot (both copies, to the
+  written digits) and not old is left as it is. Three ways to choose:
     * {'marker': {'x', 'y'[, 'level']}}: a point placed on the 3D map. Its height comes from the ground grid (ground()
       below): the walkable surface at street level in its 8 m cell ('street', the default), the lowest one ('lowest':
       a canal path, an underpass, a basement) or the highest ('upper': an upper floor, a roof), plus LIFT (1.5 m).
@@ -53,6 +54,23 @@ files; the page reads the same file, so the map shows the height this module wri
   REFUSED: teleport_water (the water itself, and no pier or bridge there for 'upper'), teleport_no_ground (no walkable
   surface in the cell: off the map, or ground nobody can stand on), out_of_range (outside bounds()).
 
+HEIGHTS (the owner's PC tests, 28 Dec 2026)
+  A height far above the ground isn't kept. The upper marker at x -1404, y 1084 (z 23.1, a roof 19 m over a street at
+  2.5 m) started him on that street; a start at x 161, y 1509, z 161.5 over the bay started him on the small island at
+  x 110, y 1575, the nearest walkable ground; the road deck above (PS5) fits too. So the game seems to look for the
+  nearest walkable ground at street level. The upper choice stays for a pier or a bridge over water, and the page warns.
+
+OLD SAVES (read from the game's script; 26 Dec 2026)
+  After a load the spawn script compares the real-world clock with RealWorldTimeStamp (next to LastSavePosition, when
+  the game last saved). More than 21 days apart, or a stamp in the future, and it drops the saved position and starts
+  the player at the first home the character owns. So a teleport on an old save could do nothing at all. place() sets
+  the stamp of a save older than STALE to a day ago (not to now: a console clock a little behind ours would see a stamp
+  in the future). In two stages of the story the same script also goes home from any position outside Key Lento, or
+  outside Port Gellhorn; nothing here changes that. Owner's PC test the same day, saves with a stamp of 3 Dec: a
+  street spot (SARC0010) started him in his apartment, as this rule says, but four saves with a start on the airport
+  runway did start there, which it does not explain. 28 Dec 2026: the same street spot with the renewed stamp started
+  him on that street.
+
 REFUSED (FeatureError, nothing written): the three above; teleport_below_ground (a custom z more than BELOW_M under
   the lowest walkable surface); teleport_no_player (PlayerPed is zeroed: no character and position 0,0,0, as in 2 of
   the saves); teleport_character (PlayerPed's model isn't Lucia or Jason, or isn't LastPlayerCharacter); bad_request
@@ -78,6 +96,7 @@ import json
 import math
 import struct
 import sys
+import time
 from pathlib import Path
 
 import featurelib as fl
@@ -89,6 +108,9 @@ PED, SPAWN = 0xe528fe31, 0xec2a7ce9
 SCRIPT = '$0x24d043f2'
 K_MODEL, K_POS = '$0x4e97df33', '$0x0c928991'
 K_SPAWN_DATA, K_LAST_POS, K_LAST_CHAR = '$0xdee94c27', '$0x2118c848', '$0x72f469e2'
+K_STAMP = '$0xebeb1c7f'                        # RealWorldTimeStamp, seconds since 1970
+DAY = 86400
+STALE = 7 * DAY                # see OLD SAVES
 AXES = ('$x', '$y', '$z')
 CHARACTERS = {fl.joaat('player_lucia'): 'lucia', fl.joaat('player_jason'): 'jason'}
 GRID_FILE = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parent.parent) / 'ui' / 'map' / 'ground.bin.gz'
@@ -317,16 +339,34 @@ def apply(b, choice):
     """choice: {'marker': {'x', 'y'[, 'upper']}} (a point on the map, its height from ground()), {'spot': id} (one of
     teleportdata.SPOTS) or {'custom': {'x', 'y', 'z'}} -> (new bytes, log). See WHAT IT CHANGES and REFUSED above.
     A second run finds both positions there already and changes nothing."""
-    target, label = _target(choice)
+    return place(b, *_target(choice))
+
+
+def _fresh_stamp(spawn):
+    """The time to write into an old save so that the game keeps the position (see OLD SAVES), or None."""
+    try:
+        was = int(je.get(spawn, _spawn_path() + [K_STAMP]))
+    except (je.PathError, ValueError):
+        return None                                # a save without it: nothing to renew
+    now = int(time.time())
+    return now - DAY if 0 < was < now - STALE else None
+
+
+def place(b, target, label):
+    """Both positions set to target (x, y, z), as apply does, with no look at the ground: for a caller that brings its
+    own floor (the Map builder's decks, placed.py)."""
     s = fl.Save(b)
     st = _state(s)
     toks = tuple(je.fmt_float(v + 0.0) for v in target)
-    if st['tokens'] == (toks, toks):
+    stamp, there = _fresh_stamp(s.text(SPAWN)), st['tokens'] == (toks, toks)
+    if there and stamp is None:
         return b, []
     for h, path in ((PED, _ped_path() + [K_POS]), (SPAWN, _spawn_path() + [K_LAST_POS])):
         t = s.text(h)
         for a, tok in zip(AXES, toks):
             t = je.put(t, path + [a], tok)
+        if h == SPAWN and stamp is not None:
+            t = je.put(t, _spawn_path() + [K_STAMP], b'%d' % stamp)
         s.set_text(h, t)
     out = s.build()
     after = _state(fl.Save(out))                   # read back: both copies at the spot, the character as it was
@@ -335,6 +375,8 @@ def apply(b, choice):
         raise fl.FeatureError('verify_failed')
     p = json.loads(fl.Save(out).text(PED))[fl.CODE][fl.key(PED)][K_POS]
     if (p['$x'], p['$y'], p['$z']) != want:
+        raise fl.FeatureError('verify_failed')
+    if stamp is not None and _fresh_stamp(fl.Save(out).text(SPAWN)) is not None:
         raise fl.FeatureError('verify_failed')
     fmt = lambda v: '%.1f, %.1f, %.1f' % v
     return out, [{'what': 'world', 'label': 'Load-in position', 'from': fmt(st['spawn']), 'to': '%s (%s)' % (label, fmt(want))}]

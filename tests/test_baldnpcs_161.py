@@ -181,7 +181,8 @@ class Page(unittest.TestCase):
     def test_search_wiring(self):
         """NPC swap's and Character looks' searches and the Wardrobe sheet's search read 'aka' too."""
         self.assertIn("const clAka = p => (typeof p?.aka === 'string' && p.aka) || '';", APP)
-        self.assertEqual(APP.count("clFold(`${p.name} ${clAka(p)} ${p.model || ''}`).includes(w)"), 2)
+        self.assertEqual(APP.count("clFold(`${p.name} ${clAka(p)} ${p.model || ''}`).includes(w)"), 1)     # clWordHit (1.70.0)
+        self.assertEqual(APP.count('words.every(w => clWordHit(p, w))'), 2)                                # both searches
         self.assertIn('aka: clAka(p), model: p.model', APP)
         self.assertIn("fold(`${p.name} ${p.aka || ''} ${p.model || ''}`).includes(x)", INDEX)
 

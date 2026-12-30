@@ -156,6 +156,16 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   h = stEditor(s, {}); assert.match(h, /data-act="st-chpick" data-slot="doors" data-p="0000000d" >/);
   stAct({dataset: {act: 'st-undo'}});
   assert.deepEqual(draft.mm, {});
+  // 1.70.0: a list of add-ons (rim lights) offers None, which takes the saved part out again; the doors list doesn't
+  assert.doesNotMatch(h, /data-act="st-chpick" data-slot="doors" data-p=""/);
+  SD.d.cars.aabbccdd.o.lights_rims = ['000000e1']; const kept = [...car.v.mods.words]; car.v.mods.words.push('000000e1');
+  ST.slot = 'lights_rims'; h = stEditor(s, {});
+  assert.match(h, /aria-selected="false" data-act="st-chpick" data-slot="lights_rims" data-p="" >[\\s\\S]*?None/);
+  stAct({dataset: {act: 'st-chpick', slot: 'lights_rims', p: ''}, querySelector: () => ({textContent: 'None'})});
+  assert.deepEqual(draft.mm['00000001']['ch:lights_rims'], {clean: true, x: true, from: '', ch: 'lights_rims', put: [], drop: ['000000e1']});
+  h = stEditor(s, {}); assert.match(h, /aria-selected="true" data-act="st-chpick" data-slot="lights_rims" data-p="" >/);
+  stAct({dataset: {act: 'st-undo'}}); assert.deepEqual(draft.mm, {});
+  car.v.mods.words = kept; delete SD.d.cars.aabbccdd.o.lights_rims; ST.slot = 'doors'; h = stEditor(s, {});
   EXP = false;
   assert.match(h, /title="Also on: Comet"/);
   // the sizing list (Mod shop slot) is number-sorted
@@ -258,7 +268,7 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   assert.deepEqual(stPreRead(code.slice(0, -3)), {err: 'bad'});
   INPUTS.code = vehicle; stAct({dataset: {act: 'st-pre-import'}});
   assert.equal(ST.preErr, 'vehicle'); assert.equal(stPreAll().length, 1);
-  h = stEditor(s, {}); assert.match(h, /role="alert">That is a vehicle code. Preset codes start with SGP./);
+  h = stEditor(s, {}); assert.match(h, /role="alert">That is the code of a whole car. Paste it in the Garage tab, under Import a shared car./);
   INPUTS.code = code; stAct({dataset: {act: 'st-pre-import'}});
   assert.equal(ST.preErr, ''); assert.equal(stPreAll().length, 2); assert.equal(stPreAll()[0].shared, true);
   // applied to the Elegy: its bumper list has the part, it has no mirror finish (left out); one Undo step

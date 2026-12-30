@@ -49,6 +49,8 @@ console.log(JSON.stringify({
   lookOnly: run([{...look, sliders: 0}]),
   slidersOnly: run([{feature: 'charlooks', character: 'lucia', label: 'Body sliders (Lucia)', look: 'sliders', sliders: 3}]),
   restore: run([{feature: 'charlooks', character: 'lucia', label: 'Own look put back (Lucia)', look: 'restore', parts: [], sliders: 0}]),
+  older: run([{feature: 'charlooks', character: 'jason', label: 'Body sliders (Jason)', look: 'sliders'},
+              {feature: 'charlooks', character: 'jason', label: 'Custom hash (Jason)', look: 'custom'}]),
   bank: run([{kind: 'bank', label: 'Bank account', from: 10, to: 20}]),
 }));
 """
@@ -95,11 +97,19 @@ class WhatsBeingSent(unittest.TestCase):
         self.assertEqual(h.count('body slider'), 1)
         self.assertIn('<span><span data-private="titles" data-no-i18n>Island Dreams</span><span data-private-mask="titles" data-no-i18n>•••</span>: Lucia: 3 body sliders</span><span>Experimental, tested on PS5 by players</span>', h)
 
+    def test_edits_saved_by_an_older_version_claim_no_zero(self):
+        # 1.70.0 (Discord, junebay_82): 5 sliders and a custom hash, saved before 1.69 and sent after the update, read
+        # "0 body sliders" and "0 custom hashes", as if they had been left out
+        h = self.r['older']
+        self.assertIn('<span><span data-private="titles" data-no-i18n>Island Dreams</span><span data-private-mask="titles" data-no-i18n>•••</span>: Jason: Body sliders</span>', h)
+        self.assertIn('<span><span data-private="titles" data-no-i18n>Island Dreams</span><span data-private-mask="titles" data-no-i18n>•••</span>: Jason: Custom hash</span>', h)
+        self.assertNotIn(': 0 ', h)
+
     def test_other_changes_as_before(self):
         self.assertIn('<li><span><span data-private="titles" data-no-i18n>Island Dreams</span><span data-private-mask="titles" data-no-i18n>•••</span>: Bank account</span><span>10 to 20</span></li>', self.r['bank'])
 
     def test_the_status_is_still_said_in_two_places(self):
-        self.assertEqual(APP.count('T(CL_SL_STATUS)'), 4)            # the Review list and What's being sent, for a slider pick and for a Reset to default (resetsliders-164)
+        self.assertEqual(APP.count('T(CL_SL_STATUS)'), 5)            # the Review list and What's being sent, for a slider pick and for a Reset to default (resetsliders-164), and one without a count
         self.assertIn('[cl, clSentSliders(c)].filter(Boolean)', APP)
 
 
@@ -116,7 +126,7 @@ class KentonNote(unittest.TestCase):
         self.assertNotIn(KENTON_OLD, APP)
 
     def test_every_language(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for code, d in LANGS.items():
             self.assertNotIn(KENTON_OLD, d, code)
             v = d.get(KENTON_NOTE)

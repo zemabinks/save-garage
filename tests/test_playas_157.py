@@ -187,6 +187,13 @@ class Page(unittest.TestCase):
         self.assertIn('const cl = clSent(c);', APP)
         self.assertIn('data-act="pa-open">Play as another character</button>', APP)   # the Experimental options list
         self.assertIn("['play-as', 'How do I play as Mandy, Vicki or another character?',", APP)
+        # 1.70.0 (toshibro): outfits saved before the look bring a broken face back
+        for t in ('Want other clothes? Save them as a new outfit in the game while the new look is on.',
+                  'A player reports that outfits saved before the look, and the game’s ready-made ones, bring a broken '
+                  'Lucia face back until you change again. Outfits saved with the look on work.'):
+            self.assertIn("'%s'" % t, APP)
+            for f in sorted((ROOT / 'ui' / 'i18n').glob('*.json')):
+                self.assertTrue(json.loads(f.read_text(encoding='utf-8')).get(t), (f.stem, t))
 
     def test_find_words(self):
         """Find a feature finds the sheet under the words players use."""

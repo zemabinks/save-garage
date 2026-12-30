@@ -81,14 +81,16 @@ _CURATED = {
 # ONLY this module reads, so charlooks presets and the playaswrite round-trip are untouched.
 import npcweardata as _nwd
 import npcwearcache as _nwc
+import policeweardata as _pwd
 NW_CACHE = {k: v.encode() for k, v in _nwc.cache().items()}   # bytes, like charlooks GEN_CACHE, so _place_cache can read them
-PIECES = {**{h: {'who': d['who'], 'label': d['label']} for h, d in _nwd.WEAR_PIECES.items()}, **_CURATED}
+# 1.70.0: the Police section's own finds (policeweardata.py); their drawing data is in charlooks.CUSTOM_CACHE already
+PIECES = {**_pwd.PIECES, **{h: {'who': d['who'], 'label': d['label']} for h, d in _nwd.WEAR_PIECES.items()}, **_CURATED}
 
 
 def _entry(k):
     """The render-cache entry text for an offered piece: the curated set from charlooks' shared cache, the expansion from
-    npcwearcache. None when the piece has no built entry."""
-    return L.ALL_CACHE.get(k) or NW_CACHE.get(k)
+    npcwearcache, the Police section's from CUSTOM_CACHE. None when the piece has no built entry."""
+    return L.ALL_CACHE.get(k) or NW_CACHE.get(k) or (L.CUSTOM_CACHE.get(k) if k in _pwd.PIECES else None)
 
 
 # every offered piece must have a buildable render-cache entry (curated ones in charlooks' cache, the rest in NW_CACHE)

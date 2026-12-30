@@ -226,6 +226,12 @@ bus.emit('look:wear', {look: {who: 'lucia', outfit: {who: 'lucia', slot: null, l
 out.look = {ids: ids(), allow: store.outfit().allowUnwritten, untested: store.outfit().allowUntested, slot: store.outfit().slot};
 bus.emit('viewer:pick', {id: KIT}); out.picked = [store.get().selected, ev.select.at(-1)];
 out.checks = calls.filter(c => c === '/api/outfit-editor/check').length;
+// 1.70.0: the save itself wears a piece only an NPC has, and nothing is changed
+b.apply({type: 'clear'}); b.apply({type: 'allow', on: false}); b.apply({type: 'wear', id: KIT}); store.set({selected: null});
+store.set({saved: {...store.get().saved, lucia: {slot: null, pieces: [{id: KIT, state: null}]}}}); await b.check();
+out.kept = {same: b.asSaved('lucia'), says: html.includes('In your save'), red: html.includes('wdx-is-refused'), status: b.status(KIT), blocks: b.blockers('lucia').length > 0};
+b.apply({type: 'wear', id: T}); await b.check();
+out.keptNot = {same: b.asSaved('lucia'), red: html.includes('wdx-is-refused')};
 b.dispose();
 console.log(JSON.stringify(out));''')
 
@@ -241,6 +247,11 @@ console.log(JSON.stringify(out));''')
         self.assertEqual(k['words'], {'000000b1': 'refused'})
         self.assertTrue(self.out['wrong'], '#263: the switch turned on covers nothing and says which one is needed')
         self.assertEqual(self.out['allowed'], 'experimental')
+
+    def test_what_the_save_wears_already_is_not_red(self):
+        # 1.70.0: the clothes that came with another character's look; a slot still refuses them (blockers)
+        self.assertEqual(self.out['kept'], {'same': True, 'says': True, 'red': False, 'status': 'refused', 'blocks': True})
+        self.assertEqual(self.out['keptNot'], {'same': False, 'red': True})
 
     def test_untested_piece_offers_the_untested_switch(self):
         u = self.out['ut']
@@ -286,7 +297,7 @@ class Words(unittest.TestCase):
         return {s for s in out if s and not code.search(s) and not s.startswith(('Arrow', 'Save Garage - Copyright'))}
 
     def test_every_word_has_all_languages(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         words = self.strings()
         self.assertGreater(len(words), 60)
         for s in sorted(words):

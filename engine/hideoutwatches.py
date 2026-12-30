@@ -25,9 +25,19 @@ game-written save where it isn't taken, the garment is missing:
   Casa Guardia (Crowex)             -> Lucia  garment_s01_watchcrowex_fr1_000_001   (4 playthroughs)
   Saber Shipping Facility (B & G)   -> Jason  garment_s01_watchblancgiroux_mr1_000_003 (4 playthroughs)
   Leonida Carrier Warehouse (Crowex)-> Lucia  garment_s01_watchcrowex_fr1_002_003   (4 playthroughs)
-  Kamar Devon Community Center gives a Novak watch: no Novak garment exists, so there is nothing to remove.
-  Watson Bay Safehouse (Blanc & Giroux, label 415c4713) has never been taken in a save checked, so its garment is
-  unknown. For it (and any other hideout watch not in the table) the page lists every watch of that brand the
+  1.70.0 (#604, and players stuck on Kamar Devon Community Center since 1.60): the last three, so all eight are mapped.
+  Before, nothing offered Kamar Devon at all: Novak watches were thought not to exist as garments, but the catalogue had
+  them without the watch tag, so the bulk adds gave Jason the very watch this hideout hands out.
+  Kamar Devon Community Center (Novak) -> Jason 6f88a32d, garment_s01_watchnovak_mr1_000_003, Novak Laurent Argonaut
+                                          (Platinum & Sapphire): held in all 25 distinct saves with the slot taken
+                                          (9 playthroughs) and in none of the 61 without any edit and the slot not taken
+  Southside Trap House (B & G)         -> Jason 617aea39, garment_s01_watchblancgiroux_mr1_000_002
+  Watson Bay Safehouse (B & G)         -> Jason 9287928c, garment_s01_watchblancgiroux_mr1_002_002
+     Both are only ever held together in the saves with both slots taken, so the order tells them apart: the wardrobe
+     keeps its rows in the order they came, and the collectible keys (blancgiroux010 the trap house, 012 Watson Bay) carry
+     the time. Three playthroughs, in the orders Watson-Novak-Trap, Novak-Saber-Trap-Watson and Trap-Novak-Saber-Watson:
+     the rows follow the same order each time.
+  For any hideout watch not in the table the page lists every watch of that brand the
   character holds, but only for a character who owns the brand's whole set or one of its watches only ever seen in
   edited saves (the sign of a bulk add: no game-written save holds either) and never one in KEEP, as an explicit choice: each watch unticked, and only the ones the
   player ticks go (choice 'watches'). 'all' and 'locations' never remove them.
@@ -98,7 +108,15 @@ LOCATION_GARMENT = {
     'compoundguardiabrothersstagingpoint': ('lucia', 'garment_s01_watchcrowex_fr1_000_001'),
     'compoundguardiabrothersdistributioncenter': ('jason', 'garment_s01_watchblancgiroux_mr1_000_003'),
     'compoundcriminalweaponsexport': ('lucia', 'garment_s01_watchcrowex_fr1_002_003'),
+    'compoundpttyabandonedcommunitycenter': ('jason', 'garment_s01_watchnovak_mr1_000_003'),      # 1.70.0, #604
+    'compoundpttyhouselockup': ('jason', 'garment_s01_watchblancgiroux_mr1_000_002'),
+    'compoundlapolillanegrasafehouse': ('jason', 'garment_s01_watchblancgiroux_mr1_002_002'),
 }
+# the nine Novak watches (tag 'watch' from tools/gen_storyitems.py); the catalogue knows them by hash only, and four of
+# their names are worked out (joaat)
+NOVAK = {0x4314ca46: 'garment_s01_watchnovak_mr1_000_001', 0xc1bec798: 'garment_s01_watchnovak_mr1_000_002',
+         0x6f88a32d: 'garment_s01_watchnovak_mr1_000_003', 0x2d4cf867: 'garment_s01_watchnovak_fr1_000_001',
+         0x1faa9401: None, 0x2dabd563: None, 0x3c90732c: None, 0xb0319c82: None, 0xe04d3aa7: None}
 STORY_WATCHES = (('jason', 'garment_s01_watchcrowex_mr1_002_001'),)           # the Halifax mission's watch
 COLLECTIBLE_GARMENT = {'blancgiroux005': ('lucia', 'garment_s01_watchblancgiroux_fr1_000_001'),
                        'blancgiroux003': ('jason', 'garment_s01_watchblancgiroux_mr1_001_001')}
@@ -107,14 +125,19 @@ WHO_CODE = {'lucia': 'L', 'jason': 'J'}
 
 def _watches(who, brand=None):
     """The catalogue's luxury watch garments of one character (tag 'watch'), of one brand or all: {hash: name}."""
-    return {h: e['n'] for h, e in items.ITEMS.items() if 'watch' in e.get('tg', []) and e.get('c') == WHO_CODE[who]
-            and (brand is None or e['n'].startswith('garment_s01_watch' + brand + '_'))}
+    return {h: _name(h) for h, e in items.ITEMS.items() if 'watch' in e.get('tg', []) and e.get('c') == WHO_CODE[who]
+            and (brand is None or (h in NOVAK if brand == 'novak' else _name(h).startswith('garment_s01_watch' + brand + '_')))}
+
+
+def _name(h):
+    """A watch garment's name: the catalogue's, the one worked out for a Novak, else its hash."""
+    return items.ITEMS[h].get('n') or NOVAK.get(h) or '%08x' % h
 
 
 def brand_owned(owned, brand):
     """Whether both characters own every watch garment of this brand a game-written save has shown (tag 'game'), so
     whichever one an unmapped hideout gives, the character picking it up has it already (1.52.1, UNMAPPED HIDEOUTS).
-    False for a brand without garments (Novak)."""
+    False for a brand one of them has no game-written watch of (Novak: Lucia)."""
     for who in ('lucia', 'jason'):
         game = {h for h in _watches(who, brand) if 'game' in items.ITEMS[h].get('tg', [])}
         if not game or not game <= owned.get(who, set()):
@@ -179,9 +202,7 @@ def read(b):
     out = []
     for loc, sl, brand in stuck:
         targets, basis = set(), 'known'
-        if brand == 'novak':
-            basis = 'no_garment'
-        elif loc['owner'] in LOCATION_GARMENT:
+        if loc['owner'] in LOCATION_GARMENT:
             w, n = LOCATION_GARMENT[loc['owner']]
             if J(n) in owned[w]:
                 targets.add((w, J(n)))
@@ -195,9 +216,8 @@ def read(b):
                 if whole and (set(whole) <= owned[w] or any('edited' in items.ITEMS[h]['tg'] for h in mine)):
                     targets |= {(w, h) for h in mine}
         targets -= keep
-        is_worn = sorted(items.ITEMS[h]['n'] for w, h in targets if h in worn[w])
-        why = ('no_garment' if basis == 'no_garment' else 'worn' if is_worn
-               else 'not_owned' if not targets else None)
+        is_worn = sorted(_name(h) for w, h in targets if h in worn[w])
+        why = 'worn' if is_worn else 'not_owned' if not targets else None
         exp = LOCATION_GARMENT.get(loc['owner'])
         out.append({'owner': loc['owner'], 'label': loc['label'], 'gang': loc['gang'], 'item': sl['item'], 'brand': brand,
                     'slot': sl['slot'], 'basis': basis, 'canRepair': why is None, 'why': why, 'worn': is_worn,
@@ -208,10 +228,10 @@ def read(b):
                                  'owned': J(exp[1]) in owned.get(exp[0], ())} if exp else None,
                     'keyFound': keys.get(loc['owner']),
                     'othersLeft': [x['item'] for x in loc['items'] if x['item'] and not x['taken'] and x['item'] not in BRANDS],
-                    'garments': [{'who': w, 'name': items.ITEMS[h]['n'], 'id': '%08x' % h, 'label': (garmentnames.parts(h) or [None])[0]}
-                                 for w, h in sorted(targets, key=lambda x: (x[0] != 'lucia', items.ITEMS[x[1]]['n']))]})
+                    'garments': [{'who': w, 'name': _name(h), 'id': '%08x' % h, 'label': (garmentnames.parts(h) or [None])[0]}
+                                 for w, h in sorted(targets, key=lambda x: (x[0] != 'lucia', _name(x[1])))]})
     return {'feature': FEATURE, 'locations': out, 'risk': 'experimental', 'offered': any(x['canRepair'] for x in out),
-            'keep': [{'who': w, 'name': items.ITEMS[h]['n']} for w, h in sorted(keep) if h in owned.get(w, ())]}
+            'keep': [{'who': w, 'name': _name(h)} for w, h in sorted(keep) if h in owned.get(w, ())]}
 
 
 def gangs_owners():
@@ -275,7 +295,7 @@ def apply(b, choice=None):
         return b, []
     s.set_text(money.SEC_INV, t2)
     log = [{'what': 'completion', 'label': 'Hideout watches removed (%s)' % items.NAME[w], 'from': '', 'to': len(hs),
-            'character': w, 'items': sorted(items.ITEMS[h]['n'] for h in hs),
+            'character': w, 'items': sorted(_name(h) for h in hs),
             'hideouts': [offered[o]['label'] for o in picks]}
            for w, hs in removed.items()]
     return s.build(), log

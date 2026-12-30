@@ -37,6 +37,20 @@ class Steps(unittest.TestCase):
         self.assertIn("helpLink('connect', 'not-listed'", pair)
         self.assertIn('IS_WIN', pair)               # Private network, on Windows only
 
+    def test_170_listed_twice(self):
+        """Data Transfer can list Save Garage with a PS5 icon and a PS4 icon; about 15 players asked which one to pick."""
+        self.assertIn("st3Trap(LISTED_TWICE)", between('function viewPair()', '\n  }\n'))
+        self.assertIn("st3Trap(LISTED_TWICE)", between('function viewSend()', 'const stallSlot'))
+        self.assertIn("{help: ['connect', 'listed-twice']}", JS)
+        texts = ['Listed twice? Pick the one with the PS5 icon, not the PS4 icon.', 'Save Garage is in the PS5’s list twice',
+                 'Pick the one with the PS5 icon, usually the top one. Some PS5s list the same computer a second time with a '
+                 'flatter PS4 icon. Leave that one alone.']
+        self.assertEqual(len(LANGS), 16)
+        for t in texts:
+            self.assertIn(t, JS)
+            for f in LANGS:
+                self.assertTrue(json.loads(f.read_text('utf-8')).get(t), (f.stem, t))
+
     def test_send_done_and_time(self):
         send = between('function viewSend()', 'const stallSlot')
         self.assertIn('st3-success', send)
@@ -62,7 +76,7 @@ class Steps(unittest.TestCase):
         self.assertIn('/* the end of the st3 block */', CSS)
 
     def test_every_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for text in TEXTS:
             self.assertNotIn('—', text)
             for f in LANGS:

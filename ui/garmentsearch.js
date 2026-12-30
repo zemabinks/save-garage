@@ -26,6 +26,7 @@
   const SAME = [['trouser', 'pant', 'slack', 'jean'], ['sneaker', 'trainer'], ['sweater', 'jumper', 'pullover'], ['grey', 'gray'],
     ['colour', 'color'], ['glass', 'spec', 'shade', 'sunglass'], ['tee', 'tshirt', 't shirt'], ['hoodie', 'hoody', 'hooded'],
     ['vest', 'gilet', 'waistcoat'], ['jewellery', 'jewelry'], ['armour', 'armor'], ['beanie', 'toque'], ['purse', 'handbag'],
+    ['swat', 'stf'],                                     // 1.70.0 (upfundsss, Discord: the STF vest the players talk about)
     ['underwear', 'undie', 'brief', 'boxer', 'knicker'], ['swimsuit', 'swimwear', 'bikini'], ['legging', 'tight'],
     ['smile', 'smiley', 'smiling', 'grin'], ['pink', 'rose', 'magenta', 'fuchsia'], ['covid', 'surgical'],
     ['furry', 'mascot'], ['goggle', 'goggles'], ['balaclava', 'skimask'], ['respirator', 'gasmask'], ['nude', 'naked'],
@@ -36,7 +37,7 @@
   // phrases a name may say another way: a garment whose texts hold one of them has the others' words too
   const PHRASES = [['ski mask', 'balaclava', 'skimask'], ['gas mask', 'respirator', 'gasmask'], ['flip flop', 'flipflop'],
     ['covid mask', 'face mask', 'surgical mask'], ['tank top', 'tanktop', 'tank'], ['t shirt', 'tshirt'],
-    ['hoodie', 'hooded sweatshirt', 'hooded top']];
+    ['hoodie', 'hooded sweatshirt', 'hooded top'], ['body armor', 'body armour', 'bulletproof vest', 'plate carrier']];
   const STOP = new Set(['a', 'an', 'the', 'with', 'and', 'of', 'for', 'in', 'on', 'to', 'my', 'outfit', 'outfits', 'some', 'that', 'this']);
 
   // lower case, no accents, letters and digits only (others become spaces), one space between words. Every combining

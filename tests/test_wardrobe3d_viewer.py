@@ -517,6 +517,31 @@ console.log(JSON.stringify(out));''' % url('viewer.js'))
         self.assertIn("'item:preview-end'", src)
         self.assertIn('handoff', src, 'a previewed piece put on hands the preview over, no frame of the old piece')
 
+    @unittest.skipUnless(NODE, 'node not installed')
+    def test_hd_piece_lands_with_or_without_a_paint_function(self):
+        """1.70.0: with HD textures on every piece vanished. Its HD copy was only put on inside ctx.paint?.(...), which
+        does nothing when the page has no paint function, and the normal one was taken off after it."""
+        src = (WD / 'viewer.js').read_text('utf-8')
+        fn = src[src.index('  async function hdOne('):src.index('  // an HD+ scalp over the hair shown')]
+        out = node(r"""
+          const run = async paint => {
+            const vs = new Map([['aa', {root: 'web'}]]), painted = [];
+            const view = {slots: vs, putSlot: (k, o) => { vs.set(k, {root: o}); return o; }, removeSlot: k => vs.delete(k),
+              renameSlot: (a, b) => { const x = vs.get(a); if (!x) return false; vs.delete(a); vs.set(b, x); return true; }, setHidden() {}};
+            const s = {id: 'aa', key: 'k-web', tier: 'web', uniforms: {}, item: {m3d: {}}}, slots = new Map([['aa', s]]);
+            const M = {THREE: {}, L: {pieceUniforms: () => ({sgFade: {value: 1}})}, S: {}}, base = {}, lit = null, ACCENT = null, C = {};
+            const template = async () => ({key: 'k-hd'}), instance = () => 'hd', abortErr = () => new Error('aborted');
+            const setRim = () => {}, afterChange = () => {}, unpin = () => {}, crossFade = async () => {}, putBaseHair = null, addScalp = null;
+            const ctx = paint ? {paint: (id, o) => painted.push([id, o])} : {};
+            """ + fn + r"""
+            await hdOne({piece: true, id: 'aa', src: {}, tier: 'hdp'}, {aborted: false});
+            return [[...vs].map(([k, x]) => [k, x.root]), s.tier, painted];
+          };
+          console.log(JSON.stringify([await run(false), await run(true)]));
+        """)
+        self.assertEqual(out[0], [[['aa', 'hd']], 'hdp', []], 'the HD copy takes the place of the normal one')
+        self.assertEqual(out[1], [[['aa', 'hd']], 'hdp', [['aa', 'hd']]], 'and gets its own colours where there are some')
+
     def test_module_has_quick_mode_and_prefetch(self):
         out = node('''
 const V = await import(%s), B = await import(%s), S = await import(%s);
@@ -540,14 +565,17 @@ class Words(unittest.TestCase):
         delta = ROOT.parent / 'dev_scratch' / 'i18n' / 'delta_158_wdx_a.py'
         js = (WD / 'viewer.js').read_text('utf-8')
         langs = {f.stem: json.loads(f.read_text('utf-8')) for f in sorted((UI / 'i18n').glob('*.json'))}
-        self.assertEqual(len(langs), 15)
+        self.assertEqual(len(langs), 16)
         words = ['Upper body', 'Three-quarter', 'HD {0} of {1}', 'High detail: {0} of {1} pieces loaded',
                  '3D view. Drag or use the arrow keys to turn, plus and minus to zoom, 1 to 7 for camera presets, R to reset.',
                  'The 3D view ran out of memory, so it’s on Simple quality now.',
                  # used as they are in the page already
                  'Full body', 'Face', 'Hands', 'Feet', 'Back', 'Turn left', 'Turn right', 'Zoom in', 'Zoom out', 'Turntable',
                  'Reset view', 'Preview', 'Show in 3D', '3D view controls', 'Loading the 3D model…',
-                 'This browser can’t show 3D models (WebGL is off or not supported).', 'The 3D viewer couldn’t start in this browser.',
+                 'This browser can’t show 3D models (WebGL is off or not supported). '
+                 'If it worked before, close Save Garage completely and start it again. '      # awaitingdemise
+                 'If that doesn’t help, update the driver of your graphics card.',
+                 'The 3D viewer couldn’t start in this browser.',
                  'Couldn’t get the model. Check your internet connection and try again.',
                  'The 3D view ran out of memory. Close other programs or browser tabs, then load it again.']
         for w in words:

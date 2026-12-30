@@ -583,7 +583,11 @@ RACE_MEDAL_INT = {0x5f1c728d: 0xe833ba3a, 0x9caae678: 0xe12a0d32, 'gellhornracew
                   # 0x2f4e0ec7, Boone 0x751cc590: 0x289f2ec7, Ambrosia 0x83bc934e: 0xead62c4b: in saves here that the
                   # game wrote, the best time or score equals the stats' and the medal is one below highestmedal), but
                   # nobody has written one and looked in the game yet, so they are left as they are.
-                  'hamletbackyardbmx': 0x882791b3, 0x5d16f293: 0x472b6791}
+                  'hamletbackyardbmx': 0x882791b3, 0x5d16f293: 0x472b6791,
+                  # GitHub #779 (24 Dec 2026): Mount Kalaga and Boone, both set from silver to gold on an Xbox save. A
+                  # player saw both at gold on the map, and the game kept them through its own saves. Ambrosia is still
+                  # untested, so it stays out.
+                  'mountkalagadownhillmtb': 0x2f4e0ec7, 0x751cc590: 0x289f2ec7}
 MEDAL_INT_GOLD = 3
 
 RANGE_TIERS = ('beginner', 'intermediate', 'advanced', 'master')
@@ -632,8 +636,10 @@ UNLOCKS = tuple([('unlock_arcade_%s_unlocked' % x, 'videogames') for x in ARCADE
 UNLOCK_NAME = {fl.h(n): n for n, _ in UNLOCKS}
 # GitHub #278 (1.69.0, Ischke): the race challenges' reward, the red LED headlights, is an entry of the same lists whose
 # name isn't known. Every save here has it locked, golds or not, so the gold edit alone never gave it. state | 2 unlocked
-# them on an Xbox and the game kept the bit through its own saves. Raised only with the race challenges' 'full' write
-# (all at gold), never by the extra 'unlocks'.
+# them on an Xbox and the game kept the bit through its own saves. Raised with the race challenges' line, never by the
+# extra 'unlocks'. 1.69.0 raised it at 'full' only, but the page's Complete sends 'counter', so a save completed that way
+# read Done and never got the headlights (stonerscootfinale_64720, Discord, 25 Dec 2026); since 1.70.0 either level
+# raises it, and reapply.py offers Apply again on such a save.
 RED_HEADLIGHTS = 0xcbb3299d
 REWARD_NAME = {RED_HEADLIGHTS: 'red_led_headlights'}
 
@@ -1088,18 +1094,18 @@ def _race_content(t, pools, strict):
     return t, added, missing
 
 
-def _vc_best(t):
+def _vc_best(t, best=VC_BEST):
     """ScriptContentPersistent text with the VC races' best-finish ints raised to first, and the missing ones added."""
     arr = fl.walk(t, fl.key(0x24d043f2), fl.key(SCRIPT_PERSISTENT), fl.key(0x45a134ec), fl.key(0x0924889d))[0]
     found, lower = set(), []
     for x, _ in fl.elements(t, arr):
         key = int(json.loads(t[slice(*fl.member(t, x, fl.key(0x6098a50e)))])['$data'], 16)
-        if key in VC_BEST:
+        if key in best:
             found.add(key)
             vs, ve = fl.member(t, x, fl.key(0xf4e53011))
             if int(t[vs:ve]) & fl.M32 in (FINISHED, SECOND, THIRD):
                 lower.append((vs, ve))
-    new = [b'{"$0x6098a50e":{"$data":"0x%08x"},"$0xf4e53011":%d}' % (k, FIRST) for k in VC_BEST if k not in found]
+    new = [b'{"$0x6098a50e":{"$data":"0x%08x"},"$0xf4e53011":%d}' % (k, FIRST) for k in best if k not in found]
     if new:
         t = _append(t, arr, new)
     for vs, ve in reversed(lower):
@@ -1133,17 +1139,17 @@ def _expect_pools(t, added):
     return doc
 
 
-def _expect_best(t):
+def _expect_best(t, best=VC_BEST):
     doc = json.loads(t)
     rows = doc['$0x24d043f2'][fl.key(SCRIPT_PERSISTENT)]['$0x45a134ec']['$0x0924889d']
     seen = set()
     for r in rows:
         k = int(r['$0x6098a50e']['$data'], 16)
-        if k in VC_BEST:
+        if k in best:
             seen.add(k)
             if r['$0xf4e53011'] & fl.M32 in (FINISHED, SECOND, THIRD):
                 r['$0xf4e53011'] = FIRST
-    rows += [{'$0x6098a50e': {'$data': '0x%08x' % k}, '$0xf4e53011': FIRST} for k in VC_BEST if k not in seen]
+    rows += [{'$0x6098a50e': {'$data': '0x%08x' % k}, '$0xf4e53011': FIRST} for k in best if k not in seen]
     return doc
 
 
@@ -1428,7 +1434,7 @@ WRITERS = {'videogames': _apply_videogames, 'races': _apply_races, 'racechalleng
 
 
 # ---------------------------------------------------------------------------------------------- extras
-def _raise_unlocks(b, ids):
+def _raise_unlocks(b, ids, names=None):
     """(new bytes, log): each of ids (unlock ids) the lists hold gets state | UNLOCKED where that bit is clear, as the
     game marks an activity it unlocks or a fee paid (THE UNLOCK LISTS). Only those state tokens change; checked as
     weaponunlocks.apply checks its edit (challenges._verify, then read back). Raises FeatureError('unlock_layout')."""
@@ -1461,7 +1467,7 @@ def _raise_unlocks(b, ids):
     found2, _ = weaponunlocks._lists(fl.Save(out))
     if any(found2[u][2] != old | UNLOCKED for u, (_, _, old) in todo.items()):
         raise fl.FeatureError('verify_failed')
-    names = {**UNLOCK_NAME, **REWARD_NAME}
+    names = {**UNLOCK_NAME, **REWARD_NAME, **(names or {})}
     return out, [{'what': 'unlocks', 'label': 'Activity menus unlocked', 'from': '', 'to': len(todo),
                   'ids': {fl.hexid(u): names[u] for u in todo},
                   'states': {fl.hexid(u): [old, old | UNLOCKED] for u, (_, _, old) in todo.items()},
@@ -1633,7 +1639,7 @@ def apply(b, choice=None):
     if records:
         _verify_records(out, expect, pools)
     ids = [fl.h(n) for n, line in UNLOCKS if 'unlocks' in extras or (line in keys and levels.get(line) == 'full')]
-    if 'racechallenges' in keys and levels.get('racechallenges') == 'full':
+    if 'racechallenges' in keys:        # at either level (1.70.0): the page's Complete is the counter one
         ids.append(RED_HEADLIGHTS)
     if ids:
         try:

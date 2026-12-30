@@ -16,7 +16,7 @@ This pins that reapplying Save Garage's current Vicki over such a save REPAIRS t
 touching the render cache's first zone (entries 0..CACHE_A-1, the game's own resolved entries, which this imported save
 holds NO look entries in, so the lookredraw-163 render-cache limit does not bite here):
   * before: now == 'vicki', no 18661102, no bun kit, no bun cache entry, Lucia's own skin c4a50ff5 kept;
-  * after a Vicki apply: 18661102 and the bun 49ac91c5 are in the records, the bun's render-cache entry carries its own
+  * after a Vicki apply: 18661102 (since 1.70.0 her own colour 2ad6cf0d) and the bun 49ac91c5 are in the records, the bun's render-cache entry carries its own
     tint 0 (the magenta/black two-tone; 1.64.0 vickihair revert, HAIR_TINT now empty), Lucia's own skin c4a50ff5 is
     dropped, the first cache zone is byte-for-byte the same (no stale entries of Save Garage's making), the save still
     reads as Vicki, and a second apply is a no-op.
@@ -107,7 +107,8 @@ class VickiHairImport(unittest.TestCase):
         out, log = _apply(self.b)
         self.assertEqual(len(log), 1, 'the imported Vicki is a partial/old look, so the apply is not a no-op')
         u = _rec_union(out)
-        self.assertIn(LIGHT_BLONDE, u)
+        self.assertNotIn(LIGHT_BLONDE, u)                      # 1.70.0: her own colour instead
+        self.assertIn('2ad6cf0d', u)
         self.assertIn(BUN, u)
         self.assertEqual(_bun_tint(out), '0')
         self.assertNotIn(LUCIA_SKIN, u)

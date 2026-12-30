@@ -354,7 +354,7 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
     const covered = new Set(pieces.flatMap(g => (g.hides || []).map(([layer]) => layer)));
     root.traverse(o => {
       if (covered.has(o.userData.sgLayer)) for (const m of [].concat(o.material || [])) {
-        if (m.userData.sgInset) m.userData.sgInset.value = slots.has('outer') ? .044 : slots.has('full') ? .028 : .015;
+        if (m.userData.sgInset) m.userData.sgInset.value = slots.has('outer') ? .044 : slots.has('full') ? .028 : .03;   // 1.70.0: .015 let Jason's legs through his shorts and joggers
       }
     });
     clothes.forEach((obj, i) => {

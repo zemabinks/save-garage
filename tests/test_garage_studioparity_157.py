@@ -31,6 +31,10 @@ PREFIX = SL.SCRIPT[:SL.SCRIPT.index('eval(take("  // ---- EXPCODES\' FORK: CAR E
 PREFIX = PREFIX.replace("const pmGarage = () => ({aabbccdd: {}, '11223344': {}, '55667788': {}});",
                         "const pmGarage = () => ({aabbccdd: {mods: {}, configs: {}}, '11223344': {mods: {'0000000e': {slot: 'f00dbeef'}}, configs: {0: {parts: ['0000000e']}}}, '55667788': {mods: {}}});")
 PREFIX = PREFIX.replace("const geSource = () => ({gv: null});", "const geSource = c => (c.model === 'aabbccdd' ? {gv: {mods: {}, configs: {}}} : {gv: null});\nconst pmWords = (car, src, m) => ({put: [m.part], drop: ['0000000a']});")
+# 1.70.0: the record a car is added with (a spoiler, no livery)
+PREFIX = PREFIX.replace("stBuildPart = () => null,", "gaBuild = c => (c.kind === 'add' ? {words: ['aaaa2222']} : null), stBuildPart = (c, sl) => (c.kind === 'add' && sl.slot === 'spoiler' ? 'aaaa2222' : null),")
+PREFIX += "const GE_REAR_NONE = 'ef849027', stLightKind = () => null;\n"
+assert 'aaaa2222' in PREFIX
 assert 'pmWords' in PREFIX and "f00dbeef" in PREFIX
 
 SCRIPT = PREFIX + r"""
@@ -89,6 +93,17 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   assert.equal(stFreshN(s, car), 1);
   stAct({dataset: {act: 'st-fresh'}});
   assert.deepEqual(draft.mm, {});
+  // 1.70.0: an add-on the record doesn't have is 'off' (not the 3D configuration's own spoiler); a bumper isn't an add-on
+  const bare = {...car, v: {...car.v, mods: {...car.v.mods, slots: {spoiler: {part: null}, bumper_f: {part: null}, splitter: {part: 'aaaa1111'}}}}};
+  const bv = geView('f', bare, []);
+  assert.equal(bv[joaat('spoiler')], 'off');
+  assert.equal(bv[joaat('splitter')], 'aaaa1111');
+  assert.equal(bv[joaat('bumper_f')], undefined);
+  // and so for a car being added, by the record it is added with; not for a look, which has parts of its own
+  const adds = a => geView('f', {kind: 'add', id: 'z', model: 'aabbccdd', v: {}, a}, [{slot: 'livery'}, {slot: 'spoiler'}, {slot: 'bumper_f'}]);
+  const av = adds({});
+  assert.deepEqual([av[joaat('livery')], av[joaat('spoiler')], av[joaat('bumper_f')]], ['off', 'aaaa2222', undefined]);
+  assert.equal(adds({standout: 'cc'})[joaat('livery')], undefined);
   console.log('ok');
 `);
 """

@@ -241,7 +241,7 @@ class OnARealSave(unittest.TestCase):
         self.assertEqual(struct.unpack_from('<I', raw1, 16)[0], 0x70612be3)
         self.assertEqual(raw0[:16] + raw0[20:], raw1[:16] + raw1[20:])
         car1 = next(v for v in g.read(on)['vehicles'] if v.get('spotId') == self.spot)
-        self.assertEqual((car1['policeSpec'], car1['specEdit'], car1['plateEdit']), (True, True, False))
+        self.assertEqual((car1['policeSpec'], car1['specEdit'], car1['plateEdit']), (True, True, True))      # its plate and parts too, since 1.70.0 (test_policeparts_170)
         self.assertEqual(g.apply(on, {'specs': [{'key': car['key'], 'police': True}]}), (on, []))
         off, _ = g.apply(on, {'specs': [{'key': car['key'], 'police': False}]})
         self.assertEqual(off, plain)                                      # and back: the same bytes as before

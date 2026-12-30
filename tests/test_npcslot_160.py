@@ -4,7 +4,9 @@ and guard outfits. Their pieces are the NPC's own (its ped data only, not a cata
 dev_scratch/research/npcreskin/01-decode.md "none (NPC-only)"), and such pieces haven't stayed on a player in a saved
 outfit. So the engine names an outfit's pieces only NPCs can wear (charlooks.slot_wearable, npc_only, read()'s and
 generated()'s 'npcOnly'), and the page turns the button off for such a look and says why; the look itself (Use this
-look) is unchanged. On test_charlooks_157's small synthetic save (nothing here comes from a real save)."""
+look) is unchanged. 1.70.0 (the owner, 28 Dec 2026: "save npc fits in game so you don't have to make 12 saves per outfit"): the
+pieces were empty because the save had no drawing data for them, which Save Garage writes now (outfitdrawing.py), so the
+button is on again and the reason became a note about it. On test_charlooks_157's small synthetic save (nothing here comes from a real save)."""
 import pathlib
 import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -24,7 +26,7 @@ import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
 LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN', 'zh-TW')
-REASON = 'This outfit uses pieces only NPCs can wear, so the game leaves a saved outfit slot empty. Use the NPC look instead.'
+REASON = 'This outfit has pieces only NPCs wear. Save Garage adds the drawing data they need, as long as the game has room for it. Not tested on a console yet.'
 BOSS, GUARD = 'ped_a701323b', 'ped_62e3ca83'           # Jason's "Finalchapter - boss (M)" and "Finalchapter - guard (M)"
 
 
@@ -107,6 +109,7 @@ const ctx = {
   ERR: {}, D: {}, draftOf: f => ctx.D, mdFreeSlot: () => '9dc7a0b3', ofLeft: () => 3, slotOf: () => ({file: 'f'}), toast: (m) => { ctx.last = m; },
   oeChar: () => ({slots: [{slot: '11111111'}, {slot: '9dc7a0b3'}]}), oeLoad: async () => {}, oeErr: {}, OE: {sel: {}},
   oeSet: (f, who, slot, o) => { ctx.set = {who, slot, o}; },
+  nsWears: () => [], nsWearFit: o => o, myoPut: async (s, who, o) => { ctx.put = {who, o}; return 1; },
   wdRender() {}, $: () => null, CSS: {escape: s => s}, localStorage: {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }},
   JSON, Object, Array, Number, console,
 };
@@ -120,9 +123,9 @@ const use = id => (row(id).match(/<button[^>]*data-act="cl-use"[^>]*>/) || [''])
 (async () => {
   const ids = JSON.parse(process.argv[4]), out = {};
   for (const id of ids) {
-    ctx.set = null; ctx.last = null;
+    ctx.set = null; ctx.put = null; ctx.last = null;
     await A.onCharLooks('cl-outfit', {dataset: {who: process.argv[3], id}});
-    out[id] = {btn: btn(id), use: use(id), row: row(id), set: ctx.set, toast: ctx.last};
+    out[id] = {btn: btn(id), use: use(id), row: row(id), set: ctx.set, put: ctx.put, toast: ctx.last};
   }
   console.log(JSON.stringify(out));
 })();
@@ -141,9 +144,9 @@ class PageRun(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
 
-    def test_npc_outfit_off_with_reason(self):
-        """Vicki's outfit (all her own pieces) and the Finalchapter boss's and guard's: the button is off, its title and
-        a line in the row give the reason, a click adds nothing and says why; Use this look is on as before."""
+    def test_npc_outfit_goes_in_with_a_note(self):
+        """Vicki's outfit (all her own pieces) and the Finalchapter boss's and guard's: the button is on, the row says what
+        its pieces need, and a click hands the whole outfit to myoPut (its allow switch, the next free slot)."""
         r = L.read(CL.save(), lazy=True)
         g = {e['id']: e for e in L.generated()['jason']}
         r['presets']['jason'] = [g[BOSS], g[GUARD]] + r['presets']['jason']
@@ -151,13 +154,14 @@ class PageRun(unittest.TestCase):
             out = self.run_page(r, who, ids)
             for pid in ids:
                 o = out[pid]
-                self.assertIn('disabled', o['btn'], pid)
+                self.assertNotIn('disabled', o['btn'], pid)
                 self.assertIn(f'title="{REASON}"', o['btn'], pid)
                 self.assertIn(REASON, o['row'].replace(o['btn'], ''), pid)
                 self.assertNotIn('disabled', o['use'], pid)
                 self.assertIsNone(o['set'], pid)
-                self.assertEqual(o['toast'], REASON, pid)
-                self.assertNotIn('pieces of the outfit are left out', o['row'], pid)   # nothing is added, so nothing left out
+                self.assertEqual((o['put']['who'], o['put']['o']['character']), (who, who), pid)
+                self.assertTrue(o['put']['o']['kits'], pid)
+                self.assertNotIn('pieces of the outfit are left out', o['row'], pid)
 
     def test_wearable_outfit_still_added(self):
         """A look whose outfit is all catalogue pieces of the character (none such today; made here) is offered as
@@ -181,7 +185,7 @@ class Page(unittest.TestCase):
         """The page reads 'npcOnly' (a list from read(), a count from generated()) and the reason is one string."""
         self.assertIn("const clNpcN = p => (Array.isArray(p?.npcOnly) ? p.npcOnly.length : Number(p?.npcOnly) | 0);", APP)
         self.assertEqual(APP.count(f"const CL_NPC_SLOT = '{REASON}';"), 1)
-        self.assertIn('if (clNpcN(p)) { toast(T(CL_NPC_SLOT)); return; }', APP)
+        self.assertNotIn('toast(T(CL_NPC_SLOT))', APP)
 
     def test_i18n(self):
         """The reason is in all 14 languages, without an em or en dash, and keeps the word NPC (PNJ in French)."""

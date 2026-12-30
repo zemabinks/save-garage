@@ -114,6 +114,27 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(HP.read(out)['towers'], HP.read(b)['towers'])
         self.assertEqual(HP.read(out)['heists'][0]['steps'], HP.read(b)['heists'][0]['steps'])
 
+    def test_a_save_where_monty_died_before_any_answer(self):
+        """triplnine (Discord, 27 Dec 2026): 730dab74 straight to 18b477ff, no f452267f, d27a069b or fa0ce8b8, and the
+        finale is open. It was refused as no_missing_link; the record goes right before 18b477ff."""
+        end = (BANK, 0x18b477ff)
+        early = [r for r in NO_INTEL if r[1] not in (0xf452267f, ML)]
+        for recs, keys in ((early, ('$0x6af8802a', '$0x7f8ac802')), (early, ('$0x7f8ac802', '$0x6af8802a')),
+                           ([end] + [r for r in early if r != end], ('$0x6af8802a', '$0x7f8ac802'))):
+            with self.subTest(first=recs[0] == end, keys=keys):
+                b = _save(recs, keys=keys)
+                self.assertEqual(HP.read(b)['intel'], {'have': False, 'canAdd': True, 'why': None, 'early': True})
+                out, log = HP.apply(b, {'intel': True})
+                want = list(recs)
+                want.insert(want.index(end), (BANK, INTEL))
+                self.assertEqual(_pairs(out), want)
+                self.assertEqual(log[0]['added'], ['fa0ce8b8'])
+                self.assertEqual(_sec_diff(b, out), {HP.SEC})
+                self.assertEqual(HP.read(out)['intel'], {'have': True, 'canAdd': False, 'why': 'has_intel'})
+                self.assertEqual(HP.apply(out, {'intel': True}), (out, []))
+        with self.assertRaises(fl.FeatureError):
+            HP.apply(_save([end] + early), {'intel': True})            # 18b477ff twice: a layout it doesn't know
+
     def test_the_save_key_order_is_kept(self):
         keys = ('$0x7f8ac802', '$0x6af8802a')
         b = _save(NO_INTEL, keys=keys)
@@ -246,6 +267,9 @@ class Page(unittest.TestCase):
           'This save’s record of Monty’s intel isn’t laid out the way the game writes it, so it’s left alone.',
           'Add Monty’s intel', 'Monty’s intel will be added.', 'After loading the save: start The Cartel Heist.', 'Keep a copy of the save without the fix.',
           'What it changes: one heist unlock, fa0ce8b8, under the bank heist, right after The Missing Link’s own (d27a069b).',
+          'What it changes: one heist unlock, fa0ce8b8, under the bank heist, right before The Missing Link’s last one (18b477ff).',
+          'Monty died very early in this save, so more of that mission’s unlocks are missing.',
+          'Those stay missing, and this hasn’t been tried in the game yet.',
           'Nothing else in the save changes.', 'Monty’s intel can be added in this save', 'Cell towers and Monty’s intel can be added in this save',
           'Monty’s intel can only be added while The Cartel Heist is under way, after The Missing Link and before the finale.',
           # already there from earlier releases, used again
@@ -262,7 +286,7 @@ class Page(unittest.TestCase):
 
     def test_every_text_in_every_language(self):
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for f in files:
             d = json.loads(f.read_text(encoding='utf-8'))
             for s in self.EN:
@@ -271,7 +295,7 @@ class Page(unittest.TestCase):
                     self.assertNotIn('—', d[s])
                     if 'fa0ce8b8' in s:
                         self.assertIn('fa0ce8b8', d[s])
-                        self.assertIn('d27a069b', d[s])
+                        self.assertIn('18b477ff' if '18b477ff' in s else 'd27a069b', d[s])
 
 
 if __name__ == '__main__':

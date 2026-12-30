@@ -147,7 +147,11 @@ class Inspect(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(P.inspect(name, self.jsav)['saves'][0]['slot'], 'SARC0015')
         # a name that says no save stays refused (the page asks to rename it); only copy marks are let through
-        for name in ('extracted.jsav', 'SARC0000 copy', 'SARC00001', 'my SARC0000'):
+        # 1.70.0: one save's name inside a longer one counts too
+        for name in ('SARC0000 copy', 'my SARC0000', 'vicki_sarc0000_edited.jsav', 'SARC0000 SARC0000.bin'):
+            with self.subTest(name):
+                self.assertEqual(P.inspect(name, self.jsav)['saves'][0]['name'], 'SARC0000')
+        for name in ('extracted.jsav', 'SARC00001', 'SARC0000 SARC0001', 'xSARC0000x'):
             with self.subTest(name):
                 self.assertEqual(P.inspect(name, self.jsav)['why'], 'platform_jsav_name')
 
@@ -271,7 +275,7 @@ class Cards(unittest.TestCase):
           console.log(JSON.stringify([...t]));""" % json.dumps(list(CODES) + ['xbox_not_a_save']))
         self.assertGreater(len(texts), 20)
         self.assertIn('This file is empty: it has {0} bytes. The download didn’t finish, or saved nothing.', texts)
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for code, d in LANGS.items():
             with self.subTest(code):
                 self.assertEqual([t for t in texts if not d.get(t)], [])

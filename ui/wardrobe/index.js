@@ -1,6 +1,6 @@
 // Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 // The new Wardrobe (preview), put together (lane H; ui/wardrobe/CONTRACT.md). ui/app.js imports this file only while
-// "Try the new Wardrobe (preview)" is on, and calls mount(root, host) with an element it keeps across the page's
+// the new Wardrobe is open (the page's Open the new Wardrobe), and calls mount(root, host) with an element it keeps across the page's
 // drawings and the host bridge (app.js nw3Host: the engine, the save's outfit draft, the 3D assets, the page's words).
 // This file draws the shell (its regions), makes the shared context, imports the other modules with the page's version
 // in their address, creates them in a fixed order and mounts each into its region. The modules never import each
@@ -20,6 +20,8 @@ export const MODULES = Object.freeze(['bus', 'store', 'data', 'viewer', 'lightin
 // stage is shared: the viewer's canvas first, then lighting's controls and backdrop (CONTRACT.md 8). The overlay is
 // shared too, but only the Share sheet is mounted there; lighting opens its Photo panel in it on demand.
 export const REGIONS = Object.freeze({bar: 'index', looks: 'looks', stage: Object.freeze(['viewer', 'lighting']), browse: 'browse', wearing: 'builder', footer: 'index', overlay: 'share', live: 'index'});
+// 1.70.0: the studio's own first light: a plain dark photo studio, near the page's own surfaces
+export const STUDIO_LIGHT = Object.freeze({backdrop: 'gradient', colour: '#26262e'});
 // the performance budgets (01-ux-spec.md 3.7); lane I measures against these
 export const BUDGETS = Object.freeze({
   frameMs: {desktop: 16.7, phone: 33},          // while interacting; nothing is drawn while idle
@@ -43,13 +45,13 @@ export const SHEETS = Object.freeze(['peek', 'half', 'full']);
 // the keyboard shortcuts the editor answers (the help sheet lists them): [keys, English description, where]
 export const SHORTCUTS = Object.freeze([
   ['Ctrl+Z', 'Undo', ''], ['Ctrl+Shift+Z, Ctrl+Y', 'Redo', ''], ['/', 'Search the clothes', ''],
-  ['?', 'Show the keyboard shortcuts', ''], ['Esc', 'Close a panel, a drawer or Photo mode', ''],
+  ['Ctrl+V', 'Import a share code you copied', ''], ['?', 'Show the keyboard shortcuts', ''], ['Esc', 'Close a panel, a drawer or Photo mode', ''],
   ['F6, Shift+F6', 'Go to the next or previous area', ''], ['←  →  ↑  ↓', 'Move inside a group of buttons', ''],
   ['←  →', 'Turn the character', 'stage'], ['+  -', 'Zoom in or out', 'stage'], ['1-7', 'Camera presets', 'stage'], ['R', 'Reset the camera', 'stage'],
   ['←  →  ↑  ↓', 'Move between tiles', 'browse'], ['Enter', 'Put it on', 'browse'], ['Space', 'Preview it on the model', 'browse'], ['F', 'Add to or remove from favourites', 'browse'],
   ['[  ]', 'Change its colour', 'browse'], ['Delete', 'Take the piece off', 'wearing']]);
 // the editor's main areas, in the order of the page (the skip links at the top of the editor, F6): [area, English name]
-export const AREAS = Object.freeze([['looks', 'Looks'], ['stage', '3D view'], ['browse', 'Browse'], ['wearing', 'Wearing']]);
+export const AREAS = Object.freeze([['looks', 'Outfits'], ['stage', '3D view'], ['browse', 'Browse'], ['wearing', 'Wearing']]);
 // the 3D quality choices: [value, English label]; 'hdp' is High with the HD+ tier (04-hdplus-contract.md), offered only
 // when the assets have it (host.models3d().manifest.hdplus)
 export const QUALITY_CHOICES = Object.freeze([['simple', 'Simple'], ['web', 'Normal'], ['hd', 'High'], ['hdp', 'Highest (HD+)']]);
@@ -91,7 +93,7 @@ export function xboxDropWarning(platform, counts) {
   return `<p class="wdx-warn" role="note">${icon('sign-caution')}<span>${XBOX_DROP_WARN}</span></p>`;
 }
 
-function shellHtml(who) {
+function shellHtml(who, studio = false) {
   // 1.61.0 (wdxui): each button carries the character's portrait in its tube ring (the page's own avatar art)
   const b = w => `<button type="button" class="wdx-who-b" data-wdx-who="${w}" aria-pressed="${who === w}"><span class="wdx-tube" aria-hidden="true"><img src="art/${w}-avatar-256.webp" alt="" width="34" height="34" decoding="async"></span><span data-no-i18n>${WHO_NAME[w]}</span></button>`;
   const panel = (name, label, iconId) => `<section class="wdx-panel wdx-p-${name}" id="wdx-p-${name}" data-wdx-panel-of="${name}" aria-labelledby="wdx-h-${name}">
@@ -99,8 +101,10 @@ function shellHtml(who) {
       <div class="wdx-${name}" data-wdx-region="${name}"></div></section>`;
   // 1.62.0 (wardroberedo): Browse and Looks share one side panel, one tab each (the phone keeps its tab bar and sheet)
   const tab = (name, label, iconId) => `<button type="button" class="wdx-side-t" role="tab" id="wdx-t-${name}" data-wdx-side-tab="${name}" aria-controls="wdx-p-${name}" aria-selected="${name === 'browse'}">${icon(iconId)}<span>${label}</span></button>`;
+  // 1.70.0: what Browse shows besides the wardrobe (browse.js setSource), a tab each in the same row
+  const src = (name, label, iconId) => `<button type="button" class="wdx-side-t" role="tab" id="wdx-t-${name}" data-wdx-side-src="${name}" aria-controls="wdx-p-browse" aria-selected="false">${icon(iconId)}<span>${label}</span></button>`;
   const exp = `<span class="wdx-exp-tag">${icon('flask')}<span>Experimental</span></span>`;
-  return `<div class="wdx-shell" data-wdx-shell data-wdx-quick="false" data-wdx-layout="desktop" data-wdx-who-now="${who}" data-wdx-sheet="half" data-wdx-panel="browse" data-wdx-rail="open" data-wdx-drawer="false" data-wdx-full="false" data-wdx-photo="false">
+  return `<div class="wdx-shell" data-wdx-shell data-wdx-quick="false" data-wdx-layout="desktop" data-wdx-who-now="${who}" data-wdx-sheet="half" data-wdx-panel="browse" data-wdx-rail="open" data-wdx-drawer="false" data-wdx-full="false" data-wdx-photo="false" data-wdx-studio="${studio}">
     <nav class="wdx-skip" aria-label="Skip to">${AREAS.map(([k, label]) => `<button type="button" class="wdx-skip-b" data-wdx-skip="${k}">${label}</button>`).join('')}</nav>
     <header class="wdx-bar" data-wdx-region="bar">
       <button type="button" class="wdx-sb wdx-back" data-wdx-full-off aria-label="Back to the page">${icon('chevron-right')}</button>
@@ -131,9 +135,9 @@ function shellHtml(who) {
     <div class="wdx-split" data-wdx-split role="separator" tabindex="0" aria-orientation="vertical" aria-controls="wdx-side" aria-label="Resize Browse" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span aria-hidden="true"></span></div>
     <button type="button" class="wdx-grip" data-wdx-grip aria-label="Resize the panel" aria-expanded="true"><span aria-hidden="true"></span></button>
     <div class="wdx-side" id="wdx-side" data-wdx-side>
-      <div class="wdx-side-tabs" role="tablist" aria-label="Wardrobe panels" data-wdx-rove="side">${tab('browse', 'Browse', 'grid')}${tab('looks', 'Looks', 'sparkles')}</div>
+      <div class="wdx-side-tabs" role="tablist" aria-label="Wardrobe panels" data-wdx-rove="side">${tab('browse', 'Browse', 'grid')}${src('other', 'NPC clothes', 'bag')}${src('police', 'Police', 'wanted')}${tab('looks', 'Outfits', 'hanger')}</div>
       ${panel('browse', 'Browse', 'grid')}
-      ${panel('looks', 'Looks', 'sparkles')}
+      ${panel('looks', 'Outfits', 'hanger')}
     </div>
     <section class="wdx-wearbox" id="wdx-p-wearing" data-wdx-panel-of="wearing" aria-label="Wearing"><div class="wdx-wearing" data-wdx-region="wearing"></div></section>
     <footer class="wdx-foot" data-wdx-region="footer">
@@ -141,11 +145,16 @@ function shellHtml(who) {
       <p class="wdx-load" data-wdx-load hidden><span class="wdx-load-t" data-wdx-load-t></span><span class="wdx-load-bar" aria-hidden="true"><span data-wdx-load-fill></span></span></p>
       <p class="wdx-fnote" data-wdx-fnote hidden></p>
       <div class="wdx-acts">
-        <button type="button" class="btn quiet" data-wdx-share>${icon('share')}<span>Share</span></button>
+        <div class="wdx-keep" role="group" aria-label="Save or share this outfit">
+          <button type="button" class="btn small" data-wdx-keep="save">${icon('hanger')}<span>Save outfit</span></button>
+          <button type="button" class="btn small" data-wdx-keep="code">${icon('copy')}<span>Copy code</span></button>
+          <button type="button" class="btn small" data-wdx-keep="import">${icon('upload')}<span>Import code</span></button>
+          <button type="button" class="btn small" data-wdx-share>${icon('share')}<span>Share…</span></button>
+        </div>
         <button type="button" class="btn primary" data-wdx-write aria-haspopup="dialog">${icon('save')}<span data-wdx-write-t>Write to save</span></button>
       </div>
       <nav class="wdx-tabs" aria-label="Wardrobe panels">
-        <button type="button" class="wdx-tab" data-wdx-tab="looks" aria-pressed="false">${icon('sparkles')}<span>Looks</span></button>
+        <button type="button" class="wdx-tab" data-wdx-tab="looks" aria-pressed="false">${icon('sparkles')}<span>Outfits</span></button>
         <button type="button" class="wdx-tab" data-wdx-tab="browse" aria-pressed="true">${icon('grid')}<span>Browse</span></button>
         <button type="button" class="wdx-tab" data-wdx-tab="wearing" aria-pressed="false">${icon('hanger')}<span>Wearing</span><span class="wdx-tab-n" data-wdx-tab-n data-no-i18n aria-hidden="true"></span></button>
         <button type="button" class="wdx-tab" data-wdx-share>${icon('share')}<span>Share</span></button>
@@ -327,13 +336,17 @@ function syncBar(ctx) {
 }
 
 // the 3D quality picker (its options are in the page's language: a select's text isn't translated by the page)
+// what is picked and what can be: {now, choices: [[value, English label]]} (ctx.qualityState; the HD textures panel too)
+function qualityState(ctx) {
+  const hasHdp = !!ctx.host.models3d?.()?.manifest?.hdplus, k = ctx.store.get().quality;
+  return {now: k === 'hd' && hasHdp && ctx.prefs.get('hdplus', false) ? 'hdp' : k, choices: QUALITY_CHOICES.filter(([c]) => c !== 'hdp' || hasHdp)};
+}
 function drawQuality(ctx) {
   const sel = q(ctx, '[data-wdx-quality]');
   if (!sel) return;
   sel.setAttribute('aria-label', ctx.t('3D quality'));         // the page's translator leaves a <select> alone
-  const hasHdp = !!ctx.host.models3d?.()?.manifest?.hdplus;
-  const now = ctx.store.get().quality === 'hd' && hasHdp && ctx.prefs.get('hdplus', false) ? 'hdp' : ctx.store.get().quality;
-  sel.innerHTML = QUALITY_CHOICES.filter(([k]) => k !== 'hdp' || hasHdp)
+  const {now, choices} = qualityState(ctx);
+  sel.innerHTML = choices
     .map(([k, label]) => `<option value="${k}"${k === now ? ' selected' : ''}>${ctx.esc(ctx.t(label))}</option>`).join('');
 }
 
@@ -359,7 +372,9 @@ function drawFooter(ctx) {
   if (status) status.textContent = !n ? (me.ui.touched ? 'Nothing on yet. Pick clothes in Browse, or start from a look.' : 'Try things on. Nothing changes in your save until you write it.')
     : n === 1 ? '1 piece on.' : `${n} pieces on.`;
   if (list) {
-    list.innerHTML = n && check ? statusCounts(o, check).map(([s, k]) => `<li class="wdx-st wdx-st-${s}">${icon(STATUS_ICON[s])}<span>${STATUS_TEXT[s].replace('{0}', k)}</span></li>`).join('') : '';
+    // 1.70.0: nothing changed, so nothing is refused: the pieces are in the save (builder.js shownOf)
+    const same = !!ctx.builder?.asSaved?.(st.who);
+    list.innerHTML = n && check ? statusCounts(o, check).filter(([s]) => !(same && s === 'refused')).map(([s, k]) => `<li class="wdx-st wdx-st-${s}">${icon(STATUS_ICON[s])}<span>${STATUS_TEXT[s].replace('{0}', k)}</span></li>`).join('') : '';
   }
   const demo = !!ctx.host.demo, file = ctx.host.file?.() || '';
   for (const b of qa(ctx, '[data-wdx-write]')) {
@@ -434,7 +449,8 @@ function applyUi(ctx) {
   if (stage) stage.setAttribute('aria-busy', String((ui.busy || 0) > 0));
   // the side panel's tabs: Browse unless Looks is picked (the phone's Wearing panel is the strip elsewhere)
   const side = sh.dataset.wdxPanel === 'looks' ? 'looks' : 'browse';
-  for (const b of qa(ctx, '[data-wdx-side-tab]')) b.setAttribute('aria-selected', String(b.dataset.wdxSideTab === side));
+  const from = ctx.browse?.source?.() || 'wardrobe';
+  for (const b of qa(ctx, '[data-wdx-side-tab], [data-wdx-side-src]')) b.setAttribute('aria-selected', String((b.dataset.wdxSideTab || 'browse') === side && (side === 'looks' || (b.dataset.wdxSideSrc || 'wardrobe') === from)));
   const db = q(ctx, '[data-wdx-drawer-toggle]');
   if (db) db.setAttribute('aria-expanded', sh.dataset.wdxDrawer);
   for (const b of qa(ctx, '[data-wdx-tab]')) b.setAttribute('aria-pressed', String(b.dataset.wdxTab === sh.dataset.wdxPanel));
@@ -507,6 +523,36 @@ function openPanel(ctx, panel) {
   if (panel === 'browse' || panel === 'looks') revealDrawer(ctx);
 }
 
+// 1.70.0: the footer's Save outfit, Copy code and Import code (the owner, 28 Dec 2026: "make it easier to find ways to export
+// and import share codes and also save the outfits you make"). Save outfit opens Outfits with the name box; Import code is
+// the share sheet on its Import side
+function keep(ctx, what) {
+  const o = ctx.store.outfit(ctx.store.get().who);
+  if (what === 'import') { ctx.share.open?.({tab: 'import'}); return; }
+  if (!o.pieces.length) { const text = ctx.t('Put something on first.'); ctx.host.toast?.(text, 'info'); ctx.announce(text); return; }
+  if (what === 'code') { ctx.share.copyCode?.(); return; }
+  if (shell(ctx)?.dataset.wdxLayout === 'tablet' && current) current.ui.drawer = true;
+  if (shell(ctx)?.dataset.wdxLayout === 'phone' && current) current.ui.full = true;
+  openPanel(ctx, 'looks');
+  applyUi(ctx);
+  ctx.looks.openSave?.();
+}
+// a share code pasted anywhere in the editor (also into Browse's search) opens Import with it read
+export const PASTED = /(?:^|[^0-9A-Z])SG[12]-[LJ]-[0-9A-Z]{4}|#wdx=/i;
+function onPaste(ctx, e) {
+  const text = e.clipboardData?.getData?.('text') || '';
+  if (!PASTED.test(text) || text.length > 262144 || e.target?.closest?.('dialog')) return;
+  if (!ctx.root.isConnected || !ctx.share.read) return;
+  e.preventDefault();
+  ctx.share.read(text);
+}
+
+// a tab of the side panel: Looks, or Browse with what it shows (the wardrobe, NPC clothes, Police)
+function sideTab(ctx, b) {
+  if (b.dataset.wdxSideTab !== 'looks') ctx.browse?.setSource?.(b.dataset.wdxSideSrc || 'wardrobe');
+  openPanel(ctx, b.dataset.wdxSideTab || 'browse');
+}
+
 // ---- the bar's More menu (1.62.0, wardroberedo): 3D quality, Quick mode, the keyboard shortcuts, the classic editor (and
 // Play as another character where the bar has no room for it). A plain disclosure: Esc or a press elsewhere closes it
 function setMore(ctx, open, focusBack = false) {
@@ -549,7 +595,7 @@ async function openWrite(ctx) {
     const body = `${row('Comes on', d.added, 'wdx-wdiff-on')}${row('Comes off', d.removed, 'wdx-wdiff-off')}${row('Worn differently', d.changed.map(c => c.id), 'wdx-wdiff-changed')}
       ${!d.added.length && !d.removed.length && !d.changed.length ? '<p>This is the outfit as it is in your save.</p>' : ''}
       <ul class="wdx-counts">${statusCounts(o, check).map(([s, k]) => `<li class="wdx-st wdx-st-${s}">${icon(STATUS_ICON[s])}<span>${STATUS_TEXT[s].replace('{0}', k)}</span></li>`).join('')}</ul>
-      ${slots.length ? `<label class="wdx-field"><span>Outfit slot</span><select data-wdx-slot>${slots.map(opt).join('')}</select></label><p class="wdx-fine" data-wdx-slot-note></p>`
+      ${slots.length ? `<label class="wdx-field"><span>Outfit slot</span><select data-wdx-slot>${slots.map(opt).join('')}</select></label><p class="wdx-fine" data-wdx-slot-note></p><button type="button" class="btn small" data-wdx-slot-free hidden></button>`
         : '<p class="wdx-warn">This save has no outfit slot the editor can write to.</p>'}
       ${counts.refused ? refusedHtml(ctx, who, o) : ''}
       ${counts.experimental ? `<p class="wdx-fine">${icon('flask')}<span>Experimental pieces are in this outfit. The game may not show them.</span></p>` : ''}
@@ -566,7 +612,15 @@ async function openWrite(ctx) {
       noteEl.textContent = !s ? '' : s.staged ? 'Saved outfits is changing this slot. Pick another one, or undo it there first.' : s.free ? 'This slot is free.' : 'This replaces the outfit in this slot.';
       const go = dlg.querySelector('[data-wdx-write-go]');
       if (go) go.disabled = !ok || !s || !!s.staged;
+      // the slot stays the one the outfit came from or went to last, so a second outfit went over the first (hwlsz on
+      // Discord, 28 Dec 2026: "it keeps stuck on 1"): the next free slot, one press away
+      const next = s && !s.free ? slots.find(x => x.free && !x.staged) : null, fb = dlg.querySelector('[data-wdx-slot-free]');
+      if (!fb) return;
+      fb.hidden = !next; fb.value = next?.slot || '';
+      fb.textContent = next ? ctx.t('Use a free slot instead: Outfit {0}', next.number) : '';
     };
+    const freeBtn = dlg.querySelector('[data-wdx-slot-free]');
+    freeBtn?.addEventListener('click', () => { sel.value = freeBtn.value; say(); sel.focus(); });
     sel?.addEventListener('change', say);
     say();
     dlg.querySelector('h2')?.focus();
@@ -676,9 +730,10 @@ async function writeGo(ctx) {
   const r = await done;
   if (current !== me) return;
   dlg.close?.();
-  if (r.ok && me.ui.full && shell(ctx)?.dataset.wdxLayout === 'phone') { me.ui.full = false; applyUi(ctx); }   // the page's Save edits bar shows again
+  if (r.ok && me.ui.full && !ctx.host.studio && shell(ctx)?.dataset.wdxLayout === 'phone') { me.ui.full = false; applyUi(ctx); }   // the page's Save edits bar shows again
   if (r.ok) {
-    const text = ctx.t('It’s in outfit {0} now. Press Save edits to this save to write it.', number);
+    const text = ctx.host.studio ? ctx.t('It’s in outfit {0} now. Select Done, then save your edits.', number)
+      : ctx.t('It’s in outfit {0} now. Press Save edits to this save to write it.', number);
     ctx.announce(text);
     ctx.host.toast?.(text, 'ok');
   } else {
@@ -725,7 +780,10 @@ function charsCard(ctx, info) {
 // ("Dressing Lucia as Mandy", in the bar and at the top of Looks), the model picker (the character's own look and NPC
 // swap's looks: host.pickModel, Character looks' own actions, as NPC swap stages them) and the notes. The 3D view keeps
 // the player's own model: the 3D assets have no models of the game's other people. Wear it now is in the Write sheet.
-const NPC_GROUPS = [['confirmed', 'Confirmed by working saves'], ['story', 'Story characters'], ['people', 'Other people']];
+// 1.70.0 (npcplaces): the looks by where the person is from, the host's 'place' (ui/npcplaces.js); without it the two groups
+const npcPlaces = () => globalThis.SGNpcPlaces?.PLACES || [['story', 'Story characters'], ['people', 'Other people']];
+const npcGroup = p => p.confirmed ? 'confirmed' : p.place || (p.kind === 'people' ? 'people' : 'story');
+const npcGroups = () => [['confirmed', 'Confirmed by working saves'], ...npcPlaces()];
 const NPC_NOTE = 'The clothes here are the ones the character can buy in the game. Pieces only NPCs wear can’t go into a saved outfit: the game leaves that outfit empty. To wear the NPC’s own clothes, tick the look’s clothes option in NPC swap.';
 const NPC_WEAR = 'A saved outfit can’t hold the NPC’s face, so wearing it at a wardrobe in the game may bring the own face back. Wear it now puts the clothes into the outfit the character has on, and keeps the NPC’s face, hair and body there.';
 const NPC_3D = 'The 3D view keeps the player’s own model: there are no 3D models of the game’s other people yet.';
@@ -742,7 +800,7 @@ function drawNpc(ctx, info) {
     if (t && t.textContent !== label) t.textContent = label;
   }
   if (!L || !Array.isArray(L.presets)) { el.hidden = true; el.textContent = ''; delete el.dataset.wdxNpcKey; return; }
-  const exp = !!R.experimental, sel = npc && x.id ? x.id : '', g = p => p.confirmed ? 'confirmed' : p.kind === 'people' ? 'people' : 'story';
+  const exp = !!R.experimental, sel = npc && x.id ? x.id : '';
   // (1.61.0, wdx3d: lane A's hook) the "keeps the player's own model" note only while the stage doesn't draw the NPC's own
   const m3 = !!sel && (() => { try { return ctx.viewer?.stats?.()?.model === sel; } catch { return false; } })();
   const key = JSON.stringify([who, label, sel, exp, !!x?.staged, L.presets.length, m3]);
@@ -750,7 +808,7 @@ function drawNpc(ctx, info) {
   if (el.dataset.wdxNpcKey === key) return;                  // the same: no redraw (keeps the picker's focus)
   el.dataset.wdxNpcKey = key;
   const own = ctx.t(who === 'jason' ? 'Jason (his own look)' : 'Lucia (her own look)');
-  const opts = NPC_GROUPS.map(([k, l]) => { const list = L.presets.filter(p => g(p) === k);
+  const opts = npcGroups().map(([k, l]) => { const list = L.presets.filter(p => npcGroup(p) === k);
     return list.length ? `<optgroup label="${E(ctx.t(l))}">${list.map(p => `<option value="${E(p.id)}"${p.id === sel ? ' selected' : ''}>${E(p.name)}</option>`).join('')}</optgroup>` : ''; }).join('');
   el.innerHTML = `<p class="wdx-npc-t">${icon('user')}<span>${E(label)}</span></p>
     <span class="wdx-exp-tag">${icon('flask')}<span>Experimental, not tested on a PS5 yet</span></span>
@@ -784,7 +842,8 @@ function drawChars(ctx) {
       // 1.60.0 (nikolook): the host's 'playersLabel' when the report names its own ("Confirmed on PS5 (community)")
       const gen = p.tested === true ? '' : p.players ? `<span class="wdx-ch-ok">${icon('check')}<span>${E(p.playersLabel || 'Confirmed by players')}</span></span>`
         : `<span class="wdx-ch-sub wdx-ch-gen">${icon('sign-caution')}<span>Not tested yet</span></span>`;
-      const people = (p.kind === 'people' || p.faceOnly ? `<span class="wdx-ch-sub">${w === 'jason' ? 'Face and hair only: Jason’s own body stays.' : 'Face and hair only: Lucia’s own body stays.'}</span>` : '')
+      // 1.70.0 (npcbody): the host's 'body', a crowd person who brings a body and skin
+      const people = ((p.kind === 'people' || p.faceOnly) && !p.body ? `<span class="wdx-ch-sub">${w === 'jason' ? 'Face and hair only: Jason’s own body stays.' : 'Face and hair only: Lucia’s own body stays.'}</span>` : '')
         // 1.60.0 (npcskin): the host's 'skinUnsure' (charlooks.skin_unsure); Keep the own skin is in NPC swap
         + (p.skinUnsure ? '<span class="wdx-ch-sub wdx-ch-skin">Skin may not match this character in game (not confirmed on a PS5).</span>' : '')
         // 1.61.0 (bones): the host's 'note', how the look's tattoos come with it (charlooks.LOOK_NOTES)
@@ -803,9 +862,9 @@ function drawChars(ctx) {
     if (pk && !page.includes(pk)) page = [pk, ...page];
     let grp = '';
     const rows = page.map((p, i) => {
-      const g = p.confirmed ? 'confirmed' : p.kind === 'people' ? 'people' : 'story';
+      const g = npcGroup(p);
       const sep = !String(me.ui.charsQ || '').trim() && all.length > CHARS_PAGE && g !== grp
-        ? `<li class="wdx-ch-gh" role="presentation"><h4>${g === 'confirmed' ? 'Confirmed by working saves' : g === 'people' ? 'Other people' : 'Story characters'}</h4></li>` : '';
+        ? `<li class="wdx-ch-gh" role="presentation"><h4>${E(npcGroups().find(([k]) => k === g)?.[1] || 'Other people')}</h4></li>` : '';
       grp = g;
       return sep + tile(p, all.indexOf(p));
     }).join('');
@@ -863,7 +922,7 @@ const chModelKey = v => (globalThis.SGNpcFaces ? globalThis.SGNpcFaces.key(v) : 
 const chModelHit = (model, w) => { const k = model && chModelKey(w); return !!k && k === chModelKey(model); };
 function charsFind(list, q) {
   const words = fold(q).split(/\s+/).filter(Boolean);
-  return words.length ? list.filter(p => words.every(x => fold(`${p.name} ${p.aka || ''} ${p.model || ''}`).includes(x) || chModelHit(p.model, x))) : list;
+  return words.length ? list.filter(p => words.every(x => fold(`${p.name} ${p.aka || ''} ${p.model || ''}`).includes(x) || !!globalThis.SGNpcPlaces?.hit(p, x) || chModelHit(p.model, x))) : list;
 }
 let charsTimer = 0;
 function charsSearch(ctx, el) {
@@ -884,9 +943,10 @@ function charsMore(ctx, w) {
   drawChars(ctx);
   current.ui.charsFocus = '';
 }
-function openChars(ctx) {
+function openChars(ctx, find) {
   const dlg = q(ctx, '[data-wdx-chars-dlg]');
   if (!dlg) return;
+  if (find && current) { current.ui.charsQ = find; current.ui.charsMore = {}; }
   drawChars(ctx);
   show(dlg);
   dlg.querySelector('h2')?.focus();
@@ -1040,10 +1100,13 @@ export async function mount(root, host = {}) {
   const abort = new AbortController(), v = query();
   const who0 = typeof host.who === 'function' ? host.who() : 'lucia';
   root.classList.add('wdx');
-  root.innerHTML = shellHtml(who0);
+  root.innerHTML = shellHtml(who0, !!host.studio);
   const ctx = makeCtx(root, host, v, abort.signal);
-  const me = current = {root, ctx, mods: {}, abort, offs: [], rove: new Map(), roveT: 0, ui: {drawer: false, full: ctx.prefs.get('full', true) !== false, check: {}, touched: false}};
+  ctx.setQuality = choice => { setQuality(ctx, choice); drawQuality(ctx); };   // 1.70.0: the HD textures panel (lighting.js)
+  ctx.qualityState = () => qualityState(ctx);
+  const me = current = {root, ctx, mods: {}, abort, offs: [], rove: new Map(), roveT: 0, ui: {drawer: false, full: !!host.studio || ctx.prefs.get('full', true) !== false, check: {}, touched: false}};
   ctx.css('shell.css');
+  if (host.studio) ctx.css('studio.css');
   const sh = shell(ctx);
   if (sh && typeof window !== 'undefined') sh.dataset.wdxLayout = layoutFor(window.innerWidth || 1280);
   const loaded = await Promise.all(MODULES.map(n => import(`./${n}.js${v}`)));
@@ -1055,10 +1118,17 @@ export async function mount(root, host = {}) {
   ctx.exports = Object.freeze(Object.fromEntries(MODULES.map((n, i) => [n, loaded[i]])));
   MODULES.forEach((n, i) => {
     const m = loaded[i];
-    if (n === 'store') ctx.store = m.create({bus: ctx.bus, initial: {who: who0, file: host.file?.() || '', quality: host.quality?.() || 'web'}});
+    if (n === 'store') {
+      ctx.store = m.create({bus: ctx.bus, initial: {who: who0, file: host.file?.() || '', quality: host.quality?.() || 'web'}});
+      // 1.70.0 (wdstudio): the light and the backdrop as this browser left them; the studio's first time is a
+      // plain dark photo studio, as the rest of the page (lighting.js checks the values)
+      const kept = ctx.prefs.get('lighting', null), first = host.studio ? STUDIO_LIGHT : null;
+      if (kept || first) ctx.store.set({lighting: {...ctx.store.get().lighting, ...(kept || first)}});
+    }
     else ctx[n] = m.create(ctx);
     me.mods[n] = ctx[n];
   });
+  ctx.sourceChanged = () => { if (current === me) applyUi(ctx); };       // 1.70.0: Browse changed its own source (a search from elsewhere): the tabs follow
   ctx.store.restore();
   // a phone opens on Browse at half height; a desktop with the rail as the person left it
   applyUi(ctx);
@@ -1078,6 +1148,11 @@ export async function mount(root, host = {}) {
     B.on('toast', d => { if (!d?.text) return; if (d.undo) snack(ctx, ctx.t(d.text), d.kind); else host.toast?.(ctx.t(d.text), d.kind || 'info'); }),
     B.on('viewer:progress', d => drawLoad(ctx, d)),
     B.on('viewer:lost', () => { const t = 'The 3D view stopped and switched to Simple quality.'; note(ctx, t); ctx.announce(t); }),
+    B.on('hairs:open', () => {                 // 1.70.0: the panel is on the 3D view: what lies over it goes
+      if (me.ui.drawer) me.ui.drawer = false;
+      if (me.ui.full && shell(ctx)?.dataset.wdxLayout === 'phone') me.ui.full = false;
+      applyUi(ctx);
+    }),
     B.on('photo:open', () => setUi(ctx, {photo: true})),
     B.on('photo:close', () => setUi(ctx, {photo: false})),
     B.on('error', d => {
@@ -1106,14 +1181,16 @@ export async function mount(root, host = {}) {
     if (t.closest?.('[data-wdx-more]')) { setMore(ctx, q(ctx, '[data-wdx-more-p]')?.hidden); return; }
     // an item of the More menu does its thing and closes the menu (the quality picker keeps it open: change, below)
     if (t.closest?.('.wdx-mi')?.tagName === 'BUTTON') setMore(ctx, false);
-    const st = t.closest?.('[data-wdx-side-tab]');
-    if (st) { openPanel(ctx, st.dataset.wdxSideTab); return; }
+    const st = t.closest?.('[data-wdx-side-tab], [data-wdx-side-src]');
+    if (st) { sideTab(ctx, st); return; }
     if (t.closest?.('button[data-wdx-quick]')) { setQuick(ctx, sh.dataset.wdxQuick !== 'true'); return; }   // (the shell carries data-wdx-quick too)
     if (t.closest?.('[data-wdx-classic]')) { host.close?.(); return; }
     if (t.closest?.('[data-wdx-undo]')) { ctx.builder.undo(); return; }
     if (t.closest?.('[data-wdx-redo]')) { ctx.builder.redo(); return; }
     if (t.closest?.('[data-wdx-snack-undo]')) { ctx.builder.undo(); hideSnack(ctx, q(ctx, '[data-wdx-snack]')); return; }
     if (t.closest?.('[data-wdx-snack-close]')) { hideSnack(ctx, q(ctx, '[data-wdx-snack]')); return; }
+    const kp = t.closest?.('[data-wdx-keep]');
+    if (kp) { keep(ctx, kp.dataset.wdxKeep); return; }
     if (t.closest?.('[data-wdx-share]')) { B.emit('share:open', {}); return; }          // the Share module opens its sheet
     if (t.closest?.('[data-wdx-write]')) { openWrite(ctx); return; }
     if (t.closest?.('[data-wdx-write-go]')) { writeGo(ctx); return; }
@@ -1122,7 +1199,8 @@ export async function mount(root, host = {}) {
     if (t.closest?.('[data-wdx-wear-undo]')) { wearNow(ctx, false); return; }
     if (t.closest?.('[data-wdx-dlg-close]')) { t.closest('dialog')?.close(); return; }
     if (t.closest?.('[data-wdx-keys]')) { openKeys(ctx); return; }
-    if (t.closest?.('[data-wdx-chars]')) { openChars(ctx); return; }
+    const ch = t.closest?.('[data-wdx-chars]');
+    if (ch) { openChars(ctx, ch.dataset.wdxCharsFind); return; }           // the Police section's own opens it on its officers
     const cw = t.closest?.('[data-wdx-chars-who]');
     if (cw) { const w = cw.dataset.wdxCharsWho; q(ctx, '[data-wdx-chars-dlg]')?.close(); setWho(ctx, w); return; }
     const cu = t.closest?.('[data-wdx-chars-use]');
@@ -1144,6 +1222,7 @@ export async function mount(root, host = {}) {
       return;
     }
     if (t.closest?.('[data-wdx-full-on]')) { me.ui.full = true; ctx.prefs.set('full', true); applyUi(ctx); q(ctx, '[data-wdx-full-off]')?.focus(); return; }
+    if (host.studio && t.closest?.('[data-wdx-full-off]')) { host.done?.(); return; }      // the studio is the full screen there
     if (t.closest?.('[data-wdx-full-off]')) { leaveFull(); return; }
     const tab = t.closest?.('[data-wdx-tab]');
     if (tab) {                                                   // a phone's Looks or Browse: the sheet, full screen
@@ -1199,6 +1278,7 @@ export async function mount(root, host = {}) {
       else if (me.ui.drawer) { e.preventDefault(); me.ui.drawer = false; applyUi(ctx); q(ctx, '[data-wdx-drawer-toggle]')?.focus(); }
       else if (sh.dataset.wdxLayout === 'phone' && ui.sheet === 'full') { e.preventDefault(); setSheet(ctx, 'half'); }
       else if (sh.dataset.wdxFull === 'true') { e.preventDefault(); leaveFull(); }
+      else if (host.studio && !typing) { e.preventDefault(); host.done?.(); }
       return;
     }
     if (typing) return;
@@ -1214,6 +1294,7 @@ export async function mount(root, host = {}) {
   root.addEventListener('change', onChange);
   root.addEventListener('keydown', onKey);
   root.addEventListener('input', onInput);
+  if (typeof document !== 'undefined') document.addEventListener('paste', e => onPaste(ctx, e), {signal: abort.signal});
   me.offs.push(() => root.removeEventListener('click', onClick), () => root.removeEventListener('change', onChange), () => root.removeEventListener('keydown', onKey),
     () => root.removeEventListener('input', onInput));
   const grip = q(ctx, '[data-wdx-grip]');
@@ -1237,8 +1318,8 @@ export async function mount(root, host = {}) {
       }
       const g = e.target.closest?.('[data-wdx-rove]');
       if (g && e.target.matches?.(ROVE_ITEM)) { me.rove.set(g.dataset.wdxRove, roveKey(e.target)); roveFix(me, g); }
-      const st = e.target.closest?.('[data-wdx-side-tab]');
-      if (st && st.getAttribute('aria-selected') !== 'true') openPanel(ctx, st.dataset.wdxSideTab);
+      const st = e.target.closest?.('[data-wdx-side-tab], [data-wdx-side-src]');
+      if (st && st.getAttribute('aria-selected') !== 'true') sideTab(ctx, st);
     };
     root.addEventListener('focusin', onFocusIn);
     me.offs.push(() => mo.disconnect(), () => root.removeEventListener('focusin', onFocusIn), () => { if (me.roveT) cancelAnimationFrame(me.roveT); });

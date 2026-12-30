@@ -34,6 +34,19 @@ WHAT IS STILL EXPERIMENTAL (why it is flagged and off by default)
   see if the eye colour changed). Keep a backup. Only the blue kit (56fa904d, Lucia) is a colour the community has
   confirmed; the other entries are each character's own game eye kits, offered so a colour can always be put back.
 
+THE OUTFIT SHE WEARS (1.70.0)
+  A player changed Lucia's eyes to blue on her own look and she had no eyeballs in the game (Discord, ant1226, 1.69.1).
+  Up to 1.69.1 only the look records got the new kit. Of the 24 characters in the saves on hand that have another
+  character's eyes and the entry for them, 20 hold the eye kit in the worn record as well: its drawing data is read for the
+  pieces there; her own eyes need no entry and stand in neither. So the colour goes into the worn record too, in place of the eyes a
+  look put there, and both outfit pointers name that record. Her own eyes (OWN_EYES) take the colour out of the worn record
+  and the render cache again: blue and back gives the same looks again where she wore that record already. With another character's head worn there, the own
+  eyes go in its place instead.
+  The blue kit is also the eyeball of another character (cs_jojo), made for that head: 2 mm wider apart and a little further
+  out than Lucia's. The iris is a texture of its own, so the entry written here has the eyeball of the head she has on and
+  the blue texture (EYEBALL). Players merge the materials of jeans the same way and the game draws them.
+  Neither is tested on a console yet.
+
 EDIT SHAPE (savedit 'eyeColour'): {'experimental': True, 'lucia': {'kit': hash}, 'jason': {'kit': hash}}.
   Refused (FeatureError, nothing written): experimental_off, bad_request, looks_layout, no_eye_kit (no eye kit found in
   the head records), not_allowed (a hash not in the curated list), not_compatible (the kit is for the other character's
@@ -66,6 +79,10 @@ EYE_COLOURS = {
         {'kit': '90355d25', 'label': "Jason's own eyes (B)"},
     ],
 }
+
+# the eyes the game gives each character: known without an entry of the render cache, in no worn record of the own look
+OWN_EYES = {'lucia': '9b098d4e', 'jason': '90355d25'}
+EYEBALL = re.compile(rb'("\$0x41acf8eb":\{"\$data":")(0x(?!0{16})[0-9a-f]{16})(")')      # the mesh of a kit's entry
 
 assert set(c['kit'] for cs in EYE_COLOURS.values() for c in cs) == set(L.EYE_COLOUR_KITS), \
     'eyecolour EYE_COLOURS kits must match charlooks.EYE_COLOUR_KITS'
@@ -131,6 +148,38 @@ def _swap_record(t, span, old, new):
     return b'[' + b','.join(parts) + b']'
 
 
+def _entry_for(who, kit, old, heads):
+    """The render-cache entry of an eye colour for the head the character has on: the kit's own, with the eyeball of the eyes
+    that belong to that head (the character's own head: the own eyes; any other: the eyes there now) when both entries name
+    exactly one."""
+    e = L.ALL_CACHE[kit]
+    if kit in L.C.OWN[who]:
+        return e
+    own = {k for k, r in L.C.OWN[who].items() if r == 'head'}
+    fit = OWN_EYES[who] if heads and heads <= own else old
+    src = EYEBALL.findall(L.CUSTOM_CACHE.get(fit, b''))
+    if fit == kit or len(src) != 1 or len(EYEBALL.findall(e)) != 1:
+        return e
+    return EYEBALL.sub(lambda m: m.group(1) + src[0][1] + m.group(3), e)
+
+
+def _worn(who, kits, kit):
+    """The worn record's kits with this eye colour (THE OUTFIT SHE WEARS)."""
+    eyes = [k for k, _ in kits if L._role(who, k) == 'eyes']
+    if kit in L.C.OWN[who] and not any(L._role(who, k) == 'head' for k, _ in kits):
+        return [x for x in kits if x[0] not in eyes]           # the own look: the game holds no eyes there
+    if not eyes:
+        return kits + [(kit, BASE)]
+    return [(kit, s) if k == eyes[0] else (k, s) for k, s in kits if k == eyes[0] or k not in eyes]
+
+
+def _spent(who, old, new):
+    """The kits whose entries make room: the colours of this list the game doesn't know as the character's own, and the
+    eyes worn until now, which no record holds after this write."""
+    out = {c['kit'] for c in EYE_COLOURS[who]} - set(L.C.OWN[who])
+    return out | ({old} if old != new and old in L.ALL_CACHE else set())
+
+
 def _place_cache(cache, entry):
     """`cache` (the 23 entry byte strings) with `entry` (the chosen kit's render-cache entry) copied into the next EMPTY
     second-zone slot, unless its kit is already in the cache. Holes only: a non-empty slot is never written (asserted).
@@ -139,7 +188,7 @@ def _place_cache(cache, entry):
     k = _kid(entry)
     if k is None:
         raise fl.FeatureError('looks_layout', 'cache')
-    if k in {_kid(e) for e in out}:
+    if k in {_kid(e) for e in out[:L.CACHE_N]}:             # what comes past those the game doesn't keep
         return out
     hole = next((i for i in range(L.CACHE_A, L.CACHE_A + L.CACHE_B) if out[i] == L.EMPTY_ENTRY), None)
     if hole is None:
@@ -174,8 +223,9 @@ def read(b):
 
 
 def plan(t, who, newkit):
-    """(old_eye_kit, [(x, y, new_array_bytes) per head record], cache_span, old_cache, new_cache) for one character, or
-    raises a FeatureError (module docstring). newkit: the chosen eye-colour kit."""
+    """(old_eye_kit, [(x, y, new bytes) per head record, the worn record and the outfit pointers], cache_span, old_cache,
+    new_cache, the worn record's new kits or None) for one character, or raises a FeatureError (module docstring). newkit:
+    the chosen eye-colour kit."""
     _colour(who, newkit)                                   # not_allowed / not_compatible
     if newkit not in L.EYE_COLOUR_KITS or newkit not in L.ALL_CACHE:
         raise fl.FeatureError('looks_layout', 'cache')
@@ -188,8 +238,26 @@ def plan(t, who, newkit):
         raise fl.FeatureError('looks_layout', 'cache')
     cache_span, old_cache = st['cache']
     rec_cuts = [(span[0], span[1], _swap_record(t, span, old, newkit)) for span, _ in recs]
-    new_cache = old_cache if newkit == old else _place_cache(old_cache, L.ALL_CACHE[newkit])
-    return old, rec_cuts, cache_span, old_cache, new_cache
+    worn, had = None, True
+    if st['kits'] and st['kits'][1] is not None:
+        kits = [tuple(x) for x in st['kits'][1]]
+        worn = _worn(who, kits, newkit)
+        if worn != kits:
+            had = False
+            rec_cuts.append((st['kits'][0][0], st['kits'][0][1], L._text(worn)))
+        if newkit not in L.C.OWN[who]:
+            L._ptr_extras(st, {L.K_ACTIVE: '%08x' % L.WORN, L.K_LAST: '%08x' % L.WORN}, rec_cuts, {})
+    if newkit == old and had and (newkit in L.C.OWN[who] or newkit in {_kid(e) for e in old_cache[:L.CACHE_N]}):
+        return old, rec_cuts, cache_span, old_cache, old_cache, worn             # as it is
+    # the entries this takes the place of: a colour of an earlier write, and the eyes nothing holds any more
+    out = _spent(who, old, newkit)
+    base = [L.EMPTY_ENTRY if L.CACHE_A <= i < L.CACHE_A + L.CACHE_B and _kid(e) in out else e for i, e in enumerate(old_cache)]
+    if newkit == OWN_EYES[who] and not any(L._role(who, k) == 'head' for k, _ in worn or []):
+        new_cache = [L.EMPTY_ENTRY if L.CACHE_A <= i < L.CACHE_A + L.CACHE_B and e == L.ALL_CACHE[newkit] else e for i, e in enumerate(base)]
+    else:
+        heads = {k for _, _, ks in L.records(t, who) for k, _ in ks or [] if L._role(who, k) == 'head'}
+        new_cache = _place_cache(base, _entry_for(who, newkit, old, heads))
+    return old, rec_cuts, cache_span, old_cache, new_cache, worn
 
 
 def _norm(edit):
@@ -227,13 +295,13 @@ def apply(b, edit):
     before = {who: L.records(t, who) for who in want}
     plans = {who: plan(t, who, kit) for who, kit in want.items()}
     cuts, done = [], {}
-    for who, (old, rec_cuts, cspan, oldc, newc) in plans.items():
+    for who, (old, rec_cuts, cspan, oldc, newc, worn) in plans.items():
         rc = [(x, y, nb) for x, y, nb in rec_cuts if bytes(t[x:y]) != nb]
         if rc or newc != oldc:
             cuts += rc
             if newc != oldc:
                 cuts.append((cspan[0], cspan[1], b'[' + b','.join(newc) + b']'))
-            done[who] = (old, want[who], oldc, newc)
+            done[who] = (old, want[who], oldc, newc, worn)
     if not done:
         return b, []
     for x, y, nb in sorted(cuts, key=lambda c: -c[0]):
@@ -244,7 +312,7 @@ def apply(b, edit):
         json.loads(t)
     except ValueError as e:
         raise fl.FeatureError('verify_failed') from e
-    for who, (old, new, oldc, newc) in done.items():
+    for who, (old, new, oldc, newc, worn) in done.items():
         after = {slot: kits for slot, _, kits in L.records(t, who)}
         bef = {slot: kits for slot, _, kits in before[who]}
         if set(after) != set(bef):
@@ -258,8 +326,10 @@ def apply(b, edit):
         st = L.worn_state(t, who)
         if not st['cache'] or st['cache'][1] != newc:
             raise fl.FeatureError('verify_failed')
-        for e in oldc:
-            if e != L.EMPTY_ENTRY and e not in newc:       # every pre-existing cache entry is still there (holes only)
+        if worn is not None and [tuple(x) for x in st['kits'][1]] != worn:
+            raise fl.FeatureError('verify_failed')
+        for e in oldc:                                     # every pre-existing cache entry is still there (holes only), but
+            if e != L.EMPTY_ENTRY and e not in newc and _kid(e) not in _spent(who, old, new) | {OWN_EYES[who]}:   # the eyes'
                 raise fl.FeatureError('verify_failed')
     s.set_text(L.LOOKS, t)
     out = s.build()
@@ -273,7 +343,7 @@ def apply(b, edit):
         if any(bytes(again[x:y]) != nb for x, y, nb in p[1]) or p[4] != p[3]:
             raise fl.FeatureError('verify_failed')
     log = []
-    for who, (old, new, oldc, newc) in done.items():
+    for who, (old, new, *_) in done.items():
         lab = next((c['label'] for c in EYE_COLOURS[who] if c['kit'] == new), new)
         log.append({'what': FEATURE, 'feature': FEATURE, 'step': 'eyecolour', 'character': who, 'experimental': True,
                     'label': 'Eye colour changed (%s): %s. Experimental, not tested on a console in Save Garage yet - it '

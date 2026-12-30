@@ -204,6 +204,14 @@ Object.values(DRAFT.add)[0].mods = {spoiler: '12345678'};
 out.count1 = gaCount(DRAFT);
 DRAFT.finish.k1 = 'deadbeef';
 out.count2 = gaCount(DRAFT);
+
+// 1.70.0 (itsgimmy): Force any part stays ticked before a part is picked, isn't a change by itself, and goes with its car
+S.garage.f.vehicles = [{key: 'k1', model: 'bbbbbbbb', spotId: '72254fb4:1', where: 'garage', modEdit: true}];
+DRAFT = fresh();
+DRAFT.modsForce = {k1: true, gone: true};
+gaTidy('f');
+out.force = DRAFT.modsForce;
+out.forceCount = gaCount(DRAFT);
 console.log(JSON.stringify(out));
 """
 
@@ -298,6 +306,9 @@ class Page(unittest.TestCase):
         self.assertEqual((o['count0'], o['count1'], o['count2']), (1, 2, 3))
         self.assertIn("label: `Car Editor Studio: ${gaStandout(X, a)?.name || name(a.model)} (being added)`", APP)
 
+    def test_force_stays_ticked_before_a_part(self):
+        self.assertEqual((self.out['force'], self.out['forceCount']), ({'k1': True}, 0))
+
     # 7
     def test_remove_a_garage_and_tracker_boxes_reach_the_draft(self):
         # the single click dispatch into onGarage (the Garage draft); 1.67.0 added more boxes after gaUntrackBox
@@ -323,7 +334,9 @@ class Page(unittest.TestCase):
         self.assertIn('.mm-pane { flex: 1 1 auto; min-height: 14rem; overflow: auto; overscroll-behavior: auto;', CSS)
 
     def test_a_swapped_in_car_says_when_it_can_be_upgraded(self):
-        self.assertIn('<p class="note ga-repl-later">${esc(T(GA_REPL_LATER))}</p>', APP)
+        # 1.70.0 (#884): it can be changed at once (test_repledit_170); only a car without a record of its own has to wait
+        self.assertIn('data-act="ga-repl-edit"', APP)
+        self.assertIn(": GA_REPL_LATER))}</p>`", APP)
 
     def test_new_text_in_every_language(self):
         keys = [k for k in (
@@ -331,13 +344,13 @@ class Page(unittest.TestCase):
             'Turn on Experimental at the top of the Garage tab to change this car’s parts.',
             'An edition car comes as the game delivers it, so its parts can’t be changed here.',
             'A Standout Vehicle comes with its own parts, so they can’t be changed here.',
-            'The new car can be upgraded, and changed in the Car Editor Studio, once it is in your save. Save edits first: Save Garage writes those changes into the car’s record, which the new car only gets when it is saved.',
+            'The new car’s parts can be changed after you send this save back and download it again.',
             'On', 'Off')]
         for k in keys:
             self.assertIn(k, APP)
             self.assertNotIn('—', k)
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for f in files:
             d = json.loads(f.read_text(encoding='utf-8'))
             for k in keys:

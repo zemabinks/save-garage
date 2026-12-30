@@ -106,7 +106,8 @@ class Data(unittest.TestCase):
         # 1.65.0 (forcelooks-165): the raw-worn experimental looks (Alien, Mangrove) have no model of their own (they
         # come from a community NPC-cache dump with no model, and the raw-worn apply path needs none), so they are
         # exempt from the one-look-per-model rule, which is about generated looks resolved to a ped model.
-        models = [p['model'] for p in GEN if p['id'] not in NPC.HAIR and p['id'] not in NPC.FACE
+        # 1.70.0 (npchair): Roxy's bob is a second look of her model
+        models = [p['model'] for p in GEN if p['id'] not in NPC.HAIR and p['id'] not in NPC.FACE and p['id'] != L.ROXY_BOB_ID
                   and (p['who'], p['id']) not in L.RAWWORN_IDS]
         self.assertEqual(len(models), len(set(models)))   # 1.62.0: a model's other hairstyles (gangpeds), dancer faces (npcwants)
         self.assertFalse(set(models) & set(HAND))
@@ -125,12 +126,14 @@ class Data(unittest.TestCase):
             self.assertEqual(q['name'], p['name'])
             if not q.get('confirmed'):
                 for g in ('face', 'hair', 'body', 'outfit'):
-                    self.assertEqual(q[g], p[g], (p['id'], g))
+                    gone = L.ONE_COLOUR.get((p['who'], p['id'])) if g == 'hair' else None      # 1.70.0 (npchair)
+                    out, swap = L.SKIN_FIX.get((p['who'], p['id']), ((), {})) if g == 'face' else ((), {})   # (baileyskin)
+                    self.assertEqual(q[g], [[swap.get(k, k), v] for k, v in p[g] if k != gone and k not in out], (p['id'], g))
         self.assertEqual(len(C.PRESETS), 33)
 
     def test_whole_looks(self):
         """Every look has a head set, brows, a hairstyle with a colour (lashes on Lucia's side), and an outfit; a 'cast'
-        look has hands and feet, a 'people' look no body (the player's own stays); one head per look (two head items of
+        look has hands and feet, a 'people' look what the data has for it (1.70.0, npcbodydata: test_npcbody_170); one head per look (two head items of
         one head set at most), every kit in the game's form."""
         for p in GEN_BUILT:                              # 1.64.0: not the hand-added experimental looks (no outfit)
             who = p['who']
@@ -151,7 +154,7 @@ class Data(unittest.TestCase):
                 self.assertTrue(roles['hands'] and roles['feet'], p['id'])
                 self.assertEqual(roles['head'], 1, p['id'])
             else:
-                self.assertEqual(p['body'], [], p['id'])
+                self.assertEqual(bool(p['body']), p['id'] in L.NPCB.BODY, p['id'])
 
     def test_one_face_per_look(self):
         """No two looks of one body share a head, and none is the player's own: the page can tell which look is on.
@@ -160,7 +163,7 @@ class Data(unittest.TestCase):
         for who in L.WHO:
             seen = {}
             for (w, pid), p in L.PRESETS.items():
-                if (w != who or pid == 'own' or p.get('src') == 'story' or p.get('community') or pid in NPC.SHARED
+                if (w != who or pid == 'own' or p.get('src') == 'story' or p.get('community') or pid in NPC.SHARED or pid == L.ROXY_BOB_ID
                         or (w, pid) in L.EXPERIMENTAL_IDS):
                     continue                     # 1.62.0: SHARED, told apart by their kits (test_gangpeds_162); 1.64.0:
                     # the hand-added experimental looks (redneck17b-164) may share a head, told apart the same way
@@ -191,7 +194,7 @@ class Data(unittest.TestCase):
     def test_size(self):
         """A compact module (the size the research note gives), loaded only with Character looks."""
         size = (ROOT / 'engine' / 'charlooksnpc.py').stat().st_size
-        self.assertLess(size, 460_000)              # 1.62.0 (npcwants): the 21 club dancer face looks (FACE_VARIANTS)
+        self.assertLess(size, 490_000)              # 1.70.0: the 74 hairstyles of the tattoo studios' artists
         app = (ROOT / 'engine' / 'app.py').read_text(encoding='utf-8')
         self.assertNotIn('import charlooksnpc', app)
         self.assertFalse(re.search(r'^import charlooks\b', app, re.M))
@@ -207,7 +210,7 @@ class Data(unittest.TestCase):
 class Write(unittest.TestCase):
     def test_round_trip(self):
         """A generated look goes in (the page then says which look is on) and the kept copy puts the save back byte for
-        byte; a 'people' look changes face and hair only, her own body stays."""
+        byte; a 'people' look without its body (the part left out) changes face and hair only, her own body stays."""
         b = CL.save()
         r = L.read(b)
         for p in sample():
@@ -232,6 +235,8 @@ class Write(unittest.TestCase):
             back, _ = L.apply(out, {'experimental': True, who: {'restore': r['characters'][who]['own']}})
             self.assertEqual(back, b, p['id'])
             if p['kind'] == 'people' and who == 'lucia':
+                out, _ = L.apply(b, {'experimental': True, who: {'preset': p['id'], 'parts': ['face', 'hair']}})
+                self.assertEqual(L.read(out)['characters'][who]['now'], p['id'], p['id'])
                 body = [k for k, _ in CL.kits(out, who, CL.LOOK) if L.GROUP.get(role(who, k)) == 'body']
                 self.assertEqual(body, [k for k, _ in CL.kits(b, who, CL.LOOK) if L.GROUP.get(role(who, k)) == 'body'])
 
@@ -290,7 +295,9 @@ class Api(unittest.TestCase):
         # (the confirmed looks too, so the opt-in box is offered), a few hundred bytes more; budget raised to match.
         # 1.65.0 (cachecover): every look now carries a compact 'coverage' summary ({'full', 'parts'}, coverage_brief),
         # a few KB over the hand-made looks here; budget raised to match.
-        self.assertLess(len(json.dumps(lazy)), 52_000)      # 1.69.0: with the outfits of the looks sent here (npcoutfits)
+        # 1.69.0: with the outfits of the looks sent here (npcoutfits); 1.70.0: + Lucia's 82 nails (customnails), 4.5 KB
+        # and every other outfit of the story characters sent here (npcoutfitsdata), 22 KB
+        self.assertLess(len(json.dumps(lazy)), 84_000)
         g = L.generated()
         for w in L.WHO:
             self.assertEqual([p for p in full['presets'][w] if p.get('gen')], g[w])
@@ -327,6 +334,7 @@ const ctx = {
   ERR: {}, D: {}, draftOf: f => ctx.D, mdFreeSlot: () => '9dc7a0b3', ofLeft: () => 3, slotOf: () => ({file: 'f'}), toast: m => { ctx.last = m; },
   wdRender() {}, $: () => null, CSS: {escape: s => s}, localStorage: {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }},
   oeChar: () => ({slots: [{slot: '9dc7a0b3'}]}), oeLoad: async () => {}, oeSet: (f, w, sl, t) => { ctx.oe = t; }, OE: {sel: {}},
+  nsWears: () => [], nsWearFit: o => o, myoPut: async (s, who, o) => { ctx.put = o; return 1; },
   JSON, Object, Array, Number, String, console, Promise,
 };
 ctx.wdExp = () => ctx.EXP;
@@ -348,7 +356,7 @@ const ids = h => [...h.matchAll(/data-act="cl-use" data-who="(?:lucia|jason)" da
   ctx.S.wd.clQ = '';
   await A.onCharLooks('cl-src', {dataset: {who: 'lucia', src: 'people'}});
   out.people = ids(A.wdCharLooksStage({file: 'f'}, 'lucia'));
-  out.peopleNote = /face and hair only: Lucia’s own body and skin stay\./.test(A.wdCharLooksStage({file: 'f'}, 'lucia'));
+  out.peopleNote = /One person of this kind, with a body and skin that go with the face\./.test(A.wdCharLooksStage({file: 'f'}, 'lucia'));
   await A.onCharLooks('cl-more', {dataset: {who: 'lucia'}});
   out.people2 = ids(A.wdCharLooksStage({file: 'f'}, 'lucia')).length;
   await A.onCharLooks('cl-src', {dataset: {who: 'lucia', src: 'all'}});
@@ -361,7 +369,7 @@ const ids = h => [...h.matchAll(/data-act="cl-use" data-who="(?:lucia|jason)" da
   // the outfit of a generated look, as the Outfit editor takes it
   const nic = R.presets.lucia.find(p => p.id === 'nicole');
   await A.onCharLooks('cl-outfit', {dataset: {who: 'lucia', id: 'nicole'}});
-  out.npcRefused = ctx.oe === undefined ? ctx.last : null;   // 1.60.0 (npcslot, GitHub #312): her pieces are NPC-only
+  out.npcPut = ctx.oe === undefined ? ctx.put : null;        // 1.70.0: her pieces are NPC-only, so with their drawing data (myoPut)
   nic.npcOnly = [];                                          // as if the player could wear them: added as before
   await A.onCharLooks('cl-outfit', {dataset: {who: 'lucia', id: 'nicole'}});
   out.outfit = ctx.oe;
@@ -424,11 +432,11 @@ class Picker(unittest.TestCase):
 
     def test_pick_outfit_and_own(self):
         r = self.r
-        self.assertEqual(json.loads(r['picked']), {'lucia': {'preset': r['lastId'], 'parts': ['face', 'hair']}})
+        self.assertEqual(json.loads(r['picked']), {'lucia': {'preset': r['lastId'], 'parts': ['face', 'hair', 'body']}})
         self.assertTrue(r['pickedShown'])
         nicole = L.PRESETS[('lucia', 'nicole')]
         # 1.60.0 (npcslot, GitHub #312): her outfit is all pieces only NPCs can wear, so the free slot isn't offered
-        self.assertEqual(r['npcRefused'], 'This outfit uses pieces only NPCs can wear, so the game leaves a saved outfit slot empty. Use the NPC look instead.')
+        self.assertEqual(r['npcPut'], {**r['outfit'], 'character': 'lucia'})
         self.assertEqual(r['outfit']['kits'], [list(k) for k in nicole['outfit'] if k[1] in L.OUTFIT_STATES])
         self.assertEqual((r['outfit']['label'], r['outfit']['flag'], r['outfit']['allowUnwritten']), ('cbe62f7c', 0, True))
         self.assertEqual(json.loads(r['own']), {'lucia': {'preset': 'own', 'parts': ['face', 'hair', 'body']}})
@@ -530,7 +538,8 @@ class GameData(unittest.TestCase):
             # 1.64.0 (npcadds): a BIGBODY face-only look does the same when its data has no hairstyle (Francisco Delgado)
             own = set(N.OWN_HAIR[p['who']]) if p['model'] in N.BALD | N.BIGBODY else set()
             for g in ('face', 'hair', 'body', 'outfit'):
-                self.assertFalse([k for k, _ in p[g] if k not in have and k not in fill | own], (p['id'], g))
+                colour = {L.OWN_COLOUR.get((p['who'], p['id']))}                   # 1.70.0 (npchair): made for her alone
+                self.assertFalse([k for k, _ in p[g] if k not in have and k not in fill | own | colour], (p['id'], g))
             # no beard or stubble of Jason's that isn't the character's own (GitHub #312)
             self.assertFalse([k for k, _ in p['face'] if int(k, 16) in L._BEARD and k not in have], p['id'])
             kinds = G.classify(vs, {})

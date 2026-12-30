@@ -216,6 +216,8 @@ const shot = async (pg, name, opts = {}) => { if (SHOTS) await pg.screenshot({ p
 // ------------------------------------------------------------------ 6. the system asks for more contrast
 {
   const { ctx, pg } = await newPage({ contrast: 'more' });
+  const cdp = await ctx.newCDPSession(pg);         // Playwright before 1.51 ignores the contrast option
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-contrast', value: 'more' }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
   await pg.goto(APP);
   await pg.waitForSelector('#cv-pill');
   out.system = { none: await pg.evaluate(() => document.documentElement.getAttribute('data-cv')) };

@@ -1,7 +1,7 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Whole looks of the game's other people, body and skin included (1.69.0). The generated looks of a model of many
-people (charlooksnpc.py) are face and hair only: nothing in the ped data says which skin goes with which face. The game
-itself does, for the person it draws: a mod menu's saved NPC line holds that person's own face, hair, body and skin
+people (charlooksnpc.py) were face and hair only then (1.70.0 gives them a body too: npcbodydata.py). The game itself
+says which skin goes with which face, for the person it draws: a mod menu's saved NPC line holds that person's own face, hair, body and skin
 together. Players collected these lines and shared them as an edited charlooksnpc.py (ixxix212, macaru, paidinfully;
 Discord threads 1583128788676378624 and 1582159728044277920). Every update of Save Garage put the program's own file
 back, so the looks went (kh3ros., Discord, 23 Dec 2026: "cuban dancer 0 isnt in the list anymore", "the body doesnt
@@ -14,6 +14,20 @@ list: looks already on offer, doubles, and lines without hands and feet (not a w
 and feet, with a build and body shape of their own.
 Reported working by players with the shared files; not tested on a console by Save Garage: the page says so."""
 LOOKS = (
+    # 1.70.0 (GitHub #797, asked for by javothemes): look 8 of the salon's model, from the game's own ped data: its outfit,
+    # skin, head and body shape variations 1630b215, a5edd62e, 5196284e and b77fdeb7. Outfit, hair and face are those of
+    # the pictures in the issue. She has Liliana Saavedra's head with other brows, lashes and hair
+    ('salon_belville', 'Salon stylist, A Better You (Belville)', 'A Better You', 's_f_x_bv_abetteryousalon_00',
+     '0247d7bb 9a20772d adb206b7 edd4ee2e ed030e9a b5d23a86 64478c1f 72c83830 af5a96eb d8b2c602 9af18562 '
+     '36fad0fe cd14d2ba 8989f992 b5256ed9 cb07daea d5020a69 531a7496.07b2e66b 56c86deb 96a42eda.f94ab2b3 '
+     '0a8c4227 5e66e5fe d60acfec'),
+    # 1.70.0 (GitHub #833, asked for by pon05016): a guest of the club party in Headliners, look 21 of the mission's guest model.
+    # The line holds every drawn piece the game's own ped data gives that look; her eyes are light brown there too
+    ('clb_party_21', 'Party guest, Headliners (look 21)', "KD's companion", 'm_clb_party_f_00',
+     'a6506f23 9489247f 9a20772d adb206b7 a392aad2 e8f0c5e0 a03949f3 d1478b4f 88eb74e6 da4d2c04 '
+     '614a8cef 68c25d4c 256dba71 ba93c965 0f43aca0 83785df6 ae6a496f bc186131 55bc168d 4f49ac80 '
+     '01f83d44 78dbdd55 e2cf81e3 3c70ef3c a5ae809c e98904df 9cea2dd4 a968f6c6 03266a09 1283a1ae '
+     'd7a20425 72c83830 e6756d72 f18296ff e77a427d cb5ba5db c8446963'),
     ('cm_k13', 'Baddie (look 0)', '', '0x08b175ef516db719',
      '73de0afc 9a20772d adb206b7 5258c32f 81ba8d7b b233fc57 9b192bf8 25931df4 465e2f0d 72c83830 6675a3a8 '
      '06bed6f8 c8679107 d101d677 c275d7b4 0ff1d707 76dc7729 e0ca00f5 78dbdd55 110cd8f4 a1c5ccdd 1dbc4ba4 '
@@ -440,11 +454,13 @@ LOOKS = (
      '32e6191c 4a5d14d7 9a20772d adb206b7 de78ce50 da4d2c04 7b11b8c3 41193c50 25931df4 8975fffc 72c83830 '
      '4a597a36 ab917c53 051385b5 917f47d3 53f9a174 1283a1ae e619434a e2cf81e3 a5c67adc 88d358fe 1dbc4ba4 '
      'a6e3a5e0 d43c001a f3f9c0ed a822a955 c87f27cd 662b740c c1317fdf aaec7c33 4bc22d1f'),
+    # 1.70.0 (the owner: Vicki and Roxy have their streaks by default): Roxy's braid had no hair colour in the shared lines,
+    # so it is followed by her own one here (44cdc064, black with blonde; charlooks OWN_COLOUR). Look 10 is her plain black bob
     ('cm_k59', 'Roxy Rashad (look 1)', '', 'cs_nastydimez_roxyrashad',
      'adb206b7 bca6960d 5e77603c 9a20772d 10db4714 81ba8d7b b233fc57 25931df4 72c83830 d16402d4 19c25032 '
      'c0177e17 dd6b31c0 5c398b98 fdc48c88 c441e20c 1ca109c3 96dc8cff 03ff7512 d495c9cc 3e6c15d6 d39ea025 '
      'abdc539c f21716c8 3da66ca2 f8467e9f 830441f3 37bd1cac 778859ce ef2513c3 b323aee6 76dc7729 0ff1d707 '
-     '401aa6e3 b224b41c b2d1cedf c3a8131a 098515d3 10591fb9 5131828a a3e9ecd9 3c1dbd9b f4551b5b dfffa234 '
+     '401aa6e3 b224b41c b2d1cedf 44cdc064 c3a8131a 098515d3 10591fb9 5131828a a3e9ecd9 3c1dbd9b f4551b5b dfffa234 '
      'e3fd072f'),
     ('cm_k55', 'Roxy Rashad (look 10)', '', 'cs_nastydimez_roxyrashad',
      'adb206b7 bca6960d 5e77603c 9a20772d f1622e88 10db4714 b233fc57 72c83830 14544470 ab69479f 25931df4 '
@@ -456,24 +472,24 @@ LOOKS = (
      'adb206b7 bca6960d 5e77603c 9a20772d f1622e88 8e800746 10db4714 72c83830 534012c7 d16402d4 19c25032 '
      'c0177e17 dd6b31c0 5c398b98 fdc48c88 c441e20c 1ca109c3 96dc8cff 03ff7512 d495c9cc 3e6c15d6 d39ea025 '
      'abdc539c f21716c8 3da66ca2 f8467e9f 830441f3 37bd1cac 778859ce ef2513c3 b323aee6 76dc7729 0ff1d707 '
-     'b224b41c b2d1cedf c59ef8f3 a3613488 a1f5ca2e cdd9c12d e65f14d3 8319f09b 25e54ed7 e3fd072f'),
+     'b224b41c b2d1cedf 44cdc064 c59ef8f3 a3613488 a1f5ca2e cdd9c12d e65f14d3 8319f09b 25e54ed7 e3fd072f'),
     ('cm_k57', 'Roxy Rashad (look 3)', '', 'cs_nastydimez_roxyrashad',
      'adb206b7 bca6960d 5e77603c 9a20772d f1622e88 10db4714 b233fc57 72c83830 25931df4 d16402d4 19c25032 '
      'c0177e17 dd6b31c0 5c398b98 fdc48c88 c441e20c 1ca109c3 96dc8cff 03ff7512 d495c9cc 3e6c15d6 d39ea025 '
      'abdc539c f21716c8 3da66ca2 f8467e9f 830441f3 37bd1cac 778859ce ef2513c3 b323aee6 76dc7729 0ff1d707 '
-     '401aa6e3 f9c49714 b2d1cedf 532a4594 10591fb9 b932cb71 e78d82f5 1f1bbeb0 d3907fd4 e3fd072f 9caa9ade '
+     '401aa6e3 f9c49714 b2d1cedf 44cdc064 532a4594 10591fb9 b932cb71 e78d82f5 1f1bbeb0 d3907fd4 e3fd072f 9caa9ade '
      'c1f6739e'),
     ('cm_k56', 'Roxy Rashad (look 7)', '', 'cs_nastydimez_roxyrashad',
      'b233fc57 adb206b7 bca6960d 5e77603c 9a20772d 10db4714 dc8c5595 25931df4 72c83830 d16402d4 19c25032 '
      'c0177e17 dd6b31c0 5c398b98 fdc48c88 c441e20c 1ca109c3 96dc8cff 03ff7512 d495c9cc 3e6c15d6 d39ea025 '
      'abdc539c f21716c8 3da66ca2 f8467e9f 830441f3 37bd1cac 778859ce ef2513c3 b323aee6 76dc7729 0ff1d707 '
-     '401aa6e3 b224b41c b2d1cedf 10591fb9 5cc34408 6931a198 d032be9b 00f9e728 c1f6739e 6c022a3f f8d03b18 '
+     '401aa6e3 b224b41c b2d1cedf 44cdc064 10591fb9 5cc34408 6931a198 d032be9b 00f9e728 c1f6739e 6c022a3f f8d03b18 '
      'e3fd072f'),
     ('cm_roxy_look_8', 'Roxy Rashad (look 8)', '', 'cs_nastydimez_roxyrashad',
      'b233fc57 adb206b7 bca6960d 5e77603c 9a20772d f1622e88 10db4714 72c83830 d16402d4 19c25032 c0177e17 '
      'dd6b31c0 5c398b98 fdc48c88 c441e20c 1ca109c3 96dc8cff 03ff7512 d495c9cc 3e6c15d6 d39ea025 abdc539c '
      'f21716c8 3da66ca2 f8467e9f 830441f3 37bd1cac 778859ce ef2513c3 b323aee6 76dc7729 0ff1d707 401aa6e3 '
-     'b224b41c b2d1cedf 10591fb9 3c1dbd9b f4551b5b e3fd072f 85407d78 23a82353 f4440918 29a92821'),
+     'b224b41c b2d1cedf 44cdc064 10591fb9 3c1dbd9b f4551b5b e3fd072f 85407d78 23a82353 f4440918 29a92821'),
     ('cm_dancer_ninenine_3_see_can_be_a_baddie', 'Serena', '', 's_f_y_aa_dancernine1nine_00',
      '2c95832e 5989466c 9a20772d adb206b7 322b1e38 8e800746 69967828 9e2dd625 534012c7 72c83830 8f63638e '
      'a6577e3d 085575a3 32175688 bc186131 76dc7729 e180d739 0ff1d707 22df1f5d 535c3858 3845e72b 3e6c15d6 '

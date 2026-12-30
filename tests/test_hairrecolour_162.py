@@ -48,7 +48,6 @@ class Recolour(unittest.TestCase):
         b, _ = TC.go(TC.save(), preset='vicki')
         c = lucia(b)
         self.assertIsNone(c['problem'])
-        self.assertEqual(c['lookHair'], {'recolour': True})             # picker enabled: recolour supported
         self.assertEqual(c['current']['style']['id'], BUN)             # NPC hairstyle
         self.assertTrue(c['current']['style'].get('look'))
         out, log = B.apply(b, {'lucia': {'colour': COLOUR}})
@@ -59,26 +58,15 @@ class Recolour(unittest.TestCase):
         self.assertEqual(lucia(out)['current']['colour']['id'], COLOUR)
         self.assertEqual(B.apply(out, {'lucia': {'colour': COLOUR}}), (out, []))   # round-trips: no change again
 
-    def test_no_barber_colour_still_refused(self):
-        """A look whose hair has no Barber colour kit cannot be recoloured safely: picker off, colour refused, and the
-        NPC hairstyle still goes on with a Barber hairstyle picked alongside (nothing regressed)."""
+    def test_a_look_without_a_barber_colour(self):
+        """1.70.0 (npchair): refused until then; now the colour goes on, in the outfit worn too."""
         b, _ = TC.go(TC.save(), preset='andrea')
-        c = lucia(b)
-        self.assertIsNone(c['problem'])
-        self.assertEqual(c['lookHair'], {'recolour': False})            # picker disabled
-        self.assertEqual(code(lambda: B.apply(b, {'lucia': {'colour': COLOUR}})), 'barber_look_hair')
-        out, _ = B.apply(b, {'lucia': {'style': 'e5b081a3', 'colour': COLOUR}})    # a Barber style + colour: goes on
+        out, _ = B.apply(b, {'lucia': {'colour': COLOUR}})
         self.assertEqual(lucia(out)['current']['colour']['id'], COLOUR)
-
-    def test_message_is_accurate(self):
-        """The corrected message no longer claims NPC hair can never be recoloured, and points to the working path."""
-        msg = ("This hair comes with another character’s look from NPC swap, and this look has no hair colour the "
-               "Barber can change. An NPC swap look that comes with its own hair colour can be recoloured here after "
-               "you write it. To recolour this hair, put the character’s own look back in NPC swap, or pick a Barber "
-               "hairstyle first.")
-        self.assertIn("save_barber_look_hair: '%s'" % msg, APP)
-        self.assertNotIn(chr(0x2014), msg)                             # no em dash
-        self.assertNotIn('so the Barber can’t recolour it', APP)       # the old blanket claim is gone
+        self.assertIn(COLOUR, kits(out, '9d26590d'))
+        self.assertNotIn('save_barber_look_hair', APP)
+        out, _ = B.apply(b, {'lucia': {'style': 'e5b081a3', 'colour': COLOUR}})    # and with a Barber style
+        self.assertEqual(lucia(out)['current']['colour']['id'], COLOUR)
 
 
 if __name__ == '__main__':

@@ -938,7 +938,9 @@ def check_result(path, size):
     """The encrypted image the encrypt gave back: a PFS image of exactly the size of the one the player opened (8 MiB for
     a manual save, 20 MiB for the Autosave), or EncSaveError('enc_size_changed')."""
     with open(path, 'rb') as f:
-        head = f.read(16)
+        head = f.read(PFS_HDR_BLOCKS + 8)
     got = os.path.getsize(path)
     if got != size or head[8:12] != PFS_MAGIC:
-        raise EncSaveError('enc_size_changed', '%d bytes back, %d expected' % (got, size))
+        # what the image says about itself, for the report (Discord, deadclown1911: 160 blocks back for 128)
+        own = '%d blocks' % struct.unpack_from('<Q', head, PFS_HDR_BLOCKS)[0] if head[8:12] == PFS_MAGIC and len(head) == PFS_HDR_BLOCKS + 8 else 'no PFS header'
+        raise EncSaveError('enc_size_changed', '%d bytes back, %d expected; its header: %s' % (got, size, own))

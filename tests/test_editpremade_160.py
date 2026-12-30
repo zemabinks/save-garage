@@ -359,7 +359,7 @@ class Page(unittest.TestCase):
         self.assertIn('  await openEdit(ctx);\n  return {ctx, update, unmount};', INDEX)
         self.assertIn("  ctx.bus.emit('host:update', {});\n  openEdit(ctx).catch(() => {});\n}", INDEX)
         self.assertIn('| `takeEdit()` |', CONTRACT_MD)
-        self.assertIn('"takeEdit"]', CONTRACT_MD)
+        self.assertIn('"takeEdit"', CONTRACT_MD)
 
     def test_texts(self):
         """The four new texts in all 14 languages, without an em or en dash; Lucia and Jason keep their names. The

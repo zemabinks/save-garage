@@ -91,6 +91,10 @@ class ItemsAgree(unittest.TestCase):
         p['collectibles']['categories'][0].update(counter=6, treasures={'found': 30, 'returned': 30},
                                                   doubloonPickupsOcio={'doubloons': 10})
         self.assertTrue(lines(checklist.read(save(), parts=p))['kenton']['itemsAgree'])
+        p['collectibles']['categories'][0].update(counter=8)              # the game itself goes past six (1.70.0, #808)
+        self.assertTrue(lines(checklist.read(save(), parts=p))['kenton']['itemsAgree'])
+        p['collectibles']['categories'][0].update(treasures={'found': 24, 'returned': 24})
+        self.assertFalse(lines(checklist.read(save(), parts=p))['kenton']['itemsAgree'])
 
     def test_optional_counter_may_lag_but_not_lead(self):
         lag = parts(tasks={'counter': {'value': 0, 'records': 1, 'consistent': False}})    # the game recounts later

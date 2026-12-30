@@ -558,10 +558,10 @@ def open_editor(pg, timeout=120000):
     p.locator('[data-act="tab"][data-tab="wardrobe"]').first.click()
     p.wait_for_selector('[data-act="wd-sub"][data-sub="editor"]', timeout=timeout)
     p.locator('[data-act="wd-sub"][data-sub="editor"]').first.click()
-    sw = p.locator('input[data-wdx-preview]')
+    sw = p.locator('[data-act="nw-open"]')
     sw.first.wait_for(state='attached', timeout=timeout)
-    if not sw.first.is_checked():
-        sw.first.evaluate('el => el.click()')
+    if not p.locator('.wdx-root').count():
+        p.evaluate("document.querySelector('[data-act=nw-open]').click()")
     try:
         p.wait_for_selector('.wdx-root [data-wdx-shell]', timeout=timeout)
     except Exception:
@@ -768,9 +768,9 @@ def check_a11y(res, pg, axe):
 
 
 def tab_walk(pg, limit=90):
-    """Tabs from the preview switch through the editor: the stops inside it, and whether focus left it again."""
+    """Tabs from the studio's own bar through the editor: the stops inside it, and whether focus left it again."""
     p = pg.p
-    sw = p.locator('input[data-wdx-preview]').first
+    sw = p.locator('.wds-top [data-wds-done]').first
     sw.focus()
     stops, left = [], False
     for _ in range(limit):
@@ -958,13 +958,12 @@ def check_perf(res, pg, first_open_at):
     res.metric(view, 'editor DOM elements', s['wdxDom'], None, kind='info')
     tiles(res, pg)
     tryon(res, pg)
-    # warm: the preview off and on again in the same page (cached files)
-    flip = "el => el.click()"          # the switch's own input (its track covers it for a pointer)
+    # warm: the studio closed and opened again in the same page (cached files)
     try:
-        p.locator('input[data-wdx-preview]').first.evaluate(flip)
+        p.evaluate("document.querySelector('[data-wds-done]').click()")
         p.wait_for_selector('.wdx-root [data-wdx-shell]', state='detached', timeout=30000)
-        p.locator('input[data-wdx-preview]').first.wait_for(state='attached', timeout=30000)
-        p.locator('input[data-wdx-preview]').first.evaluate(flip)
+        p.locator('[data-act="nw-open"]').first.wait_for(state='attached', timeout=30000)
+        p.evaluate("document.querySelector('[data-act=nw-open]').click()")
         p.wait_for_selector('.wdx-root [data-wdx-shell]', timeout=60000)
         end = time.time() + 90
         while time.time() < end:

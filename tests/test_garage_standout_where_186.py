@@ -115,7 +115,7 @@ class Page(unittest.TestCase):
         body = js[js.index('  function gaGarages('):]
         body = body[:body.index('\n  }\n')]
         self.assertIn('GA_KIND[grp.head.kind]', body)
-        self.assertIn('sub + kind', body)
+        self.assertIn('sub + parkSub + kind', body)
 
 
 class Engine(unittest.TestCase):

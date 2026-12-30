@@ -108,6 +108,10 @@ body.st-open { overflow: hidden; }
   pointer-events: none; text-shadow: 0 1px 8px rgb(3 2 14 / .9); }
 .st-msg:empty { display: none; }
 .st-msg.is-err { color: var(--sg-sign-red-text); }
+/* 1.70.0: why a car's changes are shown only, and the copy that keeps them */
+.st-ronote { position: absolute; inset-inline: var(--sg-space-3); top: var(--sg-space-3); z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; padding: .6rem .8rem; border: 1px solid var(--sg-line-control); border-radius: var(--sg-radius-md); background: var(--sg-surface-2, rgb(14 15 20 / .94)); color: var(--sg-text-1); }
+.st-ronote p { flex: 1 1 100%; margin: 0; font-size: var(--sg-text-small); }
+button.st-pill.is-ro { cursor: pointer; background: transparent; font: inherit; font-size: 11.5px; }
 .st-toast { position: absolute; left: 50%; top: var(--sg-space-3); transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: var(--sg-space-2); max-width: min(32rem, 80%);
   min-height: 2.5rem; padding: .3rem .35rem .3rem 1rem; border-radius: var(--sg-radius-md); background: var(--sg-surface-2); border: 1px solid var(--sg-line-2); box-shadow: var(--sg-elev-2);
   font-size: var(--sg-text-small); animation: st-in var(--sg-dur-medium) var(--sg-ease-out); }
@@ -161,7 +165,7 @@ body.st-open { overflow: hidden; }
 .st-was .st-chip { margin-inline-start: auto; }
 /* the list: rows in as many columns as fit; headings, notes, cards and the Mod shop's sections across all of them */
 .st-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sg-space-1) var(--sg-space-3) var(--sg-space-4); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
-  align-content: start; grid-auto-rows: max-content; gap: .35rem .4rem; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .14) transparent; }
+  grid-auto-rows: max-content; align-content: start; gap: .35rem .4rem; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .14) transparent; }
 .st-list > :not(.st-row):not(.st-opt):not(.st-choice) { grid-column: 1 / -1; }
 .st-choice { display: flex; align-items: stretch; min-width: 0; gap: .15rem; }
 .st-choice > .st-opt { flex: 1 1 auto; width: auto; }
@@ -174,10 +178,15 @@ body.st-open { overflow: hidden; }
   border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-sm); background: rgb(255 255 255 / .025); text-align: start; color: var(--sg-text-1);
   transition: background-color var(--sg-dur-fast) var(--sg-ease-out), border-color var(--sg-dur-fast) var(--sg-ease-out); }
 .st-row:hover, .st-opt:hover:not(:disabled) { background: var(--sg-surface-2); border-color: var(--sg-line-2); }
-.st-row-n { font-weight: 600; display: flex; align-items: center; gap: .4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.st-row-n { font-weight: 600; display: flex; align-items: center; gap: .4rem; overflow-wrap: anywhere; min-width: 0; max-width: 100%; flex: 1 1 auto; }
 .st-row-n .icon { color: var(--sg-text-3); width: 1rem; height: 1rem; }
-.st-row-v { margin-inline-start: auto; color: var(--sg-text-2); font-size: var(--sg-text-label); text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.st-row-v { color: var(--sg-text-2); font-size: var(--sg-text-label); overflow-wrap: anywhere; min-width: 0; max-width: 100%; flex: 0 1 auto; }
 .st-row > .icon { color: var(--sg-text-3); width: .95rem; height: .95rem; }
+/* 1.70.0 (Discord, 27 December 2026: uqrys): a long value cut the names to "Wheel Rim", so ten rows read the same. The value goes
+   under the name when the two don't fit on one line, both in full; the arrow stays in the middle of the row's end. The
+   list's grid-auto-rows is max-content for this: auto rows in a full list shrink to a row's min-height */
+.st-row:not(.st-layc) { position: relative; flex-wrap: wrap; align-content: center; row-gap: .05rem; padding-inline-end: 1.9rem; }
+.st-row:not(.st-layc) > .icon:last-child { position: absolute; inset-block: 0; inset-inline-end: .55rem; margin-block: auto; }
 [dir="rtl"] .st-row > .icon { transform: scaleX(-1); }
 /* a slot changed and waiting for Save edits: sun gold, as the Garage's "Will be changed" */
 .st-row.is-changed { border-color: color-mix(in srgb, var(--sg-sun-gold) 45%, transparent); background: rgb(251 210 107 / .06); }
@@ -369,6 +378,10 @@ body.st-open #toast { z-index: 960; }
 .st-g-more { justify-self: start; margin-top: var(--sg-space-2); }
 .st-opt.is-found { border-color: var(--sg-text-accent); background: var(--sg-surface-2); }
 .st-note.st-g-note3d { margin-top: 0; }
+/* a search for police words: where the police cars, their liveries and light bars are */
+.st-police-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sg-space-2) var(--sg-space-3); padding: var(--sg-space-3); border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-sm); background: var(--sg-surface-2); }
+.st-police-find p { flex: 1 1 16rem; margin: 0; color: var(--sg-text-1); font-size: var(--sg-text-label); line-height: 1.45; }
+.st-police-find .st-chip { flex: none; }
 /* a part with no 3D model, a plain tag */
 .st-no3d { display: block; color: var(--sg-text-3); font-size: .72rem; font-weight: 500; }
 .st-row .st-no3d { display: inline; margin-inline-start: .4rem; }
@@ -446,7 +459,7 @@ body.st-open #toast { z-index: 960; }
 
 /* narrower windows: the cars as pictures only, then a narrower parts panel */
 @media (max-width: 1250px) {
-  .st { --st-cars: 5rem; }
+  .st { --st-cars: 5.75rem; }
   .st-car { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: .35rem; }
   .st-car-t, .st-strip-h span, .st-allb span, .st-kicker { display: none; }
   .st-strip-h b { font-size: .8rem; }
@@ -474,14 +487,14 @@ body.st-open #toast { z-index: 960; }
 }
 /* a phone: the top bar, the cars as a row, the 3D view, then the parts, one under the other */
 @media (max-width: 700px) {
-  .st { --st-gap: var(--sg-space-2); grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content 36vh minmax(18rem, 1fr); overflow-y: auto; }
-  .st-top { grid-column: 1; flex-wrap: nowrap; gap: .25rem; padding: .35rem .5rem; }
+  .st { --st-gap: var(--sg-space-2); grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content minmax(10rem, 26vh) minmax(18rem, 1fr); overflow-y: auto; }
+  .st-top { grid-column: 1; flex-wrap: nowrap; gap: .2rem; padding: .35rem .5rem; }
   .st-brand { font-size: 1.05rem; }
   .st-done { padding-inline: .5rem; }
   .st-top .risk, .st-top .pm-badge { display: none; }
   .st-strip { grid-column: 1; grid-row: 2; flex-direction: row; align-items: center; padding: .35rem; gap: .35rem; }
   .st-strip-h { display: none; }
-  .st-allb { width: auto; flex: none; min-height: 2.75rem; }
+  .st-allb { width: auto; flex: none; min-width: 2.75rem; min-height: 2.75rem; }
   .st-cars { display: flex; overflow-x: auto; overflow-y: hidden; gap: .3rem; padding: 2px; }
   .st-car { flex: none; width: 4.25rem; min-height: 2.75rem; }
   .st-car-pic { width: 3.4rem; height: 2.2rem; }
@@ -517,6 +530,7 @@ body.st-open #toast { z-index: 960; }
 .st-tips { flex: none; margin: 0 var(--sg-space-2) var(--sg-space-2); padding: .65rem .9rem .75rem; max-height: 42vh; overflow-y: auto; border-radius: var(--sg-radius-md);
   border: 1px solid rgb(253 93 98 / .4); background: linear-gradient(180deg, rgb(250 40 137 / .08), transparent), var(--sg-surface-1); }
 .st-tips .st-gh { margin-top: 0; }
+@media (max-width: 700px) { .st-tips { max-height: 9rem; } .st-tips ~ .st-nudge { display: none; } }   /* a phone: the parts stay in sight under the tips (1.70.0) */
 .st-tips .st-gh .icon { width: 1rem; height: 1rem; color: var(--sg-flamingo); }
 .st-tips #st-tips-h { display: inline-flex; align-items: center; gap: .4rem; }
 .st-tips ul { margin: .15rem 0 .2rem; padding-inline-start: 1.1rem; display: grid; gap: .3rem; color: var(--sg-text-2); font-size: var(--sg-text-label); line-height: 1.45; max-width: var(--sg-measure); }

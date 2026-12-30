@@ -169,7 +169,7 @@ assert.equal(ctx.canUndoSaved({...m4, modified: true}), false);         // a fil
         keys = ['Saves to:', 'Undo them', 'Undo these edits', 'Undo this save’s edits', 'Sent back with your edits:',
                 'The edits saved to this save are sent back with it. Undo them? Its original goes back, and it is sent unchanged.',
                 'Your changes are back on the Autosave, which is open now.', 'Your changes are back on Manual save {0}, which is open now.',
-                'Your changes are back on that save, which is open now.']
+                'Your changes are back on that save, which is open now.', 'Your unsaved changes are discarded.']
         langs = sorted(p.stem for p in (ROOT / 'ui' / 'i18n').glob('*.json'))
         self.assertGreaterEqual(len(langs), 12)
         for code in langs:
@@ -296,6 +296,29 @@ class Page(unittest.TestCase):
         pg.wait_for_timeout(300)
         self.assertIn('The edits saved to this save are sent back with it. Undo them?', bar())   # Discard asks about the saved ones
         pg.click('#pending [data-act="sv3-ask-no"]')                                                # kept, for now
+        # 1.70.0: a Discard pressed by mistake can be undone from the toast; edits made since are held in turn
+        cash(6666)
+        pg.click('#pending [data-act="discard"]')
+        self.assertIn('Your unsaved changes are discarded.', pg.inner_text('.toast.show'))
+        val = lambda: pg.locator('input[data-edit="money"]').nth(1).input_value()
+        self.assertEqual(val(), '9999')
+        pg.click('.toast.show [data-act="discard-undo"]')
+        pg.wait_for_timeout(300)
+        self.assertEqual(val(), '6666')
+        self.assertIn('Save edits to this save', bar())
+        self.assertIn('Your changes are back.', pg.inner_text('.toast.show'))
+        pg.click('#pending [data-act="discard"]')
+        pg.wait_for_timeout(200)
+        cash(5555)
+        pg.click('.toast.show [data-act="discard-undo"]')
+        pg.wait_for_timeout(300)
+        self.assertEqual(val(), '6666')
+        pg.click('.toast.show [data-act="discard-undo"]')
+        pg.wait_for_timeout(300)
+        self.assertEqual(val(), '5555')
+        pg.click('#pending [data-act="discard"]')
+        pg.wait_for_timeout(200)
+        pg.click('#pending [data-act="sv3-ask-no"]')
         # Manual save 4 picked, edited: its bar names it, and not the Autosave's job
         pick(M4)
         cash(7777)

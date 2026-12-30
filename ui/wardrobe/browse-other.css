@@ -136,15 +136,47 @@
 .wdx .wdx-oc-badges { position: absolute; z-index: 2; inset-block-start: 6px; inset-inline-start: 6px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
 .wdx .wdx-oc-pill { display: inline-flex; align-items: center; gap: .25rem; align-self: flex-start; padding: 1px .4rem; border-radius: var(--sg-radius-pill); font-size: .64em; font-weight: 700; background: rgb(16 15 39 / .78); color: var(--sg-text-1); }
 .wdx .wdx-oc-pill .icon { inline-size: .9em; block-size: .9em; }
-.wdx .wdx-oc-limit { font-size: .7em; line-height: 1.3; color: var(--sg-sign-yellow-text); padding-inline: 2px; }
+.wdx .wdx-oc-limit { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-block-start: -3px; font-size: .7em; line-height: 1.25; color: var(--sg-sign-yellow-text); padding-inline: 2px; }
+.wdx .wdx-oc-txt:has(+ .wdx-oc-limit:not([hidden])) .wdx-oc-hash { display: none; }      /* its line is the reason's (a row has room for three) */
 .wdx .wdx-oc-limit[hidden] { display: none; }
 .wdx .wdx-oc-limit[data-wdx-state="refused"] { color: var(--sg-sign-red-text); }
 
+/* 1.70.0: a piece that is on (a tick on its picture and the coral edge; aria-selected says it to readers) */
+.wdx .wdx-oc-on { display: none; position: absolute; z-index: 2; inset-block-start: 6px; inset-inline-end: 6px; place-items: center; inline-size: 1.4rem; block-size: 1.4rem; border-radius: 50%; background: var(--sg-accent-solid); color: var(--sg-text-on-accent); }
+.wdx .wdx-oc-on .icon { inline-size: .85rem; block-size: .85rem; stroke-width: 3; }
+.wdx .wdx-is-worn .wdx-oc-on { display: grid; }
+.wdx .wdx-oc-tile.wdx-is-worn .wdx-oc-pic { box-shadow: inset 0 0 0 2px var(--sg-accent-solid); }
+
+/* 1.70.0: the Police section: whole uniforms, two a row, four of their pieces as the picture; then the pieces */
+.wdx .wdx-oc-police h4 { margin: var(--sg-space-2) 0 0; font: var(--sg-display-weight) calc(var(--sg-display-scale) * 1.0625rem)/1.1 var(--sg-font-display); font-stretch: var(--sg-display-stretch); }
+.wdx .wdx-oc-sets { display: grid; gap: var(--sg-space-2); }
+.wdx .wdx-oc-sets[hidden], .wdx .wdx-oc-sets[hidden] + .wdx-oc-ph { display: none; }
+.wdx .wdx-oc-sets ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); gap: var(--sg-space-2); margin: 0; padding: 0; list-style: none; }
+.wdx .wdx-oc-sets li { display: grid; margin: 0; }
+.wdx .wdx-oc-set { position: relative; display: grid; align-content: start; gap: .4rem; min-inline-size: 0; padding: .4rem .4rem .55rem; border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-md); background: var(--sg-surface-2); color: inherit; font: inherit; text-align: start; cursor: pointer;
+  transition: border-color var(--sg-dur-fast) var(--sg-ease-out), background-color var(--sg-dur-fast) var(--sg-ease-out); }
+.wdx .wdx-oc-set:hover { border-color: var(--sg-text-accent); background: var(--sg-surface-3); }
+.wdx .wdx-oc-set:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 2px; }
+.wdx .wdx-oc-set.wdx-is-worn { border-color: var(--sg-accent-solid); background: linear-gradient(180deg, rgb(250 40 137 / .16), rgb(253 93 98 / .08)), var(--sg-surface-2); }
+.wdx .wdx-oc-setpic { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); place-items: center; gap: 2px; padding: .35rem; border-radius: 8px; background: var(--wdx-studio); }
+.wdx .wdx-oc-mini { display: grid; place-items: center; inline-size: 100%; aspect-ratio: 3 / 4; }
+.wdx .wdx-oc-mini :is(img, .wdx-oc-cell) { inline-size: 100%; block-size: auto; aspect-ratio: 1; object-fit: contain; }
+.wdx .wdx-oc-settxt { display: grid; gap: 1px; min-inline-size: 0; padding-inline: 2px; }
+.wdx .wdx-oc-play { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; inline-size: 100%; padding: .55rem .7rem; border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-md); background: var(--sg-surface-2); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.wdx .wdx-oc-play:hover { border-color: var(--sg-text-accent); background: var(--sg-surface-3); }
+.wdx .wdx-oc-play:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 2px; }
+.wdx .wdx-oc-play :is(.wdx-oc-name, .wdx-oc-hash) { white-space: normal; }
+.wdx .wdx-oc-play > svg:last-child:dir(rtl) { transform: scaleX(-1); }
+.wdx .wdx-oc-set .wdx-oc-name { white-space: normal; }
+.wdx .wdx-oc-more { flex: none; border-block-start: 1px solid var(--sg-line-1); }
+.wdx .wdx-oc-more .wd3-fold-body { display: grid; gap: .4rem; }
+
 @media (prefers-reduced-motion: reduce) {
-  .wdx .wdx-oc-pic, .wdx .wdx-oc-chip { transition: none; }
+  .wdx .wdx-oc-pic, .wdx .wdx-oc-chip, .wdx .wdx-oc-set { transition: none; }
   .wdx .wdx-oc-tile:hover .wdx-oc-pic { translate: none; }
 }
 @media (forced-colors: active) {
   .wdx .wdx-oc-charb.wdx-is-on, .wdx .wdx-oc-chip.wdx-is-on { outline: 2px solid Highlight; outline-offset: -2px; }
   .wdx .wdx-oc-tile.wdx-is-preview .wdx-oc-pic { outline: 3px solid Highlight; outline-offset: -3px; }
+  .wdx :is(.wdx-oc-tile, .wdx-oc-set).wdx-is-worn { outline: 2px solid Highlight; }
 }

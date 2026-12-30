@@ -5,7 +5,8 @@ owner after a player could put Mandy on but couldn't find the outfit she wears i
 WHAT IT IS
   Every look of NPC swap (charlooks.PRESETS) holds the clothes its character has in the game ('outfit'). of() turns them
   into Custom hash pieces (charlookshash.py: part 'piece'), so the page stages them the way a typed hash is staged and
-  "Put back" takes them off again. EXTRA holds outfits a look doesn't have: what a character wears in one mission.
+  "Put back" takes them off again. EXTRA holds outfits a look doesn't have: what a character wears in one mission, and
+  since 1.70.0 every other outfit of a story character (npcoutfitsdata.py).
 
 WHAT IS LEFT OUT, AND SAID
   * A garment Save Garage has no drawing data for (charlooks.CUSTOM_CACHE): the game would not show it. Most are tops
@@ -24,6 +25,7 @@ Not tested on a PS5 or an Xbox yet as whole outfits. The pieces of Mandy's Pipew
 import charlooks as L
 import charlookshash as H
 import items
+import npcoutfitsdata
 import npcpiecedata
 
 # what each piece covers -> the slots (charlookshash.SLOTS) of the player's own garments that come off for it
@@ -50,6 +52,13 @@ EXTRA = {
         'id': 'pipeworks', 'name': 'Pipeworks outfit', 'by': 'chillybinn',
         'kits': [('662d9bf7', L.BASE), ('191c995c', L.BASE), ('bcb9eef9', L.BASE), ('9690a6d0', L.BASE)]}],
 }
+# 1.70.0 (GitHub #828, #820, #785 and the owner's "make it easier to find npc outfits"): every other outfit a story
+# character has in the game. No name but its number in the game's list, which is the one players know from other tools
+# ("look 8"); the page writes "Look 8". molyy2034's own list of Bae-Luxe's 23 outfits agrees with these piece for piece.
+for _k, _rows in npcoutfitsdata.OUTFITS.items():
+    EXTRA[_k] = EXTRA.get(_k, []) + [
+        {'id': r.split()[0], 'name': '', 'by': None,
+         'kits': [(x.partition('.')[0], x.partition('.')[2] or L.BASE) for x in r.split()[1:]]} for r in _rows]
 _WHERE, _MODEL = {}, {}
 
 

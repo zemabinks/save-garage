@@ -86,7 +86,7 @@ class PageCode(unittest.TestCase):
         self.assertIn("const parts = CL_FROM[b.dataset.one] && clHasPart(p, b.dataset.one) ? [b.dataset.one] : wanted;", JS)
 
     def test_a_pick_can_be_taken_out_with_experimental_off(self):
-        self.assertIn("a !== 'cl-ah-x' && !(a === 'cl-ah-add' && b.ahEntries && !b.ahEntries.length)) return;", JS)
+        self.assertIn("'cl-ah-x', 'cl-restore', 'cl-own', 'cl-anyway'].includes(a) && !(a === 'cl-ah-add' && b.ahEntries && !b.ahEntries.length)) return;", JS)
         self.assertIn('completion.heistPrep) { delete draftOf(S.slot).completion.heistPrep;', JS)
 
     def test_the_review_lists_the_level(self):

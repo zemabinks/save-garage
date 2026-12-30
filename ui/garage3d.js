@@ -135,6 +135,30 @@ function switchesOf(m, web) {
   return {all, brackets, br};
 }
 
+// 1.70.0 (GitHub #859, mattia39casti, PS5): implied parts are worked out from the game's part groups, not read from the
+// configuration. The '19 Buffalo slicktop got a N.O.O.S.E. livery so, and in the game the car is plain black: not shown
+const NOT_IN_GAME = {'36f2d2cf/7': ['e8b3eed0']};
+// 1.70.0: these configurations (model: numbers) name a livery of their own among their parts, one of the game's shared shop
+// liveries (Standout Vehicles such as the Charred Toros), and the export has no stickers for it. The livery it worked out from
+// the part groups instead isn't on the car in the game (no car in the sample saves has it), so none is drawn
+const LIVERY = '805d8f10';
+const OWN_LIVERY = {
+  '11cbc051': '3 7 9 10 15 18 19 20 21 23 24 25 26 27 29 36', '17b17bf8': '1 3 4 6 8 22 24 25 26',
+  '194c4397': '4 5 8 9 10 17 20', '2b7f9de3': '4 5', '35ed670b': '41', '36848602': '5 6 8 11', '36f2d2cf': '0 1 5 9',
+  '39dd8bb8': '0 22 23', '3c7261b2': '3', '3d29cd2b': '0 2 10', '44623884': '0 3 15 16 17 19', '4543b74d': '0',
+  '47bbcf2e': '0', '49863e9c': '1', '52db01e0': '21 22 23 29', '62d848c4': '8 13 15 16 17 20 23',
+  '734c5e50': '2 3 10 11 13', '8777ee43': '3', '8ef5e388': '7 9 22', '928c8bbc': '0 8 13', 'ae679517': '2 8 9',
+  'afbb2ca4': '30 74', 'ba5334ac': '1 2', 'ca495705': '8 13 14 16', 'cbb2be0e': '0', 'ce0b9f22': '12',
+  'cf37bcc3': '0 6 8 10', 'cfb3870c': '3', 'd80f4a44': '2', 'dff0594c': '3', 'e1b7c320': '6 17 18', 'ed7eada4': '0 3',
+  'f219af13': '3', 'f3a5f200': '2 6 7 8 9 11 12 22 26', 'f4e1aa15': '1', 'fefd644f': '0 2 6 31'
+};
+// 1.70.0 (GitHub #887, mattia39casti, PS5): the '71 Parkland's everyday configurations name no bonnet and no bumpers, and the
+// car's body has none, so it stood here with an open engine bay. In the game such a car is whole: its standard ones go on
+const FILL = {'615872f5': ['e6dab381', '696afbcf', '011b5fdd']};
+// their small pictures are of the car without them, so the card shows this configuration's instead
+const FILL_PIC = {'615872f5': {n: '6', for: '1 2 3 4 5 8'}};
+export const pictureConfig = (h, n) => (FILL_PIC[h]?.for.split(' ').includes(String(n)) ? FILL_PIC[h].n : String(n));
+const ownLivery = (h, n) => (OWN_LIVERY[h] || '').split(' ').includes(n);
 export function readGarage(j, base) {
   const out = {};
   if (!j || typeof j !== 'object' || !String(j.format || '').startsWith('save-garage-web3d/')) return out;
@@ -181,13 +205,17 @@ export function readGarage(j, base) {
       if (!/^\d{1,3}$/.test(n) || !c || typeof c !== 'object') continue;
       const lin = Array.isArray(c.paint_linear) && c.paint_linear.length === 3 && c.paint_linear.every(v => Number.isFinite(v) && v >= 0 && v <= 1) ? c.paint_linear : null;
       const slots = {};
-      for (const [sl, p] of Object.entries(c.slots || {})) if (HEX.test(sl) && HEX.test(p || '')) slots[sl] = p;
-      const parts = hexList(c.parts, 600), implied = hexList(c.implied, 60).filter(p => !parts.includes(p));
+      const parts = hexList(c.parts, 600), off = ownLivery(h, n) ? [c.slots?.[LIVERY]] : NOT_IN_GAME[`${h}/${n}`] || [], not = p => off.includes(p) && !parts.includes(p);
+      for (const [sl, p] of Object.entries(c.slots || {})) if (HEX.test(sl) && HEX.test(p || '') && !not(p)) slots[sl] = p;
+      const implied = hexList(c.implied, 60).filter(p => !parts.includes(p) && !not(p));
       for (const p of [...parts, ...implied]) if (mods[p] && !slots[mods[p].slot]) slots[mods[p].slot] = p;
       configs[n] = {pieces: (Array.isArray(c.pieces) ? c.pieces : []).filter(k => typeof k === 'string' && (web.pieces[k] || hd?.pieces[k])).slice(0, MAX_PIECES),
         hidden: (Array.isArray(c.body_hidden) ? c.body_hidden : []).filter(k => typeof k === 'string').map(k => k.slice(0, 120)).slice(0, 400),
         paint: lin ? linToHex(...lin) : gameColour(c.colour_rgb), parts, implied, slots, hd: srcOf(c.hd, base),
         emergency: c.emergency === true, exact: c.exact !== false};
+      const put = (FILL[h] || []).filter(p => mods[p]?.pieces.length && !slots[mods[p].slot]);
+      for (const p of put) { slots[mods[p].slot] = p; implied.push(p); configs[n].pieces.push(...mods[p].pieces); }
+      if (put.length) configs[n].hd = null;               // the whole-car file is without them: body and pieces instead
     }
     const palettes = (Array.isArray(x.palettes) ? x.palettes : []).slice(0, 8)
       .map(p => (Array.isArray(p) ? p : []).filter(c => RGB.test(c)).map(c => gameColour(c.toLowerCase())).slice(0, 160));
@@ -255,7 +283,7 @@ export function bracketsFor(v, owners, words) {
 }
 
 // the part in each slot for configuration n with the player's mods on top: {slot: part}; mods {slot: part | null},
-// null (or a part not of that slot) leaving the configuration's own
+// null (or a part not of that slot) leaving the configuration's own; 'off' (assemble) for nothing in the slot
 export function fitted(v, n, mods = {}) {
   const c = v?.configs?.[String(n)];
   if (!c) return {};
@@ -263,6 +291,9 @@ export function fitted(v, n, mods = {}) {
   for (const [sl, p] of Object.entries(mods || {})) if (HEX.test(sl) && p && v.mods?.[p]?.slot === sl) out[sl] = p;
   return out;
 }
+
+// the slots whose parts are put on the car: without one, the car is whole
+export const ADDON = /^(aerials|bullbars|bumper_f_canards|induction|livery|roof_attachments|roof_scoops|sidesteps|skidplate|snorkel|spoiler|splitter|towing|towing_front)$/;
 
 // what the Showroom loads for configuration n at a tier with the player's mods ({slot: part}): {files: [{src, siren,
 // role}], hidden, paint, tier, bytes, exact, missing}, or null when the configuration isn't in the manifest. missing:
@@ -287,7 +318,10 @@ export function assemble(v, n, tier = 'web', {mods = {}, clear = [], words = []}
     parts.delete(part);
     for (const node of v.mods[part]?.hides || []) releasedHides.add(node);
   };
-  for (const sl of clear) {
+  // mods {slot: 'off'} (1.70.0): the car has nothing in that slot, so the configuration's own part comes off
+  // and a picked add-on this car has no model of (a Standout Vehicle's livery) isn't shown as the configuration's own one
+  const lost = Object.entries(mods || {}).filter(([k, p]) => HEX.test(k) && HEX.test(p || '') && !v.mods?.[p] && p !== c.slots[k] && ADDON.test(v.slotNames?.[k] || '')).map(([k, p]) => { missing.push(p); return k; });
+  for (const sl of new Set([...clear, ...Object.keys(mods || {}).filter(k => mods[k] === 'off'), ...lost])) {
     const was = c.slots[sl];
     delete now[sl];
     if (HEX.test(sl) && was) detachPart(was, true);
@@ -325,7 +359,7 @@ export function assemble(v, n, tier = 'web', {mods = {}, clear = [], words = []}
   // the brackets the fitted parts pick: none on most cars, as no part of theirs gives a bracket's key
   const brackets = bracketsFor(v, parts, [...parts, ...hexList(words, 200)]);
   add.push(...brackets.filter(k => !c.pieces.includes(k) && !add.includes(k)));
-  const changed = partsDetached || add.length > 0 || clear.length > 0 ||
+  const changed = partsDetached || add.length > 0 || clear.length > 0 || Object.values(mods || {}).includes('off') ||
     hidden.length !== c.hidden.length || hidden.some((node, i) => node !== c.hidden[i]);
   const files = [];
   const hdTier = tier === 'hd';

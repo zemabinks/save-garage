@@ -289,6 +289,21 @@ class Controller:
         self.own_slots(saves)
         return saves
 
+    def own_slots(self, saves):
+        """1.70.0: a save another tool copied from one slot's container into another's still names its old slot, so the
+        download held that slot twice and none of its saves opened (xbox_slot_mismatch, six players on Discord, 9 to 26
+        Dec 2026). Such a save takes the slot its container is named after (SARC0003,savedGame), unless a save of the
+        download has that one already. What a send writes for it is fitted to that slot (prepare_edits)."""
+        taken = [s['slot'] for s in saves]
+        for s in saves:
+            m = re.match(r'(SARC[0-9]{4})(?![0-9])', s['container'])
+            if m and taken.count(s['slot']) > 1 and m.group(1) not in taken:
+                self.app.log('Xbox download: the story save in %s names slot %s, as another one does: shown as slot %s'
+                             % (s['container'], s['slot'], m.group(1)))
+                taken.remove(s['slot'])
+                taken.append(m.group(1))
+                s['slot'] = m.group(1)
+
     @staticmethod
     def own_slots(saves):
         """An Xbox tool may have copied a slot, header and all (NotHGM 7f46ce2a).
@@ -467,10 +482,15 @@ class Controller:
             s = allowed[c['name']]
             raw = safe_file(self.batch, s['dataPath']).read_bytes()
             h = X.parse_header(raw)
-            if h.slot != s['slot'] or h.version != X.XBOX:
-                raise ToolError('xbox_slot_mismatch')
             if keys is None:
                 raise ToolError('xbox_keys_missing')
+            if h.slot != s['slot'] or h.version != X.XBOX:
+                # 1.70.0: another slot's save (a friend's, usually) copied over this one's file in the editable folder.
+                # It is moved into this slot, as import_prepared does: before, every save in the editor and every send
+                # stopped here with xbox_slot_mismatch, for the other slots' edits too.
+                raw = self.app.platforms.fit_slot(raw, keys, s['slot'])
+                self.app.log('Xbox: the save put into %s by hand was made for slot %s; it now fits slot %s' % (s['container'], h.slot, s['slot']))
+                self._write(safe_file(self.batch, s['dataPath']), raw)
             decoded, _ = X.decode(raw, keys)     # authenticates the complete ASAV before any network write
             self.app.validate_recovery(decoded)
             safe_file(self.batch, s['headerPath']).write_bytes(X.save_game_header(raw))

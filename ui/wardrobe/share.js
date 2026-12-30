@@ -50,6 +50,7 @@ const W = {
   whyUnknown: 'Save Garage doesn’t know this piece.', whyLucia: 'It’s made for Lucia.', whyJason: 'It’s made for Jason.',
   noModel: 'No 3D model',
   unchecked: 'The catalogue hasn’t loaded yet, so these pieces weren’t checked. The check before writing still runs.',
+  keep: 'Save to My outfits', keepAll: 'Save all {0} to My outfits',
   wear: 'Wear this look', wearNote: 'It takes the place of the look you’re building. Undo brings that back.',
   worn: 'Put on the shared look. Undo brings back what you had.',
   noneLucia: 'None of these pieces can go on Lucia, so there’s nothing to put on.',
@@ -108,11 +109,12 @@ export function create(ctx = {}) {
   }
   // [[garment, state]] for the look: the builder's target first (it knows the states the game writes), then the
   // piece's own state, the save's states for it, and the usual way of wearing
+  // (1.70.0: w may be an outfit too, one of My outfits)
   function kits(w) {
-    const o = draft(w);
+    const own = w && typeof w === 'object', o = own ? w : draft(w);
     if (!o?.pieces?.length) return [];
     let tk = [];
-    try { tk = ctx.builder?.target?.(o.who)?.kits || []; } catch { tk = []; }
+    if (!own) { try { tk = ctx.builder?.target?.(o.who)?.kits || []; } catch { tk = []; } }
     const fromT = new Map(tk.filter(k => Array.isArray(k) && HEX8.test(k[1] || '')).map(k => [k[0], k[1]]));
     const c = oeChar(o.who);
     return o.pieces.filter(p => HEX8.test(p.id || '')).map(p => {
@@ -123,7 +125,7 @@ export function create(ctx = {}) {
   const label = o => (HEX8.test(o?.label || '') && o.label !== '00000000' ? o.label : GENERIC);
   // the look as an SG2 code ('' when it can't be one: nothing worn, or no SGOutfitShare)
   function code(w) {
-    const o = draft(w), X = SH(), ks = kits(w);
+    const o = w && typeof w === 'object' ? w : draft(w), X = SH(), ks = kits(w);
     if (!X || !o || !ks.length) return '';
     try { return X.encode(o.who, ks.slice(0, X.MAX_KITS), label(o), o.flag || 0); } catch { return ''; }
   }
@@ -252,7 +254,8 @@ export function create(ctx = {}) {
     const names0 = o.pieces && typeof o.pieces === 'object' ? {...o.pieces} : {};
     if (!pieces.length) return {error: 'share_nothing_fits', who: w, skipped, names: names0, source: kind};
     const outfit = {who: w, slot: base?.slot || null, label: o.label, flag: o.flag || 0, allowUnwritten: false, pieces};
-    return {outfit, skipped, name: o.name || '', names: names0, source: kind, checked, noModel, notes};
+    // all: every outfit of a file with several, for Save all to My outfits (1.70.0)
+    return {outfit, skipped, name: o.name || '', names: names0, source: kind, checked, noModel, notes, ...(list.length > 1 ? {all: list} : {})};
   }
   // the imported look on the character: one undo step, said in a toast with Undo
   function wearImport(res, {quiet = false} = {}) {
@@ -454,7 +457,9 @@ export function create(ctx = {}) {
       <ul class="wdx-share-list">${ps.map(p => row(p.id, no3d.has(p.id) ? ` <span class="wdx-share-tag">${esc(W.noModel)}</span>` : '')).join('')}</ul>
       ${left}
       ${r.checked === 'none' ? `<p class="wdx-share-note">${esc(W.unchecked)}</p>` : ''}
-      <div class="wdx-share-row"><button type="button" class="btn small primary" data-wdx-share-act="wear">${ic('hanger')}<span>${esc(W.wear)}</span></button></div>
+      <div class="wdx-share-row"><button type="button" class="btn small primary" data-wdx-share-act="wear">${ic('hanger')}<span>${esc(W.wear)}</span></button>
+        ${ctx.looks?.saveLook ? `<button type="button" class="btn small" data-wdx-share-act="keep">${ic('save')}<span>${esc(W.keep)}</span></button>` : ''}
+        ${ctx.looks?.keepAll && r.all?.length > 1 ? `<button type="button" class="btn small" data-wdx-share-act="keep-all">${ic('save')}<span>${esc(t(W.keepAll, r.all.length))}</span></button>` : ''}</div>
       <p class="wdx-share-note">${esc(W.wearNote)}</p></div>`;
   }
   function importHtml() {
@@ -474,7 +479,7 @@ export function create(ctx = {}) {
     const w = whoNow();
     return `<div class="wdx-share-box">
       <header class="wdx-share-head">
-        <h2 id="wdx-share-h">${esc(W.title)} <span class="wdx-share-who wdx-share-who-${w}">${esc(W[w])}</span></h2>
+        <h2 id="wdx-share-h">${tab === 'import' ? esc(W.importH) : `${esc(W.title)} <span class="wdx-share-who wdx-share-who-${w}">${esc(W[w])}</span>`}</h2>
         <button type="button" class="btn small quiet wdx-share-x" data-wdx-share-act="close" aria-label="${esc(W.close)}">${ic('x')}</button>
       </header>
       <div class="wdx-share-tabs" role="tablist" aria-label="${esc(W.title)}">${tb('share', W.share)}${tb('import', W.import)}</div>
@@ -579,6 +584,18 @@ export function create(ctx = {}) {
     if (opener && typeof opener.focus === 'function' && opener.isConnected) opener.focus({preventScroll: true});
     opener = null;
   }
+  // 1.70.0: the code of the look being built, or of one of My outfits, copied without the sheet (the footer's Copy code)
+  async function copyCode(outfit = null) {
+    const c = code(outfit || whoNow());
+    if (!c) { bus?.emit('toast', {text: W.failed, kind: 'error'}); return false; }
+    const ok = await copyText(c);
+    if (ok) { bus?.emit('toast', {text: W.codeCopied, kind: 'ok'}); bus?.emit('announce', {text: W.codeCopied}); }
+    else if (!outfit) { open({tab: 'share'}); say(W.copyFail); dlg?.querySelector('textarea[data-wdx-share-sel]')?.select(); }
+    else bus?.emit('toast', {text: W.copyFail, kind: 'error'});
+    return ok;
+  }
+  // a code, link or file text from outside the sheet (pasted anywhere in the editor): Import, with it read
+  function read(text) { S.text = String(text || ''); open({tab: 'import'}); return runImport(S.text); }
   // copying: the clipboard, else a selected text box inside the sheet (the modal sheet makes the rest of the page inert)
   async function copyText(text) {
     try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; } } catch { /* the old way */ }
@@ -628,6 +645,8 @@ export function create(ctx = {}) {
     if (name === 'remake') { remake(); return; }
     if (name === 'read') { const ta = dlg.querySelector('[data-wdx-share-in]'); runImport(ta?.value || ''); return; }
     if (name === 'wear') { if (wearImport(S.res)) { S.res = null; S.text = S.raw = ''; close(); } return; }
+    if (name === 'keep' && S.res?.outfit) { if (ctx.looks.saveLook(S.res.name, {outfit: S.res.outfit})) { S.res = null; S.text = S.raw = ''; close(); } return; }
+    if (name === 'keep-all' && S.res?.all) { if (await ctx.looks.keepAll(S.res.all)) { S.res = null; S.text = S.raw = ''; close(); } return; }
     if (name === 'switch') { const to = btn?.dataset.wdxShareWho; if (to) switchTo(to).then(() => runImport(S.raw, {fromFile: S.raw !== S.text})); }
   }
   // a copy button says it worked for a moment (the live line says it to screen readers)
@@ -685,6 +704,11 @@ export function create(ctx = {}) {
         return;
       }
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.matches?.('[data-wdx-share-in]')) { e.preventDefault(); runImport(e.target.value); }
+    });
+    // a code pasted into the box is read at once: no second press
+    d.addEventListener('paste', e => {
+      const ta = e.target.matches?.('[data-wdx-share-in]') ? e.target : null;
+      if (ta && !ta.value.trim()) setTimeout(() => { if (dlg?.open && ta.isConnected && ta.value.trim()) runImport(ta.value); }, 0);
     });
     d.addEventListener('focusin', e => { if (e.target.matches?.('[data-wdx-share-sel]')) e.target.select(); });
     d.addEventListener('change', e => { if (e.target.matches?.('[data-wdx-share-file]')) { readFile(e.target.files?.[0]); e.target.value = ''; } });
@@ -754,5 +778,5 @@ export function create(ctx = {}) {
     S.url = ''; S.blob = null; S.res = null;
     void linkRun;
   }
-  return {open, close, code, file, link, readLink, importText, card, dispose, mount, url, wear: wearImport};
+  return {kits, copyCode, read, open, close, code, file, link, readLink, importText, card, dispose, mount, url, wear: wearImport};
 }

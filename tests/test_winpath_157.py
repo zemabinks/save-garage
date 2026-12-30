@@ -491,6 +491,14 @@ class Mapping(Tmp):
                 raise RuntimeError('while extracting') from e
         self.assertEqual(self.run_job(fail)['error']['code'], 'data_path_missing')
 
+    def test_a_file_put_into_a_save_whose_copy_is_gone(self):
+        # 1.70.0 (Discord, 1.67.0 and 1.69.1, Windows): the open download's decrypted save had been removed
+        def gone():
+            (self.dec / 'sdimg_SAVEDATASARC0005' / 'SARC0005').read_bytes()
+        err = self.run_job(gone, 'recover')['error']
+        self.assertEqual(err['code'], 'data_path_missing')
+        self.assertNotIn(str(self.root), json.dumps(err))
+
     def test_other_jobs_keep_internal_except_for_curls_own(self):
         def plain():
             raise FileNotFoundError(errno.ENOENT, 'No such file or directory', str(self.dec / 'x'))
@@ -535,11 +543,11 @@ class Page(unittest.TestCase):
         self.assertIn("data_path_missing: {title: 'A folder Save Garage uses wasn’t there'", JS)
         self.assertIn("const DATA_CODES = ['disk_full', 'data_folder_denied', 'data_path_missing'];", JS)
         card = JS[JS.index("data_path_missing: {title"):JS.index("open_folder_failed: {tone")]
-        self.assertNotRegex(card, r'(?i)down|outage|unreachable')
+        self.assertNotRegex(card, r'(?i)\bdown\b|outage|unreachable')
         self.assertIn('GarlicSaves and your PS5 are fine.', JS)
 
     def test_every_text_in_all_12_languages(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         js = JS.replace('\\\\', '\\')
         for t in self.TEXTS:
             self.assertIn(re.split(r' \{0\}| to \{0\}', t)[0], js)

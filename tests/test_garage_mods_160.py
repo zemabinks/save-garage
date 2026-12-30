@@ -464,6 +464,10 @@ const M = {cats:[{lk:'if'}, {lk:'ir'}], words:[], d:{opts:{}, optCat:new Map()}}
 const panel = () => stLightUi({}, car, M, sl => '[' + sl.slot + ']');
 assert.match(panel(), /Lamp tint[\s\S]*\[light_tint_front\]\[light_tint_rear\]/);
 assert.doesNotMatch(panel(), /data-k="l[fr]"/);
+// Players look for "underglow" and did not find it under "Neon" (1.70.0): the heading carries both words
+MMHQ.game = {...MMHQ.game, neon: {'1':['front','White','ffffff'], '2':['back','White','ffffff'], '3':['side','White','ffffff']}};
+M.cats.push({lk:'nf'}, {lk:'nb'});
+assert.match(panel(), /<h4[^>]*>\s*Underglow \(neon\)/);
 slots = [front];
 assert.match(panel(), /\[light_tint_front\][\s\S]*data-k="lr"/);
 slots = [front, rear];
@@ -471,9 +475,11 @@ M.cats.push({lk:'lf', slot:front});
 assert.doesNotMatch(panel(), /light_tint_front|data-k="lf"/);
 MMHQ.game = null;  // older pack, no shared tint table
 assert.match(panel(), /\[light_tint_rear\]/);
-assert.doesNotMatch(panel(), /light_tint_front|data-k=/);
+assert.doesNotMatch(panel(), /light_tint_front|data-k="l/);
+assert.match(panel(), /data-k="ns"[\s\S]*data-k="gA"/);   // 1.70.0: underglow and window tint from the app's own small table
 // Clearing the rear tint must remove its old colour from the preview even without an optCat entry.
 const gePicks = () => ({light_tint_rear:'ef849027'});
+const S = {garage: {}}, gaDraft = () => ({}), GE_FINISH_LAY = ['pPf', 'pSf', 'pTf'];
 assert.deepEqual(mmHqWords('file', car, M.d), [0x87781935, 0xef849027]);
 """
         result = nodescript.run(['node', '-e', script], capture_output=True, text=True)
@@ -481,7 +487,8 @@ assert.deepEqual(mmHqWords('file', car, M.d), [0x87781935, 0xef849027]);
 
     def test_labels_in_every_language(self):
         keys = [gm.LABELS[s] for s in NEW] + ['Bike parts', 'Written as the game keeps them: one word in the car’s record. '
-                                                            'Only the headlight and tail light tints have been seen in a save so far, so keep a backup.']
+                                                            'Cars in real saves carry window tints, lamp tints, underglow and headlight bulbs. '
+                                                            'Indicator tints were not seen in one yet, so keep a backup.']
         for code in LANGS:
             d = json.loads((ROOT / 'ui' / 'i18n' / ('%s.json' % code)).read_text(encoding='utf-8'))
             for k in keys:

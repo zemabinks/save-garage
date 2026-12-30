@@ -69,9 +69,9 @@ class CalmPage(unittest.TestCase):
         for part in ('.callout', '[data-job]', '.send-musts'):
             self.assertIn(part, skip)                           # safety callouts and job boxes are never shortened
         # errors stay in view, and (1.56.0) don't delete yet; 1.57.1: the Send back step's I understand tick box (and any
-        # callout with a tick box) and the save-ready card are never folded
+        # callout with a tick box, or 1.70.0 with a button) and the save-ready card are never folded
         self.assertIn("'.info, .ok, [role=\"alert\"], [data-whole], .key-busy, [data-send-safe], [data-send-prep]'", JS)
-        self.assertIn("!el.querySelector('input[type=\"checkbox\"], input[type=\"radio\"]')", JS)
+        self.assertIn("!el.querySelector('input[type=\"checkbox\"], input[type=\"radio\"], button')", JS)
         self.assertIn('.is-clamped {', CSS)
 
     def test_errors_put_details_under_show_details(self):
@@ -86,7 +86,7 @@ class CalmPage(unittest.TestCase):
         self.assertEqual(len(re.findall(r'chip">Step [1-6] of 6<', XB)), 6)
 
     def test_every_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for text in NEW:
             self.assertNotIn('—', text)
             for code, d in LANGS.items():

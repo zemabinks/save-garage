@@ -22,6 +22,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import hashlib
 import os
 import unittest
+from unittest import mock
 
 import synth  # noqa: F401  (puts engine/ on the path)
 import charlooks as L
@@ -35,6 +36,7 @@ import test_mmchar_157 as MM
 NPC = '1e21faa6'                     # Story hairstyles' NPC style "like Vicki's" (no entry of ours; the game writes one)
 DREADS = '4582082d'                  # Character glitches' search hair of GitHub #408 (no entry)
 DEBORA, CECILIA = '9b192bf8', '64478c1f'    # the generated looks' hairstyles, each with an entry
+DEBORA_COLOUR = '8975fffc'
 BEARD_BROWS = '860f28c2'             # Andres De Leon's brows: a barber beard kit, which grooming() calls his own
 LATE = MM.SAVES + 'SARC0009'
 
@@ -114,8 +116,9 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(styles(worn_kits(out)), [DEBORA])
         self.assertNotIn(NPC, cache_ids(out))
         self.assertIn(DEBORA, cache_ids(out))
-        self.assertEqual(len(cache_ids(out)), len(cache_ids(f)))
-        self.assertEqual([k for k in worn_kits(out) if k != DEBORA], [k for k in worn_kits(f) if k != NPC])
+        # 1.70.0 (npchair): Debora's hair colour comes with her hair, in the outfit worn and with an entry of its own
+        self.assertIn(DEBORA_COLOUR, cache_ids(out)[:L.CACHE_N])
+        self.assertEqual([k for k in worn_kits(out) if k not in (DEBORA, DEBORA_COLOUR)], [k for k in worn_kits(f) if k != NPC])
         self.assertEqual(look(out, 'lucia', 'debora', ['hair']), (out, []))
 
     def test_after_a_character_glitches_hairstyle(self):
@@ -141,7 +144,8 @@ class Synthetic(unittest.TestCase):
         b = MS.save()
         for pid in ('mandy', 'valentina'):
             for part in (None, 'hair'):
-                out, _ = look(b, 'lucia', pid, [part] if part else None)
+                with mock.patch.object(L, '_fit', lambda got, *a: got):      # 1.70.0 changes where entries stand, nothing else
+                    out, _ = look(b, 'lucia', pid, [part] if part else None)
                 self.assertEqual(hashlib.sha256(out).hexdigest()[:16], J.CONFIRMED[(pid, part)], (pid, part))
 
     def test_confirmed_looks_take_the_old_entry_out(self):
@@ -193,7 +197,10 @@ class Hulk(unittest.TestCase):
             self.assertEqual(styles(worn_kits(out)), [style], pid)
             self.assertNotIn(NPC, cache_ids(out), pid)
             self.assertIn(style, cache_ids(out), pid)
-            self.assertEqual(len(cache_ids(out)), len(cache_ids(self.b)), pid)
+            colour = [k for k in worn_kits(out) if L.head_colour(k)]           # 1.70.0 (npchair): with its own colour
+            self.assertEqual(len(colour), 1, pid)
+            self.assertIn(colour[0], cache_ids(out)[:L.CACHE_N], pid)
+            self.assertEqual(len(set(cache_ids(out))), len(set(cache_ids(self.b))) + 1, pid)
             self.assertTrue(one_style(out, style), pid)
             self.assertEqual(look(out, 'lucia', pid, ['hair']), (out, []), pid)
 

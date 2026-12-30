@@ -315,6 +315,12 @@ KENTON'S MISSIONS (1.60.0; Discord thread 1581335750933348522, .trepidation: "So
   rule: the Ocio set when its pickups hold 10 doubloons, and a set per 6 treasures), never up, and the line follows
   (pct32(min(n, 5), 5)). Treasures the player brought back keep their own times. Tested in the game by a player on
   an Xbox (GitHub #215, Lozz1e): after the undo the Island Dreams treasure scan worked again. Not tested on a PS5 yet.
+  1.70.0, after the missions (GitHub #878, blatec): a save with both missions done and a bulk edit's treasures keeps
+  the wrecks on the map at nothing found for good, as there is nothing left to dive for. In his save 24 of the 30 share
+  the edit's timestamp and 6 have their own times of 11 days later, $9,000 paid, the counter at 8. There the same
+  repair puts back those treasures alone: the counter, the line and the Ocio pickups stay, as the missions no longer
+  wait for them and nobody should lose his 100% for icons on a map. Offered with 'afterMissions'. Whether the game puts
+  treasures at the wrecks again after its last mission isn't known.
 
 BOOKS AND COMICS (1.60.0; Discord, red.john666: Save Garage gave 25 of 30)
   The line counts 34 (11 magazines, 12 books, 4 comics, 7 book swaps), 30 needed; up to 1.59 only 19 keys were
@@ -1176,9 +1182,9 @@ def read(b):
     repairs = {'cardItems': None if card_items is None else {'missing': card_items['missing'], 'held': card_items['held']},
                'cardsBack': None if back_read is None else {'ready': back_read['ready'], 'experimental': True},
                'wymanShells': {'swept': [x['key'] for x in shells if x['swept']], 'experimental': True},
-               # KENTON'S MISSIONS: the bulk-marked treasures and Ocio pickups, only while his missions wait
-               'kentonBack': {'swept': [] if k_gate['open'] else [fl.hexid(k) for _, k in k_swept],
-                              'treasures': 0 if k_gate['open'] else sum(1 for t, _ in k_swept if t == 'U'),
+               # KENTON'S MISSIONS: the bulk-marked treasures, and the Ocio pickups while his missions wait
+               'kentonBack': {'swept': [fl.hexid(k) for t, k in k_swept if t == 'U' or not k_gate['open']],
+                              'treasures': sum(1 for t, _ in k_swept if t == 'U'), 'afterMissions': k_gate['open'],
                               'waitingFor': k_gate['waitingFor'], 'experimental': True},
                'hideoutWatches': {'stuck': [{'owner': h['owner'], 'name': h['name'], 'watch': h['watch']}
                                             for h in hideouts if h['swept'] and not h['taken']], 'experimental': True},
@@ -1518,15 +1524,16 @@ def apply(b, choice=None):
                              and _found(tabs, 'U', [MAGSTYLES[n]])[0]]})
 
     k_back = None
-    if 'kenton_back' in repairs:                  # KENTON'S MISSIONS: the bulk-marked treasures back, while his missions wait
-        reset = [] if k_gate['open'] else _kenton_swept(tabs, stamps)
+    if 'kenton_back' in repairs:                  # KENTON'S MISSIONS: the bulk-marked treasures back at their wrecks
+        after = k_gate['open']                    # his missions are done: the treasures alone, counter and line stay
+        reset = [(t, k) for t, k in _kenton_swept(tabs, stamps) if t == 'U' or not after]
         for name, k in reset:
             _reset(tabs, name, tabs[name]['pos'][k][0], edits)
         cur = st.value(*KENTON_SETS)
-        new = cur if cur is None or not reset else min(cur, _kenton_backed(tabs, edits))
+        new = cur if cur is None or not reset or after else min(cur, _kenton_backed(tabs, edits))
         k_back = {'what': 'kenton_back', 'experimental': True, 'label': "Kenton's treasures put back at their wrecks",
                   'treasures': sum(1 for t, _ in reset if t == 'U'), 'ocioPickups': sum(1 for t, _ in reset if t == 'I'),
-                  'reset': [fl.hexid(k) for _, k in reset], 'counter': [cur, new], 'waitingFor': k_gate['waitingFor']}
+                  'reset': [fl.hexid(k) for _, k in reset], 'counter': [cur, new], 'afterMissions': after, 'waitingFor': k_gate['waitingFor']}
         log.append(k_back)
     back_log, back_items, back_cards = None, [], 0
     if back_sets is not None:                     # CARDS BACK: one player per set back to never found
@@ -1646,7 +1653,7 @@ def apply(b, choice=None):
                         'note': 'The Unique Playlists line is set to 100, but the game unlocks its Collections tab only '
                                 'once one of its posters is scanned in the game. That per-poster record is not identified, '
                                 'so the tab can stay locked until a poster is scanned in game.'})
-    if k_back and k_back['reset'] and k_back['counter'][1] is not None:   # the counter down to what the items still
+    if k_back and k_back['reset'] and not k_back['afterMissions'] and k_back['counter'][1] is not None:   # the counter down to what the items still
         if k_back['counter'][1] != k_back['counter'][0]:                    # found back, and the line after it
             put(KENTON_SETS[0], KENTON_SETS[1], k_back['counter'][1], 'Kenton sets completed')
         put(TP, 'soldkentontreasures', fl.pct32(min(k_back['counter'][1], 5), 5), 'Kenton sets, part of 100% completion')

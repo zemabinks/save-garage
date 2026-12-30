@@ -101,7 +101,7 @@ class Valentina(unittest.TestCase):
         e = MS.ent(out)
         self.assertEqual((e[L.K_ACTIVE]['$data'], e[L.K_LAST]['$data']), ('0x9d26590d', '0x9d26590d'))
         c = MS.cache_ids(out)
-        self.assertEqual(c[:L.CACHE_A], MS.cache_ids(b)[:L.CACHE_A])
+        self.assertEqual(MS.unfitted(out)[:L.CACHE_A], MS.cache_ids(b)[:L.CACHE_A])
         self.assertEqual(c[L.CACHE_A:L.CACHE_A + 9], ids(VALENTINA['zone']))       # the working save's places
         self.assertEqual(c[L.CACHE_A + 9], '%08x' % MS.HAT)                      # then what was in that zone
         self.assertEqual(c[L.CACHE_A + L.CACHE_B], '00000000')

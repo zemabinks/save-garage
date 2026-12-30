@@ -211,7 +211,8 @@ def _kenton(p, ln):
     # a set needs its items: the Ocio doubloons (10) are one set, each of the other five wrecks has 6 treasures
     backed = (1 if k['doubloonPickupsOcio']['doubloons'] >= 10 else 0) + k['treasures']['found'] // 6
     n = k['counter']
-    return None if n is None else n <= backed, {'counter': n, 'setsBackedByItems': backed}
+    # all six sets there: the game's own counter reads 6 or 8 then (saves/SARC0001 played, #808), so more isn't a mismatch
+    return None if n is None else n <= backed or backed >= 6, {'counter': n, 'setsBackedByItems': backed}
 
 
 def _found_bound(line_key):

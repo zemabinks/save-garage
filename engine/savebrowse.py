@@ -138,6 +138,9 @@ def node(b, sec_hash, path, offset=0, limit=200):
                 item['readOnly'] = rule
             elif rule:
                 item['min'], item['max'] = rule
+                top = getattr(FIELD_RULES.get((sec_hash, k)), 'top', None)
+                if top:
+                    item['maxFrom'] = top                # the field beside it the limit is read from (GitHub #818)
             means = _means(kind, raw)
             if means:
                 item['means'] = means
@@ -170,7 +173,9 @@ def apply(b, edits):
     """edits: [{'section': hex, 'path': [...], 'value': old raw text, 'newValue': number or bool}] -> (bytes, log)."""
     ents, secs, gaps, head, tail = money._load(b)
     log = []
-    for e in edits:
+    tops = {(h, r.top) for (h, _), r in FIELD_RULES.items() if hasattr(r, 'top')}
+    # a field another one's limit is read from goes first, so both can be raised in one edit (fMaxArmour, then fArmour)
+    for e in sorted(edits, key=lambda e: not (e['path'] and (int(e['section'], 16), e['path'][-1]) in tops)):
         h = int(e['section'], 16)
         if h in READ_ONLY:
             raise BrowseError('read_only')

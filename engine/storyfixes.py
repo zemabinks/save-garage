@@ -1,7 +1,10 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Experimental "Story fixes": repair a known story softlock in the save's story flow (Save Garage feature module, shown
-in the Completion tab next to Missed events). Story mode only. Besides this fix: Moses' car list (moseslist.py) and Wyman's
-cars back in his scrapyard (wymancars.py).
+in the Completion tab next to Missed events). Story mode only. Besides this fix: Moses' car list (moseslist.py), a lost Moses
+vehicle job (moseslost.py), Wyman's cars back in his scrapyard (wymancars.py) and the ones he never finished
+(wymanmissing.py), and his BuckMe request that can't be paid (wymanpay.py). And the airport heist stuck after Restart
+Mission (heistrestart.py) and Kirk's mission closed after three attempts (kirkskunk.py), Kyle's third mission closed without playing it
+(kylebuddy.py), Andy's call about the Cellerica fee (cellerica.py).
 
 RAUL WON'T CALL LUCIA (Chapter 4, 'raulCall')
   After Heavy Lifting (and Photo/Shoot, with Abe's $75,000 fee paid) the story list says "Raul will call Lucia" under
@@ -62,7 +65,14 @@ import json
 
 import featurelib as fl
 import moseslist
+import moseslost
 import wymancars
+import wymanmissing
+import wymanpay
+import heistrestart
+import kirkskunk
+import kylebuddy
+import cellerica
 import socialposts
 
 FEATURE = 'storyFixes'
@@ -193,7 +203,9 @@ def read(b):
                       'heavyLifting': None if records is None else f['after'] in records,
                       'photoShoot': None if records is None else PHOTO_SHOOT in records,
                       'makingGainz': None if records is None else f['until'] in records})
-    fixes += [f for f in (moseslist.read_fix(s), wymancars.read_fix(s)) if f]
+    fixes += [f for f in (moseslist.read_fix(s), moseslost.read_fix(s), wymancars.read_fix(s), wymanmissing.read_fix(s),
+                          wymanpay.read_fix(s), heistrestart.read_fix(s), kirkskunk.read_fix(s), kylebuddy.read_fix(s),
+                          cellerica.read_fix(s)) if f]
     return {'feature': FEATURE, 'fixes': fixes, 'risk': 'experimental', 'chapter': list(ch) if ch else None}
 
 
@@ -228,6 +240,43 @@ def _sorted_unique(ids):
     return all(a < b for a, b in zip(ids, ids[1:]))
 
 
+def move_steps(b, gone, active, done, ok):
+    """b with the steps 'gone' out of the active list, 'active' in it (1 / 0) and 'done' in the finished list, each at
+    its sorted place (kirkskunk.py, cellerica.py). ok(save) must hold for the result. 'verify_failed' when the
+    read-back finds anything else changed."""
+    s = fl.Save(b)
+    t = s.text(SEC)
+    cmds_s, nodes_s, cmds, nodes = _lists(t)
+    orders = {tuple(c[4]) for c in cmds}
+    if len(orders) != 1 or nodes_s < cmds_s or not _sorted_unique([c[0] for c in cmds]) or not _sorted_unique([n[0] for n in nodes]):
+        raise fl.FeatureError('layout_changed')
+    keys = orders.pop()
+    gone = {_s32(x) for x in gone}
+    new_cmds = {c[0]: bytes(t[c[3][0]:c[3][1]]) for c in cmds if c[0] not in gone}
+    new_cmds.update({_s32(x): _record(keys, {'flow': x, 'activationCount': 1, 'triggeredResults': 0}) for x in active})
+    new_nodes = {n[0]: bytes(t[n[1][0]:n[1][1]]) for n in nodes}
+    new_nodes.update({_s32(x): b'{"%s":%d}' % (K_ID.encode(), _s32(x)) for x in done})
+    cmds_e, nodes_e = fl.value_end(t, cmds_s), fl.value_end(t, nodes_s)
+    new = fl.splice(t, nodes_s, nodes_e, b'[' + b','.join(new_nodes[k] for k in sorted(new_nodes)) + b']')
+    new = fl.splice(new, cmds_s, cmds_e, b'[' + b','.join(new_cmds[k] for k in sorted(new_cmds)) + b']')
+    # read back: the old lists with exactly these steps moved, sorted, and every byte around them the same
+    c2, n2, got_cmds, got_nodes = _lists(new)
+    want_cmds = sorted([(c[0], c[1], c[2]) for c in cmds if c[0] not in gone] + [(_s32(x), 1, 0) for x in active])
+    want_nodes = sorted([n[0] for n in nodes] + [_s32(x) for x in done])
+    if [(c[0], c[1], c[2]) for c in got_cmds] != want_cmds or [n[0] for n in got_nodes] != want_nodes or c2 != cmds_s \
+            or new[:c2] != t[:cmds_s] or new[fl.value_end(new, c2):n2] != t[cmds_e:nodes_s] or new[fl.value_end(new, n2):] != t[nodes_e:]:
+        raise fl.FeatureError('verify_failed')
+    json.loads(bytes(new))
+    s.set_text(SEC, new)
+    out = s.build()
+    s0, s2 = fl.Save(b), fl.Save(out)
+    at = s0.index(SEC)
+    if [e[0] for e in s0.ents] != [e[0] for e in s2.ents] or len(s0.secs) != len(s2.secs) \
+            or any(y != (new if n == at else x) for n, (x, y) in enumerate(zip(s0.secs, s2.secs))) or not ok(s2):
+        raise fl.FeatureError('verify_failed')
+    return out
+
+
 def apply(b, choice):
     """choice: {fix key: True}. -> (new bytes, log). Moves the fix's flow Id from FlowNodeSaveData to
     FlowCommandSaveData (see WHAT IT WRITES), only when read() says 'stuck'. A save where the step is already a command
@@ -243,8 +292,9 @@ def apply(b, choice):
             continue
         if val is not True:
             raise fl.FeatureError('bad_request')
-        if key in (moseslist.KEY, wymancars.KEY):
-            b, done = (moseslist if key == moseslist.KEY else wymancars).apply(b)
+        other = {m.KEY: m for m in (moseslist, moseslost, wymancars, wymanmissing, wymanpay, heistrestart, kirkskunk, kylebuddy, cellerica)}.get(key)
+        if other:
+            b, done = other.apply(b)
             first += done
             continue
         if key not in BY_KEY:

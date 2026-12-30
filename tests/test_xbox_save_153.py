@@ -351,7 +351,7 @@ class Page(unittest.TestCase):
 
     def test_every_language(self):
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for s in self.NEW:
             self.assertIn(s, self.JS + self.XB)
             self.assertNotIn('—', s)

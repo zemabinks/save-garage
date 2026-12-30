@@ -222,7 +222,8 @@ const geLoad = (_,src) => {assert.equal(src.one, 'available'); loads++};
 const ST = {on:true};
 const MMHQ = {state:'wait'};
 let setupPrompt = false;
-const E = {want:true,sel:'car'};
+const E = {want:true,sel:'car',tint:{},paint:{}};
+const pmWrites = () => false;
 const S = {slot:0,ga:{sub:'merge',ge:E},garage:{save:{}}};
 const GE = {viewer:null,el:null,key:'',fail:'',busy:false,hdMiss:new Set()};
 const host = {}, car = {id:'car',kind:'model',model:'test'};
@@ -672,7 +673,8 @@ globalThis.dispatchEvent = () => events++;
 """)
 
     def test_optional_paint_and_door_words_recover_after_a_library_change(self):
-        source = cut('  function stPtMap(', '  function stPaintUi(') + cut('  function stDoorMap(', '  function stDoorUi(')
+        source = cut('  let stPtBasic =', '  function stPt() {') + cut('  function stPt() {', '\n  }\n') + '\n  }\n'
+        source += cut('  function stPtMap(', '  function stPaintUi(') + cut('  function stDoorMap(', '  function stDoorUi(')
         self.exercise(source, """
 let stPtMemo,stDoorMemo;
 const ST_DOOR_LIST={da:'all',df:'front',dr:'rear'}, ST_DOOR_ROW=[];

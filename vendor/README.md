@@ -58,10 +58,12 @@ Changes made for Save Garage:
   The app exposes the forced form as the "Send over your main IPv6 address" option (`job_upload`'s `global_ipv6`).
 - `dt_ppr_client.py`, `dt_download.py` and `dt_pair.py` (1.57.0, GitHub issue #253): `derive_with_oracle()` waits for the
   oracle's keys `DT_ORACLE_WAIT` seconds in all (30 unless set, which is what it waited before; Save Garage sets 120 for a
-  download or a pairing while it waits in GarlicSaves' queue). Given the PS5's connection (`peer`, which `DtChannel`
-  passes), it stops at once when the PS5 closes that connection meanwhile (`KeysAbandoned`, a `TimeoutError`). With the
-  `keyRetry` option (seconds), a pairing whose PS5 gave up while its keys were slow (`KeysLate`) keeps listening and
-  says so (`{"type": "keywait"}`), for up to that long in all; without it, it ends with the same error as before.
+  download or a pairing, and 240 for a send-back (1.70.0, GitHub issue #595), while it waits in GarlicSaves' queue). Given
+  the PS5's connection (`peer`, which `DtChannel` and `dt_source.py` pass), it stops at once when the PS5 closes that
+  connection meanwhile (`KeysAbandoned`, a `TimeoutError`). `dt_source.py` also passes the listener its connections come
+  from: once 30 s have passed, a newer connection waiting there ends the wait too. With the `keyRetry` option (seconds), a
+  pairing whose PS5 gave up while its keys were slow (`KeysLate`) keeps listening and says so (`{"type": "keywait"}`), for
+  up to that long in all; without it, it ends with the same error as before.
 - In zema’s fork, `dt_pair.py` reports a busy discovery or command port separately. Only the local listener
   setup can give this result. The app can suggest retrying Pair without guessing which program owns the port.
 - Modules this app doesn't use (`dt_export_zip.py`, `dt_ftp_server.py`, `dt_save_editor.py`) and the `local_worker`

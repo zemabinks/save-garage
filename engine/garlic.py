@@ -452,6 +452,12 @@ class RateLimited(GarlicRefused):
     wait it asked for, in seconds, or None when it gave none."""
     reason, what = 'rate_limited', 'is limiting requests'
 
+    def __init__(self, status, retry_after=None, word=None):
+        super().__init__(status, retry_after)
+        self.word = word
+        if word:                                # its own word for the limit, letters only (limit_word, 1.70.0)
+            self.args = ('%s: %s' % (self.args[0], word),)
+
 
 class KeyDisabled(GarlicRefused):
     """HTTP 401, or a 403 from GarlicSaves' API: the worker key isn't accepted (the sign-in was turned off or has
@@ -462,6 +468,12 @@ class KeyDisabled(GarlicRefused):
 class BadRequest(GarlicRefused):
     """HTTP 400: GarlicSaves found a value in the request invalid."""
     reason, what = 'bad_request', 'called the request invalid'
+
+    def __init__(self, status, word=None):
+        super().__init__(status)
+        self.word = word
+        if word:                                # what it says is wrong with it, letters only (limit_word), for Show details
+            self.args = ('%s: %s' % (self.args[0], word),)
 
 
 class Unavailable(GarlicError):
@@ -865,6 +877,22 @@ def _json_object(body):
         return False
 
 
+def limit_word(body):
+    """1.70.0: what kind of limit a 429 names (and what a 400 calls invalid), for Show details: its answer's "code", else its "error", when that is a
+    short word or phrase of letters only (commercial_quota, "Too many requests"), else None. Players at "the limit"
+    while GarlicSaves' queue was empty couldn't be told which limit it was. Letters only, so nothing that was sent
+    (numbers, IDs, hex) can come back out through it."""
+    try:
+        ans = json.loads(body)
+    except ValueError:
+        return None
+    for k in ('code', 'error'):
+        v = ans.get(k) if isinstance(ans, dict) else None
+        if isinstance(v, str) and re.fullmatch(r"[A-Za-z][A-Za-z _,.'-]{2,79}", v.strip()):
+            return v.strip()
+    return None
+
+
 def _word(ans):
     """A device answer's "error", else its "status", lower-case ('' when it has neither), to compare with the words
     above. Only compared, never shown."""
@@ -1073,6 +1101,10 @@ def account_report(status, ans=None, error=None, now=None):
         else:
             parts.append(k)
     others = sorted(k for k in a if k not in ACCOUNT_FIELDS and isinstance(k, str) and re.fullmatch(r'[A-Za-z0-9_]{1,32}', k))
+    # 1.70.0: "tier" is a plain word nobody has documented; its value shows what an account with a month from VIP is given
+    tier = a.get('tier')
+    if isinstance(tier, str) and re.fullmatch(r'[A-Za-z][A-Za-z_ -]{0,19}', tier) and 'tier' in others:
+        others[others.index('tier')] = 'tier "%s"' % tier
     also = '; also %s%s' % (', '.join(others[:12]), ' and more' if len(others) > 12 else '') if others else ''
     found = {True: 'Priority found', False: 'no Priority', None: 'Priority not known'}[account_priority(a, now)]
     return '%s%s; fields: %s%s; %s' % (head, where, ', '.join(parts) or 'none', also, found)
@@ -1094,6 +1126,7 @@ class Derivation:
         self.by_first = False                   # ... as the user's own worker, asked before GarlicSaves (1.56.0)
         self.local_name = None                  # who that was: 'the Save Garage relay' or 'the local worker' (its SERVICE)
         self.limited_at = None                  # when it did, a time.monotonic() value
+        self.asks = None                        # the Garlic it asks, for the word its latest 429 gave (limit_word)
         self.answered = None                    # True: answered, False: gave up, None: still waiting
         self.seconds = None                     # from the start until it answered or gave up
         self.reported = False                   # a job has already said it got no answer, so its end isn't logged again
@@ -1178,6 +1211,14 @@ class Derivation:
         with self._lock:
             return self.answered is not True or self.seconds >= wait
 
+    STARVED = 20            # seconds without keys after which a closed connection counts as the keys' doing
+
+    def starved(self):
+        """Whether the transfer code was left without keys: it gave up on them, or has waited STARVED seconds. A PS5 that
+        gets no keys closes its connection after a while, which on its own looks like the PS5's doing (1.70.0)."""
+        with self._lock:
+            return self.answered is False or (self.answered is None and time.monotonic() - self.started >= self.STARVED)
+
     def report_unanswered(self):
         """For a job that stopped waiting: the summary if it is still waiting (marked as reported), else None."""
         with self._lock:
@@ -1210,7 +1251,8 @@ class Derivation:
             return 'Key service: %s %.1f s (%s)' % ('answered too late, after' if why == 'late' else 'answered in', secs, n)
         if why == 'rate_limited':
             return 'Key service: rate limited by GarlicSaves (%s)' % (
-                'retry after %d s' % self.retry_after if self.retry_after is not None else 'no retry time given')
+                ('retry after %d s' % self.retry_after if self.retry_after is not None else 'no retry time given')
+                + ('; ' + word if (word := getattr(self.asks, 'limit_word', None)) else ''))
         if why == 'key_disabled':
             return 'Key service: refused (key requests turned off for this key)'
         if why == 'bad_request':
@@ -1295,6 +1337,55 @@ class Health:
             return None
         rank, kind, secs, ago = max(seen)
         return {'state': self.ORDER[rank], 'kind': kind, 'seconds': int(round(secs)), 'ago': int(ago)}
+
+
+class KeyCount:
+    """How many transfer keys this computer asked GarlicSaves for lately (1.70.0): the time each ppr_derive job was taken,
+    in a file in the data folder, so the Send back step can say so before the save on the PS5 is deleted. GarlicSaves
+    counts a free account's keys over 12 hours, and players used them up on test sends (313aj_x, x503u, gazasaint).
+    Only times are kept, for SPAN seconds, at most MOST of them. A file that can't be read or written is the same as none."""
+    SPAN = 12 * 3600
+    MOST = 500
+
+    def __init__(self, path, wall=time.time):
+        self.path, self.wall = Path(path), wall
+        self._lock = threading.Lock()
+        try:
+            got = json.loads(self.path.read_text('utf-8'))
+        except (OSError, ValueError):
+            got = None
+        got = got.get('at') if isinstance(got, dict) else None
+        self._at = [float(t) for t in got if isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t)] \
+            if isinstance(got, list) else []
+
+    def _recent(self):
+        now = self.wall()
+        return [t for t in self._at if now - self.SPAN < t <= now + 60][-self.MOST:]    # a clock set back drops the later ones
+
+    def count(self):
+        with self._lock:
+            return len(self._recent())
+
+    def add(self):
+        with self._lock:
+            self._at = self._recent() + [round(self.wall(), 1)]
+            self._write()
+
+    def clear(self):
+        """Another account signs in next: its count starts at none."""
+        with self._lock:
+            self._at = []
+            self._write()
+
+    def _write(self):
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_name(self.path.name + '.tmp')
+            with os.fdopen(os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as fh:
+                fh.write(json.dumps({'at': self._at}))
+            os.replace(tmp, self.path)
+        except OSError:
+            pass
 
 
 class LimitStore:
@@ -1410,6 +1501,8 @@ class Garlic:
         self.curl = (os.path.join(os.environ.get('SystemRoot') or r'C:\Windows', 'System32', 'curl.exe') if os.name == 'nt'
                      else shutil.which('curl') or 'curl')
         self.limited_until = 0.0                # time.monotonic() until which GarlicSaves said it is limiting requests
+        self.limit_word = None                  # what kind of limit the latest 429 named (limit_word, 1.70.0)
+        self.limit_seen = None                  # time.monotonic() of the latest 429, until keys come in time again (1.70.0)
         self.queue_busy_until = 0.0             # time.monotonic() until which the backup goes first (a job stayed queued)
         self._queue_lock = threading.Lock()     # queue_busy_until is shared by every job that uses this sign-in
         self.stop = None                        # a threading.Event that cancels a wait for a save job (engine/app.py CANCEL)
@@ -1441,6 +1534,7 @@ class Garlic:
     # A job GarlicSaves no longer has, or that failed, is forgotten and the save is sent again. Kept in memory only.
     KEEP_FOR = 6 * 3600         # seconds a kept job is checked again at most
     KEEP_MAX = 64               # jobs kept at most (the oldest go first)
+    key_count = None            # a KeyCount once keep_limits() (engine/app.py) sets one
 
     def job_key(self, fields, src):
         """What identifies one request (a str), or None when its file can't be read (nothing is kept then)."""
@@ -1537,8 +1631,16 @@ class Garlic:
     def _note_limit(self, wait):
         """Record that GarlicSaves answered 429: it is limiting this sign-in's requests until limited_until (its
         Retry-After `wait` in seconds, or RATE_WINDOW when it gave none), kept across a restart (LimitStore)."""
-        self.limited_until = time.monotonic() + (RATE_WINDOW if wait is None else wait)
+        self.limit_seen = time.monotonic()
+        self.limited_until = self.limit_seen + (RATE_WINDOW if wait is None else wait)
         self._keep('limited', self.limited_until)
+
+    def forget_limit(self):
+        """Drop the rate limit GarlicSaves announced (1.70.0): the account has just got Priority, so what it was told
+        without it no longer says anything. If GarlicSaves still limits it, its next answer says so again."""
+        if self.limited():
+            self.limited_until = 0.0
+            self._keep('limited', 0.0)
 
     @staticmethod
     def detect_proxy(server=DEFAULT_SERVER, with_source=False):
@@ -1554,7 +1656,7 @@ class Garlic:
         src = next((n for n in (scheme + '_proxy', scheme.upper() + '_PROXY') if os.environ.get(n)), scheme + '_proxy') if v else None
         return (v, src) if with_source else v
 
-    def _curl(self, args, timeout=320, key=True, data=None, stall=None, cwd=None, floor=1, stop=None):
+    def _curl(self, args, timeout=320, key=True, data=None, stall=None, cwd=None, floor=1, stop=None, signed_url=None):
         """Run curl. Returns (HTTP status, headers, body), the headers a dict with lower-case names. curl prints each
         response's headers (-D -; a proxy's CONNECT answer or a 100 Continue comes before the real one), then the body
         unless -o sends it to a file; the status is the last header block's (parse_response; never -w, GitHub #309).
@@ -1570,6 +1672,11 @@ class Garlic:
         download): curl then runs with Popen, checked every CANCEL_TICK seconds. A failed run's NetworkError also
         carries .headers, the answer's headers curl had printed before it failed ({} when none)."""
         conf, k = [], None
+        if signed_url is not None:
+            # A signed storage URL is a temporary credential. Like a worker key, keep it off the command line.
+            if key or not re.fullmatch(r'https://[A-Za-z0-9._:/?=&%+~-]+', signed_url):
+                raise ValueError('Invalid storage request')
+            conf.append('url = "%s"' % signed_url)
         if key:
             k = self.key
             if not valid_key(k):
@@ -1603,14 +1710,14 @@ class Garlic:
             note_http(CUT_USED % (rc, cut))
             rc = 0
         if rc != 0:
-            err = r.stderr.decode('utf-8', 'replace').strip()
+            err = 'Storage transfer failed' if signed_url else r.stderr.decode('utf-8', 'replace').strip()
             err = (err.replace(k, '<worker key>') if k else err)[:400]
             e = NetworkError('network: ' + err[:200], rc, err)
             e.headers = parse_response(r.stdout or b'')[1]
             raise e
         status, headers, body = parse_response(r.stdout)
         if redirected(status):                  # 1.60.0: never followed (no -L), so the key stays with GarlicSaves
-            raise Redirected(status, redirect_target(headers.get('location')))
+            raise Redirected(status, '' if signed_url else redirect_target(headers.get('location')))
         return status, headers, body
 
     CANCEL_TICK = 0.5               # seconds between looks at Cancel while a stoppable curl runs (_run_stoppable)
@@ -1645,12 +1752,13 @@ class Garlic:
         if status == 429:
             wait = retry_after(headers.get('retry-after'))
             self._note_limit(wait)
-            raise RateLimited(status, wait)
+            self.limit_word = limit_word(body)
+            raise RateLimited(status, wait, self.limit_word)
         if status == 401 or status == 403 and _json_object(body):
             self.refused_key = self.key
             raise KeyDisabled(status)
         if status == 400:
-            raise BadRequest(status)
+            raise BadRequest(status, limit_word(body))     # 1.70.0: six players, and nobody could tell what was invalid
         if 200 <= status < 300:
             self.refused_key = None
 
@@ -1962,7 +2070,7 @@ class Garlic:
     def _try_again(self, attempt, last, t0, stop=None, on_trouble=None, on_status=None, limit=None):
         """A job's request, or a part of its upload, failed for the attempt-th time in a row with `last`: wait, then return
         for the next try, or raise `last` after DOWN_TRIES. on_status hears each wait, so Show details has the tries.
-        GitHub #705 (1.69.0): an account with Priority never uses the backup (FailoverGarlic), so while it waits in the
+        GitHub #705 (1.69.0): an account with Priority keeps off the backup (FailoverGarlic.PRIO_SILENT), so while it waits in the
         queue (holds()), no answer at all is asked again for as long as the wait the player allows, NO_ANSWER_LIMIT at
         most: one dropped connection ended the job although Show details promised the wait. A 5xx still ends it as before."""
         more = attempt >= DOWN_TRIES
@@ -2896,9 +3004,12 @@ class Garlic:
                 try:
                     # waited on until the derivation ends (curl's limit is the time left plus a little, at most 30 s):
                     # after ANSWER seconds another may go out in its place, but a late answer's job is still used
-                    return self._json(['-X', 'POST', self.server + '/api/v1/jobs', '-F', 'operation=ppr_derive',
+                    made = self._json(['-X', 'POST', self.server + '/api/v1/jobs', '-F', 'operation=ppr_derive',
                                        '-F', 'client_value=' + client_hex, '-F', 'server_value=' + server_hex],
                                       timeout=min(40, max(11, deadline - time.monotonic() + 10)))
+                    if self.key_count is not None:
+                        self.key_count.add()        # 1.70.0: GarlicSaves took the job, so it counts towards the limit
+                    return made
                 except RateLimited as e:
                     wait = RATE_WINDOW if e.retry_after is None else e.retry_after
                     if not hold or time.monotonic() + wait >= deadline:
@@ -3197,6 +3308,7 @@ class OracleRelay:
                     return
                 d += x
             rec = self.derivations.start()
+            rec.asks = getattr(self, 'g', None)
             try:
                 key = self._keys(c, d, rec)
             except Exception:
@@ -3426,6 +3538,8 @@ class OracleRelay:
         health = getattr(self.g, 'health', None)
         if health is not None and (in_time or busy):
             health.keys(rec.seconds, in_time)
+        if in_time:
+            self.g.limit_seen = None            # keys came: the limit from before says nothing any more
         paused = None
         with self._lock:
             if in_time:
@@ -3620,6 +3734,7 @@ class FailoverGarlic:
         self._up = {'value': None, 'at': None, 'busy': False}
         self.failovers = {'decrypt': 0, 'encrypt': 0, 'resign': 0}
         self.early_hold_until = 0.0
+        self._silent = None                     # since when GarlicSaves' jobs get no answer at all (_heard), or None
         self._lock = threading.Lock()
         self._gate = threading.Semaphore(1)     # one backup request at a time from this installation
         self._status = {'value': None, 'at': None, 'busy': False}
@@ -3881,11 +3996,38 @@ class FailoverGarlic:
     # or damaged result, BadResult/ResultRefused) is a failure waiting on GarlicSaves can't clear but the backup (another
     # console, its own key) still can, so those go to the backup for a Priority account too, as before.
     GARLIC_WAIT = (RateLimited, Unavailable, NetworkError, JobTimedOut, ResultPending)
+    # 1.70.0 (GitHub #705): one exception. When GarlicSaves' jobs get no answer at all (NetworkError: no connection, or
+    # one that is cut), PRIO_SILENT seconds long, waiting there is not getting anywhere, and a Priority account was worse
+    # off than one without. The backup then takes the job as well, while GarlicSaves keeps being asked (it never got the
+    # save, so nothing of its limits is used twice). Any answer ends the count: a 429, a 5xx, a place in its queue, a
+    # part of the save it took. So a busy, slow, limiting or closed GarlicSaves never sends a Priority account to the
+    # backup. The count goes on from one job to the next (Try again), unless PRIO_GAP seconds passed without a try.
+    PRIO_SILENT = 300
+    PRIO_GAP = 600
+
+    def _heard(self, e=None):
+        """A job's request to GarlicSaves got no answer (e, a NetworkError), or one of any kind (anything else)."""
+        now = time.monotonic()
+        with self._lock:
+            if not isinstance(e, NetworkError):
+                self._silent = None
+            elif not isinstance(e, Redirected):     # a hotel's sign-in page answered: neither GarlicSaves nor silence
+                old = self._silent
+                since = old['since'] if old is not None and now - old['last'] < self.PRIO_GAP else now
+                self._silent = {'since': since, 'last': now}
+
+    def _unreachable(self):
+        """Whether GarlicSaves' jobs have had no answer at all for PRIO_SILENT seconds or more (_heard)."""
+        with self._lock:
+            s = self._silent
+        return s is not None and s['last'] - s['since'] >= self.PRIO_SILENT
 
     def _garlic_only(self, e):
         """Whether GarlicSaves' error e (None for a hedge, where GarlicSaves is only slow or busy) is a busy/slow case
-        an account with Priority must keep on GarlicSaves rather than send to the backup (see GARLIC_WAIT)."""
-        return self._has_priority() and (e is None or isinstance(e, self.GARLIC_WAIT))
+        an account with Priority must keep on GarlicSaves rather than send to the backup (see GARLIC_WAIT; PRIO_SILENT
+        for the one exception)."""
+        return self._has_priority() and (e is None or isinstance(e, self.GARLIC_WAIT)) and not (
+            isinstance(e, NetworkError) and self._unreachable())
 
     def _backup_for(self, e):
         """Whether Save Garage's backup service may take a job now, given GarlicSaves' error e (None for a hedge while
@@ -4106,7 +4248,8 @@ class FailoverGarlic:
                 race['prio_said'] = True
                 say("your account has GarlicSaves Priority, so this %s stays on GarlicSaves and does not use Save "
                     "Garage's backup service (that backup pool is kept for players without Priority); GarlicSaves "
-                    "waits out a busy or slow queue within the wait you allow" % op)
+                    "waits out a busy or slow queue within the wait you allow. Only when GarlicSaves gives no answer at all "
+                    "for %d min does the backup service help" % (op, max(1, round(self.PRIO_SILENT / 60))))
 
         def backup_status(text):                # the backup's own words: "busy, trying again in 30 s" marks it busy
             if 'busy' in str(text):
@@ -4156,7 +4299,11 @@ class FailoverGarlic:
             try:
                 val = call()
             except BaseException as e:
+                if r.name == 'garlic' and isinstance(e, GarlicError) and not isinstance(e, ResultPending):
+                    self._heard(e)
                 return finish(r, ('err', e))
+            if r.name == 'garlic':
+                self._heard()
             if check is not None:
                 try:
                     check(val)
@@ -4175,11 +4322,14 @@ class FailoverGarlic:
                 race['progress'], race['trouble'] = {}, None
 
             def prog(info):
+                if info.get('job') or info.get('sent'):
+                    self._heard()               # GarlicSaves has the job, or took a part of the save: it answers
                 with lock:
                     race['progress'] = dict(info)
                 changed.set()
 
             def trouble(e):
+                self._heard(e)
                 with lock:
                     race['trouble'] = e
                 changed.set()
@@ -4642,7 +4792,12 @@ class FailoverGarlic:
                         with lock:
                             trouble = race['trouble']
                         if trouble is not None:             # GarlicSaves busy/slow/limited: it stays on GarlicSaves
-                            prio_kept()
+                            if not self._backup_for(trouble):
+                                prio_kept()
+                            elif self.backup_state() in ('idle', 'unknown') and gate(False):
+                                # 1.70.0 (GitHub #705): no answer at all for PRIO_SILENT (see there)
+                                start_backup(QueueBusy('no answer at all from GarlicSaves for %d min, asking it again '
+                                                       'meanwhile' % max(1, round(self.PRIO_SILENT / 60))), early=False)
                     else:
                         reason = hedge_reason(now, t0)
                         if reason is not None and gate(False):

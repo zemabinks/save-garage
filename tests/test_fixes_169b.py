@@ -97,10 +97,10 @@ class RedHeadlights(unittest.TestCase):
             act.apply(save([(act.RED_HEADLIGHTS, 13)]), pick)
         return asked
 
-    def test_only_with_gold_on_every_challenge(self):
+    def test_with_the_line_at_either_level(self):
         red = act.RED_HEADLIGHTS
         self.assertIn(red, self.ids({'lines': ['racechallenges'], 'level': 'full', 'unverified_ok': True}))
-        self.assertNotIn(red, self.ids({'lines': ['racechallenges'], 'level': 'counter', 'unverified_ok': True}))
+        self.assertIn(red, self.ids({'lines': ['racechallenges'], 'level': 'counter', 'unverified_ok': True}))   # 1.70.0: Complete
         self.assertNotIn(red, self.ids({'lines': [], 'extras': ['unlocks']}))
 
     def test_one_bit_and_nothing_else(self):
@@ -237,7 +237,7 @@ class EveryLanguage(unittest.TestCase):
 
     def test_translated(self):
         files = sorted((UI.parent / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for f in files:
             d = json.loads(f.read_text('utf-8'))
             for k in self.KEYS:

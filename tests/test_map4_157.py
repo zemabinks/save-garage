@@ -97,7 +97,8 @@ class Behaviour(unittest.TestCase):
         sc = SRC['scene.js']
         self.assertIn('function buildingsFor(key)', sc)
         self.assertIn('const MAP_ZK = 0.25;', sc)
-        self.assertIn('Math.max(0, heightAt(cx, cy)) * MAP_ZK', sc)   # the buildings stand on the same calm ground
+        self.assertIn('Math.max(0, heightAt(cx, cy)) * MAP_K', sc)
+        self.assertIn('MAP_K = TRUE ? 1 : MAP_ZK', sc)   # the buildings stand on the same calm ground
 
     def test_satellite_stand_ins(self):
         p = SRC['paint.js']

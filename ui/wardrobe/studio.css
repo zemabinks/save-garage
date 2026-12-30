@@ -1,0 +1,214 @@
+/* Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
+   1.70.0: the new Wardrobe as a studio over the whole window (index.js host.studio; its frame is .wds in
+   ui/redesign/wardrobe.css). It wears what the Car Editor Studio and the Map builder wear (mm-studio.css .st,
+   redesign/builder.css): one bar, flat panels on the page's own surfaces, the coral tab, bordered cards. From 1024 px:
+   what to put on at the start side, the character in the middle, what is worn and Write to save at the end side. A
+   tablet keeps shell.css's stage with a drawer, a phone its full screen with the sheet. Loaded after shell.css. Logical
+   properties only, so Arabic mirrors the sides. */
+.wds .wdx-shell[data-wdx-studio="true"] {
+  block-size: 100%;
+  /* the page's own surfaces and accent in place of the purple glass; a portrait keeps its character's ring (--_t) */
+  --sg-night-950: #0a0a0e; --sg-night-900: #0e0e13; --sg-night-800: #1b1b23; --sg-night-750: #24242e; --sg-night-700: #34343f;
+  --wdx-tube: var(--sg-accent-solid); --wdx-tube-glow: none; --wdx-booth: var(--sg-surface-sunken);
+  --wdx-cut: inset 0 0 0 1px var(--sg-line-1); --wdx-raise: none;
+  --wds-on: linear-gradient(180deg, rgb(250 40 137 / .16), rgb(253 93 98 / .08)), var(--sg-surface-2);
+  --wds-on-line: rgb(253 93 98 / .55);
+  /* behind a piece: a neutral grey light, so white, black and coloured clothes all stand out and none looks tinted */
+  --wds-pic: radial-gradient(75% 70% at 50% 42%, #5c5c66 0%, #3a3a43 55%, #212128 100%);
+  --wds-over: color-mix(in srgb, var(--sg-surface-1) 86%, transparent);
+}
+
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) {
+  --wds-l: clamp(27rem, 27vw, 28.5rem);      /* under browse.css's 440 px: the kinds lie over the cards, as in Police */
+  --wds-r: clamp(18.5rem, 19vw, 22rem);
+  --wds-bar: 3.5rem;
+  position: relative; inset: auto; z-index: auto; padding: var(--wdx-gap); background: transparent;
+  grid-template-columns: var(--wds-l) minmax(0, 1fr) var(--wds-r); grid-template-rows: var(--wds-bar) minmax(0, 1fr) auto;
+  grid-template-areas: "bar bar bar" "side stage wear" "side stage foot";
+}
+.wds .wdx-shell[data-wdx-layout="compact"] { --wds-l: 20.5rem; --wds-r: 17rem; }
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) :is(.wdx-split, .wdx-back, .wdx-full-b, .wdx-grip) { display: none; }
+
+/* the middle: the character, a card as the two beside it */
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-stage {
+  grid-area: stage; border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-lg); background: var(--sg-surface-sunken); box-shadow: none;
+}
+.wds .wdx-shell .wdx-stage::after { content: none; }              /* no neon tube in the studio */
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) {
+  & .wdx-lt { inset-block: var(--wdx-gap); inset-inline-start: var(--wdx-gap); max-inline-size: calc(100% - 2 * var(--wdx-gap)); }
+  & .wdx-cams { padding-block-end: var(--wdx-gap); }
+}
+/* the buttons over the picture: as the Map builder's (.mb-flat, .mb-seg) */
+.wds .wdx-shell[data-wdx-studio="true"] {
+  & :is(.wdx-lt-bar, .wdx-cams-tools) { gap: 2px; padding: 3px; border: 1px solid rgb(255 255 255 / .12); border-radius: var(--sg-radius-md); background: var(--wds-over); box-shadow: none; backdrop-filter: blur(8px); }
+  & :is(.wdx-lt-btn, .wdx-cam-i.btn, .wdx-cam-m.btn) { border-radius: calc(var(--sg-radius-md) - 4px); color: var(--sg-text-1); font-size: var(--sg-text-small); font-weight: 650; }
+  & :is(.wdx-lt-btn, .wdx-cam-i.btn)[aria-pressed="true"], & .wdx-lt-btn[aria-expanded="true"] { background: var(--wds-on); box-shadow: inset 0 0 0 1px var(--wds-on-line); }
+  & :is(.wdx-cam-pop, .wdx-lt-pop) { border: 1px solid var(--sg-line-2); background: var(--sg-surface-2); box-shadow: var(--sg-elev-3); backdrop-filter: none; }
+  & .wdx-cam-b[aria-pressed="true"] { background: var(--wds-on); color: var(--sg-text-1); box-shadow: inset 0 0 0 1px var(--wds-on-line); }
+  & .wdx-cam-b[aria-pressed="true"] kbd { border-color: var(--sg-line-2); color: var(--sg-text-2); }
+}
+
+/* the middle of the bar (the bar itself, its name and Done are the page's .wds-top): who is dressed, Undo and Redo, More */
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-bar { z-index: 7; justify-self: center; align-self: center; flex-wrap: nowrap; gap: var(--sg-space-2); }
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-bar-end { flex-wrap: nowrap; margin-inline-start: 0; }
+.wds .wdx-shell[data-wdx-studio="true"] {
+  & .wdx-who { padding: 3px; border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-md); background: var(--sg-surface-sunken); box-shadow: none; }
+  & .wdx-who-b { min-block-size: 2.25rem; padding-inline: 4px .9rem; border: 1px solid transparent; border-radius: calc(var(--sg-radius-md) - 3px); color: var(--sg-text-2); font: 650 var(--sg-text-small)/1 var(--sg-font-text); letter-spacing: 0; }
+  & .wdx-who-b[aria-pressed="true"] { border-color: var(--wds-on-line); background: var(--wds-on); color: var(--sg-text-1); box-shadow: none; }
+  & .wdx-tube { inline-size: 1.75rem; block-size: 1.75rem; }
+  & .wdx-who-b[aria-pressed="true"] .wdx-tube { box-shadow: 0 0 0 1.5px var(--_t); }
+}
+.wds .wdx-shell[data-wdx-layout="compact"] :is(.wdx-chars-b, .wdx-npc-tag) { display: none; }
+.wds .wdx-shell[data-wdx-layout="compact"] .wdx-mi-chars { display: flex; }
+
+/* a smaller window: the light buttons as icons, the categories on one line */
+.wds .wdx-shell[data-wdx-layout="compact"] {
+  & .wdx-lt-btn { inline-size: 36px; justify-content: center; padding-inline: .5rem; }
+  & .wdx-lt-t { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  & .wdx-lt-tag { display: none; }
+  & .wdx-br-cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-block-end: .35rem; }
+  & .wdx-br-cats .wdx-br-chip { flex: none; }
+  & .wdx-acts .btn.primary { padding-inline: .8rem; }
+}
+
+/* the two sides: what is worn and Write to save are one panel, the button always at its foot */
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) :is(.wdx-side, .wdx-wearbox, .wdx-foot) {
+  z-index: 3; position: relative; inset: auto; margin: 0; padding: var(--wdx-gap); border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-lg);
+  background: var(--sg-surface-1); box-shadow: var(--sg-elev-1);
+}
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-side { padding: var(--sg-space-2); gap: var(--sg-space-2); }
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-panel { border-radius: 0; }
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-wearbox { display: block; min-block-size: 0; max-block-size: none; align-self: stretch; border-block-end: 0; border-end-start-radius: 0; border-end-end-radius: 0; scrollbar-width: thin; scrollbar-color: var(--sg-night-700) transparent; }
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-foot { flex-direction: column; flex-wrap: nowrap; align-items: stretch; margin-block-start: calc(-1 * var(--wdx-gap)); border-block-start-color: var(--sg-line-2); border-start-start-radius: 0; border-start-end-radius: 0; }
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-foot .wdx-sum { flex: none; }
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-acts { flex-direction: column; align-items: stretch; margin: 0; }
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-acts .btn.primary { flex: 1 0 auto; max-inline-size: 100%; justify-content: center; min-block-size: 2.75rem; white-space: nowrap; }
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) .wdx-snack { inset-inline: 0; max-inline-size: none; inline-size: auto; }
+
+/* one row of tabs: Browse, NPC clothes, Police, Looks (a phone has its tab bar, and the three in Browse itself) */
+.wds .wdx-shell[data-wdx-studio="true"] {
+  & .wdx-side-tabs { gap: .25rem; padding: .25rem; border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-md); background: var(--sg-surface-sunken); box-shadow: none; }
+  & .wdx-side-t { flex: 1 1 auto; min-block-size: 2.25rem; padding-inline: .5rem; border: 1px solid transparent; border-radius: calc(var(--sg-radius-md) - 3px); font-weight: 650; white-space: nowrap; }
+  & .wdx-side-t .icon { display: none; }
+  & .wdx-side-t[aria-selected="true"], & .wdx-br-srcb.wdx-is-on { border-color: var(--wds-on-line); background: var(--wds-on); box-shadow: none; }
+  &:not([data-wdx-layout="phone"]) .wdx-br-src { display: none; }
+  & .wdx-br-src { border-color: var(--sg-line-1); background: var(--sg-surface-sunken); }
+  & .wdx-br-srcb { border: 1px solid transparent; }
+}
+
+/* Browse, NPC clothes, Police: the search, the kinds, then cards */
+.wds .wdx-shell[data-wdx-studio="true"] {
+  & .wdx-br { --wdx-studio: var(--wds-pic); gap: var(--sg-space-2); }
+  & .wdx-browse > .wdx-br { block-size: 100%; }              /* the whole panel, a tablet's drawer too (browse.css has a height of its own there) */
+  & :is(.wdx-br-q, .wdx-oc-q) { min-block-size: 2.5rem; border-color: var(--sg-line-control); box-shadow: none; font-size: var(--sg-text-small); }
+  & .wdx-br-cats { gap: .3rem; }
+  & .wdx-br-cats .wdx-br-chip { min-block-size: 2rem; padding-inline: .65rem; font-size: .82em; font-weight: 600; }
+  & .wdx-br-cats .wdx-br-chip > .icon { display: none; }
+  & .wdx-br-cats .wdx-br-chip.wdx-is-on .wdx-br-n { color: var(--sg-text-2); }
+  & .wdx-br-cats .wdx-br-chip.wdx-is-on, & .wdx-br-cats .wdx-br-chip.wdx-is-on:hover:not(:disabled) { border-color: var(--wds-on-line); background: var(--wds-on); color: var(--sg-text-1); }
+  & .wdx-br-chip { border-radius: var(--sg-radius-md); }
+  & .wdx-br-subs .wdx-br-chip.wdx-is-on, & .wdx-br-subs .wdx-br-chip.wdx-is-on:hover:not(:disabled), & .wdx-br-tools .wdx-br-chip.wdx-is-on { border-color: var(--wds-on-line); background: var(--wds-on); color: var(--sg-text-1); box-shadow: none; }
+  & :is(.wdx-br-subs, .wdx-br-tools) .wdx-br-chip.wdx-is-on :is(.icon, .wdx-br-n) { color: inherit; }
+  & .wdx-br-sort select { border-radius: var(--sg-radius-md); }
+  & .wdx-br-views { box-shadow: inset 0 0 0 1px var(--sg-line-1); }
+  & .wdx-br-view[aria-pressed="true"] { box-shadow: none; }
+  & .wdx-br-count { order: 5; flex: 1 0 100%; text-align: start; }
+  & .wdx-br-favb { inline-size: var(--sg-control-h-sm); justify-content: center; padding-inline: 0; }
+  & .wdx-br-favb > span:not(.wdx-br-n:not(:empty)) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  & .wdx-br-favb:has(.wdx-br-n:not(:empty)) { inline-size: auto; padding-inline: .6rem; }
+
+  /* a card as the Map builder's: a hairline box, the picture on its own dark mat, the name under it */
+  & [data-wdx-layout="grid"] .wdx-tile { block-size: 100%; }
+  & [data-wdx-layout="grid"] .wdx-tile, & .wdx-oc-tile { padding: .35rem; border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-md); background: var(--sg-surface-2);
+    transition: border-color var(--sg-dur-fast) var(--sg-ease-out), background-color var(--sg-dur-fast) var(--sg-ease-out); }
+  & [data-wdx-layout="grid"] .wdx-tile-fav { inset-block-start: .6rem; inset-inline-end: .6rem; }
+  & [data-wdx-layout="grid"] .wdx-tile:hover, & .wdx-oc-tile:hover { border-color: var(--sg-text-accent); background: var(--sg-surface-3); }
+  & :is(.wdx-tile-pic, .wdx-oc-pic) { border-radius: 8px; box-shadow: none; }
+  & :is(.wdx-tile-pic, .wdx-oc-pic)::after { content: none; }
+  & .wdx-tile-pic.wdx-is-icon { background: var(--wds-pic); }
+  & .wdx-tile-b:hover .wdx-tile-pic, & .wdx-oc-tile:hover .wdx-oc-pic { box-shadow: none; translate: none; }
+  & [data-wdx-layout="grid"] .wdx-tile.wdx-is-worn, & .wdx-oc-tile.wdx-is-worn { border-color: var(--sg-accent-solid); background: var(--wds-on); }
+  & :is(.wdx-tile.wdx-is-worn .wdx-tile-pic, .wdx-oc-tile.wdx-is-worn .wdx-oc-pic) { box-shadow: none; }
+  & .wdx-tile.wdx-is-worn .wdx-tile-name { color: var(--sg-text-1); }
+  & :is(.wdx-tile, .wdx-oc-tile).wdx-is-preview :is(.wdx-tile-pic, .wdx-oc-pic) { box-shadow: inset 0 0 0 1.5px var(--sg-text-2); }
+  & .wdx-oc { gap: var(--sg-space-2); }
+  & .wdx-oc-chars { padding: .25rem; border-color: var(--sg-line-1); background: var(--sg-surface-sunken); }
+  & .wdx-oc-charb { min-block-size: 2rem; padding-inline: .4rem; border: 1px solid transparent; font-size: var(--sg-text-small); white-space: nowrap; }
+  & .wdx-oc-charb.wdx-is-on { border-color: var(--wds-on-line); background: var(--wds-on); box-shadow: none; }
+  /* the kinds: one line each, not a wall of boxes */
+  & .wdx-oc-cats { display: flex; flex-wrap: wrap; gap: .3rem; }
+  & .wdx-oc-chip { flex-direction: row; gap: .35rem; min-block-size: 2rem; padding: .2rem .65rem; background: transparent; }
+  & .wdx-oc-chip .icon { display: none; }
+  & .wdx-oc-chip.wdx-is-on, & .wdx-oc-chip.wdx-is-on:hover { border-color: var(--wds-on-line); background: var(--wds-on); box-shadow: none; }
+
+  /* Looks */
+  & .wdx-lk-acts .btn.small { --_bd: var(--sg-line-control); box-shadow: none; }
+  & .wdx-lk-card { border-color: var(--sg-line-1); background: var(--sg-surface-2); }
+  & .wdx-lk-card:hover, & .wdx-lk-card:focus-within { border-color: var(--sg-line-control); box-shadow: none; }
+
+  /* what is worn */
+  & .wdx-chip { border-color: var(--sg-line-1); box-shadow: none; }
+  & .wdx-chip.wdx-is-sel { border-color: var(--sg-accent-solid); background: var(--wds-on); box-shadow: none; }
+  & .wdx-chip-pic { background: var(--wds-pic); box-shadow: none; }
+  & .wdx-chip-sw .wdx-sw-more { padding: 0 .2rem; border: 0; background: none; color: var(--sg-text-2); cursor: pointer; font: 600 var(--sg-text-label)/1 var(--sg-font-text); }
+  & .wdx-chip-sw .wdx-sw-more:hover { color: var(--sg-text-1); }
+}
+/* what is worn: one piece a row, its picture large, its colours under its name */
+.wds .wdx-shell:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) {
+  & .wdx-wear-end { margin-inline-start: auto; }
+  & .wdx-acts .btn { padding-inline: 1rem; min-inline-size: 0; }
+  & .wdx-keep { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  & .wdx-keep .btn { padding-inline: .5rem; min-block-size: 2.5rem; font-size: var(--sg-text-small); line-height: 1.15; white-space: normal; text-align: center; }
+  & .wdx-wear { grid-template-columns: minmax(0, 1fr); }
+  & .wdx-chips { flex-direction: column; align-items: stretch; gap: .35rem; padding: .25rem 0; overflow: visible; }
+  & .wdx-chip { flex-wrap: wrap; inline-size: 100%; min-inline-size: 0; max-inline-size: none; box-shadow: none; }
+  & .wdx-chip.wdx-is-sel { box-shadow: 0 0 0 1px var(--sg-accent-solid); }
+  & .wdx-chip-main { padding: .4rem .2rem .4rem .45rem; gap: .7rem; }
+  & .wdx-wear-end { order: 1; }
+  & .wdx-wear-tog, & .wdx-diff { order: 2; }
+  & .wdx-chip-sub { flex-wrap: wrap; row-gap: 0; white-space: normal; }
+  & .wdx-chip-kind { flex-basis: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  & .wdx-chip-pic { inline-size: 56px; block-size: 56px; }
+  & .wdx-chip-sw { flex-basis: 100%; gap: 9px; margin-block-start: -.35rem; padding: 0 .5rem .55rem calc(56px + 1.25rem); }
+  & .wdx-chip-sw .wdx-sw-b { inline-size: 18px; block-size: 18px; }
+  /* the picked piece's details: a sheet at the list's foot, its buttons as icons (their words are read out and in the tooltip) */
+  & .wdx-insp-h { flex: 1 1 100%; padding-inline-end: 2.4rem; }
+  & .wdx-insp-x { position: absolute; inset-block-start: .4rem; inset-inline-end: .4rem; margin: 0; background: transparent; }
+  & .wdx-insp-b, & .wdx-insp-acts .wdx-fav { inline-size: 40px; min-block-size: 40px; padding: 0; justify-content: center; }
+  & .wdx-insp-b > span, & .wdx-insp-acts .wdx-fav > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  & .wdx-insp { position: sticky; inset-block-end: calc(-1 * var(--wdx-gap)); z-index: 2; background: var(--sg-surface-3); box-shadow: 0 -10px 24px -10px rgb(3 2 14 / .8); }
+}
+@media (pointer: coarse) { .wds .wdx-chip-sw .wdx-sw-b { inline-size: 26px; block-size: 26px; } }
+
+/* Photo mode: the picture alone */
+.wds .wdx-shell[data-wdx-photo="true"]:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) { --wds-l: 0rem; --wds-r: 0rem; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--wds-bar) minmax(0, 1fr); grid-template-areas: "bar" "stage"; & :is(.wdx-side, .wdx-wearbox, .wdx-foot) { display: none; } }
+/* Quick mode: no room; Browse takes its place */
+.wds .wdx-shell[data-wdx-quick="true"]:is([data-wdx-layout="desktop"], [data-wdx-layout="compact"]) { grid-template-areas: "bar bar bar" "side side wear" "side side foot"; }
+
+/* a tablet: the stage fills what the frame leaves */
+.wds .wdx-shell[data-wdx-layout="tablet"] {
+  position: relative; inset: auto; z-index: auto; padding: 0 var(--wdx-gap) var(--wdx-gap); background: transparent;
+  grid-template-areas: "bar" "stage" "wear" "foot"; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  & :is(.wdx-back, .wdx-full-b, .wdx-grip) { display: none; }
+  & .wdx-wearbox { display: flex; }
+  & .wdx-chip { flex-wrap: wrap; }
+  & .wdx-chip-sw { flex-basis: 100%; padding: 0 .5rem .4rem 3.4rem; }
+  & .wdx-chip-sub .wdx-badge-t { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }      /* a short strip: the mark, its words read out and in the piece's details */
+}
+.wds .wdx-shell[data-wdx-layout="tablet"][data-wdx-quick="true"] { grid-template-areas: "bar" "side" "wear" "foot"; }
+.wds .wdx-shell[data-wdx-layout="tablet"][data-wdx-photo="true"] { grid-template-areas: "bar" "stage"; grid-template-rows: auto minmax(0, 1fr); & .wdx-wearbox { display: none; } }
+.wds .wdx-shell[data-wdx-layout="phone"] { & .wdx-chip { flex-wrap: wrap; } & .wdx-chip-sw { flex-basis: 100%; padding: 0 .5rem .5rem 3.4rem; } }
+.wds .wdx-shell[data-wdx-layout="phone"] { & .wdx-bar { gap: .25rem; } & .wdx-who-b { padding-inline-end: .6rem; } }
+/* a phone: the kinds on one line, so the clothes are the sheet; the three places to look in one short row */
+.wds .wdx-shell[data-wdx-layout="phone"] {
+  & :is(.wdx-br-cats, .wdx-oc-cats) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--sg-space-3)); padding-inline: var(--sg-space-3); }
+  & :is(.wdx-br-cats .wdx-br-chip, .wdx-oc-cats .wdx-oc-chip) { flex: none; min-block-size: 2.25rem; }
+  & .wdx-br-srcb { min-inline-size: 0; padding-inline: .4rem; font-size: var(--sg-text-small); line-height: 1.15; }
+  & .wdx-br-srcb .icon { display: none; }
+}
+/* a smaller window: Police's and NPC clothes' kinds on one line too, and a piece's colours closer together */
+.wds .wdx-shell[data-wdx-layout="compact"] {
+  & .wdx-oc-cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-block-end: .35rem; }
+  & .wdx-oc-cats .wdx-oc-chip { flex: none; }
+  & .wdx-chip-sw { gap: 6px; }
+}

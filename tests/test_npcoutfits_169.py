@@ -50,7 +50,7 @@ class Outfits(unittest.TestCase):
 
     def test_the_page_can_read_the_short_form(self):
         w = N.short(MANDY)
-        self.assertTrue(w[-1].startswith('pipeworks|Pipeworks outfit|chillybinn||662d9bf7:3edc3c10 '))
+        self.assertTrue(next(x for x in w if x.startswith('pipeworks|')).startswith('pipeworks|Pipeworks outfit|chillybinn||662d9bf7:3edc3c10 '))
         self.assertEqual(next(x for x in L.generated()['lucia'] if x.get('wears'))['wears'][0].count('|'), 4)
 
     def test_an_imported_character_keeps_its_clothes_for_the_list(self):
@@ -162,15 +162,18 @@ class OnASaveInOrdinaryClothes(unittest.TestCase):
             'custom': o['custom'], 'bare': True, 'preset': 'bailey', 'parts': ['face', 'hair', 'body']}})
         ids = self.cached(out)
         self.assertLess(max(ids.index(e['hash']) for e in o['custom']), L.CACHE_A + L.CACHE_B)
-        # the same order as the clothes first and the look after them, which a PS5 drew (GitHub #636)
+        # the clothes first and the look after them, which a PS5 drew (GitHub #636): the same pieces inside the 23
+        # (1.70.0, npchair: the look's hair colour is one more, so its lashes go to the first zone and no clothes fall out)
         one, _ = L.apply(self.b, {'experimental': True, 'lucia': {'custom': o['custom'], 'bare': True}})
         two, _ = L.apply(one, {'experimental': True, 'lucia': {'preset': 'bailey', 'parts': ['face', 'hair', 'body']}})
-        self.assertEqual(ids, self.cached(two))
+        n = L.CACHE_N
+        self.assertEqual(set(ids[:n]), set(self.cached(two)[:n]))
+        self.assertTrue({e['hash'] for e in o['custom']} <= set(self.cached(two)[:n]))
 
 
 class Page(unittest.TestCase):
     def test_wired_in(self):
-        for s in ('${nsWearHtml(who, list, pick, cw?.now, on)}', "if (a === 'ns-wear' || a === 'ns-wear-x')", "['Clothes made for a character', [W_EDIT, 'NPC swap']",
+        for s in ('${nsWearHtml(who, list, pick, cw?.now, on)}', "if (['ns-wear', 'ns-wear-x', 'ns-wear-slot', 'ns-wear-keep'].includes(a))", "['Clothes made for a character', [W_EDIT, 'NPC swap']",
                   "...(v.bare === true ? {bare: true} : {})", 'data-ns-wear-q'):
             self.assertIn(s, JS)
 

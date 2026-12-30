@@ -283,7 +283,7 @@ class Page(unittest.TestCase):
                   "if (!b.checked && draftOf(S.slot).completion.shopIntros)"):
             self.assertIn(s, js)
         app = (ROOT / 'engine' / 'app.py').read_text(encoding='utf-8')
-        self.assertIn("'radio', 'contacts', 'news')", app)
+        self.assertIn("'radio', 'contacts', 'news',", app)
         self.assertIn("('shopIntros', lambda: shopintros.read(b))", app)
         self.assertIn("('news', newsapp)", app)
         self.assertIn('shopIntros', savedit.COMPLETION_KEYS)
@@ -303,7 +303,7 @@ class Page(unittest.TestCase):
             if '{' not in s:
                 self.assertIn(s, js)
         langs = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(langs), 15)
+        self.assertEqual(len(langs), 16)
         for f in langs:
             d = json.loads(f.read_text(encoding='utf-8'))
             for s in en:

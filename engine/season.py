@@ -1,0 +1,97 @@
+# Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
+"""Season and colours (Save Garage feature module, the World tab, 1.70.0): the season the weather is picked from, which
+also gives the light and the colours of the picture. Asked for in #695: the picture turns green and yellow from chapter
+4 on, and stays that way in free roam after the story. Experimental.
+
+WHERE IT LIVES (SimpleVariables 765fb4e3 / 7a47cb05, next to the clock)
+  WeatherTypeSeason d0186cd3   the season, as the hash of its name (WINTER, SPRING, SUMMER, AUTUMN)
+  WeatherTypeCycle  48981adb   the list of weathers the game goes through, as the hash of its name (names not known)
+
+WHAT THE GAME DOES (182 distinct decrypted saves, chapter 1 to the finished story)
+  The two values only ever appear in the six pairs of SEASONS, and the pair follows the story: chapter 1 is winter,
+  chapters 2 and 3 are spring with a list each, chapter 4 is summer with a second list from part of the way through, and
+  chapter 5 and everything after it is autumn. The date in the game, the hour and the weather of the moment (their own
+  fields) don't decide it.
+
+WHAT IT WRITES ({'season': one of SEASONS})
+  The two numbers, in place, as one of those six pairs and never a mix of two. The clock, the date and the weather of
+  the moment stay as they are, and so does every other byte of the section and every other section. Applying the same
+  season again changes nothing.
+
+TESTED: on an Xbox Series X the game went back to autumn in a finished save where only the season was changed (#695).
+The story step b1392fe7, open in such a save (tag 98175b29), sets it; safehouse.py's restore of Jason's house closes that
+step, so the season may stay with both. That pair is NOT TESTED, and neither is a save in the middle of the story.
+"""
+import json
+
+import featurelib as fl
+import heistprep
+
+FEATURE = 'season'
+SEC = 0x765fb4e3                                   # SimpleVariables
+CODE = '$0x7a47cb05'
+K_SEASON, K_CYCLE = '$0xd0186cd3', '$0x48981adb'
+WINTER, SPRING, SUMMER, AUTUMN = 0x3eac282a, 0x6a4fdbc9, 0x91f6d955, 0x6c51f409
+# id -> (season, list of weathers), in story order: every pair seen in a save the game wrote, and no other
+SEASONS = {
+    'ch1': (WINTER, 0xd74c17e3),
+    'ch2': (SPRING, 0x011cfbc6),
+    'ch3': (SPRING, 0x6f9d6d8a),
+    'ch4': (SUMMER, 0x968b63d3),
+    'ch4late': (SUMMER, 0xe402eeea),
+    'ch5': (AUTUMN, 0xb0f34e0c),
+}
+LABELS = {'ch1': 'Chapter 1, winter', 'ch2': 'Chapter 2, spring', 'ch3': 'Chapter 3, spring',
+          'ch4': 'Chapter 4, summer', 'ch4late': 'Later in chapter 4, summer', 'ch5': 'Chapter 5 and after the story, autumn'}
+
+
+def _find(t):
+    """{key: (value, (start, end))} of the two numbers. Raises FeatureError layout_changed when either isn't a whole
+    number written the way the game writes one."""
+    s, _ = fl.walk(t, CODE, fl.key(SEC))
+    out = {}
+    for k in (K_SEASON, K_CYCLE):
+        a, e = fl.member(t, s, k)
+        if not t[a:e].isdigit():
+            raise fl.FeatureError('layout_changed')
+        out[k] = (int(t[a:e]), (a, e))
+    return out
+
+
+def _id(pair):
+    return next((k for k, v in SEASONS.items() if v == pair), None)
+
+
+def read(b):
+    """The season of this save (GET /api/world's 'season'): 'now' is one of SEASONS, or None for a pair not seen yet."""
+    try:
+        f = _find(fl.Save(b).text(SEC))
+    except (fl.money.SaveError, ValueError, KeyError, IndexError):
+        return {'feature': FEATURE, 'now': None, 'seasons': [], 'problem': 'layout_changed', 'risk': 'experimental'}
+    return {'feature': FEATURE, 'now': _id((f[K_SEASON][0], f[K_CYCLE][0])),
+            'seasons': [{'id': k, 'label': LABELS[k]} for k in SEASONS], 'risk': 'experimental'}
+
+
+def apply(b, choice):
+    """choice: one of SEASONS. -> (new bytes, log). Refusals: bad_request, layout_changed, verify_failed."""
+    if not isinstance(choice, str) or choice not in SEASONS:
+        raise fl.FeatureError('bad_request')
+    s = fl.Save(b)
+    before = s.text(SEC)
+    f = _find(before)
+    old = (f[K_SEASON][0], f[K_CYCLE][0])
+    new = SEASONS[choice]
+    if old == new:
+        return b, []
+    t = before
+    for (vs, ve), v in sorted(((f[k][1], v) for k, v in zip((K_SEASON, K_CYCLE), new)), reverse=True):   # from the end
+        t = t[:vs] + b'%d' % v + t[ve:]
+    d0, d1 = json.loads(before), json.loads(t)      # read back: the two numbers and nothing else
+    row = d0[CODE][fl.key(SEC)]
+    row[K_SEASON], row[K_CYCLE] = new
+    if d0 != d1:
+        raise fl.FeatureError('verify_failed')
+    s.set_text(SEC, t)
+    out = s.build()
+    heistprep._others_unchanged(b, out, SEC, t)
+    return out, [{'what': 'world', 'label': 'Season and colours', 'from': LABELS.get(_id(old), 'not known'), 'to': LABELS[choice]}]

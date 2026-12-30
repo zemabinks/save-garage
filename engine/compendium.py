@@ -10,12 +10,12 @@ SECTION dbf71c51 = DiscoverableMemoryData[7], one entry per DiscoverableType 0..
 WHAT IT CHANGES
   * Appends the missing hashes to NameHashes of the type and the same number of flag values to Flags.
   * Stats 0635cbd9 (owner story000), by the number of entries added:
-      animals:  studied.animals (+n) and studied.<4fa68fa3> (+n, never past 232), and
+      animals:  studied.animals (+n) and studied.<4fa68fa3> (+n without the pets in costume, never past 232), and
                 totalprogressmade.animalsdiscovered = float32(animals / 100) * 100      ('ANIMALS x / 100').
                 The two counters are equal in all of the owner's saves but not in a complete one: 255 and 232 in the
                 100% save (VIC) and the mega save. 232 is the sum of the compendium's tabs (see EVIDENCE), so
                 <4fa68fa3> is most likely the count the compendium shows, and studied.animals also counts the
-                discoveries no tab shows (VIC lists 279 animals: the 245 discoverable_name_* and 34 others).
+                discoveries no tab shows (VIC lists 279 animals: the 245 discoverable_name_*, the 15 pets in costume and 19 others).
       weapons:  studied.weapons (+standard +variants), studied.<8dc8c123> (+standard) and
                 totalprogressmade.weaponsdiscovered = float32(min(standard, 50) / 50) * 100 ('STANDARD ISSUE WEAPONS x / 50')
       vehicles: studied.vehicles and studied.<2b12592f> (+base models) and
@@ -36,6 +36,11 @@ EVIDENCE FOR THE LISTS AND COUNTERS (15 game-written saves, two playthroughs)
     245 discoverable_name_* qualifiers exist (169 wild, 41 pets, 35 fish; FISHING on screen = 35). The compendium
     tabs on screen add up to 232 (HUNTING 61, FISHING 35, MAMMALS 18, CATS & DOGS 34, REPTILES & AMPHIBIANS 6,
     BIRDS 60, AQUATIC 18), so up to 13 of the 245 may not be shown by the game.
+  * Pets in costume: 15 more names, discoverable_name_<animal>_poi_<costume>, belong to animals met once in the world.
+    The game writes them itself (all 15 in the 100% save, one to three in others, flags 1 and 3 like the rest). In early
+    saves each one raises studied.animals by one and leaves <4fa68fa3> alone (19 named + 1 = 20 against 19; 46 + 2 = 48
+    against 46), so they are on none of the seven tabs above. That fits the 'Others' group players report as open
+    (GitHub #553, #805); the link to that group is a conclusion from the counters, not seen on a console.
   * Weapons: on every list change studied.<8dc8c123> rose by the new weaponspec_* entries except the melee
     variants (bat_metal, knife_diver/edc/fixed) and the homing RPG, studied.weapons by those plus every new
     weaponkit_*, and two unnamed entries (Claw Hammer, Combat Knife) count nowhere. weaponsdiscovered = std/50 in
@@ -78,6 +83,12 @@ C_WEAPONS, C_STANDARD = 'weapons', 0x8dc8c123
 FOR_100 = {'animals': 100, 'vehicles': 200, 'weapons': 50}
 ANIMAL_TABS = 232        # HUNTING 61 + FISHING 35 + MAMMALS 18 + CATS & DOGS 34 + REPTILES 6 + BIRDS 60 + AQUATIC 18
 
+# Pets in costume (see EVIDENCE); the game's own wording for them isn't known, so they have no label
+COSTUMED = tuple('discoverable_name_' + n for n in (
+    'cat_poi_baby', 'cat_poi_discocp', 'cat_poi_secrepc', 'dog_poi_badgroom', 'dog_poi_cowboy', 'dog_poi_discodho',
+    'dog_poi_discohh', 'dog_poi_discoufohp', 'dog_poi_doodled', 'dog_poi_policedressup', 'dog_poi_rainbow', 'dog_poi_salon',
+    'pig_poi_dress', 'raccoon_poi_leonida', 'raccoon_poi_patriotic'))
+
 # Hashes seen in a game-written compendium list on this console (20 saves, two playthroughs).
 SEEN = {
     T_ANIMALS: frozenset((
@@ -117,6 +128,14 @@ SEEN = {
     T_EQUIPMENT: frozenset((0xd17e2826,)),
 }
 SEEN[T_WEAPONS] = SEEN[T_WEAPONS] | gunvariants.DISCOVERED     # the weapons and finishes the 'all weapons discovered' and other saves list
+# 1.70.0 (GitHub #860): reward, character and featured weapons, listed by the game in several players' saves. Still not marked:
+# nine plain tools and guns (guns.UNLISTED, shovels, crowbar) that a few saves list but no counter counts, and three guns no game list has
+SEEN[T_WEAPONS] = SEEN[T_WEAPONS] | frozenset((
+    0x017f9fed, 0x02679e44, 0x0dcc553c, 0x0eb9aede, 0x11a1b24a, 0x1d0118bb, 0x1eac0ce3, 0x21c5830f, 0x24708d4a,
+    0x4b76ed28, 0x50f88a6e, 0x51d3a2e9, 0x520e3438, 0x555e2464, 0x5a297b68, 0x5e50e4e2, 0x619a96e0, 0x6267136c,
+    0x62dd0d81, 0x6e8770ba, 0x70c4d65d, 0x73196453, 0x83c4ecc5, 0x8d73e454, 0x95ce7b6c, 0x9e7557a0, 0xa8151ff9,
+    0xb45b016e, 0xb8c92e0f, 0xc40f3ec4, 0xda248785, 0xdbcadd80, 0xe0fb4976, 0xe60b1c1f, 0xe96513dc, 0xec552a26,
+    0xf71dd6de, 0xf80bfc1e))
 # Seen hashes with no known name, with the game's text and what the counters showed they are.
 UNNAMED = {
     0x39f29f10: ('Whitetail Doe', 'uncounted'), 0xdabd068c: ('Cheddar Biscuit', 'uncounted'), 0xbf2b065a: ('Peaches', 'uncounted'),
@@ -151,7 +170,9 @@ def _candidates():
         if n.startswith('discoverable_name_'):
             hh = fl.joaat(n)
             out[T_ANIMALS].append({'hash': hh, 'name': n, 'label': _labels(hh), 'grade': 'seen' if hh in SEEN[T_ANIMALS] else 'named',
-                                   'counts': ('animals',)})
+                                   'counts': ('animals', 'tabs')})
+    for n in COSTUMED:                                      # studied.animals counts them, the tabs' counter doesn't
+        out[T_ANIMALS].append({'hash': fl.joaat(n), 'name': n, 'label': None, 'grade': 'seen', 'counts': ('animals',)})
     for n in sorted(statnames.QUALIFIER_NAMES):
         if n.endswith('_base_spec'):
             model = n[:-len('_base_spec')]
@@ -233,7 +254,7 @@ def read(b):
     # (equal to the first in all of the owner's saves; a complete save also counts some entries no table names).
     # Not for vehicles: the base_spec candidates are not the compendium's own pages (vehicles_compendium.py checks them)
     by_group = {x['group']: x for x in types}
-    for gname, cname, role in (('animals', 'studied', 'animals'), ('weapons', 'standard', 'standard')):
+    for gname, cname, role in (('animals', 'studied', 'tabs'), ('weapons', 'standard', 'standard')):
         g = by_group[gname]
         low = sum(1 for e in g['entries'] if e['discovered'] and role in e['counts'])
         v = counters[gname][cname]
@@ -247,7 +268,7 @@ def read(b):
             'people': len(lists.get(T_PEOPLE, [])), 'equipment': [{'id': fl.hexid(hh), 'label': _labels(hh), 'flag': f} for hh, f in lists.get(T_EQUIPMENT, [])],
             'flagMeaning': {'1': 'discovered', '3': 'discovered and examined up close (likely)'},
             'risk': 'medium',
-            'notes': ['Animals: adds every discoverable animal (245); the game shows 232 on its tabs, so a few may stay hidden.',
+            'notes': ['Animals: adds every discoverable animal (245) and the 15 pets in costume; the game shows 232 on its tabs, so a few may stay hidden.',
                       'Weapons: adds weapons and variants seen in real saves; others need unverified_ok.',
                       "Vehicles: experimental; the per-page counters ('COUPES 13 / 18' and so on) can't be kept in step."]}
 
@@ -272,7 +293,7 @@ def _append(t, typ, hashes, flag):
 def apply(b, choice):
     """choice: {'groups': ['animals', 'weapons', 'vehicles'], 'ids': [hex ids] (optional filter), 'flag': 1 | 3,
     'unverified_ok': False} -> (new bytes, log). 'flag' applies to animals and vehicles; weapons always get 1.
-    Without unverified_ok: animals (all 245) and weapons seen in real saves. Vehicles and never-seen weapons need it."""
+    Without unverified_ok: animals (all 245 and the 15 pets in costume) and weapons seen in real saves. Vehicles and never-seen weapons need it."""
     choice = choice or {}
     groups = choice.get('groups', ['animals', 'weapons'])
     if set(groups) - set(GROUPS):
@@ -306,14 +327,14 @@ def apply(b, choice):
         if not add:
             continue
         t = _append(t, typ, [c['hash'] for c in add], gflag)
-        n = {k: sum(1 for c in add if k in c['counts']) for k in ('animals', 'vehicles', 'base', 'weapons', 'standard')}
+        n = {k: sum(1 for c in add if k in c['counts']) for k in ('animals', 'tabs', 'vehicles', 'base', 'weapons', 'standard')}
         log.append({'what': 'compendium', 'group': gname, 'added': len(add), 'flag': gflag,
                     'grades': {g: sum(1 for c in add if c['grade'] == g) for g in ('seen', 'named')}})
         if gname == 'animals':
             cur = st.value(STUDIED, C_ANIMALS)
             st.set(STUDIED, C_ANIMALS, cur + n['animals'], 'Animals discovered')
             cur2 = st.value(STUDIED, C_ANIMALS2)                # the tabs' count: at most 232, as in a complete save
-            st.set(STUDIED, C_ANIMALS2, max(cur2, min(cur2 + n['animals'], ANIMAL_TABS)), 'Animals discovered (second counter)')
+            st.set(STUDIED, C_ANIMALS2, max(cur2, min(cur2 + n['tabs'], ANIMAL_TABS)), 'Animals discovered (second counter)')
             st.set('totalprogressmade', 'animalsdiscovered', fl.pct32(cur + n['animals'], 100), 'Animals, part of 100% completion')
         elif gname == 'weapons':
             st.set(STUDIED, C_WEAPONS, st.value(STUDIED, C_WEAPONS) + n['weapons'], 'Weapons discovered')

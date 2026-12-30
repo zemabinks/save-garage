@@ -261,13 +261,12 @@ class Discovery(unittest.TestCase):
         self.assertTrue(any(x['what'] == 'completion' and x.get('step') == 'compendium' for x in log))
         self.assertEqual(guns.apply(out, {'discover': True}), (out, []))           # again: nothing
 
-    def test_named_only_finishes_need_named(self):
-        unseen = {k for ks in gunvariants.NAMED_VARIANTS.values() for k in ks} - gunvariants.DISCOVERED   # in no save at all
-        self.assertGreaterEqual(len(unseen), 30)
+    def test_the_reward_finishes_are_marked_too(self):
+        # 1.70.0 (GitHub #860): no save showed them when gunvariants was made; players' saves list every one of them now
+        named = {k for ks in gunvariants.NAMED_VARIANTS.values() for k in ks} - gunvariants.DISCOVERED
+        self.assertGreaterEqual(len(named), 30)
         out, _ = guns.apply(self.b, {'discover': True})
-        self.assertFalse(unseen & self.listed(out))
-        out2, _ = guns.apply(self.b, {'discover': True, 'named': True})
-        self.assertTrue(unseen <= self.listed(out2))
+        self.assertTrue(named <= self.listed(out))
 
     def test_never_lists_guns_no_compendium_lists(self):
         out, _ = guns.apply(self.b, {'experimental': {'lucia': [fl.hexid(J(BARE))]}, 'discover': True, 'named': True})

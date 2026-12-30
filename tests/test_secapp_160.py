@@ -51,6 +51,26 @@ class ConsoleAnswer(unittest.TestCase):
         with patch.object(app, 'run_tool', return_value=out):
             self.assertIsNone(app.probe_host('192.0.2.10'))
 
+    def test_picked_host_uses_the_search_answer(self):
+        """1.70.0: a PS5 the search found stays usable when the second question gets no answer; a typed address is asked
+        twice; an old answer or another address counts for nothing."""
+        out = json.dumps({'consoles': [dict(CONSOLE)]})
+        with patch.dict(app.FOUND, clear=True):
+            with patch.object(app, 'run_tool', return_value=out), patch.object(app, 'local_ipv4s', return_value=[]), \
+                    patch.object(app, 'DATA', Path(tempfile.mkdtemp())):
+                app.discover()
+            with patch.object(app, 'probe_host', return_value=None) as probe:
+                self.assertEqual(app.picked_host(CONSOLE['host']), CONSOLE)
+                self.assertEqual(probe.call_count, 1)
+                self.assertIsNone(app.picked_host('192.0.2.99'))
+                self.assertEqual(probe.call_count, 3)
+                self.assertIsNone(app.picked_host(None))
+                at, seen = app.FOUND[CONSOLE['host']]
+                app.FOUND[CONSOLE['host']] = (at - app.FOUND_FOR - 1, seen)
+                self.assertIsNone(app.picked_host(CONSOLE['host']))
+            with patch.object(app, 'probe_host', side_effect=[None, dict(CONSOLE)]):
+                self.assertEqual(app.picked_host('192.0.2.10'), CONSOLE)
+
     def test_select_refuses_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp) / 'data'

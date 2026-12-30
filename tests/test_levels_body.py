@@ -95,6 +95,16 @@ class Body(unittest.TestCase):
         out, _ = L.apply(save(), {'jason': {'cardio': 2}})
         self.assertEqual((record(out, 'jason')[L.METER['cardio']], record(out, 'jason')[L.METER['muscle']]), (0, 2))
 
+    def test_the_ring_is_full_at_the_top(self):
+        """GitHub #816: the counter goes on to 3 at the top level in game-written saves, and only there."""
+        out, _ = L.apply(save(), {'lucia': {'muscle': 4, 'cardio': 3}, 'jason': {'muscle': 3, 'cardio': 3}})
+        for who in ('lucia', 'jason'):
+            self.assertEqual((record(out, who)[L.METER['muscle']], record(out, who)[L.METER['cardio']]), (3, 3), who)
+        out, _ = L.apply(save(), {'lucia': {'muscle': 3}, 'jason': {'muscle': 2}})
+        self.assertEqual([record(out, who)[L.METER['muscle']] for who in ('lucia', 'jason')], [0, 0])
+        same, log = L.apply(save(strength=(4, 3)), {'lucia': {'muscle': 4}, 'jason': {'muscle': 3}})
+        self.assertEqual((log, record(same, 'jason')[L.METER['muscle']]), ([], 2))   # already there: left alone
+
     def test_choose_the_weight(self):
         b = save(strength=(1, 2))
         out, log = L.apply(b, {'jason': {'weight': 2}})

@@ -30,7 +30,7 @@ NF = UI / 'npcfaces.js'
 APP = (UI / 'app.js').read_text(encoding='utf-8')
 INDEX = (UI / 'wardrobe' / 'index.js').read_text(encoding='utf-8')
 CSS = (UI / 'styles.css').read_text(encoding='utf-8')
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'vi', 'zh-CN', 'zh-TW')
+LANGS = ('ar', 'de', 'es', 'fr', 'hu', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'vi', 'zh-CN', 'zh-TW')
 STRINGS = ('Face preview', 'Point at a face, tap it or move to it with Tab to see it bigger.', 'Preview')
 BASE = 'https://assets.example/g/k1/'
 NAMES = ('cs_mandy', 'cs_andrea', 'player_story000_00', 'a_f_y_beach_01', 'CS_Vicki')
@@ -91,6 +91,13 @@ out.afterBlur = [attrs['aria-expanded'], 'data-npcf-hide' in attrs];
 H.error[0]({target: img});
 out.failed = F.failed.has(out.url);
 out.urlAfterFail = F.url('cs_andrea', set, base);
+// 1.70.0 (GitHub #577): asked for again after a minute, three times at most
+const now = Date.now;
+Date.now = () => now() + 61000; out.urlLater = F.url('cs_andrea', set, base);
+H.error[0]({target: img}); H.error[0]({target: img});
+Date.now = () => now() + 9e6; out.urlGivenUp = F.url('cs_andrea', set, base);
+Date.now = now;
+out.blocked = [F.blocked ? F.blocked() : null];                     // one picture came: not blocked
 console.log(JSON.stringify(out));
 """
 
@@ -159,7 +166,9 @@ class Module(unittest.TestCase):
         self.assertEqual(r['afterBlur'], ['false', False])
         self.assertEqual(r['replaced'], 'initial')                 # a failed picture: the initial in its place
         self.assertTrue(r['failed'])
-        self.assertEqual(r['urlAfterFail'], '')                    # and not asked for again
+        self.assertEqual(r['urlAfterFail'], '')                    # and not asked for again at once
+        self.assertEqual((r['urlLater'], r['urlGivenUp']), (r['url'], ''))
+        self.assertEqual(r['blocked'], [False])
 
 
 PAGE_JS = r"""
@@ -182,7 +191,7 @@ const ctx = {
   document: {addEventListener() {}, activeElement: null, body: {}}, main: {querySelector: () => null}, mmJoaat: t => t,
   SGNpcFaces: F, URL, JSON, Object, Array, Number, String, console, Promise, Set, Map, Math, Date,
 };
-vm.runInNewContext(src + '\nthis.page = {panelNpcSwap, wdCharLooksStage, npcfUrl, NPCF};', ctx);
+vm.runInNewContext(src + '\nthis.page = {panelNpcSwap, wdCharLooksStage, npcfUrl, NPCF, npcfRetry: typeof npcfRetry === "function" ? npcfRetry : null};', ctx);
 const A = ctx.page, out = {}, s = {file: 'f', applied: null};
 (async () => {
   // no pictures anywhere (today): the list's manifest has no "npc"
@@ -203,6 +212,28 @@ const A = ctx.page, out = {}, s = {file: 'f', applied: null};
   // with the 3D models' list (m3dManifest's npcFaces): its own set and base win
   ctx.S.models3d = {assets: {base: base + 'm/'}, manifest: {npcFaces: new Set([F.key('cs_mandy')])}};
   out.m3d = [A.npcfUrl('cs_mandy'), A.npcfUrl('cs_andrea')];
+  // 1.70.0 (GitHub #577, SteamOS): the models' list came, the faces' didn't: a note, asked again a minute later or at once
+  const good = ctx.thumbs, fetch0 = ctx.m3dFetchJson, tick = () => new Promise(r => setImmediate(r)), real = Date.now;
+  Object.assign(A.NPCF, {set: null, at: 0}); calls.length = 0;
+  ctx.S.models3d = {loading: true};
+  A.panelNpcSwap(s); out.whileLoading = calls.splice(0);
+  ctx.S.models3d = {assets: {base}, manifest: {npcFaces: new Set()}};
+  ctx.m3dFetchJson = async u => { calls.push('fetch:' + u); throw Object.assign(new Error('x'), {kind: 'network'}); };
+  A.panelNpcSwap(s); await tick();
+  out.badCalls = calls.splice(0);
+  out.bad = A.panelNpcSwap(s); await tick();
+  out.badAgain = calls.splice(0);
+  ctx.m3dFetchJson = fetch0;
+  Date.now = () => real() + 61000;
+  A.panelNpcSwap(s); await tick();
+  out.laterCalls = calls.splice(0);
+  out.later = A.panelNpcSwap(s);
+  Date.now = real;
+  Object.assign(A.NPCF, {set: new Set(), at: real(), bad: true}); calls.length = 0;
+  if (A.npcfRetry) A.npcfRetry(); await tick();
+  out.retry = [calls.splice(0), A.npcfUrl('cs_andrea')];
+  for (const n of ['a', 'b', 'c']) F.failed.set(n, {at: real(), n: 1});
+  out.blockedNote = A.panelNpcSwap(s);
   console.log(JSON.stringify(out));
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -254,6 +285,20 @@ class Page(unittest.TestCase):
 
     def test_models_list_wins(self):
         self.assertEqual(self.r['m3d'], [f'{BASE}m/thumbs/npc/{h("cs_mandy")}.webp', ''])
+
+    def test_a_list_that_did_not_come_is_said_and_asked_for_again(self):
+        r, asked = self.r, ['api:/api/models3d', f'fetch:{BASE}thumbs/manifest.json']
+        self.assertEqual(r['whileLoading'], [])
+        self.assertEqual(r['badCalls'], asked + ['renderMain'])
+        self.assertEqual(r['badAgain'], [])                            # not within a minute
+        for html in (r['bad'], r['blockedNote']):                      # the list, or every picture, kept away
+            self.assertIn('The faces didn’t load from savegarage.dev', html)
+            self.assertIn('data-act="npcf-retry"', html)
+        self.assertEqual(r['laterCalls'], asked + ['renderMain'])
+        self.assertIn('class="npcf-img"', r['later'])
+        self.assertNotIn('npcf-retry', r['later'])
+        self.assertEqual(r['retry'], [['api:/api/models3d', 'renderMain', f'fetch:{BASE}thumbs/manifest.json', 'renderMain'],
+                                      f'{BASE}thumbs/npc/{h("cs_andrea")}.webp'])
 
 
 SHEET_JS = r"""

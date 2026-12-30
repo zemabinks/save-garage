@@ -2,7 +2,7 @@
 """The new Wardrobe's Looks rail (lane F, ui/wardrobe/looks.js; CONTRACT.md "looks.js"), run in Node with the real bus,
 store and builder and a catalogue made from the engine's own data (engine/garments.py build(), the bundled and story
 outfits of engine/outfitdata.py): story looks and the save's outfit slots (from data.js, else the same engine
-endpoints), My looks in this browser's storage (save, rename, delete and undo, duplicate, reorder, the 200 cap), favourites
+endpoints), My outfits in this browser's storage (save, rename, delete and undo, duplicate, reorder, the 300 cap), favourites
 and recents (the bus's item:fav and item:try), Randomise (one undo step, pinned and locked parts kept, one piece per
 part, a one-piece never with a top or bottoms, the character's own pieces first, try-on pieces only with Experimental
 on, same colour family, only owned), Compare (the store's ui.compare, the diff), and the rail's words in 14 languages."""
@@ -26,21 +26,21 @@ CAT = {'tops': 'tops', 'bottoms': 'bottoms', 'shoes': 'shoes', 'hats': 'hats', '
 
 # the rail's English words (the delta dev_scratch/i18n/delta_158_wdx_f.py adds them in all 14 languages)
 STRINGS = (
-    'Story looks', 'In this save', 'My looks', 'Favourites', 'Recent', 'Save this look', 'Randomise', 'Randomise options', 'Compare',
+    'Story looks', 'In this save', 'My outfits', 'Favourites', 'Recent', 'Save outfit', 'Import code', 'Copy code', 'Randomise', 'Randomise options', 'Compare',
     'Everyday', 'Street', 'Smart', 'Night out', 'Beach', 'Sport', 'Work', 'Heist', 'Biker', 'Retro', 'Dark', 'Bright', 'Story',
     'Top', 'Bottoms', 'One-piece', 'Shoes', 'Hat or mask', 'Glasses', 'Jewellery', 'Hair',
     'Roll these', 'Pinned pieces always stay on.', 'Same colour family', 'Only pieces this save owns', 'Include experimental pieces',
     'Turn on Experimental options in the Wardrobe to include pieces from other characters.',
-    'Name', 'Style tags', 'Save look', 'Cancel', 'Rename', 'New name', 'Duplicate', 'Delete', 'Favourite', 'Add to favourites',
+    'Name', 'Style tags', 'Cancel', 'Rename', 'New name', 'Duplicate', 'Delete', 'Favourite', 'Add to favourites',
     'Remove from favourites', 'Compare with what you’re wearing', 'Wear this look', 'Untitled look', 'Look deleted.', 'Undo',
     'Find a look', 'No look matches that.', 'Show more ({0} left)', 'Make pictures', 'Stop making pictures', 'Pieces', 'Looks',
     'Pieces you tried', 'Looks you wore', 'Put it on', '1 piece', '{0} pieces', 'HD {0} MB', 'Look {0}', 'copy',
     'Wearing now', 'Outfit slot {0}', 'Put something on first.',
-    'No story looks for this character yet.', 'Open a save to see its outfits here.', 'Nothing saved yet. Dress up, then press Save this look.',
+    'No story looks for this character yet.', 'Open a save to see its outfits here.', 'No outfits saved yet. Dress up, then press Save outfit.',
     'Press the heart on a look or a piece to keep it here.', 'Looks and pieces you try show up here.',
     'This browser has no room left for more looks.', 'You have {0} looks saved. Remove one to save another.',
     'Every part is locked or pinned, so there is nothing to roll.', 'Nothing fits these choices. Try fewer limits.',
-    'Randomised: 1 piece changed.', 'Randomised: {0} pieces changed.', 'Randomised', 'Saved to My looks.',
+    'Randomised: 1 piece changed.', 'Randomised: {0} pieces changed.', 'Randomised', 'Saved to My outfits.',
     'Making pictures: {0} of {1}', 'Made 1 picture.', 'Made {0} pictures.', 'Pictures need the 3D view, which isn’t ready yet.',
     'Compare looks', 'How to compare', 'Side by side', 'Wipe', 'Close', 'First look', 'Second look', 'Wipe position',
     'From the first look to the second:', 'Put on', 'Taken off', 'Worn another way', 'The two looks have the same pieces.',
@@ -203,24 +203,24 @@ out.afterUndo = (await a.looks.list('mine', 'lucia')).map(l => l.name);
 out.stored = JSON.parse(mem.get('sg-wdx-looks')).v;
 const b = make();
 out.otherTab = (await b.looks.list('mine', 'lucia')).length;
-for (let i = 0; i < 205; i++) b.looks.saveLook('x' + i, {outfit: {who: 'lucia', pieces: [{id: '44444444'}]}});
+for (let i = 0; i < 305; i++) b.looks.saveLook('x' + i, {outfit: {who: 'lucia', pieces: [{id: '44444444'}]}});
 out.cap = JSON.parse(mem.get('sg-wdx-looks')).looks.length;
 ''')
         self.assertEqual(out['empty'], '', 'an empty outfit is not saved')
-        self.assertEqual(out['mine'][0][:1], ['Look 2'], 'newest first; no name: Look and its number')
+        self.assertEqual(out['mine'][0][:1], ['Lucia 1'], 'newest first; no name: the character and a number')
         self.assertEqual(out['mine'][1], ['Beach day', ['beach'], ['0008a1ae', '11111111'], 'mine'])
         self.assertEqual(out['jason'], ['Jason one'], 'per character')
         self.assertEqual(out['rename'], [True, False, False])
         self.assertTrue(out['move'])
-        self.assertEqual(out['order'], ['Sunny', 'Look 2'])
+        self.assertEqual(out['order'], ['Sunny', 'Lucia 1'])
         self.assertTrue(out['dup'])
         self.assertTrue(out['remove'])
         self.assertEqual(out['afterRemove'], ['Sunny (copy)', 'Sunny'])
         self.assertTrue(out['undo'])
-        self.assertEqual(out['afterUndo'], ['Sunny (copy)', 'Sunny', 'Look 2'])
+        self.assertEqual(out['afterUndo'], ['Sunny (copy)', 'Sunny', 'Lucia 1'])
         self.assertEqual(out['stored'], 1)
         self.assertEqual(out['otherTab'], 3, 'kept in localStorage sg-wdx-looks')
-        self.assertEqual(out['cap'], 200, 'LOOKS_MAX')
+        self.assertEqual(out['cap'], 300, 'LOOKS_MAX')
 
     def test_favourites_and_recents(self):
         out = self.run_js('''
@@ -399,7 +399,7 @@ out.diff = a.looks.diffOf({pieces: [{id: 'aaaaaaaa', state: null}, {id: 'bbbbbbb
 
     def test_words_in_every_language(self):
         langs = {f.stem: json.loads(f.read_text('utf-8')) for f in sorted((ROOT / 'ui' / 'i18n').glob('*.json'))}
-        self.assertEqual(len(langs), 15)
+        self.assertEqual(len(langs), 16)
         for code, d in langs.items():
             for s in STRINGS:
                 with self.subTest(code=code, text=s[:30]):

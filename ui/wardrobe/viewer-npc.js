@@ -44,6 +44,7 @@ export function readIndex(doc, base) {
       for (const [g, l] of Object.entries(x.base.mesh_layers || {}).slice(0, 64)) if (HEX16.test(g) && HEX8.test(l)) layers[g] = l;
       const hair = src(base, x.hair);
       out[who][id] = {id, base: {web, hd: hd || null}, hair: hair ? {web: hair, hd: null} : null, layers,
+        ...(hair && (x.hair.pieces || []).some(p => p?.slot === 'hair') ? {strands: true} : {}),      // hair on the head, not brows alone
         skin: (Array.isArray(x.skin) ? x.skin : []).filter(r => r in SKIN_SLOTS)};
     }
   }

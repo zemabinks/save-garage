@@ -40,7 +40,7 @@ STORY GARMENTS: 191 garments the story gives (tag story, with sn: when the game 
   player's report); the 44 garments of the Mud Club merch stall in Thrillbillies (1.52.0, issue #129, from the
   game's shop catalogue) (tools/gen_storyitems.py says how they were found). The stall's garments also carry
   shop: mudstall (1.53.0): the story sells them and never gives them, so Remove owned clothing may take them out.
-  The 26 luxury watches (garment_s01_watch*, 14 for Lucia, 12 for Jason) are tagged watch (1.50.0, issue #116): gang
+  The 35 luxury watches (17 for Lucia, 18 for Jason; the nine Novak ones since 1.70.0) are tagged watch (issue #116): gang
   hideouts hand them out, so the bulk adds leave them out unless they are included.
 """
 TAGS = {"game":"seen in a game-written save","edited":"only seen in edited saves: the game may drop it","edition":"edition or bonus item","story":"story item: adding it before its mission may clash","watch":"luxury watch: gang hideouts hand these out; owning one first may stop a hideout watch counting as picked up","gamedata":"from the game's own outfits, never seen as a wardrobe item in a save: the game may drop it","itemdb":"in the game's item database but never seen in a save: the game may drop it; not tested on a PS5","anycamo":"a camo for any gun from the game's item database (1.55.0): not tested on a PS5; left out of the bulk adds, so it is added one at a time"}
@@ -2315,7 +2315,7 @@ ITEMS = (
     {"id":"1f6d5dea","k":"clothing","l":4,"c":"J","s":"106d71ba","cat":"tops","tg":["edited"],"n":"garment_s01_sweatshirtcrewneck_mr1_003_023"},
     {"id":"1f760319","k":"clothing","l":4,"c":"J","s":"671df70d","cat":"glasses","tg":["game"],"n":"garment_s01_shadessquare_mr1_004_023"},
     {"id":"1fa1036b","k":"clothing","l":4,"c":"J","s":"671df70d","cat":"glasses","tg":["edited"],"n":"garment_s01_shadessquare_mr1_004_025"},
-    {"id":"1faa9401","k":"clothing","l":4,"c":"L","s":"01add2ee","cat":"jewellery","tg":["edited"]},
+    {"id":"1faa9401","k":"clothing","l":4,"c":"L","s":"01add2ee","cat":"jewellery","tg":["edited","watch"]},
     {"id":"1faaac0c","k":"clothing","l":4,"c":"L","s":"106d71ba","cat":"tops","tg":["game"],"n":"garment_s01_hoodiezip_fr1_008_008"},
     {"id":"1fbc98dd","k":"clothing","l":4,"c":"L","s":"a94cdcc3","cat":"jewellery","tg":["edited"],"n":"garment_s01_necklacechain_fr1_019_003"},
     {"id":"1fc35272","k":"clothing","l":4,"c":"J","s":"f3c4b861","cat":"tops","tg":["edited"],"n":"garment_s01_shirtcasual_mr1_014_009"},
@@ -2564,7 +2564,7 @@ ITEMS = (
     {"id":"2d21146d","k":"clothing","l":4,"c":"J","s":"7b3af719","cat":"bottoms","tg":["game"],"n":"garment_s01_shortstrack_mr1_006_006"},
     {"id":"2d366a6f","k":"clothing","l":4,"c":"L","s":"0c065c44","cat":"jewellery","tg":["edited"]},
     {"id":"2d3ecb91","k":"clothing","l":4,"c":"J","s":"022bd537","cat":"tops","tg":["edited"],"n":"garment_s01_jackettrack_mr1_007_005"},
-    {"id":"2d4cf867","k":"clothing","l":4,"c":"L","s":"01add2ee","cat":"jewellery","tg":["edited"]},
+    {"id":"2d4cf867","k":"clothing","l":4,"c":"L","s":"01add2ee","cat":"jewellery","tg":["edited","watch"]},
     {"id":"2d51da3b","k":"clothing","l":4,"c":"L","s":"85fc2386","cat":"shoes","tg":["game"],"n":"garment_s01_shoessneakers_fr1_030_004"},
     {"id":"2d67e8c4","k":"clothing","l":4,"c":"J","s":"7b3af719","cat":"bottoms","tg":["edited"]},
     {"id":"2d6cf66e","k":"clothing","l":4,"c":"J","s":"025dd593","cat":"tops","tg":["edited"]},
@@ -2572,7 +2572,7 @@ ITEMS = (
     {"id":"2d840b8b","k":"clothing","l":4,"c":"L","s":"2d09b655","cat":"underwear","tg":["game"],"n":"garment_s01_swimsuitsport_fr1_007_015"},
     {"id":"2daa75ce","k":"clothing","l":4,"c":"L","s":"025dd593","cat":"tops","tg":["edited"],"n":"garment_s01_tshirtcrewneck_fr1_022_002"},
     {"id":"2daac14c","k":"clothing","l":4,"c":"J","s":"7b3af719","cat":"bottoms","tg":["edited"],"n":"garment_s01_pantsjeans_mr1_027_002"},
-    {"id":"2dabd563","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["itemdb"]},
+    {"id":"2dabd563","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["itemdb","watch"]},
     {"id":"2db3d228","k":"clothing","l":4,"c":"L","s":"3edc3c10","cat":"underwear","tg":["game"],"n":"garment_s01_brabikini_fr1_000_002"},
     {"id":"2dbb5b06","k":"clothing","l":4,"c":"L","s":"85fc2386","cat":"shoes","tg":["game"],"n":"garment_s01_shoessneakers_fr1_030_001"},
     {"id":"2dcac8a0","k":"clothing","l":4,"c":"J","s":"f3c4b861","cat":"tops","tg":["itemdb"]},
@@ -2857,7 +2857,7 @@ ITEMS = (
     {"id":"3c34f3eb","k":"clothing","l":4,"c":"L","s":"7b3af719","cat":"bottoms","tg":["edited"],"n":"garment_s01_pantsleggings_fr1_006_006"},
     {"id":"3c751572","k":"clothing","l":4,"c":"L","s":"7b3af719","cat":"bottoms","tg":["game"],"n":"garment_s01_pantscargo_fr1_018_010"},
     {"id":"3c8b6aff","k":"clothing","l":4,"c":"J","s":"f3c4b861","cat":"tops","tg":["game"],"n":"garment_s01_shirttactical_mr1_001_001"},
-    {"id":"3c90732c","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["itemdb"]},
+    {"id":"3c90732c","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["itemdb","watch"]},
     {"id":"3ca00518","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["game","watch"],"n":"garment_s01_watchcrowex_mr1_002_001"},
     {"id":"3ca5f7b6","k":"clothing","l":4,"c":"J","s":"31ef8d0c","cat":"hats","tg":["edited"]},
     {"id":"3ca9df52","k":"clothing","l":4,"c":"L","s":"85fc2386","cat":"shoes","tg":["game"],"n":"garment_s01_shoessneakers_fr1_004_007"},
@@ -2968,7 +2968,7 @@ ITEMS = (
     {"id":"42d87738","k":"clothing","l":4,"c":"L","s":"85fc2386","cat":"shoes","tg":["game"],"n":"garment_s01_shoessneakers_fr1_008_011"},
     {"id":"42d89921","k":"clothing","l":4,"c":"L","s":"022bd537","cat":"tops","tg":["game"],"n":"garment_s01_jacketdenim_fr1_007_012"},
     {"id":"42fe94e8","k":"clothing","l":4,"c":"L","s":"022bd537","cat":"tops","tg":["edited"],"n":"garment_s01_jacketdenim_fr1_006_016"},
-    {"id":"4314ca46","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["itemdb"]},
+    {"id":"4314ca46","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["itemdb","watch"]},
     {"id":"431e0637","k":"clothing","l":4,"c":"L","s":"85fc2386","cat":"shoes","tg":["game"],"n":"garment_s01_shoesflipflops_fr1_001_012"},
     {"id":"431ebb22","k":"clothing","l":4,"c":"L","s":"54c8d2be","cat":"other","tg":["edited"]},
     {"id":"43247b02","k":"clothing","l":4,"c":"J","s":"671df70d","cat":"glasses","tg":["game"],"n":"garment_s01_shadessquare_mr1_013_001"},
@@ -3825,7 +3825,7 @@ ITEMS = (
     {"id":"6f540a65","k":"clothing","l":4,"c":"J","s":"85fc2386","cat":"shoes","tg":["edited"],"n":"garment_s01_shoesflipflops_mr1_001_023"},
     {"id":"6f5d2ee9","k":"clothing","l":4,"c":"L","s":"7b3af719","cat":"tops","tg":["edited"],"n":"garment_s01_dressmini_fr1_013_010"},
     {"id":"6f6ef2be","k":"clothing","l":4,"c":"L","s":"025dd593","cat":"tops","tg":["edited"],"n":"garment_s01_tshirtcrop_fr1_010_053"},
-    {"id":"6f88a32d","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["game"]},
+    {"id":"6f88a32d","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["game","watch"]},
     {"id":"6fa72e98","k":"clothing","l":4,"c":"J","s":"7b3af719","cat":"bottoms","tg":["edited"],"n":"garment_s01_pantsjeans_mr1_045_017"},
     {"id":"6ffaf0ae","k":"clothing","l":4,"c":"L","s":"85fc2386","cat":"shoes","tg":["itemdb"]},
     {"id":"7008e58c","k":"clothing","l":4,"c":"L","s":"025dd593","cat":"tops","tg":["edited"],"n":"garment_s01_tanktopcasual_fr1_000_018"},
@@ -5067,7 +5067,7 @@ ITEMS = (
     {"id":"b02c20c2","k":"clothing","l":4,"c":"J","s":"025dd593","cat":"tops","tg":["edited"],"n":"garment_s01_tshirtcrewneck_mr1_012_141"},
     {"id":"b02d5ff0","k":"clothing","l":4,"c":"L","s":"85fc2386","cat":"shoes","tg":["game"],"n":"garment_s01_shoessneakers_fr1_030_007"},
     {"id":"b0310297","k":"clothing","l":4,"c":"L","s":"7b3af719","cat":"bottoms","tg":["game"],"n":"garment_s01_pantstrack_fr1_002_005"},
-    {"id":"b0319c82","k":"clothing","l":4,"c":"L","s":"01add2ee","cat":"jewellery","tg":["edited"]},
+    {"id":"b0319c82","k":"clothing","l":4,"c":"L","s":"01add2ee","cat":"jewellery","tg":["edited","watch"]},
     {"id":"b04646cf","k":"clothing","l":4,"c":"L","s":"85fc2386","cat":"shoes","tg":["game"],"n":"garment_s01_shoesflipflops_fr1_000_012"},
     {"id":"b04c2d10","k":"clothing","l":4,"c":"L","s":"025dd593","cat":"tops","tg":["edited"]},
     {"id":"b051ed75","k":"clothing","l":4,"c":"L","s":"85fc2386","cat":"shoes","tg":["game"],"n":"garment_s01_shoessneakers_fr1_054_009"},
@@ -5371,7 +5371,7 @@ ITEMS = (
     {"id":"c19f9b4e","k":"clothing","l":4,"c":"L","s":"022bd537","cat":"tops","tg":["game"],"n":"garment_s01_jacketblazer_fr1_004_015"},
     {"id":"c1ad6678","k":"clothing","l":4,"c":"L","s":"025dd593","cat":"tops","tg":["game","story"],"sn":"Given at the end of Chapter 4 or the start of Chapter 5, just before Bird in the Hand","n":"garment_s01_tanktopcropped_fr1_017_007"},
     {"id":"c1b815f1","k":"clothing","l":4,"c":"J","s":"f3c4b861","cat":"tops","tg":["itemdb"]},
-    {"id":"c1bec798","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["itemdb"]},
+    {"id":"c1bec798","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["itemdb","watch"]},
     {"id":"c1d7e7db","k":"clothing","l":4,"c":"L","s":"7b3af719","cat":"bottoms","tg":["game"],"n":"garment_s01_shortssports_fr1_001_005"},
     {"id":"c1e09205","k":"clothing","l":4,"c":"L","s":"a037e99f","cat":"hats","tg":["game"],"n":"garment_s01_hatcapcasual_fr1_001_054"},
     {"id":"c1e90b3f","k":"clothing","l":4,"c":"J","s":"a037e99f","cat":"hats","tg":["game"],"n":"garment_s01_hatcapcasual_mr1_008_039"},
@@ -5918,7 +5918,7 @@ ITEMS = (
     {"id":"e042e546","k":"clothing","l":4,"c":"J","s":"025dd593","cat":"tops","tg":["edited"]},
     {"id":"e044705e","k":"clothing","l":4,"c":"L","s":"f3c4b861","cat":"tops","tg":["game"],"n":"garment_s01_shirtcrop_fr1_008_008"},
     {"id":"e04cb201","k":"clothing","l":4,"c":"L","s":"a037e99f","cat":"hats","tg":["edited"]},
-    {"id":"e04d3aa7","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["edited"]},
+    {"id":"e04d3aa7","k":"clothing","l":4,"c":"J","s":"01add2ee","cat":"jewellery","tg":["edited","watch"]},
     {"id":"e055d3ce","k":"clothing","l":4,"c":"J","s":"025dd593","cat":"tops","tg":["game","story"],"sn":"Sold at the Mud Club merch stall in Thrillbillies (Chapter 2), and nowhere else; the mission asks you to buy a new outfit there, and owning the stall's stock first can leave nothing to buy, so the mission stops (issue #129)","shop":"mudstall","n":"garment_s01_tanktopcasual_mr1_011_020"},
     {"id":"e05b6c78","k":"clothing","l":4,"c":"J","s":"31ef8d0c","cat":"hats","tg":["itemdb"]},
     {"id":"e0631296","k":"clothing","l":4,"c":"J","s":"7b3af719","cat":"bottoms","tg":["edited"]},

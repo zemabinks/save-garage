@@ -73,6 +73,8 @@ def _looks():
     {cast model: look name} and {look name: {the player whose body the look is for}}."""
     by, own, names, body = collections.defaultdict(set), set(), {}, {}
     for p in L.PRESETS.values():
+        if p['id'] == L.ROXY_BOB_ID:                       # 1.70.0 (npchair): Roxy's clothes, under her own name only
+            continue
         m = p.get('model') or ''
         # 1.65.0 (forcelooks-165): the raw-worn experimental looks (Alien, Mangrove) come from a community NPC-cache
         # dump, not from the ped data this catalogue is built from, and carry no model; their dump outfit pieces are

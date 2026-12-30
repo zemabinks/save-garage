@@ -10,11 +10,13 @@ import zlib
 
 from money import joaat
 import garagelooks
+import garagemods
 import garagevariants
 import standoutdata
 import standoutplayers
 
-# the Charred Toros comes from a player's own car instead (standoutplayers.py, GitHub #766)
+# the Charred Toros, the Endurance Mamba GT, the Firebug Dominator and Moses' Sultan come from players' own cars instead
+# (standoutplayers.py, GitHub #766, #827, #831, #883), and six more since 1.70.0 (standoutplayers.OWN_170)
 RECIPES = {**standoutdata.RECIPES, **standoutplayers.REPLACED}
 
 ART = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parents[1]) / 'ui' / 'art' / 'standouts'
@@ -78,6 +80,38 @@ def mission(model, preset):
     return (garagevariants.MODEL3D[k], garagevariants.DROPPED[k]) if k in MISSION else None
 
 
+
+# STANDOUT LIVERIES (1.70.0; garage.py MODS offers them). A word two Standout Vehicles of one model share is left out
+# everywhere: it is no livery of one of them
+def _liveries():
+    """{model: {livery word: name}}: the liveries the Standout Vehicles of a model wear that the Mod shop doesn't list for
+    the plain car, named after the car that wears them (both names for a word on two models). They are the game's own shop parts (garagemods LOOSE, each with
+    its shop item), and those Standout Vehicles have the same body version as the plain car. RECIPES and GAME only."""
+    shared = set(garagemods.words(garagemods.LOOSE['livery']))
+    seen, cars = {}, {}
+    for (model, _preset), r in [*RECIPES.items(), *GAME.items()]:
+        own = garagemods.slots(model).get('livery')
+        for w in r.get('parts') or ():
+            if own and w in shared and w not in own['options']:
+                seen.setdefault(model, {}).setdefault(w, []).append(r['name'])
+                cars.setdefault(w, []).append(r['name'])
+    twice = {w for ws in seen.values() for w, names in ws.items() if len(names) > 1}
+    out = {}
+    for model, ws in seen.items():
+        got = {w: ' / '.join(cars[w]) for w in ws if w not in twice}
+        if got:
+            out[model] = got
+    return out
+
+
+LIVERIES = _liveries()
+
+
+def liveries(model):
+    """{livery word: name} of a model's Standout liveries (LIVERIES), in the recipes' order; {} without one."""
+    return LIVERIES.get(model) or {}
+
+
 def note(model, preset):
     """What a look has, or why a car is called rather than driven out (garagevariants.NOTE), or None."""
     return garagevariants.NOTE.get((model, preset))
@@ -101,8 +135,14 @@ WRONG_FACING_CAPTURES = frozenset({
     (0xd3be5f0c, 0x9cf77514),   # '97 Penumbra FF (Snapmatic)
     (0x0bba2261, 0x0f7cea84),   # Yago's Elegy
 })
-# a capture of the plain dark Toros the old recipe gave (standoutplayers.py, GitHub #766): not the car that is added now
-OLD_CAPTURES = frozenset({(0xba5334ac, 0x842a9a8f)})
+# captures of the cars the old recipes gave (standoutplayers.py, GitHub #766 and 1.70.0): not the cars that are added now
+OLD_CAPTURES = frozenset({
+    (0xba5334ac, 0x842a9a8f),   # Charred Toros
+    (0x3e3d1f59, 0x9f91b4b6),   # Andrew Node's Thrax
+    (0x4ee74355, 0xc40c688d),   # Purple Drank Emerus
+    (0x831a21d5, 0xdcad3f31),   # Bloodbath Phoenix
+    (0x462fe277, 0xbea54383),   # Freddie's Dubsta
+})
 
 
 def picture(model, preset):

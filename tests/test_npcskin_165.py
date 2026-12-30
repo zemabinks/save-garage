@@ -28,9 +28,9 @@ import featurelib as fl
 import test_charlooks_157 as TC
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN', 'zh-TW', 'vi')
+LANGS = ('ar', 'de', 'es', 'fr', 'hu', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN', 'zh-TW', 'vi')
 OWN_CX = '55a08b23'                                   # Jason's own complexion kit (OWN_LOOK['jason'], C.OWN)
-PEOPLE = 'a_m_m_no_flushers_00'                       # a Jason 'people' look: face and hair only, no complexion of its own
+PEOPLE = 'a_m_m_no_flushers_00'                       # a Jason 'people' look: no complexion of its own
 CAST_CX = 'andres_deleon'                             # a Jason 'cast' look (src 'game') that brings its own complexion
 
 
@@ -56,10 +56,11 @@ class TheNote(unittest.TestCase):
         self.assertIn('eye colour is not changed', L.FACE_LOOK_NOTE)
 
     def test_people_and_faceonly_looks_carry_it(self):
-        """Every 'people' or faceOnly look without a LOOK_NOTES note of its own gets FACE_LOOK_NOTE; nothing else does."""
+        """Every faceOnly look, and every 'people' look without a body (1.70.0: nearly all bring one, npcbodydata), gets
+        FACE_LOOK_NOTE unless it has a LOOK_NOTES note of its own; nothing else does."""
         for (who, pid), p in L.PRESETS.items():
             note = L.look_note(p).get('lookNote')
-            is_face = (p.get('kind') == 'people' or p.get('faceOnly')) and (who, pid) not in L.LOOK_NOTES
+            is_face = (p.get('faceOnly') or p.get('kind') == 'people' and not p['body']) and (who, pid) not in L.LOOK_NOTES
             if is_face:
                 self.assertEqual(note, L.FACE_LOOK_NOTE, (who, pid))
             elif (who, pid) not in L.LOOK_NOTES:
@@ -76,8 +77,9 @@ class TheNote(unittest.TestCase):
         self.assertNotIn('lookNote', L.look_note(L.PRESETS[('jason', CAST_CX)]))
 
     def test_read_surfaces_it(self):
-        e = next(x for x in L.read(TC.save())['presets']['jason'] if x['id'] == PEOPLE)
-        self.assertEqual(e['lookNote'], L.FACE_LOOK_NOTE)
+        r = {x['id']: x for w in L.WHO for x in L.read(TC.save())['presets'][w]}
+        self.assertEqual(r['andrea']['lookNote'], L.FACE_LOOK_NOTE)
+        self.assertNotIn('lookNote', r[PEOPLE])                # 1.70.0: he brings his own body
 
     def test_note_in_every_language(self):
         import json
@@ -112,7 +114,7 @@ class Safety(unittest.TestCase):
     def test_people_swap_keeps_the_players_own_complexion(self):
         b = TC.save()
         self.assertIn(OWN_CX, jkits(b))
-        out, log = go(b, preset=PEOPLE)
+        out, log = go(b, preset=PEOPLE, parts=['face', 'hair'])
         self.assertEqual(log[0]['parts'], ['face', 'hair'])
         after = jkits(out)
         self.assertIn(OWN_CX, after)                           # not stripped (was the sunburnt bug)
@@ -121,7 +123,7 @@ class Safety(unittest.TestCase):
     def test_body_is_not_touched(self):
         b = TC.save()
         body = lambda k: [x for x in k if L.group_of('jason', x) == 'body']   # noqa: E731
-        out, _ = go(b, preset=PEOPLE)
+        out, _ = go(b, preset=PEOPLE, parts=['face', 'hair'])
         self.assertEqual(body(jkits(b)), body(jkits(out)))
 
     def test_reapply_is_a_byte_no_op(self):

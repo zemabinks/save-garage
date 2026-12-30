@@ -33,7 +33,12 @@ WHAT THIS RESTORES (and how it was worked out)
      tags, not from the property. The recipe is theofficialrhett's and FrvrRoyals' (#673), worked out on their own
      consoles; a second player, ouhoud_, followed it and reported the house back. On a finished chapter 5 save:
        * ContentTags 8496351d / ActiveContentTags 87fcfc4b: the chapter in progress and the "after the fire" tags come out
-         (TAGS_OUT), the tags of the house before the fire and of its yard go in (TAGS_IN). 292a4d8a and d93496ca stay.
+         (TAGS_OUT), the tags of the house before the fire and of its yard go in (TAGS_IN). 292a4d8a, d93496ca and
+         cea793f5 stay (every save from Chapter 2 on has them).
+         fa118c2a comes out since 1.70.0: with it in the save the game leaves Dolores' enclosure out. ouhoud_ found it
+         on his console; konigtomi and niklasxxl94 confirmed the enclosure and a roof without holes. It is in none of the
+         game-written Chapter 1 saves here and in every one of the 78 later ones. A house brought back with 1.69 is
+         offered once more for it ('enclosureMissing').
        * ScriptFlow d9851844: the step b1392fe7 goes from the active list to the finished one. While it is active the
          game puts the chapter 5 tag back on the next load, which burns the house again.
        * ScriptEntityInteraction d7bab5ff: the entity 56c6f22d (Dolores) comes off the blocked list 8bd0696d.
@@ -62,16 +67,42 @@ of the story: all four could be entered and slept in, on the same save)
   Chapter 3 save and in every later one, 3ea0bcf4 in every Chapter 3 save and no other; 6438779e in every save but the
   Chapter 4 ones. No game-written save owns two homes at once. 35c1167e, the Chapter 3 tag, shuts the motel and burns
   Jason's house: it is one of TAGS_OUT. The seven Chapter 3 tags that made Bayside messy in his test aren't written.
-  Known: the valet of the Y Hotel is missing with these.
+  1.70.0: the Y Hotel's valet and cab come back with 4b1e07e7, 620e5937 and ee2e5e91, the Chapter 4 tag 47b03a5c staying
+  out (notsloth0219 on Discord, 25 December 2026, who has them working; Rent a car is sometimes missing after sleeping
+  there). The saves here agree: the three are in the Chapter 4 saves and in no other.
+  nkhowell93 has them all working on a PS5 too, and konigtomi and niklasxxl94 report the same (what doesn't work: see
+  HONESTY). beads28 couldn't enter them on an Xbox with 1.69.0.
 
 HONESTY (what players still saw after it)
-  Holes in the roof seen from above, Dolores' enclosure missing, and Lucia can't sleep in the bed. One player met an empty
-  room after switching to Lucia, and one lost money left in the bedroom stash when switching characters. Finishing the
+  Holes in the roof seen from above and Dolores' enclosure missing (1.69; both gone without fa118c2a, see 3). nkhowell93
+  went through all five homes on a PS5: Lucia can't sleep or shower at Key Lento, the coffee machine at the Y Hotel and
+  the radio at the motel don't work, and an own car can't be called from the homes (the Y Hotel's car service works);
+  sinks, make-up, fridges and food cabinets do. ouhoud_: Lucia can't be called from inside Jason's house (just outside
+  she can), and Jason was once stuck on the couch after a switch, which a reload fixed. One player met an empty room
+  after switching to Lucia, and one lost money left in the bedroom stash when switching characters. DylanWPeters (PS5,
+  #660, 25 Dec): from Jason in this house to Lucia in the Penthouse she stood on the couch and couldn't be controlled or
+  switched back, once, and a reload fixed it; many other switches between the homes went well; Lucia showers standing
+  next to the bathtub, Jason in it; everything is still there after closing the game. konigtomi (his own
+  tool, the same changes): Lucia no longer does things on her own around the homes, and the Workout Wear and Swimwear
+  outfits can't be changed in the wardrobe; he suspects the tag 98175b29 or the step b1392fe7. 22sdv9phnm-bit
+  (GitHub #624, PS5, 28 Dec 2026): inside the homes the character not played only follows, and love scenes don't start. Finishing the
   chapter 5 step may keep story content a later game update adds from starting: nobody knows. The way back is the
-  download from before the edit. Not verified on a PS5 or Xbox here.
+  download from before the edit. Players' reports from PS5 and Xbox, not verified on a console here.
+
+TAKING THEM OUT AGAIN (1.70.0; dundu98, twingo____ and GitHub #624, 28 December 2026: "how do I remove Jason's house and
+  the hotel again")
+  'undo' puts a finished save back to what the game itself holds there after the story, for players who no longer have the
+  download from before the edit. That state is one and the same in all 121 distinct finished saves on the development
+  machine that nobody gave a home (28 December 2026, read only): none of the four properties owned, their estate rows 0,
+  the three other homes not in Discovered, the tags STORY_LEAVES and none of the others this module writes, b1392fe7
+  in the active list with the values 1 and 0, and Dolores in the blocked list with 7b3860a4 = 1. A restore taken out again
+  gives back every byte but the order of the tags and of the blocked list, which the game keeps in no fixed order.
+  The properties go with garage.py's own removal (_apply_unown, the #544 recovery's way: the count and the bank
+  history are not touched). A home with a car in it, or one a car belongs to, is refused (garage_has_cars): no car is
+  ever deleted. Not tested on a console.
 
 EDIT SHAPE (savedit 'restoreSafehouse'): {'experimental': True, 'homes': ['motel', 'bayside', 'yhotel']} ('homes' only when
-  one is picked). -> (new bytes, log).
+  one is picked), or {'experimental': True, 'undo': True} to take the house and the homes out again. -> (new bytes, log).
   Refused, nothing written: experimental_only (without "experimental": true), bad_request (a malformed choice),
   safehouse_not_restorable (the save has no property_storage, or no "Jason's Keys House" estate row - a wrong-shaped or
   not-a-story save), safehouse_story_not_finished (Chapter 2 to 5 before the end of the story), safehouse_layout (a list
@@ -102,13 +133,15 @@ ESTATE = 0x4fdf20e8                                # "Jason's Keys House" (textl
 # part 3, the house standing (module docstring)
 TAG_CH1 = 0x01612dbb
 TAGS_OUT = (0x98175b29, TAG_CH1, 0x63f7f2eb, 0x35c1167e, 0x47b03a5c,   # the chapter in progress, 5 and 1 to 4
-            0xb09393b7, 0xf09324e6)                # Chapter 1 complete, and the tag that comes with it
+            0xb09393b7, 0xf09324e6,                # Chapter 1 complete, and the tag that comes with it
+            0xfa118c2a)                            # the yard without Dolores' enclosure (1.70.0)
+TAG_NO_ENCLOSURE = 0xfa118c2a
 TAG_HOUSE = 0xb580be59                             # the house as it was before the fire
 TAGS_IN = (TAG_HOUSE, 0x8ebfa702, 0x3aa9d384)      # and its yard: boat, kayak, jet ski and Enduro; Building a Life
 K_TAG_V1, K_TAG_V2 = '$0xc4a17a2d', '$0x75ccd129'  # a tag's other two values, 0 and 0 on every tag above
 FLOW_CH5 = 0xb1392fe7                              # the ScriptFlow step that puts the chapter 5 tag back
 SEC_BLOCK = 0xd7bab5ff                             # ScriptEntityInteraction
-K_BLOCKED, K_BLOCK_ID = '$0x8bd0696d', '$0xe30a73b2'   # its blocked list: [{id, 7b3860a4}]
+K_BLOCKED, K_BLOCK_ID, K_BLOCK_V = '$0x8bd0696d', '$0xe30a73b2', '$0x7b3860a4'   # its blocked list: [{id, 7b3860a4}]
 DOLORES = 0x56c6f22d
 SEC_DISC = 0x940e954d                             # Discovery (discovery.py)
 K_DISCOVERED = fl.key('Discovered')
@@ -118,8 +151,14 @@ HOMES = {
               'out': (0x4ab0cc3b, 0xbcffdae5), 'in': (0xcea793f5,)},
     'bayside': {'name': 'Bayside Apartment', 'property': 0x3bbf01dd, 'place': 0x33d5374f,
                 'out': (0x623a5515, 0x8f7df0dd, 0xacae497f, 0xbd58c8d0), 'in': (0x3ea0bcf4, 0xa78e2e2a, 0xad3e3f7c)},
-    'yhotel': {'name': 'Y Hotel', 'property': 0x5c9c70e7, 'place': 0x23901020, 'out': (0x6438779e,), 'in': ()},
+    'yhotel': {'name': 'Y Hotel', 'property': 0x5c9c70e7, 'place': 0x23901020, 'out': (0x6438779e,),
+               'in': (0x4b1e07e7, 0x620e5937, 0xee2e5e91)},        # its valet and car service (1.70.0)
 }
+# TAKING THEM OUT AGAIN: of all the tags above, the ones a finished save holds when the game wrote it
+STORY_LEAVES = (0x98175b29, 0xb09393b7, 0xf09324e6, 0xfa118c2a, 0x4ab0cc3b, 0xbcffdae5, 0x623a5515, 0x8f7df0dd, 0xacae497f,
+                0xbd58c8d0, 0x6438779e, 0xcea793f5, 0xa78e2e2a, 0xad3e3f7c)
+ALL_TAGS = TAGS_OUT + TAGS_IN + tuple(x for h in HOMES.values() for x in h['out'] + h['in'])
+ALL_HOMES = ((PROPERTY, ESTATE),) + tuple((h['property'], h['place']) for h in HOMES.values())
 STORY_END = {0x9530ab91, 0x96f9a142, 0x9fd04b65}   # the completion records of The End of the Road
 
 
@@ -245,11 +284,21 @@ def house_state(b):
         return 'unknown'
 
 
+def enclosure_missing(b):
+    """True when the house stands but for Dolores' enclosure: a house brought back with 1.69, where only the tag 1.70.0
+    takes out as well is left to do."""
+    try:
+        plan = _plan(fl.Save(b))
+    except Exception:
+        return False
+    return plan == {'tagsOut': [TAG_NO_ENCLOSURE], 'tagsIn': [], 'step': False, 'dolores': False}
+
+
 def read(b):
-    """{'owned': bool, 'estateOn': bool, 'house': house_state(), 'restorable': bool, 'alreadyRestored': bool, 'homes':
-    homes()}. restorable
-    is whether apply() can bring the house back: False for a save of the wrong shape (no property_storage, or no estate
-    row for the house: not a story save) and while the story isn't finished."""
+    """{'owned': bool, 'estateOn': bool, 'house': house_state(), 'restorable': bool, 'alreadyRestored': bool,
+    'enclosureMissing': bool (owned, on, and enclosure_missing()), 'homes': homes(), 'undo': undoable()}. restorable is whether
+    apply() can bring the house back: False for a save of the wrong shape (no property_storage, or no estate row for the
+    house: not a story save) and while the story isn't finished."""
     owned = _owns_property(b)
     on = estate_on(b)
     try:
@@ -260,12 +309,14 @@ def read(b):
     there = house in ('chapter1', 'standing')
     return {'owned': owned, 'estateOn': on, 'house': house,
             'restorable': _has_property_storage(b) and has_row and (there or house == 'burnt'),
-            'alreadyRestored': owned and on and there, 'homes': homes(b)}
+            'alreadyRestored': owned and on and there,
+            'enclosureMissing': owned and on and house == 'burnt' and enclosure_missing(b), 'homes': homes(b),
+            'undo': undoable(b)}
 
 
-def _switch_estate_on(b, place=ESTATE):
-    """Flip a place's estate flag ("Jason's Keys House") 0 -> 1 in section e576e2f2, in place (the byte length is unchanged).
-    Returns (new bytes, changed). Verifies the read-back: the flag is 1, no other byte of any section moved, and the
+def _switch_estate_on(b, place=ESTATE, to=1):
+    """Flip a place's estate flag ("Jason's Keys House") 0 -> 1 (1 -> 0 with to=0) in section e576e2f2, in place (the byte length is unchanged).
+    Returns (new bytes, changed). Verifies the read-back: the flag is `to`, no other byte of any section moved, and the
     same edit again changes nothing. Raises safehouse_not_restorable when the row is absent, verify_failed on any
     mismatch."""
     s = fl.Save(b)
@@ -276,13 +327,13 @@ def _switch_estate_on(b, place=ESTATE):
     flag, span = _estate_row(t0, place)
     if span is None:
         raise fl.FeatureError('safehouse_not_restorable')
-    if flag == 1:
+    if flag == to:
         return b, False
     vs, ve = span
-    t = t0[:vs] + b'1' + t0[ve:]
-    # read-back: the flag is now 1, and nothing else in the section changed (every other place row is untouched)
+    t = t0[:vs] + b'%d' % to + t0[ve:]
+    # read-back: the flag is now `to`, and nothing else in the section changed (every other place row is untouched)
     flag2, span2 = _estate_row(t, place)
-    if flag2 != 1 or span2 != span:
+    if flag2 != to or span2 != span:
         raise fl.FeatureError('verify_failed')
     d0, d1 = fl.payload(t0, SEC_ESTATE), fl.payload(t, SEC_ESTATE)
     rows0, rows1 = d0.get(K_ELIST), d1.get(K_ELIST)
@@ -292,7 +343,7 @@ def _switch_estate_on(b, place=ESTATE):
     if len(changed_rows) != 1:
         raise fl.FeatureError('verify_failed')
     r0, r1 = rows0[changed_rows[0]], rows1[changed_rows[0]]
-    if r0.get(K_EKEY) != '0x%08x' % place or r0.get(K_EFLAG) != 0 or r1.get(K_EFLAG) != 1 \
+    if r0.get(K_EKEY) != '0x%08x' % place or r0.get(K_EFLAG) != 1 - to or r1.get(K_EFLAG) != to \
             or r0.get(K_EOWNER) != r1.get(K_EOWNER):
         raise fl.FeatureError('verify_failed')
     d0.pop(K_ELIST), d1.pop(K_ELIST)
@@ -308,7 +359,7 @@ def _switch_estate_on(b, place=ESTATE):
     for i, (x, y) in enumerate(zip(s0.secs, s2.secs)):
         if (y != t) if i == ei else (x != y):
             raise fl.FeatureError('verify_failed')
-    if _estate_row(fl.Save(out).text(SEC_ESTATE), place)[0] != 1:   # the same edit again changes nothing
+    if _estate_row(fl.Save(out).text(SEC_ESTATE), place)[0] != to:   # the same edit again changes nothing
         raise fl.FeatureError('verify_failed')
     return out, True
 
@@ -346,6 +397,39 @@ def _step_text(t):
     f[sf.K_CMDS] = [e for e in f[sf.K_CMDS] if e[sf.K_ID] != fid]
     f[sf.K_NODES] = f[sf.K_NODES][:at] + [{sf.K_ID: fid}] + f[sf.K_NODES][at:]
     if json.loads(out) != exp or not sf._sorted_unique([n[0] for n in sf._lists(out)[3]]):
+        raise fl.FeatureError('verify_failed')
+    return out
+
+
+def _unstep_text(t):
+    """The other way round: the chapter 5 step back in the active list, at its sorted place, with the game's own values."""
+    fid = sp._signed(FLOW_CH5)
+    cmds_s, nodes_s, cmds, nodes = sf._lists(t)
+    if not cmds or not sf._sorted_unique([c[0] for c in cmds]) or not sf._sorted_unique([n[0] for n in nodes]):
+        raise fl.FeatureError('safehouse_layout')
+    at = sum(1 for c in cmds if c[0] < fid)
+    out = sf._array_without(t, nodes_s, next(n[1] for n in nodes if n[0] == fid))      # the later list first, as above
+    out = sf._array_insert(out, cmds_s, at, sf._record(cmds[0][4], {'flow': FLOW_CH5, 'activationCount': 1, 'triggeredResults': 0}))
+    exp = json.loads(t)
+    f = exp[sf.SCRIPT][fl.key(sf.SEC)][sf.INNER][sf.K_FLOW]
+    f[sf.K_NODES] = [e for e in f[sf.K_NODES] if e[sf.K_ID] != fid]
+    f[sf.K_CMDS] = f[sf.K_CMDS][:at] + [{sf.K_ID: fid, sf.K_ACT: 1, sf.K_TRIG: 0}] + f[sf.K_CMDS][at:]
+    if json.loads(out) != exp or not sf._sorted_unique([c[0] for c in sf._lists(out)[2]]):
+        raise fl.FeatureError('verify_failed')
+    return out
+
+
+def _block_text(t):
+    """ScriptEntityInteraction with Dolores on the blocked list again."""
+    span, els, _ids = _blocked_list(t)
+    row = b'{"%s":{"$data":"0x%08x"},"%s":1}' % (K_BLOCK_ID.encode(), DOLORES, K_BLOCK_V.encode())
+    out = sp._rewrite(t, [(span, [t[x:y] for x, y in els] + [row])])
+    exp = json.loads(t)
+    rows = exp[sp.SCRIPT][fl.key(SEC_BLOCK)][sp.INNER][K_BLOCKED]
+    if any(set(e) != {K_BLOCK_ID, K_BLOCK_V} for e in rows):
+        raise fl.FeatureError('safehouse_layout')             # a row of another shape: ours would not match it
+    rows.append({K_BLOCK_ID: {'$data': '0x%08x' % DOLORES}, K_BLOCK_V: 1})
+    if json.loads(out) != exp:
         raise fl.FeatureError('verify_failed')
     return out
 
@@ -467,16 +551,93 @@ def _rebuild(b):
     return out, plan
 
 
+def _undo_plan(b):
+    """What a finished save holds of the restored homes, and what putting it back to the game's own state changes. None
+    when the story isn't finished, or nothing here was restored (TAKING THEM OUT AGAIN)."""
+    if house_state(b) not in ('burnt', 'standing'):
+        return None
+    s = fl.Save(b)
+    tags = _tag_list(s.text(sp.SEC_TAGS), ALL_TAGS)[2]
+    est = s.text(SEC_ESTATE)
+    plan = {'tagsOut': [h for h in ALL_TAGS if h in tags and h not in STORY_LEAVES],
+            'tagsIn': [h for h in STORY_LEAVES if h not in tags],
+            'step': _step5(s.text(sp.SEC_FLOW)) == 'finished',
+            'dolores': DOLORES not in _blocked_list(s.text(SEC_BLOCK))[2],
+            'estates': [e for _p, e in ALL_HOMES if _estate_row(est, e)[0] == 1],
+            'places': [h['place'] for h in HOMES.values() if h['place'] in _discovered(s.text(SEC_DISC))[2]],
+            'properties': [p for p, _e in ALL_HOMES if _owns_property(b, p)]}
+    # a "give every property" save owns them with nothing opened: that has its own way back (garage.py RECOVERY)
+    return plan if plan['step'] or plan['estates'] or TAG_HOUSE in tags else None
+
+
+def undoable(b):
+    """{'offer': bool, 'why': the refusal code or None, 'detail'}: whether this save has restored homes to take out, and
+    what stands in the way (a car that belongs to one of them). Runs the edit on a copy of the bytes."""
+    try:
+        if _undo_plan(b) is None:
+            return {'offer': False, 'why': None, 'detail': None}
+        _undo(b)
+    except fl.FeatureError as e:
+        return {'offer': True, 'why': str(e), 'detail': getattr(e, 'detail', None)}
+    except Exception:
+        return {'offer': False, 'why': None, 'detail': None}
+    return {'offer': True, 'why': None, 'detail': None}
+
+
+def _undo(b):
+    """TAKING THEM OUT AGAIN: -> (new bytes, log). Nothing is written when there is nothing to take out."""
+    plan = _undo_plan(b)
+    if plan is None:
+        return b, []
+    out, log = b, []
+    if plan['properties']:
+        import garage
+        out, log = garage._apply_unown(out, {'recover': plan['properties'], 'ledger': False}, recover=True)
+    for place in plan['estates']:
+        out, _changed = _switch_estate_on(out, place, to=0)
+    s, new = fl.Save(out), {}
+    if plan['tagsOut'] or plan['tagsIn']:
+        new[sp.SEC_TAGS] = _tags_text(s.text(sp.SEC_TAGS), plan)
+    if plan['step']:
+        new[sp.SEC_FLOW] = _unstep_text(s.text(sp.SEC_FLOW))
+    if plan['dolores']:
+        new[SEC_BLOCK] = _block_text(s.text(SEC_BLOCK))
+    if plan['places']:
+        t = s.text(SEC_DISC)
+        span, els, ids = _discovered(t)
+        new[SEC_DISC] = sp._rewrite(t, [(span, [t[x:y] for (x, y), h in zip(els, ids) if h not in plan['places']])])
+        exp = json.loads(t)
+        d = exp[fl.CODE][fl.key(SEC_DISC)]
+        d[K_DISCOVERED] = [e for e in d[K_DISCOVERED] if sp._id(e) not in plan['places']]
+        if json.loads(new[SEC_DISC]) != exp:
+            raise fl.FeatureError('verify_failed')
+    if new:
+        out = _write(out, new)
+    if _undo_plan(out) is not None or any(_owns_property(out, p) for p, _e in ALL_HOMES) or house_state(out) != 'burnt':
+        raise fl.FeatureError('verify_failed')
+    log.append({'what': FEATURE, 'feature': FEATURE, 'step': 'undo', 'experimental': True,
+                'label': 'The restored story homes taken out again: Jason’s house, the motel, Bayside and the Y Hotel are as '
+                         'the game leaves them after the story. Experimental: not tested on a console.',
+                'propertiesRemoved': [fl.hexid(x) for x in plan['properties']], 'estatesSwitchedOff': [fl.hexid(x) for x in plan['estates']],
+                'tagsRemoved': [fl.hexid(x) for x in plan['tagsOut']], 'tagsAdded': [fl.hexid(x) for x in plan['tagsIn']],
+                'chapter5StepActive': plan['step'], 'doloresBlocked': plan['dolores']})
+    return out, log
+
+
 def apply(b, choice):
     """-> (bytes, log). Restore Jason's Key Lento house (module docstring). Nothing is written and no error is raised
     when the house is already owned, on and standing (the same edit twice does nothing)."""
-    if not isinstance(choice, dict) or set(choice) - {'experimental', 'homes'}:
+    if not isinstance(choice, dict) or set(choice) - {'experimental', 'homes', 'undo'}:
+        raise fl.FeatureError('bad_request')
+    if 'undo' in choice and (choice['undo'] is not True or choice.get('homes')):
         raise fl.FeatureError('bad_request')
     more = choice.get('homes', [])
     if not isinstance(more, list) or any(not isinstance(x, str) or x not in HOMES for x in more) or len(set(more)) != len(more):
         raise fl.FeatureError('bad_request')
     if choice.get('experimental') is not True:
         raise fl.FeatureError('experimental_only')
+    if choice.get('undo'):
+        return _undo(b)
     # refuse cleanly on a save that cannot hold this: no property_storage, or no estate row for the house (not a story save)
     if not _has_property_storage(b):
         raise fl.FeatureError('safehouse_not_restorable')
@@ -511,16 +672,17 @@ def apply(b, choice):
                              'it as a home again.', 'property': fl.hexid(PROPERTY), 'from': 0, 'to': 1})
     # 3) the house standing (a Chapter 1 save has it as the story made it).
     if house == 'burnt':
+        again = enclosure_missing(out)
         out, plan = _rebuild(out)
         log.append({'what': FEATURE, 'feature': FEATURE, 'step': 'house', 'experimental': True,
-                    'label': "Jason's Key Lento house: standing again, as it was before the fire.",
+                    'label': "Jason's Key Lento house: Dolores' enclosure back in the yard." if again
+                    else "Jason's Key Lento house: standing again, as it was before the fire.",
                     'tagsRemoved': [fl.hexid(h) for h in plan['tagsOut']], 'tagsAdded': [fl.hexid(h) for h in plan['tagsIn']],
                     'chapter5StepFinished': plan['step'], 'doloresUnblocked': plan['dolores']})
     if log:
         log.append({'what': FEATURE, 'feature': FEATURE, 'step': 'note', 'experimental': True,
                     'label': "Jason's Key Lento house restored as a safehouse. Experimental: players had it working on "
-                             'their consoles, Save Garage has not tested it on one. The roof can show holes from above, '
-                             "Dolores' enclosure is missing and Lucia can't sleep there."})
+                             "their consoles, Save Garage has not tested it on one. Lucia can't sleep or shower there."})
     # 4) the other story homes that were picked, in the story's order
     for home in (x for x in HOMES if x in more):
         h, done = HOMES[home], []
@@ -533,7 +695,7 @@ def apply(b, choice):
         out, plan = _open_home(out, home)
         if done or changed or any(plan.values()):
             log += done + [{'what': FEATURE, 'feature': FEATURE, 'step': 'home', 'experimental': True, 'home': home,
-                            'label': '%s: open again. Experimental: one player had it working on an Xbox.' % h['name'],
+                            'label': '%s: open again. Experimental: players had it working on a PS5 and an Xbox.' % h['name'],
                             'property': fl.hexid(h['property']), 'estateSwitchedOn': changed,
                             'tagsRemoved': [fl.hexid(x) for x in plan['tagsOut']],
                             'tagsAdded': [fl.hexid(x) for x in plan['tagsIn']], 'discovered': plan['place']}]

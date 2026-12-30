@@ -114,7 +114,8 @@ class VickiBody(unittest.TestCase):
         for p in own:
             fresh, _ = go(p.read_bytes())
             got = vicki_own(rec_union(fresh), cloth)
-            self.assertEqual(got, want, (p.name, 'Vicki body/skin kit set != SARC0007'))
+            # 1.70.0: her own hair colour, which that save (Mandy's Light Blonde) doesn't hold: test_npchair_170.py
+            self.assertEqual(got - {'2ad6cf0d'}, want - {'18661102'}, (p.name, 'Vicki body/skin kit set != SARC0007'))
 
     def test_reapply_same_look_is_noop(self):
         """Adding the body kits must not break the reapply invariant: a second apply changes nothing (no duplicates)."""

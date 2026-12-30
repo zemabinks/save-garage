@@ -3,7 +3,7 @@ Garage gave back out of the save, the inverse of properties.give (engine/garage.
 container and garage rows (Items and ParentGuids re-numbered), propertiesowned - 1 and one $0 Vice City Real Estate
 ledger entry; the unlock state stays. Story, safehouse, edition and impound properties are refused (not_removable), a
 garage a car stands in or belongs to is refused and the cars listed (garage_has_cars, never a car deleted), and one the
-save can't show was given (not bought) is refused (not_given_by_save_garage). Synthetic saves for the mechanics; the
+save shows was bought is refused (not_given_by_save_garage). Synthetic saves for the mechanics; the
 owner's corpus saves, when present, for give then remove byte for byte on each Real Estate garage."""
 import json
 import os
@@ -291,8 +291,11 @@ class Refusals(unittest.TestCase):
         # the same rows, a full ledger without its purchase in it: it may have been bought before the oldest entry
         b = make_save(props=[(PERSISTENCE, 40)], ledger=[game_entry(i + 1, 100, 1000) for i in range(100)], po=1)
         r = next(p for p in garage.read(b)['properties'] if p['id'] == '%08x' % PERSISTENCE)['removal']
-        self.assertEqual((r['origin'], r['why']), ('unknown', 'not_given_by_save_garage'))
-        refused(self, 'not_given_by_save_garage', unown, b, PERSISTENCE)
+        self.assertEqual((r['origin'], r['why'], r['unsure'], r['removable']), ('unknown', None, True, True))
+        out, log = unown(b, PERSISTENCE)                    # 1.70.0 (GitHub #865): it can go, and the page says what that costs
+        self.assertFalse(next(p for p in garage.read(out)['properties'] if p['id'] == '%08x' % PERSISTENCE)['owned'])
+        self.assertEqual(checking(out), checking(b))        # no entry is known to be this garage's
+        self.assertEqual([x for x in log if x.get('step') == 'property_ledger'], [])
 
     def test_given_by_the_ledger(self):
         # rows the game's way but a history from the start with no purchase in it: nothing was bought (another editor)
@@ -396,8 +399,9 @@ class Page(unittest.TestCase):
                  'Nothing is written until you save. Saving would change these records:',
                  'That garage can’t be removed: the story or an edition gives it.',
                  'A car belongs to that garage. Move it to another garage in the game first, then download the save again.',
-                 'That garage stays: the save doesn’t show that Save Garage gave it, so it may have been bought in the game.')
-        self.assertEqual(len(self.LANGS), 15)
+                 'That garage stays: it was bought in the game, and its price isn’t paid back.',
+                 'It may have been bought in the game. If it was, the price isn’t paid back. Keep a copy of your save.')
+        self.assertEqual(len(self.LANGS), 16)
         for w in words:
             self.assertIn(w, self.APP, w)
             for code, d in self.LANGS.items():
@@ -448,14 +452,13 @@ class EditedSave(unittest.TestCase):
         r = {p['id']: p['removal'] for p in garage.read(b)['properties'] if p['owned'] and p['removal'] and p['removal']['reason'] is None}
         given = sorted(k for k, x in r.items() if x['origin'] == 'given')
         self.assertEqual(given, ['1d285cdb', '242f09fb', '3bb3ec12', 'ba1ca319'])
-        self.assertTrue(all(x['why'] == 'not_given_by_save_garage' for k, x in r.items() if k not in given))
+        self.assertTrue(all(x['origin'] == 'bought' or x['unsure'] or x['why'] for k, x in r.items() if k not in given))
         out, log = unown(b, *(int(k, 16) for k in given))
         p = {x['id']: x for x in garage.read(out)['properties']}
         self.assertFalse(any(p[k]['owned'] for k in given))
         self.assertEqual(sum(1 for x in log if x.get('step') == 'property_ledger'), 4)   # its four $0 entries
         self.assertEqual(sum(garage._sg_entry(e) for e in checking(out)), 0)
         garage._view(fl.Save(out).text(money.SEC_INV))
-        refused(self, 'not_given_by_save_garage', unown, b, MITCHEL)
 
 
 if __name__ == '__main__':

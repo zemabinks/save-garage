@@ -44,8 +44,9 @@ class Bulletproof(unittest.TestCase):
         for glass, tyres, body in itertools.product((None, GLASS), (None, TYRES, OLD_TYRES), (None, BODY, OLD_BODY)):
             with self.subTest(glass=glass, tyres=tyres, body=body):
                 present = tuple(w for w in (glass, tyres, body) if w)
-                # body counts only with _03: an _04 alone gets _03 next to it (BODY ARMOUR GRADES)
-                missing = tuple(w for have, w in zip((glass, tyres, body == BODY), (GLASS, TYRES, BODY)) if not have)
+                # body counts only with _03, which takes the place of an _04 (one slot in the game: GitHub #827)
+                missing = tuple(w for have, w in zip((glass, tyres, body), (GLASS, TYRES, BODY)) if not have)
+                kept = tuple(BODY if w == OLD_BODY else w for w in present)
                 src = car(*present, signed_crc=True)
                 before = record(src)
                 view, = g.read(src)['vehicles']
@@ -54,8 +55,8 @@ class Bulletproof(unittest.TestCase):
                 self.assertTrue(view['protectionEdit'])
                 after, log = change(src, True)
                 raw = record(after)
-                self.assertEqual(g.record_words(raw), OTHER + present + missing)
-                self.assertEqual(bool(log), bool(missing))
+                self.assertEqual(g.record_words(raw), OTHER + kept + missing)
+                self.assertEqual(bool(log), bool(missing or kept != present))
                 self.assertEqual(before[4:26], raw[4:26])
                 self.assertEqual(before[42 + 4 * len(OTHER + present):], raw[42 + 4 * len(OTHER + present + missing):])
                 self.assertEqual(fl.Save(src).text(g.SEC_INV), fl.Save(after).text(g.SEC_INV))
@@ -201,11 +202,12 @@ class Bulletproof(unittest.TestCase):
                 original = g._record_raw_bytes(d, key=1234)
                 before = g.record_words(original[0])
                 self.assertEqual(g._build_protection(d).get('protection', []), g._protection(before))
-                low = next((w for w in before if w in LOW_BODY), None)
+                low = next((w for w in before if w in LOW_BODY + (OLD_BODY,)), None)
                 placed = tuple(BODY if w == low and BODY not in before else w for w in before if w != low or BODY not in before)
                 extra = tuple(group[0] for group in groups[:2] if not set(group).intersection(before)) + \
                     (() if BODY in placed else (BODY,))
                 bare = tuple(w for w in before if not any(w in group for group in groups))
+                back = tuple(w for w in before if w == low or not any(w in group for group in groups))
                 for on, expected in ((True, placed + extra), (False, bare)):
                     raw, crc = g._record_raw_bytes(dict(d, bulletproof=on), key=1234)
                     self.assertEqual(zlib.crc32(raw), crc & g.M32)
@@ -217,7 +219,7 @@ class Bulletproof(unittest.TestCase):
                 self.assertCountEqual([w for w in words if w in g.PROTECTION_WORDS],
                                       [GLASS, TYRES, OLD_TYRES, BODY, OLD_BODY])
                 self.assertEqual(g._protection_words(words, True), list(placed + extra))
-                self.assertEqual(g._protection_words(words, False, low), list(bare))
+                self.assertEqual(g._protection_words(words, False, low), list(back))
                 self.assertEqual(g._record_raw_bytes(d, key=1234), original)
 
 
@@ -387,7 +389,7 @@ class Languages(unittest.TestCase):
                 'Turn on Experimental at the top of the Garage tab to make this car bulletproof.',
                 'Both grades of tyres and armour can be stacked from this car in Your garages.']
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for f in files:
             d = json.loads(f.read_text(encoding='utf-8'))
             for k in keys:

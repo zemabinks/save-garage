@@ -75,12 +75,15 @@ export function create(ctx = {}) {
   // private parts and the page's viewer module, loaded once
   let M = null;                                  // {V, THREE, S, H, L, C}
   let el = null, dom = {};                       // the stage region and its elements
+  let faceU = null;                               // 1.70.0: the make-up over the face (viewer-look.js faceUniforms)
+  const mk = {id: '', job: 0, tex: null};         // the make-up asked for, and its picture
   let view = null, hairShared = null, hairLod = null, cache = null, queue = null, slicer = null;
   let who = '', shape = '', quality = 'web', framed = false, built = 0, stage = null, disposed = false;
   let C = null;                                  // the character's manifest entry
   const slots = new Map();                       // slot key -> {id, key (cache), tier, uniforms, hidden, item, part, src}
   let base = null, baseHair = [];                // {key, tier, uniforms, meshes}; [{slot, key, tier, uniforms}]
   let want = [];                                 // the pieces dress() was last asked for: [{id, hidden}]
+  const veiled = new Set();                      // ids veil() keeps hidden
   let dressJob = 0, dressCtl = null;
   // (1.61.0) a character's model being made (setCharacter's own count): a dress() meanwhile only keeps the list, so it
   // neither aborts the new model nor dresses the old one (switching to Jason kept Lucia's body when the builder dressed
@@ -143,7 +146,23 @@ export function create(ctx = {}) {
   // with that look's own body, head and hair when the assets have it (viewer-npc.js, <assets>/npc/index.json, read
   // once). npcWant: the look asked for at the last setCharacter (drawn or not); C.npc: the one drawn
   let npcIdx = null, npcWant = '';
-  const npcNow = w => { try { return M?.N ? M.N.lookId(host.npcLook?.(w)) : (host.npcLook?.(w)?.id || ''); } catch { return ''; } };
+  // 1.70.0: and whose hair alone is on ('<look>|<look of the hair>'): the hair picked in NPC swap (Only the hair), or the
+  // one the Hairstyles panel shows (hairTry: a look id, '' for none, null when the panel shows nothing)
+  const hairTry = {lucia: null, jason: null};
+  const npcNow = w => {
+    let x = null;
+    try { x = host.npcLook?.(w) || null; } catch { x = null; }
+    const id = M?.N ? M.N.lookId(x) : (x?.id || ''), hair = hairTry[w] ?? x?.hair ?? '';
+    return hair ? `${id}|${hair}` : id;
+  };
+  // the hair of an NPC look on the character as they are; answers false when the assets have no strands for it
+  async function tryHair(w, id) {
+    if (w !== 'lucia' && w !== 'jason') return false;
+    const x = id ? (await npcIndex())?.[w]?.[id] : null, ok = !id || !!(x?.hair && x.strands);
+    hairTry[w] = id && !ok ? '' : id || null;
+    if (who === w && base && !paused && npcNow(w) !== npcWant) await setCharacter(w, {shape});
+    return ok;
+  }
   function npcIndex() {
     const a = host.models3d?.()?.assets, b = typeof a?.base === 'string' ? a.base : '';
     if (!b || !M?.N) return Promise.resolve(null);
@@ -378,6 +397,16 @@ export function create(ctx = {}) {
   function ghost(on) {
     if (dom.ghost) dom.ghost.hidden = !on;
     if (on && dom.partial) dom.partial.hidden = true;
+    if (!on) covered3d(false);
+  }
+  // 1.70.0: a character just made stays behind the silhouette until the clothes are on (never stood there undressed),
+  // DRESS_WAIT at the latest, when the pieces that made it are shown
+  const DRESS_WAIT = 20000;
+  let coverT = 0;
+  function covered3d(on) {
+    clearTimeout(coverT); coverT = 0;
+    dom.view?.classList.toggle('wdx-is-dressing', !!on);
+    if (on) coverT = setTimeout(() => ghost(false), DRESS_WAIT);
   }
 
   // ---- the view
@@ -392,7 +421,8 @@ export function create(ctx = {}) {
       v = new P.V.Viewer(dom.canvas, {view: [0.62, 0.1, 1], quality: quality === 'hdp' ? 'hd' : quality, floor: true, backdrop: 'wardrobe', backdropButton: false, backdropAuto: false, onDemand: true,
         hair: () => false, onTick: tick, onChange: drawn});
     } catch (e) {
-      note(t(e?.code === 'webgl' ? 'This browser can’t show 3D models (WebGL is off or not supported).' : 'The 3D viewer couldn’t start in this browser.'));
+      note(e?.code === 'webgl' ? t('This browser can’t show 3D models (WebGL is off or not supported). If it worked before, close Save Garage completely and start it again. If that doesn’t help, update the driver of your graphics card.')
+        : t('The 3D viewer couldn’t start in this browser.'));
       emit('error', {module: NAME, code: 'webgl', detail: String(e?.message || e)});
       return null;
     }
@@ -402,6 +432,8 @@ export function create(ctx = {}) {
     built++;
     const {THREE, S, H} = P;
     hairShared = H.sharedUniforms(THREE);
+    faceU = P.L.faceUniforms(THREE);
+    if (mk.id) makeup(mk.id, {url: mk.url});
     slicer = S.createSlicer({budget: 8});
     cache ||= new S.ByteLRU(S.CACHE_BYTES[quality === 'hdp' ? 'hd' : quality] || S.CACHE_BYTES.web, {onEvict: e => freeTemplate(e)});
     queue ||= S.createQueue({fetch: (src, o) => P.V.fetchModel(src, o)});
@@ -702,7 +734,7 @@ export function create(ctx = {}) {
       for (const m of [].concat(o.material)) if (m.color) m.userData.sgBase = m.color.clone();
     });
     hairLod ||= H.hairLod(THREE, () => !!dom.view?.ownerDocument?.documentElement?.hasAttribute('data-z-outfit'));
-    L.patchTree(THREE, c, U, {base: isBase, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod});
+    L.patchTree(THREE, c, U, {base: isBase, face: faceU, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod});
     c.userData.sgU = U;
     cache.pin(entry.key);
     perf.bytesDirty = true;
@@ -732,11 +764,12 @@ export function create(ctx = {}) {
     charBusy = cj;
     if (!(await ensureView())) return;
     // the NPC's own model in place of the player's, when the assets have it
-    const nid = npcWant = npcNow(w);
-    if (nid) {
-      const n = (await npcIndex())?.[w]?.[nid];
+    npcWant = npcNow(w);
+    if (npcWant) {
+      const [nid, hid] = npcWant.split('|'), idx = (await npcIndex())?.[w], n = nid ? idx?.[nid] : null, hair = hid ? idx?.[hid] : null;
       if (w !== who || cj !== charJob) return;                  // another character was asked for meanwhile
       C = M.N.charFor(C, n) || C;
+      if (hair?.hair && hair.strands) C = {...C, hair: hair.hair};
     }
     const v = view;
     const job = ++dressJob;
@@ -760,6 +793,7 @@ export function create(ctx = {}) {
       const obj = instance(eb, U, {base: true});
       v.useBase(obj, {meshLayers: C.layers || {}});
       base = {key: eb.key, tier: 'web', uniforms: U, src: C.base};
+      syncFace();
       if (eh) putBaseHair([{slot: 'base-hair', entry: eh, tier: 'web'}], {fade: false});
       if (sh) await applyShape(sh);
       stance.key = null; stance.feet = ''; stance.floor = v.ground ? v.ground.position.y : null; stance.y0 = v.base.root.position.y;
@@ -767,10 +801,11 @@ export function create(ctx = {}) {
       v.cull(false);
       framed = true;
       camera(cam.preset, {instant: true});
-      ghost(false);
+      if (want.length) covered3d(true); else ghost(false);
       emit('viewer:ready', {who});
       charBusy = 0;
       if (want.length) await dressNow(want, ++dressJob);         // the list as it is now
+      if (cj === charJob) ghost(false);
       requestAnimationFrame(() => requestAnimationFrame(() => done()));
       startHd();
     } catch (e) {
@@ -867,7 +902,7 @@ export function create(ctx = {}) {
   // is drawn (so nothing flashes bare), HD after. Answers when the web tier is on screen
   async function dress(pieces = [], {reframe = false} = {}) {
     const seen = new Set();
-    want = (Array.isArray(pieces) ? pieces : []).filter(p => p && HEX8.test(p.id || '') && !seen.has(p.id) && seen.add(p.id)).map(p => ({id: p.id, hidden: !!p.hidden}));
+    want = (Array.isArray(pieces) ? pieces : []).filter(p => p && HEX8.test(p.id || '') && !seen.has(p.id) && seen.add(p.id)).map(p => ({id: p.id, hidden: !!p.hidden || veiled.has(p.id)}));
     if (!base || !view?.renderer || charBusy) return;           // a model being made dresses itself when drawn
     lookCtl?.abort(); hideLook();
     const job = ++dressJob;
@@ -877,6 +912,7 @@ export function create(ctx = {}) {
     if (reframe && job === dressJob && base && !cam.moved && !cam.tween &&
         dom.view?.closest?.(':root[data-z-outfit]')) moveTo(viewOf(cam.preset), true);
   }
+  const TAKE_OFF_WAIT = 9000, TAKE_OFF_LAST = 45000;
   const loading = new Map();                     // id -> {ctl, promise}: web loads of pieces being put on
   async function dressNow(list, job) {
     const v = view;
@@ -898,17 +934,27 @@ export function create(ctx = {}) {
     const prog = progress = {loaded: 0, total: adds.length + waits.length};
     emitProgress();
     busy();
-    const takeOff = () => {
+    const takeOff = (which = null) => {
       // only what nobody wants now: a newer dress() may want a piece this one was replacing (stillGone)
       const off = new Set(stillGone(gone.map(([id]) => id), want));
-      for (const [k, sl] of gone) { if (!off.has(k) || slots.get(k) !== sl) continue; v.removeSlot(k, false); slots.delete(k); unpin(sl.key); if (lit === sl.id) lit = null; }
-      gone.length = 0;
+      const now = which ? gone.filter(([id]) => which(id)) : gone.slice();
+      if (which && !now.length) return;
+      for (const [k, sl] of now) { if (!off.has(k) || slots.get(k) !== sl) continue; v.removeSlot(k, false); slots.delete(k); unpin(sl.key); if (lit === sl.id) lit = null; }
+      for (const x of now) gone.splice(gone.indexOf(x), 1);
+      // skin hidden under what went comes back at once (coverAll() then hides what the new clothes cover)
+      if (now.length) v.base?.root.traverse(o => { if (o.isMesh && o.userData.sgCover && !v.isSlotMesh(o)) o.userData.sgCover = null; });
       handoffDone();
       afterChange();
     };
     if (!adds.length && !waits.length) { takeOff(); if (job === dressJob) startHd(); busy(); return; }
-    // what comes off goes when the new pieces are drawn, or after a moment at the latest
-    const late = setTimeout(takeOff, 1200);
+    // what comes off goes when the new pieces are drawn; on a slow line after a while at the latest (1.70.0: 1.2 s before,
+    // which left the character undressed when a whole outfit was changed)
+    // and only what has its replacement drawn, the rest TAKE_OFF_LAST at the latest: old clothes are better than none
+    const since = Date.now(), partOf = id => itemOf(id)?.part || '';
+    const instead = id => adds.some(a => slots.has(a.id) && a.item.part === partOf(id));
+    let late = 0;
+    const lateOff = () => { const last = Date.now() - since >= TAKE_OFF_LAST; takeOff(last ? null : instead); if (!last && gone.length) late = setTimeout(lateOff, 2000); };
+    late = setTimeout(lateOff, TAKE_OFF_WAIT);
     let done = () => {};
     try { done = (await host.guard?.('wardrobe')) || done; } catch { /* never in the way */ }
     const fresh = adds.map((p, i) => {
@@ -1062,27 +1108,51 @@ export function create(ctx = {}) {
     }
     const open = new Uint8Array(weld.size);
     for (const [k, c] of edges) if (c === 1) { open[Math.floor(k / 4194304)] = 1; open[k % 4194304] = 1; }
+    // a wide triangle (a plain sleeve) has no vertex near its middle: points inside it stand in, so skin under it is found
+    const eP = [], eN = [], eO = [];
+    for (let t = 0; t < all.length; t += 3) {
+      const a = all[t] * 3, b = all[t + 1] * 3, c = all[t + 2] * 3, len = (i, j) => Math.hypot(P[i] - P[j], P[i + 1] - P[j + 1], P[i + 2] - P[j + 2]);
+      const k = Math.min(6, Math.ceil(Math.max(len(a, b), len(b, c), len(c, a)) / COVER.side));
+      if (k < 2) continue;
+      const rim = open[id[all[t]]] || open[id[all[t + 1]]] || open[id[all[t + 2]]] ? 1 : 0;       // beside a hem or an open front
+      for (let i = 0; i < k; i++) for (let j = 0; i + j < k; j++) {
+        const u = (i + 1 / 3) / k, v = (j + 1 / 3) / k, w = 1 - u - v, mix = (A, x) => A[a + x] * u + A[b + x] * v + A[c + x] * w;
+        const q0 = mix(N, 0), q1 = mix(N, 1), q2 = mix(N, 2), l = Math.hypot(q0, q1, q2) || 1;
+        eP.push(mix(P, 0), mix(P, 1), mix(P, 2)); eN.push(q0 / l, q1 / l, q2 / l); eO.push(rim);
+      }
+    }
+    const nAll = n + eP.length / 3, PA = new Float32Array(nAll * 3), NA = new Float32Array(nAll * 3);
+    PA.set(P); PA.set(eP, n * 3); NA.set(N); NA.set(eN, n * 3);
     const cells = new Map(), C = COVER.cell;
-    for (let i = 0; i < n; i++) {
-      const h = hk(Math.floor(P[i * 3] / C), Math.floor(P[i * 3 + 1] / C), Math.floor(P[i * 3 + 2] / C));
+    for (let i = 0; i < nAll; i++) {
+      const h = hk(Math.floor(PA[i * 3] / C), Math.floor(PA[i * 3 + 1] / C), Math.floor(PA[i * 3 + 2] / C));
       let l = cells.get(h); if (!l) cells.set(h, l = []); l.push(i);
     }
-    const edge = new Uint8Array(n);
+    const edge = new Uint8Array(nAll);
     for (let i = 0; i < n; i++) edge[i] = open[id[i]];
-    return (pa.sgShell = {key, P, N, edge, cells, normals: !!nor});
+    edge.set(eO, n);
+    return (pa.sgShell = {key, P: PA, N: NA, edge, cells, normals: !!nor});
   }
+  // 0: nothing of that garment over this point; 1: under it; 2: poking out of it
   function covered(S, x, y, z, nx, ny, nz) {
     const C = COVER.cell, cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
     let best = -1, d2 = COVER.near * COVER.near;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
       const l = S.cells.get(hk(cx + i, cy + j, cz + k));
-      if (l) for (const v of l) { const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2; if (e < d2) { d2 = e; best = v; } }
+      // the nearest that faces the same way: a folded hem or a lining in between doesn't count (it let skin through)
+      if (l) for (const v of l) { const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2; if (e < d2 && nx * S.N[v * 3] + ny * S.N[v * 3 + 1] + nz * S.N[v * 3 + 2] >= COVER.facing) { d2 = e; best = v; } }
     }
-    if (best < 0 || S.edge[best] || !S.normals) return false;
+    if (best < 0 || S.edge[best] || !S.normals) return 0;
     const dx = x - S.P[best * 3], dy = y - S.P[best * 3 + 1], dz = z - S.P[best * 3 + 2];
     const d = dx * S.N[best * 3] + dy * S.N[best * 3 + 1] + dz * S.N[best * 3 + 2];
-    if (nx * S.N[best * 3] + ny * S.N[best * 3 + 1] + nz * S.N[best * 3 + 2] < COVER.facing) return false;
-    return d > -COVER.under && d2 - d * d < COVER.side * COVER.side;
+    return d > -COVER.under && d2 - d * d < COVER.side * COVER.side ? d > 0 ? 2 : 1 : 0;
+  }
+  // what the game's masks never hide (no regions of its own: badges, some gear). Lying mostly outside the clothes, it is
+  // worn on them, not poking through (1.70.0, police badges gone on a shirt)
+  function noRegions(g) {
+    const a = g.getAttribute('color_1');
+    if (a) for (let i = 0; i < a.count; i++) if (a.getX(i) > 0.002) return false;
+    return true;
   }
   async function coverAll() {
     const v = view, run = ++coverRun;
@@ -1091,38 +1161,48 @@ export function create(ctx = {}) {
     const {THREE} = M, roots = new Set([...v.slots.values()].map(x => x.root));
     v.base.root.updateMatrixWorld(true);
     const Rinv = v.base.root.matrixWorld.clone().invert();
-    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({layer: x.layer, hides: (x.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), meshes: meshesUnder(x.root, roots)}));
+    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({layer: x.layer, hides: (x.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), root: x.root, meshes: meshesUnder(x.root, roots)}));
     const inner = [...pieces.flatMap(pc => pc.meshes.map(m => ({m, layer: pc.layer, self: pc}))), ...meshesUnder(v.base.root, roots).map(m => ({m, layer: m.userData.sgLayer, self: null, body: true}))];
     const p = new THREE.Vector3(), mm = new THREE.Matrix4();
     let changed = false;
+    const onTop = new Set();
     const put = (m, c) => { if (m.userData.sgCover !== c) { m.userData.sgCover = c; changed = true; } };
+    const there = m => !!m.geometry.getAttribute('position');      // a piece taken off while this ran has no geometry left
     for (const it of inner) {
-      const outers = it.layer ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer)).flatMap(pc => pc.meshes).filter(m => m.visible !== false && !seeThrough(m)) : [];
+      if (!there(it.m)) continue;
+      const outers = it.layer ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer)).flatMap(pc => pc.meshes).filter(m => m.visible !== false && there(m) && !seeThrough(m)) : [];
       if (!outers.length) { put(it.m, null); continue; }
       const g = it.m.geometry, key = `${aid(g.getAttribute('position'))}|${it.body ? 'b' : ''}|${outers.map(m => aid(m.geometry.getAttribute('position'))).sort().join(',')}`;
       let cov = coverCache.get(key);
       if (!cov) {
         const shells = [];
-        for (const m of outers) { shells.push(shellOf(m, Rinv)); await slicer.yield(); if (run !== coverRun || v !== view) return; }
+        for (const m of outers) { if (there(m)) shells.push(shellOf(m, Rinv)); await slicer.yield(); if (run !== coverRun || v !== view) return; }
+        if (!there(it.m)) continue;
         const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), ins = it.body ? g.getAttribute('sginset') : null;
         cov = new Uint8Array(pos.count);
         if (!nor) { put(it.m, null); continue; }
         mm.multiplyMatrices(Rinv, it.m.matrixWorld);
         const nm = new THREE.Matrix3().getNormalMatrix(mm), nv = new THREE.Vector3();
+        let under = 0, out = 0;
         for (let i = 0; i < pos.count; i++) {
           if (ins && ins.getX(i) < 0.5) continue;
           p.fromBufferAttribute(pos, i).applyMatrix4(mm);
           nv.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-          for (const S of shells) if (covered(S, p.x, p.y, p.z, nv.x, nv.y, nv.z)) { cov[i] = 1; break; }
+          for (const S of shells) { const c = covered(S, p.x, p.y, p.z, nv.x, nv.y, nv.z); if (c) { cov[i] = 1; if (c === 2) out++; else under++; break; } }
           if ((i & 2047) === 2047) { await slicer.yield(); if (run !== coverRun || v !== view) return; }
         }
+        if (!it.body && out > under && noRegions(g)) { cov.fill(0); cov.onTop = true; }
         if (coverCache.size > 64) coverCache.delete(coverCache.keys().next().value);
         coverCache.set(key, cov);
       }
       put(it.m, cov);
+      if (cov.onTop) onTop.add(it.self.root);
     }
     if (run !== coverRun || v !== view) return;
     coverBusy = false;
+    let moved = false;
+    for (const pc of pieces) if ((pc.root.userData.sgOnTop === true) !== onTop.has(pc.root)) { pc.root.userData.sgOnTop = onTop.has(pc.root); moved = true; }
+    if (moved) { layering(); changed = true; }
     // drawn again only when what is covered changed (nothing moves otherwise)
     if (changed) { v.cull(false); v.render(); }
   }
@@ -1134,11 +1214,11 @@ export function create(ctx = {}) {
     const v = view;
     if (!v?.base) return;
     const list = [];
-    for (const s of v.slots.values()) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
+    for (const s of v.slots.values()) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, top: s.root.userData.sgOnTop === true, up: 0});
     const covers = (a, layer) => a.hides.includes(layer);
     for (let n = 0; n < list.length; n++) {
       let moved = false;
-      for (const a of list) for (const b of list) if (a !== b && covers(a, b.layer) && b.up < a.up + 1) { b.up = Math.min(a.up + 1, 3); moved = true; }
+      for (const a of list) for (const b of list) if (a !== b && !b.top && covers(a, b.layer) && b.up < a.up + 1) { b.up = Math.min(a.up + 1, 3); moved = true; }
       if (!moved) break;
     }
     for (const x of list) x.U.sgInset.value = Math.min(INSET_MAX, x.up * INSET);
@@ -1689,6 +1769,12 @@ export function create(ctx = {}) {
     view?.render();
     return !!next;
   }
+  // 1.70.0: out of the picture while the Make-up or Hairstyles panel is open, also when the outfit is dressed again meanwhile
+  // (opened while the clothes still loaded, a bandana came back over the face)
+  function veil(id, on) {
+    if (on) veiled.add(id); else veiled.delete(id);
+    setHidden(id, on);
+  }
   function setHidden(id, hidden) {
     const s = slots.get(id);
     if (s) { s.hidden = !!hidden; if (!lk) view?.setHidden(id, s.hidden, false); afterChange(); }
@@ -1714,7 +1800,7 @@ export function create(ctx = {}) {
       return {bottom: .045, top: .035};
     }
     const bar = controls?.offsetHeight || 0;
-    return {bottom: Math.min(0.3, bar / H), top: Math.min(0.08, (H < 440 ? 24 : 40) / H)};
+    return {bottom: Math.min(0.3, bar / H), top: Math.min(ctx.host?.studio && dom.canvas.clientWidth >= 1024 ? 0.14 : 0.08, (H < 440 ? 24 : ctx.host?.studio ? 76 : 40) / H)};
   }
   function viewOf(name) {
     const {THREE, C: Cm} = M;
@@ -1730,7 +1816,24 @@ export function create(ctx = {}) {
       frame.target.y -= .061;
       frame.position.add(frame.target);
     }
-    return frame;
+    const to = frame;
+    // 1.70.0: beside a panel over the stage (makeRoom): the picture moves by that many pixels, the camera the other way
+    const H = dom.canvas?.clientHeight || 0;
+    if (H && (cam.room?.x || cam.room?.y)) {
+      to.position.sub(to.target).multiplyScalar(cam.room.far || 1).add(to.target);
+      const dir = to.target.clone().sub(to.position), px = 2 * dir.length() * Math.tan(view.camera.fov * Math.PI / 360) / H;
+      const right = dir.normalize().clone().cross(view.camera.up).normalize(), up = right.clone().cross(dir);
+      const by = right.multiplyScalar(-cam.room.x * px).add(up.multiplyScalar(cam.room.y * px));
+      to.target.add(by); to.position.add(by);
+    }
+    return to;
+  }
+  // x, y: how far right and down the character stands from the stage's middle, in CSS pixels (0, 0: in the middle); far:
+  // how many times further the camera is
+  function makeRoom(x = 0, y = 0, far = 1) {
+    if (Math.abs((cam.room?.x || 0) - x) < 2 && Math.abs((cam.room?.y || 0) - y) < 2) return;
+    cam.room = {x, y, far};
+    if (!cam.moved) camera(cam.preset);
   }
   function camera(name, {instant = false} = {}) {
     if (name === 'reset') name = 'three-quarter';
@@ -2038,6 +2141,40 @@ export function create(ctx = {}) {
       camera: view?.camera ? {preset: cam.preset, moved: !!cam.moved, at: view.camera.position.toArray().map(x => Math.round(x * 1000) / 1000)} : null};
   }
 
+  // ---- a make-up on the face (1.70.0): id a kit ('' none), url its picture. View only, the outfit untouched. The
+  // game's women share one face layout, so it fits another character's face on Lucia too. Answers whether it shows
+  const faceOk = () => who === 'lucia' && !!base;
+  function syncFace() { if (faceU) faceU.sgMakeupOn.value = mk.tex && mk.id && faceOk() ? 1 : 0; }
+  async function makeup(id, {url = ''} = {}) {
+    const job = ++mk.job;
+    mk.id = id || ''; mk.url = url;
+    let tex = null;
+    if (id && url && M && faceU) {
+      const {THREE} = M;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`makeup ${res.status}`);
+        const bmp = await createImageBitmap(await res.blob(), {premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
+        if (job !== mk.job || disposed) { bmp.close?.(); return false; }
+        tex = new THREE.Texture(bmp);
+        tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4;
+        tex.needsUpdate = true;
+      } catch (e) {
+        if (job !== mk.job) return false;
+        mk.id = '';
+        emit('error', {module: 'viewer', code: 'makeup', detail: String(e?.message || e)});
+      }
+    }
+    if (id && !tex && mk.id) return false;                       // no view yet: ensureView asks again
+    const old = mk.tex;
+    mk.tex = tex;
+    if (faceU) faceU.sgMakeup.value = tex || faceU.none;
+    if (old) { old.dispose(); old.image?.close?.(); }
+    syncFace();
+    redraw();
+    return !!tex && faceOk();
+  }
+
   // ---- extras around the contract: view events by name, and one piece shown (view only, the outfit untouched)
   function on(name, fn) { const n = name.includes(':') ? name : `viewer:${name}`; return bus ? bus.on(n, fn) : () => {}; }
   function wear(id) { if (!HEX8.test(id || '') || want.some(p => p.id === id)) return Promise.resolve(); return dress([...want, {id, hidden: false}]); }
@@ -2055,6 +2192,6 @@ export function create(ctx = {}) {
     el = null; dom = {}; stage = null;
   }
   const readyFor = person => !!base && !charBusy && who === person && base.src === C?.base;
-  return {mount, setCharacter, dress, readyFor, preview, endPreview, camera, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, repaint, redraw, dispose,
+  return {mount, setCharacter, dress, readyFor, preview, endPreview, camera, highlight, setHidden, veil, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, repaint, redraw, makeup, tryHair, makeRoom, dispose,
     previewShape, shape: w => who === w ? shape : ''};
 }

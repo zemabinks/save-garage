@@ -210,7 +210,7 @@ assert.match(draw([hood],[])[0],/native-respray_ext_bonnet/);
         view = APP[APP.index('  function mmHqLook('):APP.index("  // EXPCODES' FORK: PLATES IN BOTH SIZES")]
         subprocess.run(['node'], input=labels + view + r"""
 const assert = require('node:assert/strict');
-const MMHQ={game:{paint:{}}}, MM_RIMR=42, MM_TYRE_DECAL=43;
+const MMHQ={game:{paint:{}}}, stPt=()=>MMHQ.game.paint, MM_RIMR=42, MM_TYRE_DECAL=43;
 const mmHqWheelFx=()=>[], mmHqSurf=()=>{}, mmHqFit=()=>{}, mmHqFin=()=>null;
 const mmHqDoors=()=>null, mmHqTints=()=>null, mmHqPaint=()=>null;
 const strut=0x433cc704, secondary=0x4595b0dc;

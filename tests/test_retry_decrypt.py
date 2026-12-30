@@ -408,7 +408,8 @@ class KeptRetryDecryptPageTest(unittest.TestCase):
         self.assertIn('job.target?.backup === forBox ? job.target.save', h)      # Try again asks for the same save
         # the sign-in comes first, as for the Download step's retry, and the button is off while a task runs
         self.assertIn("if (['pair', 'download', 'retry-decrypt', 'upload', 'send-prep'].includes(a) && mustSignIn(S.state))", UI)
-        self.assertIn("for (const btn of $$('[data-act=\"retry-decrypt\"]')) btn.disabled = running();", UI)
+        self.assertIn('''for (const btn of $$('[data-act="retry-decrypt"], ''', UI)
+        self.assertIn("btn.disabled = running() || btn.hasAttribute('aria-busy');", UI)
 
     def test_its_job_shows_under_that_download_with_the_same_cards(self):
         self.assertIn("redecrypt: ['decrypting', 'decrypted']", UI)

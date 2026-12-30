@@ -292,6 +292,24 @@ out.staged = staged; out.draftSlot = ctx.store.outfit().slot; out.toasts = toast
         self.assertEqual(out['toasts'], [['It’s in outfit 2 now. Press Save edits to this save to write it.', 'ok']])
         self.assertTrue(out['closed'])
 
+    def test_a_slot_in_use_offers_the_next_free_one(self):
+        """hwlsz (Discord, 28 Dec 2026): a second outfit kept going to the slot of the first."""
+        out = self.run_shell('''
+ctx.bus.emit('item:try', {id: '0008a1ae', who: 'lucia'});
+fire(root, 'click', q('[data-wdx-write]')); await sleep(30);
+const dlg = q('[data-wdx-write-dlg]'), sel = dlg.querySelector('[data-wdx-slot]'), b = dlg.querySelector('[data-wdx-slot-free]');
+out.free = b.hidden;
+const choose = v => { for (const o of sel.children) { if (o.attrs.value === v) o.attrs.selected = ''; else delete o.attrs.selected; } };
+Object.defineProperty(sel, 'value', {get: () => sel.children.find(o => 'selected' in o.attrs)?.attrs.value, set: choose});
+sel.value = '00001001'; for (const f of sel.listeners.change) f({target: sel});
+out.used = [b.hidden, b.textContent, b.value];
+for (const f of b.listeners.click) f({target: b});
+out.freeSlot = [sel.value, b.hidden];
+''')
+        self.assertTrue(out['free'], 'a free slot is picked already')
+        self.assertEqual(out['used'], [False, 'Use a free slot instead: Outfit 2', '00001002'])
+        self.assertEqual(out['freeSlot'], ['00001002', True])
+
     def test_write_in_the_demo_and_without_a_save(self):
         demo = self.run_shell('''
 fire(root, 'click', q('[data-wdx-write]')); await sleep(20);
@@ -426,9 +444,23 @@ console.log(JSON.stringify(events));
         self.assertIn('outfitSlots: who => {', body)
         self.assertIn('free: oeFree(f, who, c, sl)', body)
         self.assertIn("staged: oeStaged(f, who, sl.slot)?.by || null", body)
-        self.assertIn('NW3.reveal = el.checked;', APP)
-        self.assertIn("NW3.inst = inst; nw3Reveal();", APP)
-        self.assertIn("card?.scrollIntoView({block: 'start'", cut(APP, '  function nw3Reveal() {', '\n  }\n'))
+        # 1.70.0 (wdstudio): a studio over the window: the page's card opens it, and a link too
+        self.assertIn('NW3.inst = inst;', APP)
+        self.assertIn("if (a === 'nw-open') { nw3Set(true); nw3Open(); return; }", APP)
+        self.assertIn('studio: true, done: () => nw3Shut()', APP)
+        self.assertIn("el.setAttribute('aria-modal', 'true')", cut(APP, '  function nw3Box() {', '\n  }\n'))
+        self.assertIn('nw3Close(); return;', cut(APP, '  function nw3Mount() {', '\n  }\n'))         # another page closes it
+        self.assertIn("toast(", cut(APP, '  function nw3Shut(quiet = false) {', '\n  }\n'))
+
+    def test_studio(self):
+        # its own stylesheet, only for the studio; the parts it moves are the shell's, none hidden for good
+        css = (WD / 'studio.css').read_text(encoding='utf-8')
+        self.assertIn("if (host.studio) ctx.css('studio.css');", INDEX)
+        self.assertIn('data-wdx-studio="${studio}"', INDEX)
+        self.assertNotRegex(css, r'(?<![\w-])(left|right|top|bottom|margin-left|margin-right|padding-left|padding-right|width|height)\s*:')
+        builder = (WD / 'builder.js').read_text(encoding='utf-8')
+        self.assertIn('data-wdx-b="colour"', builder)
+        self.assertIn('if (o.pieces.some(p => p.id === to)) return;', builder)          # never the same piece twice
 
     @unittest.skipUnless(NODE, 'Node.js is not installed')
     def test_hdplus_tier_read_only_in_its_format(self):
@@ -482,7 +514,7 @@ class Words(unittest.TestCase):
             self.assertTrue(w in INDEX or all(p in INDEX for p in probe.split()) , w)
 
     def test_all_languages(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for code, d in LANGS.items():
             for w in WORDS + OLD_WORDS:
                 with self.subTest(code=code, text=w[:40]):

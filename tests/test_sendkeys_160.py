@@ -11,7 +11,8 @@ The facts these tests hold the code to:
   * transfer keys belong to one connection: each handshake brings 16 random bytes from the PS5 and 16 from this computer
     (vendor/poc/dt_source.py), so a job that finishes after its connection closed can't serve the next one, and no
     finished result can be loaded by hand;
-  * the transfer code waits 30 s for each set of keys, the PS5 tries again by itself, and its Data Transfer screen gives
+  * the transfer code waits 30 s for each set of keys (1.70.0, GitHub #595: longer in GarlicSaves' queue, while the PS5
+    keeps its connection open: test_sendplace_170), the PS5 tries again by itself, and its Data Transfer screen gives
     up after about 8 minutes, while the queue-wait setting ("keeps waiting until you cancel") is Save Garage's own wait.
 
 So, with fake GarlicSaves states (rate limited, free queue closed, free queue open, a job that finishes late):
@@ -96,12 +97,14 @@ class TheFacts(unittest.TestCase):
         self.assertIn("'-F', 'client_value=' + client_hex, '-F', 'server_value=' + server_hex",
                       (ROOT / 'engine' / 'garlic.py').read_text('utf-8'))
 
-    def test_the_transfer_code_waits_30_s_and_the_send_back_keeps_that(self):
+    def test_the_transfer_code_waits_30_s_and_longer_only_in_the_queue(self):
         import poc.dt_ppr_client as ppr
         self.assertEqual(ppr.ORACLE_WAIT, 30)
         src = (ROOT / 'engine' / 'app.py').read_text('utf-8')
         upload = src[src.index('def job_upload('):src.index('# ---------------- HTTP ----------------')]
-        self.assertNotIn('oracle_env()', upload)                           # DT_ORACLE_WAIT is a download's and a pairing's
+        self.assertIn('env.update(oracle_env())', upload)                  # 1.70.0 (#595): DT_ORACLE_WAIT, in the queue only
+        with patch.object(app.G, 'queue_wait', 0):
+            self.assertEqual((app.oracle_env(), app.key_wait()), ({}, 30))
         self.assertEqual(app.PS5_KEY_MINUTES, 8)
         self.assertIn('const PS5_KEY_MINUTES = 8;', JS)
 
@@ -578,7 +581,7 @@ class TheCards(unittest.TestCase):
            'If GarlicSaves stays busy, try again later, when its free queue is open.', 'GarlicSaves didn’t free up in time',
            'GarlicSaves’ free queue is closed right now', 'GarlicSaves has no workers online',
            'A PS5 waits only about {0} minutes for its transfer keys, and GarlicSaves can’t send them right away now. Save Garage shows the delete step once it can.',
-           'Your sign-in reached GarlicSaves’ limit for now. It lifts by itself.',
+           'You’ve reached GarlicSaves’ limit for now. It lifts by itself.',
            'GarlicSaves’ free queue is closed right now, so a key request would only wait in it.',
            'GarlicSaves is very busy right now, so a key request would only wait in its queue.',
            'GarlicSaves has no workers online right now.', 'Save Garage can’t reach GarlicSaves right now.',
@@ -588,7 +591,7 @@ class TheCards(unittest.TestCase):
            'Your PS5 waits only about {0} minutes on its Data Transfer screen. If GarlicSaves can’t send the keys by then, the PS5 stops, and Save Garage then tells you what to do next.')
 
     def test_every_new_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for k in self.NEW:
             self.assertIn(k.replace('{0}', '${PS5_KEY_MINUTES}'), JS)
             self.assertNotIn('\u2014', k)

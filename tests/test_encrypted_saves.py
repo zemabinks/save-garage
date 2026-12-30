@@ -281,6 +281,12 @@ class Workspace(unittest.TestCase):
         with self.assertRaises(E.EncSaveError) as c:
             E.check_result(str(p), 2 * SMALL)
         self.assertEqual(c.exception.code, 'enc_size_changed')
+        # 1.70.0: the report says what the image's own header holds, too
+        self.assertRegex(c.exception.detail, r'^%d bytes back, %d expected; its header: (\d+ blocks|no PFS header)$' % (SMALL, 2 * SMALL))
+        app = (ROOT / 'ui' / 'app.js').read_text('utf-8')
+        self.assertRegex(app, r"enc_size_changed: '[^']*Other ways to use this save[^']*Jailbroken PS5 with Garlic Manager")
+        for name in ('Other ways to use this save', 'Jailbroken PS5 with Garlic Manager'):      # the places it names exist
+            self.assertIn('%s</summary>' % name, app)
 
 
 class LocalWorkerCodec(unittest.TestCase):

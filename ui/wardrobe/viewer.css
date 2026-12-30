@@ -18,6 +18,9 @@
   animation: wdx-ghost 1.6s var(--sg-ease-in-out, ease-in-out) infinite alternate;
 }
 .wdx-ghost[hidden] { display: none; }
+/* 1.70.0: a character just made is shown once its clothes are on (viewer.js covered3d) */
+.wdx-view > .wdx-canvas > canvas { transition: opacity var(--sg-dur-base) var(--sg-ease-out); }
+.wdx-view.wdx-is-dressing > .wdx-canvas > canvas { opacity: 0; transition: none; }
 @keyframes wdx-ghost { from { opacity: .45; } to { opacity: .9; } }
 
 /* the Preview mark is the view's own .wdx-pill (a child of .wdx-view): Browse's tile pills share the class name, so

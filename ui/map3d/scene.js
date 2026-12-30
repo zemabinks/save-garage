@@ -17,11 +17,22 @@
 //              that run under the ground; a floor of an interior cuts its buildings at that floor
 // It draws only when something changed (requestAnimationFrame on demand), drops its resolution while a slow device
 // moves the camera, and reports a lost WebGL context to the page (which falls back to the flat map).
+//
+// For a page that puts things of its own on the map (the Map builder, ui/builder3d.js), all off unless asked for:
+//   opts.vex          heights drawn this many times taller (1: as they are) instead of VEX
+//   opts.trueGround   the ground at its real height in every look, as fine as it comes, and flush with what stands on it
+//   opts.freeCamera   the page moves the camera itself (three.camera) and says where it looks with setView({x, y, dist})
+//   opts.walls        the buildings' walls in a quiet colour of their own near the camera (wallShader)
+//   opts.grain        a fine texture on the ground close to the camera (0 to 1), its picture a little sharper there
+//   opts.beforeRender called before each frame
+//   three             {scene, camera, renderer, origin: [x, y]} and groundMaterial(vertexShader): the ground's own picture on
+//                     another surface; cutGround([x0, y0, x1, y1] or null) leaves the ground out there
 import * as THREE from 'three';
 import {terrainZ, terrainWet, cellAt, importAgain, loadImage, GM_KIND} from './data.js';
 import {paint, prepareRoads, backdrop, createSat, MM_PAL, MM_PAL_NIGHT} from './paint.js';
 
 export const VEX = 1.2;                    // heights drawn this many times taller (the relief reads better)
+const RELIEF = VEX;
 const FOV = 40;
 const LODS = [{n: 129, step: 8}, {n: 33, step: 32}, {n: 9, step: 128}];
 const TAU = 14;                            // pixels a terrain spacing may cover before the next finer one is used
@@ -34,7 +45,45 @@ const GLSL_FOG = `
   uniform vec3 fogColor; uniform float fogNear; uniform float fogFar;
   vec3 fogged(vec3 c, float d) { return mix(c, fogColor, smoothstep(fogNear, fogFar, d)); }`;
 
+// opts.walls: the far buildings' pictures are taken from above and smear down their walls. Close by, a wall gets the
+// quiet colour round it instead, light and shade by the way it faces, and faint rows of windows
+function wallShader(s) {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWall;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWall;')
+    .replace('#include <map_fragment>', `#include <map_fragment>
+      vec3 wn = normalize(cross(dFdx(vWall), dFdy(vWall)));
+      if (dot(wn, vWall - cameraPosition) > 0.0) wn = -wn;
+      float steep = 1.0 - smoothstep(0.45, 0.7, abs(wn.y)), wd = length(vWall - cameraPosition);
+      if (steep > 0.0) {
+        vec3 soft = texture2D(map, vMapUv, 6.0).rgb;
+        soft = mix(vec3(dot(soft, vec3(0.3, 0.59, 0.11))), soft, 0.7) * (0.78 + 0.42 * max(dot(wn, normalize(vec3(-0.6, 0.35, 0.65))), 0.0));
+        float w = vWall.y / 3.3, aw = fwidth(w), win = smoothstep(0.25 + aw, 0.25 - aw, abs(fract(w) - 0.5)) * (1.0 - smoothstep(0.25, 0.7, aw));
+        soft = mix(soft, soft * vec3(0.6, 0.67, 0.76), win * 0.55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, soft, steep * (1.0 - smoothstep(700.0, 1600.0, wd)));
+      }`);
+}
+// a small picture of rough ground that repeats without a seam: noise from coarse to fine, the fine part strongest
+function grainTexture() {
+  const n = 256, sum = new Float32Array(n * n);
+  let seed = 7;
+  const rnd = () => ((seed = Math.imul(seed ^ seed >>> 15, 0x2c1b3c6d) + 0x6d2b79f5 | 0) >>> 0) / 4294967296;
+  for (const [cells, k] of [[8, 0.5], [16, 0.5], [32, 0.55], [64, 0.7], [128, 0.9], [256, 1]]) {
+    const v = Float32Array.from({length: cells * cells}, () => rnd() - 0.5), s = cells / n, ease = t => t * t * (3 - 2 * t);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x * s, w = y * s, i = u | 0, j = w | 0, a = ease(u - i), b = ease(w - j), i1 = (i + 1) % cells, j1 = (j + 1) % cells;
+      sum[y * n + x] += k * ((v[j * cells + i] * (1 - a) + v[j * cells + i1] * a) * (1 - b) + (v[j1 * cells + i] * (1 - a) + v[j1 * cells + i1] * a) * b);
+    }
+  }
+  const data = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) { data.fill(Math.max(0, Math.min(255, Math.round(128 + sum[i] * 150))), i * 4, i * 4 + 3); data[i * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(data, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+
 export async function createScene(stage, B, opts = {}) {
+  const VEX = opts.vex || RELIEF, FREE = !!opts.freeCamera, TRUE = !!opts.trueGround, MAP_K = TRUE ? 1 : MAP_ZK;
   const small = Math.min(innerWidth, innerHeight) < 700 || matchMedia?.('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({antialias: !small, powerPreference: 'low-power', preserveDrawingBuffer: !!opts.keepFrame, alpha: false});
   const baseDpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2);
@@ -70,7 +119,7 @@ export async function createScene(stage, B, opts = {}) {
     detBox: {value: new THREE.Vector4(0, 0, 1, 1)}, detOn: {value: 0}, relief: {value: 0.55}, ghost: {value: 0}, seabed: {value: 0},
     sun: {value: new THREE.Vector3(-0.45, 0.8, 0.4).normalize()}, ambient: {value: 0.62}, night: {value: 0},
     fogColor: {value: new THREE.Color()}, fogNear: {value: 1e5}, fogFar: {value: 2e5}, origin: {value: new THREE.Vector2(ox, oy)},
-    vex: {value: VEX}, flatK: {value: 1}, waterCut: {value: 0},
+    vex: {value: VEX}, flatK: {value: 1}, waterCut: {value: 0}, cutBox: {value: new THREE.Vector4(0, 0, 0, 0)}, grain: {value: opts.grain || 0}, grainTex: {value: opts.grain ? grainTexture() : null},
   };
   let painted = '', detAt = null;
   const plook = () => ({style: look.style === 'sat' ? 'terrain' : 'map', night: look.night});
@@ -108,12 +157,15 @@ export async function createScene(stage, B, opts = {}) {
     request();
   }
 
-  const groundFrag = `
+  const groundFrag = cut => `
+    const bool CUT = ${cut};
     uniform sampler2D baseTex; uniform sampler2D detTex; uniform vec4 landBox; uniform vec4 detBox; uniform float detOn;
     uniform float relief; uniform vec3 sun; uniform float ambient; uniform float ghost; uniform float night; uniform float waterCut;
+    uniform vec4 cutBox; uniform float grain; uniform sampler2D grainTex;
     varying vec2 vWorld; varying vec3 vNormal; varying float vDist; varying float vWet;
     ${GLSL_FOG}
     void main() {
+      if (cutBox.z > cutBox.x && CUT && vWorld.x > cutBox.x && vWorld.x < cutBox.z && vWorld.y > cutBox.y && vWorld.y < cutBox.w) discard;
       if (waterCut > 0.5 && vWet > 0.5) discard;          // the water plane shows there
       vec2 ub = (vWorld - landBox.xy) / landBox.zw;
       vec3 col = texture2D(baseTex, ub).rgb;
@@ -122,6 +174,18 @@ export async function createScene(stage, B, opts = {}) {
         vec2 e = min(ud, 1.0 - ud);
         float k = smoothstep(0.0, 0.12, min(e.x, e.y));
         if (k > 0.0) col = mix(col, texture2D(detTex, ud).rgb, k);
+      }
+      if (grain > 0.0 && vDist < 420.0) {
+        // the picture is a metre a pixel: its edges drawn sharper, and grains, pebbles and stains between them
+        float near = 1.0 - smoothstep(160.0, 420.0, vDist);
+        if (detOn > 0.5) {
+          vec2 ud = (vWorld - detBox.xy) / detBox.zw, s = 1.4 / detBox.zw;
+          vec3 soft = (texture2D(detTex, ud + vec2(s.x, 0.0)).rgb + texture2D(detTex, ud - vec2(s.x, 0.0)).rgb + texture2D(detTex, ud + vec2(0.0, s.y)).rgb + texture2D(detTex, ud - vec2(0.0, s.y)).rgb) * 0.25;
+          col = clamp(col + dot(texture2D(detTex, ud).rgb - soft, vec3(0.3, 0.59, 0.11)) * 0.8 * near, 0.0, 1.0);
+        }
+        vec2 q = mod(vWorld, 4096.0), t = mat2(0.8, 0.6, -0.6, 0.8) * q;
+        float g = (texture2D(grainTex, t / 61.0).r - 0.5) * 0.5 * near + (texture2D(grainTex, q / 13.7).r - 0.5) * 0.7 * near + (texture2D(grainTex, t / 2.9).r - 0.5) * 1.0 * (1.0 - smoothstep(30.0, 120.0, vDist));
+        col *= 1.0 + g * grain;
       }
       vec3 n = normalize(vNormal);
       float lit = ambient + (1.0 - ambient) * max(dot(n, sun), 0.0) * 1.25;
@@ -213,7 +277,7 @@ export async function createScene(stage, B, opts = {}) {
     attr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('tile', attr);
     geo.instanceCount = 0;
-    const mat = new THREE.ShaderMaterial({uniforms: {...groundU, hmap: {value: lodTex[lod]}}, vertexShader: terrainVert(L2.n), fragmentShader: groundFrag,
+    const mat = new THREE.ShaderMaterial({uniforms: {...groundU, hmap: {value: lodTex[lod]}}, vertexShader: terrainVert(L2.n), fragmentShader: groundFrag(true),
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1});
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
@@ -225,7 +289,7 @@ export async function createScene(stage, B, opts = {}) {
   const seaMat = new THREE.ShaderMaterial({uniforms: groundU, vertexShader: `
       varying vec2 vWorld; varying vec3 vNormal; varying float vDist; varying float vWet; uniform vec2 origin;
       void main() { vWet = 1.0; vec4 wp = modelMatrix * vec4(position, 1.0); vWorld = vec2(wp.x + origin.x, -wp.z + origin.y); vNormal = vec3(0.0, 1.0, 0.0);
-        vec4 mv = viewMatrix * wp; vDist = -mv.z; gl_Position = projectionMatrix * mv; }`, fragmentShader: groundFrag, transparent: false});
+        vec4 mv = viewMatrix * wp; vDist = -mv.z; gl_Position = projectionMatrix * mv; }`, fragmentShader: groundFrag(true), transparent: false});
   // the picture's edge runs on out to sea (the texture clamps), so the open sea is one colour with no seam
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(lw + 300000, lh + 300000).rotateX(-Math.PI / 2), seaMat);
   sea.position.copy(S((L.xMin + L.xMax) / 2, (L.yMin + L.yMax) / 2, -0.6));
@@ -312,7 +376,7 @@ export async function createScene(stage, B, opts = {}) {
       let cx = 0, cy = 0;
       for (let k = 0; k < outer.length; k += 2) { cx += outer[k]; cy += outer[k + 1]; }
       cx /= outer.length / 2; cy /= outer.length / 2;
-      const gz = Math.max(0, heightAt(cx, cy)) * MAP_ZK, z0 = gz - 1.5, z1 = gz + Math.max(2, Math.min(320, L.h[f]));
+      const gz = Math.max(0, heightAt(cx, cy)) * MAP_K, z0 = gz - 1.5, z1 = gz + Math.max(2, Math.min(320, L.h[f]));
       const vec = r => { const a = []; for (let k = 0; k < r.length; k += 2) a.push(new THREE.Vector2(r[k], r[k + 1])); return a; };
       const contour = vec(outer), holes = rings.slice(1).filter(r => r.length >= 6).map(vec);
       let tris;
@@ -353,7 +417,7 @@ export async function createScene(stage, B, opts = {}) {
   }
   function buildingsChoose(visible) {
     for (const m of bCells.values()) if (m) m.visible = false;
-    const on = look.style === 'map' && zk() === MAP_ZK && P.mm && cam.dist < 7000;
+    const on = look.style === 'map' && zk() === MAP_K && P.mm && cam.dist < 7000;
     bGroup.visible = !!on;
     if (!on) return;
     const mp = look.night ? MM_PAL_NIGHT : MM_PAL;
@@ -516,6 +580,12 @@ export async function createScene(stage, B, opts = {}) {
   }
   const tileOf = (x, y) => { const col = Math.floor((x - g.x0) / g.size), row = Math.floor((g.y1 - y) / g.size); return col < 0 || row < 0 || col >= g.cols || row >= g.rows ? -1 : row * g.cols + col; };
   function applyCam() {
+    if (FREE) {                                          // the page's own camera: only how near and far it sees
+      camera.near = Math.max(0.25, Math.min(200, cam.dist * 0.02));
+      camera.far = cam.dist * 8 + 80000;
+      camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+      return;
+    }
     const gz = flat ? 0 : heightAt(cam.x, cam.y);
     pivotZ = Number.isFinite(gz) ? Math.max(-30, gz) : 0;
     const tgt = S(cam.x, cam.y, pivotZ);
@@ -570,7 +640,7 @@ export async function createScene(stage, B, opts = {}) {
   }
 
   // how much of the ground's real height is drawn (see MAP_ZK)
-  function zk() { return flat ? 0.02 : look.style === 'map' && (level === 'all' || level === 'above' || level === 'street') ? MAP_ZK : 1; }
+  function zk() { return flat ? 0.02 : look.style === 'map' && (level === 'all' || level === 'above' || level === 'street') ? MAP_K : 1; }
   function updateZk() { const k = zk(); if (groundU.flatK.value !== k) { groundU.flatK.value = k; detAt = null; } }
 
   // ------------------------------------------------------------------------------------------------ sky and light
@@ -679,6 +749,7 @@ export async function createScene(stage, B, opts = {}) {
         const mat = new THREE.MeshBasicMaterial({map: old.map || null, vertexColors: !!m.geometry.attributes.color,
           color: old.map || m.geometry.attributes.color ? 0xffffff : name === 'untextured' ? 0xa7a196 : old.color,
           side: THREE.DoubleSide, alphaTest: old.alphaTest || 0, transparent: false, fog: true});
+        if (opts.walls && mat.map) { mat.onBeforeCompile = wallShader; mat.customProgramCacheKey = () => 'walls'; }
         mat.userData.day = mat.color.clone();
         old.dispose?.();
         m.material = mat; artMats.add(mat);
@@ -853,7 +924,7 @@ export async function createScene(stage, B, opts = {}) {
     }
     artChoose(visible);
     buildingsChoose(visible);
-    if (artShown.size) {                       // under the game's models our ground is only the gap filler: coarse is enough
+    if (artShown.size && !TRUE) {              // under the game's models our ground is only the gap filler: coarse is enough
       for (const x of pick[0].filter(([t]) => artShown.has(t))) pick[1].push(x);
       pick[0] = pick[0].filter(([t]) => !artShown.has(t));
       for (const t of artShown) wanted.delete(t);
@@ -868,7 +939,7 @@ export async function createScene(stage, B, opts = {}) {
       const A = terrain[lod].attr.array;
       list.forEach(([t], i) => {
         A[4 * i] = t % g.cols; A[4 * i + 1] = (t / g.cols) | 0;
-        A[4 * i + 2] = lod === 0 ? res.get(t).layer : t; A[4 * i + 3] = artShown.has(t) ? 1 : 0;
+        A[4 * i + 2] = lod === 0 ? res.get(t).layer : t; A[4 * i + 3] = artShown.has(t) && !TRUE ? 1 : 0;
         if (lod === 0) res.get(t).used = now;
       });
       terrain[lod].attr.needsUpdate = true;
@@ -903,6 +974,7 @@ export async function createScene(stage, B, opts = {}) {
     if (look.style === 'sat' && !look.night && art?.sat) { if (seaPx) farMat.color.setRGB(seaPx[0] / 255, seaPx[1] / 255, seaPx[2] / 255, THREE.SRGBColorSpace); else farMat.color.set(art.sat.sea); }
     else farMat.color.set(bd.sea);
     chooseTiles();
+    opts.beforeRender?.();
     renderer.render(scene, camera);
     stats = {calls: renderer.info.render.calls, tris: renderer.info.render.triangles, art: artShown.size};
     listeners.frame?.();
@@ -951,6 +1023,7 @@ export async function createScene(stage, B, opts = {}) {
     groundU.relief.value = look.style === 'sat' ? 0.4 : 0.12;
     groundU.ambient.value = look.night ? 0.62 : look.style === 'sat' ? 0.62 : 0.74;
     groundU.night.value = look.night ? 1 : 0;
+    groundU.grain.value = look.style === 'sat' ? opts.grain || 0 : 0;
     artOn = !!art && look.style === 'sat' && !look.night;
     updateZk();
     const terrain = paintBase().catch(e => console.warn('Map: the ground picture', e));
@@ -1000,7 +1073,10 @@ export async function createScene(stage, B, opts = {}) {
   resize();
   return {
     kind: '3d', canvas: renderer.domElement, VEX, firstLook,
-    setCam, get cam() { return cam; }, setLook, setFlat, setLevel, setPlaces, setArt,
+    setCam, get cam() { return cam; }, setView(c) { cam = {tilt: 0, bearing: 0, ...c}; applyCam(); request(); },
+    three: {scene, camera, renderer, origin: [ox, oy], cutGround(b) { groundU.cutBox.value.set(...(b || [0, 0, 0, 0])); redraw(); },
+      groundMaterial: vertexShader => new THREE.ShaderMaterial({uniforms: groundU, vertexShader, fragmentShader: groundFrag(false)})},
+    setLook, setFlat, setLevel, setPlaces, setArt,
     setActive(on2) { renderer.domElement.hidden = !on2; active = on2; if (on2) { resize(); request(); } },
     updatePlaces(size) { if (size) mU.size.value = size; if (mState) mState.needsUpdate = true; redraw(); },
     project, pickGround, pickPlane, heightAt: (x, y) => heightAt(x, y), cell: (x, y) => cellAt(B.ground, x, y),
@@ -1013,7 +1089,7 @@ export async function createScene(stage, B, opts = {}) {
       scene.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
       for (const t of lodTex) t.dispose();
       depthTex.dispose();
-      baseTex.dispose(); detTex.dispose(); mU.atlas.value?.dispose();
+      baseTex.dispose(); detTex.dispose(); groundU.grainTex.value?.dispose(); mU.atlas.value?.dispose();
       renderer.dispose(); renderer.forceContextLoss?.(); renderer.domElement.remove();
     },
   };

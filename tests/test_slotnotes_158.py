@@ -439,7 +439,7 @@ out.after = noteTag(S.state.slots[0]); out.calls = calls.length;
 
 class Words(unittest.TestCase):
     def test_in_every_language(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         block = page_block()
         for w in WORDS:
             self.assertIn(w, UI)

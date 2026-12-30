@@ -256,6 +256,7 @@ S.garage.f.mods.engineWear = {presets:[kit,otherKit],states:[engine]};
 const stSay = () => {}, ERR = {save_mod_slot_locked:'locked'}, T = text => text;
 // A model used to draw a saved word is not proof of its donor.
 const esc = s => s.replaceAll('&','&amp;');
+const GE_REAR_NONE = 'ef849027', stLightKind = () => null, pmOwnWords = () => new Set();
 const recorded = {[coal]:from}, renderOnly = '7b4a1f55';
 const label = h => { assert.equal(h,from); return 'Sandking & XT'; };
 assert.equal(stMgSavedFrom(undefined,coal,renderOnly,label),'');
@@ -400,6 +401,23 @@ for (const hq of [true,false]) {
   borrowed.v.mods.words.push(red);
   store = {}; pick(borrowed,hq,FX,coal);
   assert.deepEqual(mmFlat(store),{put:[coal],drop:[]});
+  // Loaded donor metadata must not turn a saved stack into a single
+  // foreign pick just because one of its members was clicked again.
+  MMHQ.data.source={optCat:new Map([[parseInt(red,16),id],[parseInt(pink,16),id],
+    [parseInt(a,16),stMgId(sticker)],[parseInt(b,16),stMgId(sticker)]])};
+  for (const [sl,a1,b1] of [[FX,pink,red],[sticker,a,b]]) {
+    for (const [first,second] of [[a1,b1],[b1,a1]]) {
+      const both = {kind:'car',v:{mods:{words:[first,second],slots:{}}}};
+      store = {}; pick(both,hq,sl,first);
+      assert.deepEqual(mmFlat(store),{put:[first],drop:[]});
+      pick(both,!hq,sl,first);
+      assert.deepEqual(mmFlat(store),empty);
+      const locked = {kind:'car',v:{mods:{words:[first],slots:{[sl]:{locked:true}}}}};
+      store = {}; pick(locked,hq,sl,second);
+      assert.deepEqual(mmFlat(store).drop,[]);
+    }
+  }
+  MMHQ.data={};
   store = {}; pick({kind:'car',v:{mods:{words:[red],slots:{transmission:{part:red}}}}},hq,'transmission',pink);
   assert.deepEqual(mmFlat(store),{put:[pink],drop:[red]});
   store = {};

@@ -605,6 +605,69 @@ for (const [width, size] of [[320, '100'], [390, '150'], [1280, '100']]) {
   await ctx.close();
 }
 
+// Compact editor sections: the current tab stays in reach and the arrows can still reach the others.
+{
+  const { ctx, pg } = await newPage({ synthetic: true, width: 1024, height: 768, size: '150' });
+  await pg.route('**/api/slot?*', r => r.fulfill({ json: STATE.slots[0] }));
+  await open(pg);
+  await pg.locator('[data-act="slot"][data-file="sdimg_SAVEDATASARC0001"]').press('Enter');
+  await pg.locator('[data-tab="money"]').first().press('Enter');
+  const nav = pg.locator('[data-edit-nav]'), toggle = nav.locator('[data-act="section-list"]');
+  const tabs = nav.getByRole('tab');
+  const result = out.sections = { compact: await tabs.count(), total: await nav.locator('[role="tab"]').count() };
+  if (await toggle.isVisible()) {
+    const reachable = el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    };
+    result.reachable = await toggle.evaluate(reachable);
+    await toggle.press('Enter');
+    result.open = await tabs.count();
+    await toggle.press('Space');
+    result.closed = await tabs.count();
+    await nav.locator('#tab-money').press('ArrowRight');
+    result.arrows = await toggle.getAttribute('aria-expanded');
+    result.focus = await pg.evaluate(() => document.activeElement.id);
+    await pg.keyboard.press('Enter');
+    result.selected = await nav.locator('[aria-selected="true"]').getAttribute('data-tab');
+    result.picked = await tabs.count();
+    // In a short window the last tab is below the fold. Picking it should bring it back into view.
+    await pg.setViewportSize({ width: 640, height: 480 });
+    await pg.keyboard.press('End');
+    await pg.keyboard.press('Enter');
+    result.returned = await nav.locator('#tab-fix').evaluate(reachable);
+    await toggle.focus();
+    await pg.setViewportSize({ width: 1440, height: 900 });
+    await settle(pg);
+    result.wideFocus = await pg.evaluate(() => document.activeElement.id);
+    result.wide = await tabs.count();
+    result.button = await toggle.isVisible();
+    await nav.locator('#tab-money').press('Enter');
+    // Narrow alone must not hide sections on a phone. A very short window can still fold them.
+    await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.evaluate(() => SGAppearance.chooseSize('100'));
+    await settle(pg);
+    result.phone = await tabs.count();
+    result.phoneButton = await toggle.isVisible();
+    await nav.locator('#tab-money').press('End');
+    await pg.setViewportSize({ width: 844, height: 390 });
+    await settle(pg);
+    result.rotated = await nav.locator('#tab-fix').evaluate(el => el === document.activeElement && el.offsetWidth > 0);
+    await pg.keyboard.press('Home');
+    await pg.keyboard.press('Enter');
+    await settle(pg);
+    result.short = await tabs.count();
+    // Keep an unsaved edit anchored to the viewport while scrolling in compact mode.
+    await pg.locator('input[data-edit="money"]').first().fill('90000');
+    await pg.evaluate(() => window.scrollTo(0, 200));
+    await settle(pg);
+    result.fixed = await pg.locator('#pending').evaluate(el =>
+      window.scrollY > 0 && Math.abs(el.getBoundingClientRect().bottom - innerHeight) < 1);
+    result.container = await pg.evaluate(() => getComputedStyle(document.body).containerType);
+  }
+  await ctx.close();
+}
+
 // Fold the pending edits on a short screen without losing the edit or hiding an open review.
 {
   const { ctx, pg } = await newPage({ synthetic: true, width: 320, height: 560 });
@@ -633,6 +696,28 @@ for (const [width, size] of [[320, '100'], [390, '150'], [1280, '100']]) {
     result.review = await bar.locator('.review').isVisible();
     result.canFoldReview = await toggle.count();
   }
+  await ctx.close();
+}
+
+// Keyboard focus in Money can land behind both sticky headers at large text sizes.
+{
+  const { ctx, pg } = await newPage({ synthetic: true, width: 1280, height: 720, size: '200' });
+  await open(pg);
+  await pg.locator('[data-act="slot"][data-file="sdimg_SAVEDATASARC0001"]').press('Enter');
+  await pg.locator('[data-tab="money"]').first().press('Enter');
+  const amount = pg.locator('.mg3-main input[data-edit="money"]');
+  const visible = () => amount.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return document.activeElement === el && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el;
+  });
+  await pg.keyboard.press('Tab');
+  await pg.keyboard.press('Tab');
+  await settle(pg);
+  out.moneyFocus = { forward: await visible() };
+  await pg.keyboard.press('Tab');
+  await pg.keyboard.press('Shift+Tab');
+  await settle(pg);
+  out.moneyFocus.back = await visible();
   await ctx.close();
 }
 

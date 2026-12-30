@@ -32,6 +32,7 @@ import test_charlooks_157 as CL
 import test_mandysave_157 as MS
 import test_outfits as T
 import test_remove_clothing as RC
+from undrawn import undrawn
 
 MANDY = {'experimental': True, 'lucia': {'preset': 'mandy', 'parts': ['face', 'hair', 'body', 'outfit']}}
 FACE = ('da41b1ae', '9342c964')                  # Mandy's head and eyes: in the worn record, with her clothes
@@ -47,8 +48,9 @@ def written(b, edits):
 
 def look_records(b):
     """Both characters' entries in PlayerAppearance less the saved-outfit slots: the worn record 9d26590d, every other
-    record (the look records with a head among them), the render cache and the two outfit pointers."""
-    doc = json.loads(fl.Save(b).text(L.LOOKS))
+    record (the look records with a head among them), the render cache and the two outfit pointers. The entries for the
+    clothes in saved outfits (1.70.0, outfitdrawing.py) are left out: they follow the outfits, not the look."""
+    doc = json.loads(fl.Save(undrawn(b)).text(L.LOOKS))
     out = {}
     for e in doc[fl.CODE][fl.key(L.LOOKS)][L.K_OUTFITS]:
         out[e['$key']] = dict(e, **{L.K_SAVED: [r for r in e[L.K_SAVED] if int(r['$key'], 16) not in L.OUTFIT_SLOTS]})
@@ -102,7 +104,7 @@ class Batch:
 
     def check(self, b):
         a, alog = written(b, {'charLooks': MANDY})
-        self.assertEqual(a, L.apply(b, MANDY)[0])                      # A is the look's own write, nothing else
+        self.assertEqual(undrawn(a), undrawn(L.apply(b, MANDY)[0]))    # A is the look's own write, nothing else
         for f in FACE:
             self.assertIn(f, worn(a))
         want = look_records(a)

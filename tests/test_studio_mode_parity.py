@@ -96,4 +96,3 @@ const mods={test:{[slot]:'00000002',rims:'00000009'}},gaDraft=()=>({mods});
 stDropDecalDraft(s,{kind:'car',v:{key:'test'}},false);
 assert.deepEqual(mods.test,{rims:'00000009'});
 """, text=True, check=True)
-

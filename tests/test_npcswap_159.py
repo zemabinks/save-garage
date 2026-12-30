@@ -42,6 +42,7 @@ def block(start, end):
 
 NS = block('  // ---- NPC swap (1.59.0', '  // ---- salon safety')
 NS_CODE = re.sub(r'^\s*//.*$', '', NS, flags=re.M)              # the code, without its comments
+NO_BODY = 'brinley'                                   # one of the few crowd looks the data has no body for (1.70.0)
 
 
 class Engine(unittest.TestCase):
@@ -113,7 +114,9 @@ const ctx = {
   document: {addEventListener() {}, activeElement: null, body: {}}, main: {querySelector: () => null}, mmJoaat: t => t,
   JSON, Object, Array, Number, String, console, Promise, Set, Map, Math, Date, CSS_: null,
 };
-vm.runInNewContext(src + '\nthis.api = {panelNpcSwap, onNpcSwap, onCharLooks, nsShown, nsCount, nsOpen, clReview, clSent, clEdit, MC, NS_FILTERS};', ctx);
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[1].replace(/app\.js$/, 'npcplaces.js'), 'utf8'), ctx);   // 1.70.0: where the people are from
+vm.runInContext(src + '\nthis.api = {panelNpcSwap, onNpcSwap, onCharLooks, nsShown, nsCount, nsOpen, clReview, clSent, clEdit, MC, NS_FILTERS};', ctx);
 const A = ctx.api, out = {};
 const ids = h => [...h.matchAll(/<li class="ns-card ([^"]*)" data-nsid="([^"]+)">([\s\S]*?)<\/li>/g)].map(m => ({id: m[2], cls: m[1], body: m[3]}));
 const chips = h => Object.fromEntries([...h.matchAll(/data-act="ns-f" data-f="([a-z]+)"[^>]*><span>([^<]+)<\/span><span class="n" data-no-i18n>([\d,]+)</g)].map(m => [m[1], [m[2], +m[3].replace(/,/g, '')]]));
@@ -127,6 +130,21 @@ const chips = h => Object.fromEntries([...h.matchAll(/data-act="ns-f" data-f="([
   out.chips = chips(out.on);
   out.cards = {};
   for (const [f] of A.NS_FILTERS) { ctx.S.wd.nsF = f; ctx.S.wd.nsLimit = 5000; out.cards[f] = ids(A.panelNpcSwap({file: 'f', applied: null})).map(c => [c.id, c.cls, /Proven on PS5\/Xbox/.test(c.body), /Confirmed by players/.test(c.body), /<risk:caution>/.test(c.body), /disabled/.test(c.body)]); }
+  // 1.70.0 (npcplaces): a place, with any of the filters above, and a place's word in the search
+  out.places = {};
+  ctx.S.wd.nsF = 'all'; ctx.S.wd.nsP = 'strip';
+  out.places.strip = A.panelNpcSwap({file: 'f', applied: null});
+  ctx.S.wd.nsF = 'body'; out.places.stripBody = ids(A.panelNpcSwap({file: 'f', applied: null})).map(c => c.id);
+  ctx.S.wd.nsF = 'all'; ctx.S.wd.nsP = 'all'; ctx.S.wd.nsQ = 'stripper';
+  out.places.search = ids(A.panelNpcSwap({file: 'f', applied: null})).map(c => c.id);
+  await A.onNpcSwap('ns-p', {dataset: {who: 'lucia', p: 'police'}}); out.places.act = [ctx.S.wd.nsP, ctx.S.wd.nsLimit];
+  await A.onNpcSwap('ns-p', {dataset: {who: 'lucia', p: 'nowhere'}}); out.places.bad = ctx.S.wd.nsP;
+  // 1.70.0: a character's code pasted into the search is offered to Add a character's box
+  ctx.S.wd.nsQ = 'npc.1=s_f_y_aa_dancernine1nine_00|look:16,=2C95832E:83A664E7,=9A20772D:96EDAE5C';
+  out.code = {page: A.panelNpcSwap({file: 'f', applied: null})};
+  await A.onNpcSwap('ns-code', {dataset: {who: 'lucia'}});
+  Object.assign(out.code, {q: ctx.S.wd.nsQ, text: ctx.S.wd.addc?.text, open: ctx.S.keep.nsAddcFold, after: A.panelNpcSwap({file: 'f', applied: null})});
+  ctx.S.wd.addc = {}; ctx.S.keep.nsAddcFold = false;
   ctx.S.wd.nsF = 'all'; ctx.S.wd.nsQ = 'andrea'; ctx.S.wd.nsLimit = 0;
   out.search = ids(A.panelNpcSwap({file: 'f', applied: null})).map(c => c.id);
   ctx.S.wd.nsQ = ''; ctx.S.wd.nsLimit = 0;
@@ -143,7 +161,7 @@ const chips = h => Object.fromEntries([...h.matchAll(/data-act="ns-f" data-f="([
   await A.onNpcSwap('ns-unpick', {dataset: {who: 'lucia', id: 'andrea'}});
   out.unpicked = JSON.stringify(ctx.D.charLooks || null);
   // 1.69.0: the body box of a face and hair look, and of a whole look players shared
-  for (const id of ['s_f_y_aa_dancernine1ninecuban_00', 'cm_dancer_ninenine_cuban_00']) {
+  for (const id of ['brinley', 'cm_dancer_ninenine_cuban_00']) {
     await A.onNpcSwap('ns-use', {dataset: {who: 'lucia', id}});
     (out.body ||= {})[id] = {html: A.panelNpcSwap({file: 'f', applied: null}), parts: ctx.D.charLooks.lucia.parts};
     await A.onNpcSwap('ns-unpick', {dataset: {who: 'lucia', id}});
@@ -217,7 +235,7 @@ class Page(unittest.TestCase):
         """1.69.0 (kh3ros., Discord: "the body doesnt change it stay lucia's one", with Body and skin shown ticked): a
         part the picked look hasn't got is off and not ticked, and the page says that Lucia's body stays."""
         box = re.compile(r'<label class="check"><input type="checkbox" data-cl-part="body"([^>]*)>.*?</label>')
-        face, whole = self.r['body']['s_f_y_aa_dancernine1ninecuban_00'], self.r['body']['cm_dancer_ninenine_cuban_00']
+        face, whole = self.r['body'][NO_BODY], self.r['body']['cm_dancer_ninenine_cuban_00']
         m = box.search(face['html'])
         self.assertNotIn('checked', m[1])
         self.assertIn('disabled', m[1])
@@ -231,18 +249,48 @@ class Page(unittest.TestCase):
         self.assertEqual(whole['parts'], ['face', 'hair', 'body'])
         got = {c[0] for c in self.r['cards']['body']}
         self.assertIn('cm_dancer_ninenine_cuban_00', got)
-        self.assertNotIn('s_f_y_aa_dancernine1ninecuban_00', got)
+        self.assertNotIn(NO_BODY, got)
+
+    def test_a_code_in_the_search_goes_to_add_a_character(self):
+        """1.70.0 (myonlyvicee: "in savegarage where do i enter this custom hash?"): players share a character as one
+        npc.1=... line; pasted into the search it found nothing and nothing said where it goes."""
+        c = self.r['code']
+        self.assertIn('data-act="ns-code"', c['page'])
+        self.assertIn('Got a code like npc.1=... from another player? Open this and paste it here.', self.r['on'])   # the closed row says so
+        self.assertNotIn('No character matches that search.', c['page'])
+        self.assertNotIn('data-act="ns-code"', self.r['on'])          # only for a code, never for a name
+        self.assertEqual((c['q'], c['open']), ('', True))
+        self.assertTrue(c['text'].startswith('npc.1=s_f_y_aa_dancernine1nine_00|look:16,'))
+        self.assertIn('npc.1=s_f_y_aa_dancernine1nine_00|look:16,', c['after'])     # in the box, ready to add
 
     def test_filters_and_counts(self):
         lucia = [p for p in self.read['presets']['lucia'] if p['id'] != 'own']
         c = self.r['chips']
-        self.assertEqual(list(c), ['all', 'proven', 'players', 'body', 'story', 'people'])
-        self.assertEqual([v[0] for v in c.values()], ['All', 'Proven on console', 'Confirmed by players', 'With a body', 'Story characters', 'Other people'])
+        self.assertEqual(list(c), ['all', 'proven', 'players', 'body', 'old'])
+        self.assertEqual([v[0] for v in c.values()], ['All', 'Proven on console', 'Confirmed by players', 'With a body', 'Older people'])
         self.assertEqual(c['all'][1], len(lucia))
         self.assertEqual(c['proven'][1], 4)
         self.assertEqual(c['players'][1], 2)
-        self.assertEqual(c['people'][1], sum(1 for p in lucia if p.get('kind') == 'people' or p.get('fullBody')))
-        self.assertEqual(c['story'][1] + c['people'][1], c['all'][1])
+        rows = re.findall(r'data-act="ns-p" data-p="([a-z]+)"[^>]*><span>([^<]+)</span><span class="n" data-no-i18n>([\d,]+)<', self.r['on'])
+        n = {k: int(v.replace(',', '')) for k, _, v in rows}         # 1.70.0: where they are from, every look in one place
+        self.assertEqual(rows[0][1], 'Everywhere')
+        self.assertEqual(n.pop('all'), len(lucia))
+        self.assertEqual(sum(n.values()), len(lucia))
+        self.assertGreater(n['strip'], 60)
+        self.assertNotIn('people', n)
+
+    def test_places(self):
+        p = self.r['places']
+        self.assertIn('<h4 class="ns-group-h">Strip clubs</h4>', p['strip'])
+        self.assertNotIn('<h4 class="ns-group-h">Story characters</h4>', p['strip'])
+        self.assertIn('data-p="strip" data-who="lucia" aria-pressed="true"', p['strip'])
+        self.assertIn('s_f_y_aa_dancernine1nine_00', p['search'])
+        self.assertIn('cm_k15', p['stripBody'])                      # Plum, with a body of her own
+        self.assertIn('s_f_y_aa_dancernine1nine_00', p['stripBody'])      # 1.70.0 (npcbody): she has hers now
+        self.assertEqual(p['act'], ['police', 48])
+        self.assertEqual(p['bad'], 'all')
+
+    def test_jason_filters(self):
         self.assertEqual(self.r['jasonChips']['players'][1], 1)
         self.assertEqual(self.r['jasonChips']['proven'][1], 0)
 
@@ -261,9 +309,6 @@ class Page(unittest.TestCase):
         order = [x[0] for x in cards['all']]
         self.assertEqual(set(order[:4]), PROVEN)                  # the groups: proven, then players', then the rest
         self.assertEqual(set(order[4:6]), {'andrea', 'alicia'})
-        people = {p['id'] for p in self.read['presets']['lucia'] if p.get('kind') == 'people' or p.get('fullBody')}
-        self.assertEqual({x[0] for x in cards['people']}, people)
-        self.assertTrue(people and not people & {x[0] for x in cards['story']})
 
     def test_groups_search_and_page(self):
         p = self.r['page']

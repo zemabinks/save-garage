@@ -175,6 +175,9 @@ eval(take('  const gaDraft =', '  // a plate as read()') + take('  const gaPlate
   const nb = gaCallNotes(X, {...buz, slotModel: 'c1e908d2'}), nl = gaCallNotes(X, lazer);
   assert.ok(nb.includes('id="ga-armed-note-7"') && nb.includes(esc(GA_ARMED_NOTE)) && nb.includes(esc(GA_WHEEL_NOTE)));
   assert.ok(!nl.includes(esc(GA_ARMED_NOTE)) && nl.includes(esc(GA_WHEEL_NOTE)) && nl.includes(esc(GA_CALL_NOTE)));
+  // 1.70.0: how to fill the tank, on an aircraft only
+  const air = {...X, byId: new Map([...X.byId, ['b39b0ae6', {...X.byId.get('b39b0ae6'), class: 'Aircraft'}], ['2ea68690', {class: 'Military'}]])};
+  assert.ok(gaCallNotes(air, lazer).includes(esc(GA_CALL_FUEL)) && !gaCallNotes(air, {uid: 9, model: '2ea68690', slotModel: 'c1e908d2'}).includes(esc(GA_CALL_FUEL)));
   assert.ok(/Not tested on a PS5 yet/.test(GA_ARMED_NOTE) && /hold the weapon wheel button/.test(GA_WHEEL_NOTE));
   // the card of a call to add says what it comes under, and that it comes armed
   const card = gaPickCallFlags(X, {...buz, slotModel: 'c1e908d2', armed: true});
@@ -211,7 +214,7 @@ class Page(unittest.TestCase):
             self.assertIn(s, app)
             self.assertNotIn('—', s)
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for f in files:
             d = json.loads(f.read_text(encoding='utf-8'))
             for s in self.EN:

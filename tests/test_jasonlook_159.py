@@ -21,6 +21,7 @@ import os
 import pickle
 import re
 import unittest
+from unittest import mock
 import zipfile
 
 import synth  # noqa: F401  (puts engine on sys.path)
@@ -35,6 +36,7 @@ import money
 import player as P
 import test_beardfix_158 as BF
 import test_mandysave_157 as MS
+from undrawn import undrawn
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
@@ -66,7 +68,7 @@ NOW_WARN = 'Written without the game’s drawing data'
 CONFIRMED = {
     ('mandy', None): 'd322b0999ed014bd', ('mandy', 'face'): '0f01492ec04a7007', ('mandy', 'hair'): '89f8a360df0e8842',
     ('mandy', 'body'): '9ac7d20d504baf84', ('mandy', 'outfit'): 'b0b1fdf5a9758f6d',
-    ('vicki', None): 'cde9fe7eae602029', ('vicki', 'face'): 'f219398d2e2bb697', ('vicki', 'hair'): '76ee31c3d193036b',
+    ('vicki', None): 'd0a7ce4502f3230d', ('vicki', 'face'): 'f219398d2e2bb697', ('vicki', 'hair'): '48f1bb11d9e3058e',
     ('vicki', 'body'): '9c37e0114c1a5b1f', ('vicki', 'outfit'): '07be4935edeb7de8',   # 1.63.0 vicki1to1 + 1.63.1 vickibody: body + whole
     ('tal_sr', None): '9a4c9eb2bbabf3b6', ('tal_sr', 'face'): '0c8c1e05259d5752', ('tal_sr', 'hair'): 'c5e2f2279c2c8c99',
     ('tal_sr', 'body'): '7651e12722f1d3b3', ('tal_sr', 'outfit'): '3530c040212e9442',
@@ -108,7 +110,11 @@ class OwnSkin(unittest.TestCase):
             out, _ = go(b, 'jason', preset=pid)
             for slot in (BF.LOOK, BF.LOOK2):
                 recs = MS.kits(out, slot, 'jason')
-                for k in skin + colours + BF.BEARD[1:]:                # the beard colour's item kit and its four shades
+                # 1.70.0 (npchair): one colour for the hair on his head, the look's where it has one
+                other = any(L.head_colour(k) for k, _ in p['hair'])
+                self.assertEqual(len([k for k in recs if L.head_colour(k)]), 1, pid)
+                mine = [k for k in colours if not (other and L.head_colour(k))]
+                for k in skin + mine + BF.BEARD[1:]:                   # the beard colour's item kit and its four shades
                     self.assertEqual(recs.count(k), 1, (pid, k))
                 for k in ('a2793f3a', '1f9f4954', 'cce8414e'):         # his barber beard, his stubble, his hairstyle
                     self.assertNotIn(k, recs, (pid, k))
@@ -148,13 +154,17 @@ class OwnSkin(unittest.TestCase):
         tint 0 again, byte-identical to SARC0007. whole a943e3983d836ea4 -> dcabbac77d96fad5, hair
         37fedc72198f2586 -> 76ee31c3d193036b; face, body and outfit stand.
         1.69.0 (charlooks.CW_ORDER) moved the Vicki whole-look and face hashes: the same cache entries, those past entry
-        22 now in SARC0007's order (her skin before her tattoos). hair, body and outfit stand."""
+        22 now in SARC0007's order (her skin before her tattoos). hair, body and outfit stand.
+        1.70.0 (GitHub #488) moved the Vicki whole-look and hair hashes: Lucia's own strand colour 776b20b8 goes, beside
+        Vicki's 103632d5. Where the entries stand (charlooks._fit) is checked in tests/test_vicki23_170.py.
+        1.70.0 (npchair) moved the same two again: her own hair colour 2ad6cf0d (tests/test_npchair_170.py)."""
         b = MS.save()
         own = L.read(b)['characters']['lucia']['own']
         for (pid, part), want in sorted(CONFIRMED.items(), key=str):
             c = {'preset': pid, **({'parts': [part]} if part else {})}
+            with mock.patch.object(L, '_fit', lambda got, *a: got):      # 1.70.0 changes where entries stand, nothing else
+                self.assertEqual(hashlib.sha256(go(b, 'lucia', **c)[0]).hexdigest()[:16], want, (pid, part))
             out, _ = go(b, 'lucia', **c)
-            self.assertEqual(hashlib.sha256(out).hexdigest()[:16], want, (pid, part))
             back, _ = go(out, 'lucia', restore=own)
             self.assertEqual(back, b, (pid, part))
 
@@ -181,7 +191,7 @@ class Brows(unittest.TestCase):
             self.assertEqual(sorted(k for k in worn if L.ROLES.get(k) == 'brows'), sorted(brows), pid)
             for k in brows:
                 self.assertIn(k, L.ALL_CACHE, (pid, k))
-            roles = [L.ROLES[k] for k in worn]
+            roles = [L.ROLES[k] for k in worn if not L.head_colour(k)]      # 1.70.0: a hair colour right behind the hair
             self.assertEqual(roles, sorted(roles, key=L.JASON_WORN_ROLES.index), pid)
             n += bool(brows)
         self.assertGreater(n, 700)
@@ -423,7 +433,7 @@ class MixedEdit(unittest.TestCase):
         tat = next(x['id'] for x in tattoos.read(b)['offer'] if x['who'] == 'lucia' and not x['retired'])
 
         def state(x):
-            st = L.worn_state(fl.Save(x).text(P.LOOKS), 'lucia')
+            st = L.worn_state(fl.Save(undrawn(x)).text(P.LOOKS), 'lucia')    # less the saved outfits' entries (1.70.0)
             return st['kits'][1], st['cache'][1], {k: v[1] for k, v in st['ptr'].items()}
         alone = state(savedit.apply(b, {'charLooks': look})[0])
         self.assertTrue({'da41b1ae', '9342c964'} <= {k for k, _ in alone[0]})                 # Mandy's head and eyes

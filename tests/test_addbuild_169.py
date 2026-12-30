@@ -51,10 +51,10 @@ const mmHqSpec = () => ({merged: []}), mmFindNone = null, stLightOpts = () => []
 const E = S.ga.ge;
 eval(part('  const GA_BUILD = {', '  // PARTS FROM OTHER CARS (1.55.0') + fn('geModsOk') + line('gaAutoRecord').replace(/$/, '') + js.slice(js.indexOf('\n', js.indexOf('\n  const gaAutoRecord = ') + 1), js.indexOf("  // a model's picture, by its model name"))
   + fn('mmActiveEdits') + fn('mmFlat') + line('mmFlatAdd') + line('geSwapWrites') + fn('geSwaps') + line('stAddWrites') + line('pmWrites') + fn('pmStore') + fn('pmDropEmpty') + fn('mmHqWords') + fn('stChModel') + fn('stChPutHq') + fn('stFreshHq')
-  + line('ST_SLOT_LIGHT') + line('stLightSlotKind') + fn('stLamp') + fn('stShopExtras') + fn('stAeroState')
+  + line('GE_FINISH_LAY') + line('ST_SLOT_LIGHT') + line('stLightSlotKind') + fn('stLamp') + fn('stShopExtras') + fn('stAeroState')
   + part('  const stLightSaved = ', '  // what is on now: a pick') + fn('stLightPick')
   + '\n  function geSelect(el) { const d = el.dataset, s = {file: "f"};\n' + part('      const car = geCar(), slot = d.geSlot,', '    E.want = true;').replace(/\n    }\n$/, '\n') + '\n  }\n'
-  + "\n  function addCar() { const s = {file: 'f'}, stSay = t => { ST.toast = t; };\n" + part("      const car = geCar();\n      if (!car || car.kind !== 'model') return;\n      const g = gaDraft(s.file), had", "    if (a === 'st-fav')").replace(/\n    }\n$/, '\n') + '\n  }\n' + `
+  + "\n  function addCar() { const s = {file: 'f'}, stSay = t => { ST.toast = t; };\n" + part("      const car = geCar();\n      if (!car || (car.kind !== 'model' && !(car.kind === 'car' && !pmWrites(s.file, car)))) return;", "    if (a === 'st-fav')").replace(/\n    }\n$/, '\n') + '\n  }\n' + `
 (async () => {
   const s = {file: 'f'}, out = {}, car0 = geCar();
   stBuildOf(car0); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();

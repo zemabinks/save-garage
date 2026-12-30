@@ -59,6 +59,7 @@ const stops = (file, car) => gaDriveStops(file, car).map(x => [x.rear, x.set, x.
 let html = gaDriveCtl('f', v);
 out.stops = stops('f', v);
 out.plain = [slider(html), dots(html), html.includes('[experimental]'), html.includes('ga-drive-reset'), html.includes('ga-part-pill'), html.includes('Turn on Experimental')];
+out.feel = [html.includes('ga-drive-feel')];
 out.why = html.includes('Why is there nothing between 0% and 50%?');
 out.none = G.vehicles.filter(x => x.key === T3).map(x => gaDriveCtl('f', x));
 // 2. Experimental off: every stop shows, but the knob is held
@@ -93,6 +94,7 @@ out.count = [gaCount(g), gaCount({}), gaNeedsExp('f')];
 gaTidy('f');
 out.kept = {...g.drives};
 html = gaDriveCtl('f', v);
+out.feel.push(html.includes('ga-drive-feel') && html.includes('It will drive like the car this setup comes from.'));
 out.picked = [slider(html).at, html.includes('ga-drive-reset'), [...html.matchAll(/ga-part-pill"><span>(.*?)<\/span><\/span><\/span>/g)].map(m => m[1].replace(/<[^>]*>/g, ''))];
 out.stats = [gaDriveStats('f', v), gaDriveStats('f', G.vehicles.find(x => x.key === B)) ?? null];
 out.bars = [vsBars(SUGOI, null).find(b => b.k === 'accel').now, vsBars(SUGOI, null, gaDriveStats('f', v)).find(b => b.k === 'accel').now];
@@ -216,7 +218,8 @@ class ThePage(unittest.TestCase):
         self.assertEqual(self.out['sent'], {'drives': [{'key': '11112222', 'set': RALLY}], 'experimental': True})
         self.assertEqual(self.out['count'], [1, 0, True])
         self.assertEqual(self.out['kept'], {'11112222': RALLY})
-        self.assertEqual(self.out['picked'], [1, True, ['Weight 1,000 kg (1,300)', 'Engine 268 Nm', 'Top speed 233 km/h', 'Front brakes 62.6% (61.5)']])
+        self.assertEqual(self.out['picked'], [1, True, ['Weight 1,000 kg (1,300)', 'Engine 268 Nm', 'Top speed 233 km/h', 'Front brakes 62.6% (61.5)', 'Tyre grip 1.77 (1.82)']])
+        self.assertEqual(self.out['feel'], [False, True])      # another car's setup says how it will drive; its own doesn't
         self.assertEqual({k: self.out['stats'][0][k] for k in ('mass', 'torque', 'drive')}, {'mass': 1000, 'torque': 268, 'drive': 0.5})
         self.assertIsNone(self.out['stats'][1])                                              # a car on its own set: the model's
         self.assertGreater(self.out['bars'][1], self.out['bars'][0])                         # lighter: quicker

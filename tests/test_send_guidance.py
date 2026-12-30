@@ -44,6 +44,13 @@ class SendGuidance(unittest.TestCase):
         self.assertIn('${NO_POWER}', musts)
         self.assertIn('${NO_POWER_WHY}', musts)
 
+    def test_a_test_send_uses_up_the_limit_too(self):
+        """1.70.0 (gazasaint, Discord, 27 Dec 2026): not said to an account with Priority."""
+        text = 'Make all your edits first, then send once: a test send uses up GarlicSaves\u2019 limit just like a real one.'
+        self.assertIn("${gsPrio() ? '' : '<p class=\"note send-once\">" + text, body('const sendMusts'))
+        for path in (ROOT / 'ui/i18n').glob('*.json'):
+            self.assertTrue(json.loads(path.read_text('utf-8')).get(text), path.stem)
+
     def test_said_once_on_the_screen(self):
         # merged with fixc's job-box hints: the musts box goes while an upload runs or the PS5 stopped before any file,
         # where the job box has the power-button callout and the delete steps; the steps list doesn't repeat it
@@ -67,7 +74,7 @@ class SendGuidance(unittest.TestCase):
         self.assertIn('saved(x.editedAt || x.savedAt)', guide)     # its save time, as Load Game lists it: dated now (1.52.0)
 
     def test_every_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         units = MUSTS + LOAD + ['Your GTA VI saves are still on the PS5.', 'Delete them on the PS5 first, then send again.',
                                 'Load it with Continue before you load anything else.',
                                 'If you load another save first, the game autosaves over it and your edits are gone.']
@@ -115,7 +122,7 @@ class AutosaveEdits(unittest.TestCase):
         self.assertNotIn('Not tested on a PS5 yet.', block)
 
     def test_translated(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for d in LANGS:
             for text in self.NEW:
                 self.assertTrue(d.get(text), text)
