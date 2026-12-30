@@ -7890,18 +7890,36 @@
         }
         const G = Array.isArray(j.garments) ? j.garments : [];
         for (const [k, list] of Object.entries(j.garments_by_item || {})) {
-          const [w, id] = k.split(':');
-          if (!out.items[w] || !hex(id, 8) || !Array.isArray(list)) continue;
-          // a hair kit the export has twice (a short stub and the whole style): the biggest file
-          const e = list.map(i => G[i]).filter(g => g && g.character === w && g.item_id === id && tiers(g))
-            .sort((a, b) => (a.slot === 'hair' && b.slot === 'hair' ? (Number(b.bytes) || 0) - (Number(a.bytes) || 0) : 0))[0];
-          if (!e) continue;
+          const [w, id, extra] = k.split(':');
+          if (extra !== undefined || (w !== 'lucia' && w !== 'jason') || !hex(id, 8) || !Array.isArray(list)) continue;
+          // Keep the first usable slot. A hair kit can have a short stub and a whole style, so prefer the biggest file.
+          const matches = list.filter(Number.isInteger).map(i => G[i]).filter(g => g && g.character === w && g.item_id === id && tiers(g));
+          if (!matches.length) continue;
+          const candidates = matches.filter(g => g.slot === matches[0].slot)
+            .sort((a, b) => (a.slot === 'hair' && b.slot === 'hair' ? (Number(b.bytes) || 0) - (Number(a.bytes) || 0) : 0));
+          const e = candidates[0];
           out.items[w][id] = {src: tiers(e), slot: typeof e.slot === 'string' ? e.slot.slice(0, 40) : '', layer: hex(e.layer, 8) ? e.layer : '',
             hides: hides(e.hides), rgb: rgb(e.preset_rgb), tint: e.colours_baked === false ? rgb(e.preset_rgb) : null, hair: e.strand_hair === true,
             drawable: hex(e.drawable_hash, 8) ? e.drawable_hash : id, body: e.kind === 'body',
             tag: typeof e.colour_tag === 'string' ? e.colour_tag.slice(0, 24) : '', similar: e.stand_in === true,   // a similar model of the same type (its own isn't in the game files)
             n: typeof e.hash_db?.name === 'string' && /^[a-z0-9_]{1,80}$/.test(e.hash_db.name) ? e.hash_db.name : ''};
-          out.garments[id] ||= {src: out.items[w][id].src.web, slot: out.items[w][id].slot, tint: out.items[w][id].tint};
+          // Optional wear_state identifies an export, never permission to equip it. Keep the legacy default
+          // for unlabelled libraries. Two candidates for the same style cannot establish an exact match.
+          const item = out.items[w][id];
+          const seen = new Set();
+          for (const g of candidates) {
+            const state = g.wear_state;
+            if (!hex(state, 8) || g.kind !== e.kind) continue;
+            const variants = item.variants ||= {};
+            if (g.stand_in === true) continue;
+            if (seen.has(state)) { delete variants[state]; continue; }
+            seen.add(state);
+            const tint = g.colours_baked === false ? rgb(g.preset_rgb) : null;
+            variants[state] = {...tiers(g), tint: Array.isArray(tint) ? '#' + tint.map(n => n.toString(16).padStart(2, '0')).join('') : tint?.toLowerCase() || null,
+              layer: hex(g.layer, 8) ? g.layer : '', hides: hides(g.hides), hair: g.strand_hair === true,
+              drawable: hex(g.drawable_hash, 8) ? g.drawable_hash : ''};
+          }
+          out.garments[id] ||= {src: item.src.web, slot: item.slot, tint: item.tint};
         }
         // the game's whole story looks (hd only): per character, by the game's outfit id
         out.looks = {lucia: {}, jason: {}};
@@ -14895,7 +14913,13 @@
     const kinds = slots.map(x => AH_SLOTS.find(([k]) => k === x)?.[1]).filter(Boolean), more = slots.length - kinds.length;
     return [...new Set(kinds)].map(k => esc(T(k))).join(', ') + (more ? (kinds.length ? ', ' : '') + esc(T(more === 1 ? (kinds.length ? '1 more piece' : '1 piece') : `${nf.format(more)} ${kinds.length ? 'more ' : ''}pieces`)) : '');
   }
-  const nsWearOn = (o, pick) => { const has = new Set((pick?.custom || []).filter(e => e.part === 'piece').map(e => e.hash)); return o.custom.every(e => has.has(e.hash)); };
+  // An omitted state is the base style in the outfit list and in the custom picks (ahList).
+  const nsWearKey = e => `${e.hash}.${e.state || AH_BASE}`;
+  function nsWearOn(o, pick) {
+    if (!pick?.custom?.length) return false;
+    const has = new Set(pick.custom.filter(e => e.part === 'piece').map(nsWearKey));
+    return o.custom.every(e => has.has(nsWearKey(e)));
+  }
   function nsWearRow(o, who, pick, on) {
     const worn = nsWearOn(o, pick), title = o.title;
     const what = ahKinds(o.custom.map(e => e.slot));
@@ -14907,12 +14931,15 @@
   }
   // the outfits to show: the picked look's, the look in the save, then the search's hits, or without one the mission outfits
   function nsWearList(list, pick, nowId, q) {
-    const words = q.toLowerCase().trim().split(/\s+/).filter(Boolean), all = list.flatMap(nsWears);
+    const words = clFold(q).split(/\s+/).filter(Boolean), all = list.flatMap(nsWears);
     const first = all.filter(o => o.p.id === pick?.preset || nsWearOn(o, pick)), now = all.filter(o => o.p.id === nowId);
-    const hit = words.length ? all.filter(o => { const t = `${o.p.name} ${clAka(o.p)} ${o.title} ${T(o.title)}`.toLowerCase(); return words.every(w => t.includes(w)); }) : [...first, ...now, ...all.filter(o => o.name)];
+    const hit = words.length ? all.filter(o => {
+      const t = clFold(`${o.p.name} ${clAka(o.p)} ${o.p.model || ''} ${o.title} ${T(o.title)}`);
+      return words.every(w => t.includes(w) || clModelHit(o.p.model, w));
+    }) : [...first, ...now, ...all.filter(o => o.name)];
     if (words.length) hit.sort((a, b) => a.missing.length - b.missing.length);   // whole outfits first, in the looks' order
     const same = new Set();                        // looks numbered #2, #3 often wear the very same clothes: one row
-    return [...new Map(hit.map(o => [o.key, o])).values()].filter(o => { const k = o.custom.map(e => `${e.hash}.${e.state || ''}`).join(' '); return !same.has(k) && same.add(k); });
+    return [...new Map(hit.map(o => [o.key, o])).values()].filter(o => { const k = o.custom.map(nsWearKey).join(' '); return !same.has(k) && same.add(k); });
   }
   // whether the own clothes come off: the pick's own answer once it has clothes, else the last one ticked (on at first)
   const nsBareOn = pick => (pick?.custom || []).some(e => e.part === 'piece') ? !!pick.bare : S.wd.nsBare !== false;

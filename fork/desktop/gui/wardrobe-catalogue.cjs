@@ -354,6 +354,62 @@ const base = 'http://127.0.0.1:8123';
     }
     assert.equal(await moreLooks.count(),0);
     await page.evaluate(()=>window.disposeLooks());
+    // At tablet width the closed catalogue sits beside the stage. It must not extend the page, including in RTL.
+    await page.setViewportSize({width:960,height:820});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.addStyleTag({url:base+'/wardrobe/shell.css'});
+    await page.addStyleTag({url:base+'/wardrobe/viewer.css'});
+    await page.evaluate(()=>{
+      const root=document.documentElement;
+      delete root.dataset.design;
+      delete root.dataset.zOutfit;
+      root.style.removeProperty('font-size');
+      document.body.innerHTML='<div class="wdx"><div class="wdx-shell" data-wdx-layout="tablet">'+
+        '<div class="wdx-stage"><div class="wdx-view"><p class="wdx-partial" role="status">'+
+        '<span>No 3D preview for this style. Showing the previous style.</span> <span>Test shoe</span></p></div></div>'+
+        '<div class="wdx-side"><button type="button">Browse</button></div></div></div>';
+    });
+    for (const dir of ['ltr','rtl']) {
+      await page.evaluate(dir=>{document.documentElement.dir=dir;},dir);
+      for (const open of [false,true,false]) {
+        await page.evaluate(open=>{document.querySelector('.wdx-shell').dataset.wdxDrawer=String(open);},open);
+        const side=page.locator('.wdx-side');
+        await side.waitFor({state:open?'visible':'hidden'});
+        const box=await page.locator('.wdx-view').boundingBox();
+        const status=await page.locator('.wdx-partial').boundingBox();
+        const mid=box.x+box.width/2;
+        assert(dir==='ltr'?status.x+status.width<mid:status.x>mid, 'The message covers the shoes');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),960,'Catalogue scrolls beyond the stage');
+      }
+    }
+    // Two warnings can be taller than a phone's stage. Use the actual viewer controls without loading a model.
+    await page.setViewportSize({width:320,height:640});
+    await page.evaluate(async()=>{
+      const {create}=await import('/wardrobe/viewer.js');
+      document.body.innerHTML='<div class="wdx"><div class="wdx-stage" style="width:304px;height:153px"></div></div>';
+      const viewer=create();
+      viewer.mount(document.querySelector('.wdx-stage'));
+      window.disposeStage=()=>viewer.dispose();
+      const note=document.querySelector('[data-wdx-partial]');
+      note.firstElementChild.textContent='This look isn’t available in 3D. Showing Jason. No 3D preview for this style. Showing the previous style.';
+      note.lastElementChild.textContent='Test shoe';
+      note.hidden=false;
+    });
+    const details=page.locator('.wdx-limit-open');
+    assert(await details.isVisible(),'The full message does not fit on the short stage');
+    for (const dir of ['ltr','rtl']) {
+      await page.evaluate(dir=>{document.documentElement.dir=dir;},dir);
+      const view=await page.locator('.wdx-view').boundingBox(), key=await details.boundingBox();
+      assert(key.width>=44 && key.height>=44 && key.y>=view.y && key.y+key.height<=view.y+view.height);
+      assert(key.x+key.width<view.x+view.width/2 || key.x>view.x+view.width/2);
+      await details.press('Enter');
+      const sheet=page.locator('.wdx-limit-dlg[open]');
+      assert.equal(await sheet.locator('p').textContent(),await page.locator('[data-wdx-partial]').textContent());
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({state:'hidden'});
+      assert(await details.evaluate(el=>el===document.activeElement));
+    }
+    await page.evaluate(()=>window.disposeStage());
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(err=>{ console.error(err); process.exitCode = 1; });

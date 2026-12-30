@@ -806,8 +806,8 @@ function charsCard(ctx, info) {
 }
 // 1.60.0 (npcdress; the owner: dress the NPC swap models in the Wardrobe too): which model the character is dressed as
 // ("Dressing Lucia as Mandy", in the bar and at the top of Looks), the model picker (the character's own look and NPC
-// swap's looks: host.pickModel, Character looks' own actions, as NPC swap stages them) and the notes. The 3D view keeps
-// the player's own model: the 3D assets have no models of the game's other people. Wear it now is in the Write sheet.
+// swap's looks: host.pickModel, Character looks' own actions, as NPC swap stages them) and the notes. The stage
+// reports when it has to use the player instead. Wear it now is in the Write sheet.
 // 1.70.0 (npcplaces): the looks by where the person is from, the host's 'place' (ui/npcplaces.js); without it the two groups
 const npcPlaces = () => globalThis.SGNpcPlaces?.PLACES || [['story', 'Story characters'], ['people', 'Other people']];
 const npcGroup = p => p.confirmed ? 'confirmed' : p.place || (p.kind === 'people' ? 'people' : 'story');
@@ -844,7 +844,7 @@ function drawNpc(ctx, info) {
     ${exp ? '' : '<p class="wdx-fine">Turn on Experimental options to pick a model.</p>'}
     ${npc && x.staged ? '<p class="wdx-fine">Not in the save yet: it goes in when you press Save edits.</p>' : ''}
     <details class="wdx-npc-more"><summary>About dressing a model</summary>
-      ${npc && !m3 ? `<p class="wdx-fine">${E(NPC_3D)}</p>` : ''}
+      ${npc && !m3 ? `<p class="wdx-fine" data-wdx-model-note>${E(ctx.viewer?.stats?.()?.modelNote ?? NPC_3D)}</p>` : ''}
       <p class="wdx-fine" id="wdx-npc-note">${E(NPC_NOTE)}</p></details>`;
 }
 function drawChars(ctx) {
@@ -905,7 +905,7 @@ function drawChars(ctx) {
   };
   const warn = `<div class="wdx-ch-warn" role="note">${icon('sign-caution')}<p><strong>Experimental, not tested on a PS5.</strong> <span>The game may not show the new look, or may show it broken (no face, or the wrong skin). Keep a backup of your save.</span></p></div>`;
   const off = exp ? '' : `<div class="wdx-ch-off"><p>Turn on Experimental options at the top of Wardrobe and gear to use it.</p><button type="button" class="btn small" data-wdx-chars-go="experimental">${icon('flask')}<span>Experimental options</span></button></div>`;
-  const more = `<div class="wdx-ch-more"><p class="wdx-fine">${icon('cube')}<span>The 3D view shows the character’s own look. A character look shows in the game once you save your edits and load the save.</span></p>
+  const more = `<div class="wdx-ch-more"><p class="wdx-fine">${icon('cube')}<span>You can preview a look if its 3D model is available. To try it in the game, save your edits and load the save.</span></p>
       <p class="wdx-fine">${icon('user')}<span>Which parts change, putting the own look back and the player model swap are in NPC swap, with every look swap.</span></p>
       <div class="wdx-ch-links"><button type="button" class="btn small quiet" data-wdx-chars-go="charlooks">${icon('user')}<span>Open NPC swap</span></button><button type="button" class="btn small quiet" data-wdx-chars-go="modelswap">${icon('wrench')}<span>Player model swap</span></button></div></div>`;
   const order = now === 'jason' ? ['jason', 'lucia'] : ['lucia', 'jason'];
@@ -1201,6 +1201,11 @@ export async function mount(root, host = {}) {
     B.on('announce', d => ctx.announce(d?.text)),
     B.on('toast', d => { if (!d?.text) return; if (d.undo) snack(ctx, ctx.t(d.text), d.kind); else host.toast?.(ctx.t(d.text), d.kind || 'info'); }),
     B.on('viewer:progress', d => drawLoad(ctx, d)),
+    B.on('viewer:ready', () => {
+      // The character picker may still be open. Update the explanation without replacing its focused select.
+      const el = q(ctx, '[data-wdx-model-note]');
+      if (el) el.textContent = ctx.viewer.stats().modelNote || '';
+    }),
     B.on('viewer:lost', () => { const t = 'The 3D view stopped and switched to Simple quality.'; note(ctx, t); ctx.announce(t); }),
     B.on('hairs:open', () => {                 // 1.70.0: the panel is on the 3D view: what lies over it goes
       if (me.ui.drawer) me.ui.drawer = false;

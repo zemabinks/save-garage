@@ -1042,20 +1042,25 @@
 /* Keep missing garment feedback with the model even when the drawer scrolls off screen. */
 :root[data-z-outfit] .wdx-view .wdx-partial:not([hidden]) {
   position: absolute; inset-inline: .7rem; inset-block-end: 4.75rem;
-  margin: 0 auto; max-inline-size: 30rem; padding: .5rem .75rem; pointer-events: none;
+  padding: .5rem .75rem; pointer-events: none;
   background: rgb(31 30 45 / .94); color: #fff; border-block-start: 2px solid var(--sg-text-accent);
   font-size: .92rem; line-height: 1.35; text-align: start; overflow-wrap: anywhere;
 }
 :root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-photo=true],[data-wdx-full=true]) .wdx-view .wdx-partial {
   inset-block-end: .75rem; inset-inline-end: 3.75rem;
 }
-@container wdx-stage (max-height: 225px) {
-  :root[data-z-outfit][data-z-medium] .wdx-view .wdx-partial:not([hidden]) {
-    inset-block: .4rem auto; inset-inline: 5.5rem auto; padding: .32rem .45rem;
-    inline-size: max-content; max-inline-size: clamp(7rem, 45cqi - 5.5rem, 16rem);
-    font-size: .82rem; text-align: center;
+@container wdx-stage (max-height: 149px) {
+  :root[data-z-outfit][data-z-medium] .wdx-view .wdx-partial:not([hidden]) + .wdx-limit-open {
+    inset-inline: 6.5rem auto; max-inline-size: clamp(44px, 46cqi - 6.5rem, 12rem);
   }
-  :root[data-z-outfit] .wdx-view .wdx-partial > span + span { display: none; }
+}
+@container wdx-stage (max-height: 149px) and (max-width: 430px) {
+  :root[data-z-outfit][data-z-medium] .wdx-view .wdx-limit-open span { display: none; }
+}
+@container wdx-stage (min-height: 150px) and (max-height: 210px) {
+  :root[data-z-outfit][data-z-medium] .wdx-view .wdx-partial:not([hidden]) + .wdx-limit-open {
+    inset-inline: .5rem auto; inset-block: 58px auto;
+  }
 }
 
 /* The NPC catalogue shares one scroller in Classic and the preview editor.

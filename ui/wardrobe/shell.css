@@ -412,6 +412,7 @@
 
 /* ---- tablet: the stage alone, the side panel a drawer over its end side; the dock under it */
 .wdx-shell[data-wdx-layout="tablet"] {
+  overflow-x: clip; /* a closed drawer moves past the stage without widening the page */
   grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "stage" "wear" "foot";
   --wdx-main-h: clamp(380px, calc(100dvh - 30rem), 1080px);
 }
