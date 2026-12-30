@@ -25414,6 +25414,30 @@
       if (rear?.[0] === 'lr' && rear[1] === 'ffff00' && rear[2] === 'Yellow' && front?.[0] === 'lf' && front[2] === 'Blue') {
         MMHQ.game.tint[0x33003d0a] = ['lr', front[1], 'Blue'];
       }
+      // In one v10 pack the first neon swatches are assigned in front-list
+      // order on every mount. The PS5 report in #8 matches the words on
+      // Pixel Elegy, Party Girl Penumbra, Ghosts Exposed Parkland and Pink
+      // Gin Tulip. Require the exact old permutation, including its palette.
+      // Keep every part ID, mixed setup, tint and on-disk library intact.
+      if (game?.v === 10 && game.neon) {
+        const colours = [['White', 'ffffff'], ['Blue', '1846ff'], ['Hot Pink', 'ff2d95'], ['Green', '22ff44']];
+        // [mount, part IDs in corrected order, old colour indices]
+        const mounts = [
+          ['front', [0x2a18a730, 0x43ab09b5, 0x785f13e4, 0xd5457b3f], [0, 1, 2, 3]],
+          ['side',  [0x469fdd01, 0x7de955b9, 0x7ea2cfd7, 0xe811a2df], [0, 3, 1, 2]],
+          ['back',  [0x6ca7e944, 0x175266e7, 0x36ab438a, 0xe33799d5], [2, 3, 0, 1]],
+        ];
+        if (mounts.every(([zone, ids, old]) => ids.every((id, i) => {
+          const row = game.neon[id], [name, rgb] = colours[old[i]];
+          return Array.isArray(row) && row.length === 3 && row[0] === zone && row[1] === name && row[2] === rgb;
+        }))) {
+          const neon = {...game.neon};
+          for (const [zone, ids, old] of mounts) ids.forEach((id, i) => {
+            if (i !== old[i]) neon[id] = [zone, ...colours[i]];
+          });
+          MMHQ.game = {...game, neon};
+        }
+      }
       MMHQ.inspection = j?.inspection === '8114d13c81ed68c9d40f65708698edcbeed8a032b8578f48dec70fd1af3cbf50' ? j.inspection : null;
       if (j && j.cars) { MMHQ.cars = j.cars; MMHQ.files = new Set(j.files || []); MMHQ.paint = j.paint || {}; MMHQ.colours = j.colours || []; MMHQ.rimZones = j.rimZones || {}; MMHQ.fitment = j.fitment || {}; MMHQ.fitWords = j.fitWords || {}; MMHQ.kitRide = j.kitRide || {}; MMHQ.handling = j.handling || {}; MMHQ.labelRegions = j.labelRegions || {}; for (const [w, f] of Object.entries(MMHQ.fitWords)) { const n = Array.isArray(f) ? mmFitLabel(Number(w), f[3]) : null; if (n) f[3] = n; } MMHQ.state = 'ok'; } else MMHQ.state = 'none';
       if (j?.cars && MMHQ.files.has('sgpreview_map.json')) {

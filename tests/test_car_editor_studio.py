@@ -390,6 +390,59 @@ async function load(blue) {
 })().catch(err => {console.error(err); process.exitCode = 1;});
 """)
 
+    def test_v10_neon_colours_follow_the_saved_part_on_all_three_mounts(self):
+        source = (cut("  function mmHqIndex()", "  const mmHqCar =") +
+                  cut("  const ST_NEON =", "  const ST_LIGHT_CAT =") +
+                  cut("  let stLightMemo =", "  const stBulbFits =") +
+                  cut("  function mmHqTints(", "  // EXPCODES' FORK: BODY PAINT AS"))
+        self.exercise(source, """
+// Front, side, rear. The first four of these are the mixed labels reported
+// in #8 and seen in fixed presets including the Pixel Elegy and Party Girl.
+const rows = [
+ [0x2a18a730,0x469fdd01,0x6ca7e944,'White','ffffff'],
+ [0x43ab09b5,0x7de955b9,0x175266e7,'Blue','1846ff'],
+ [0x785f13e4,0x7ea2cfd7,0x36ab438a,'Hot Pink','ff2d95'],
+ [0xd5457b3f,0xe811a2df,0xe33799d5,'Green','22ff44'],
+ [0xab153b59,0x7da1fd65,0xa1b65bc9,'Gold','ffc21a']
+];
+const zones=['front','side','back'], keys=['nf','ns','nb'];
+const MMHQ = {}, geRefresh = () => {}, stDoorIs = () => false, stWindowZone = () => null;
+let game;
+const fetch = async path => ({ok:true, json:async () => path.endsWith('game.json') ? game :
+    {cars:{}, studioIndex:2, files:['game.json']}});
+async function load(data) {
+  game = data; MMHQ.state = 'idle'; mmHqIndex(); await MMHQ.ready;
+  assert.equal(MMHQ.state,'ok');
+  return MMHQ.game;
+}
+const old={v:10,tint:{},neon:{}};
+rows.forEach((row,i)=>zones.forEach((zone,j)=>{
+  const idx = [[0,1,2,3,4],[0,3,1,2,4],[2,3,0,1,4]][j][i];
+  old.neon[row[j]]=[zone,rows[idx][3],rows[idx][4]];
+}));
+(async () => {
+  const prior=JSON.stringify(old);
+  const known=await load(old);
+  for(const [f,s,b,name,rgb] of rows){
+    assert.deepEqual(mmHqTints([f,s,b]).neon,{front:rgb,side:rgb,back:rgb});
+    keys.forEach((k,i)=>{
+      const matches=stLightOpts(k).filter(o=>o[1]===name);
+      assert.deepEqual(matches,[[[f,s,b][i],name,rgb]]);
+    });
+  }
+  assert.equal(JSON.stringify(old),prior);
+  // A deliberately mixed setup must not be forced to one colour.
+  assert.deepEqual(mmHqTints([rows[1][0],rows[2][1],rows[3][2]]).neon,
+      {front:'1846ff',side:'ff2d95',back:'22ff44'});
+  const expected=JSON.stringify(known);
+  assert.equal(JSON.stringify(await load(known)),expected);
+  for (const other of [{}, {v:11,neon:old.neon}, {v:10,neon:{...old.neon,[rows[3][2]]:['back','Custom','012345']}}]) {
+    const saved=JSON.stringify(other);
+    assert.equal(JSON.stringify(await load(other)),saved);
+  }
+})().catch(err => {console.error(err); process.exitCode = 1;});
+""")
+
     def test_bundled_preview_bytes_are_exact_and_optional(self):
         source = (cut('  const MMHQ = ', '  const mmHqLabel =') +
                   cut('  let stPreviewMap =', '  function stPreviewUi(') +
