@@ -462,7 +462,18 @@ async function phoneEditor(page, zema) {
   await keep.first().waitFor();
   assert.deepEqual(await keep.evaluateAll(buttons => buttons.map(b => b.dataset.wdxKeep)),
     ['save', 'code', 'import'], 'The studio should have one set of outfit actions');
-  await actionable(page.locator('.wds [data-wdx-keep=import]'));
+  const openImport = page.locator('.wds [data-wdx-keep=import]');
+  await actionable(openImport);
+  await openImport.press('Enter');
+  const sheet = page.locator('.wds .wdx-share[open]');
+  await sheet.locator('[data-wdx-share-in]').waitFor();
+  await sheet.locator('[data-wdx-share-act=close]').press('Enter');
+  await focused(openImport);
+  const share = page.locator('.wds .wdx-acts [data-wdx-share]');
+  await share.press('Enter');
+  await sheet.locator('[data-wdx-share-tab=share][aria-selected=true]').waitFor({timeout:3000});
+  await sheet.locator('[data-wdx-share-act=close]').press('Enter');
+  await focused(share);
   const done = page.locator('.wds .wds-done[data-wds-done]');
   await actionable(done);
   await done.press('Enter');

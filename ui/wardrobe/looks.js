@@ -171,6 +171,12 @@ export function create(ctx = {}) {
   const sharedShelf = () => !!body?.closest?.(':root[data-z-outfit]');
   // My outfits, kept; when the browser is out of room the oldest pictures go first, then it gives up (false)
   function keepMine(list) {
+    // The preview has temporary browser storage. A successful write there would
+    // falsely promise that this outfit can be used after leaving the example.
+    if (host.editorPreview) {
+      toast(t('Preview is read-only. Leave preview to work with a save.'));
+      return false;
+    }
     let looks = list.slice(0, LOOKS_MAX);
     if (write(KEYS.looks, {looks})) return true;
     const order = looks.map((l, i) => [l.at || 0, i]).filter(([, i]) => looks[i].thumb).sort((a, b) => a[0] - b[0]);

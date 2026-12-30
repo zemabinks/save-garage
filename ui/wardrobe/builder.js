@@ -102,7 +102,10 @@ export function create(ctx = {}) {
   const who_ = w => (w === 'lucia' || w === 'jason' ? w : store?.get().who || 'lucia');
   const now = who => store.outfit(who_(who));
   const file = () => { try { return typeof host.file === 'function' ? host.file() || '' : ''; } catch { return ''; } };
-  const engine = () => !host.demo && typeof host.api === 'function' && !!file();
+  // Editor Preview can read what the example is wearing. Its transport
+  // refuses all POSTs, including a draft check that would never be written.
+  const canRead = () => !host.demo && typeof host.api === 'function' && !!file();
+  const engine = () => canRead() && !host.editorPreview;
   const experimental = () => { try { return !!host.experimental?.(); } catch { return false; } };
   // 1.64.0 (noshow-164, GitHub #297): the save's platform. A noshow='xbox' piece is hard-refused only on an Xbox save;
   // on a PS5 or unknown/PS5-default save it is treated as a try-on piece the experimental switch can let through.
@@ -153,7 +156,7 @@ export function create(ctx = {}) {
   // again when they are: host:update)
   function ensure() {
     const f = file();
-    if (!engine() || typeof host.outfitEditor !== 'function') { rules = null; rulesRaw = null; if (rulesFor !== f) seedDemo(f); rulesFor = f; return Promise.resolve(null); }
+    if (!canRead() || typeof host.outfitEditor !== 'function') { rules = null; rulesRaw = null; if (rulesFor !== f) seedDemo(f); rulesFor = f; return Promise.resolve(null); }
     // asked again while a read is on its way (the page drew again when the rules arrived): read once more after it, so
     // the answer that arrived meanwhile is never missed
     if (loading?.file === f) { loading.again = true; return loading.p; }

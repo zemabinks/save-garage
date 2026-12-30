@@ -205,6 +205,21 @@ out.linkSource = (await w.share.importText('https://savegarage.dev/demo/#wdx=' +
                                        'share_too_long', 'share_checksum'])
         self.assertEqual(out['linkSource'], 'link')
 
+    def test_editor_preview_checks_a_code_locally_and_keeps_the_players_library_private(self):
+        out = run(r'''
+const w = world({engine:true});
+w.ctx.host.editorPreview = true;
+const c = SGOutfitShare.encode('lucia', [['0008a1ae', BASE]], '5a23b5d0', 2);
+out.r = await w.share.importText(c);
+out.bad = (await w.share.importText('not a code')).error;
+out.calls = w.calls;
+''')
+        self.assertEqual(out['calls'], [])
+        self.assertEqual(out['r']['checked'], 'catalogue')
+        self.assertEqual(out['r']['outfit']['label'], '5a23b5d0')
+        self.assertEqual(out['r']['outfit']['who'], 'lucia')
+        self.assertEqual(out['bad'], 'share_not_code')
+
     def test_engine_reads_and_checks(self):
         out = run(r'''
 const w = world({engine: true});

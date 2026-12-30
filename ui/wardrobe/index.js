@@ -362,10 +362,12 @@ function setQuality(ctx, choice) {
 // The 1.70 footer supplies Save, Copy and Import. Keep one set of actions.
 function outfitActions(ctx, sh, count) {
   const bar = sh?.querySelector('.wdx-acts');
-  if (!bar || sh.ownerDocument?.documentElement?.dataset?.design !== 'zema') return;
+  if (!bar) return;
+  const preview = ctx.host.editorPreview;
+  if (!preview && sh.ownerDocument?.documentElement?.dataset?.design !== 'zema') return;
   const empty = !(count ?? ctx.store.outfit(ctx.store.get().who).pieces.length);
   for (const b of bar.querySelectorAll('[data-wdx-keep]')) {
-    b.disabled = b.dataset.wdxKeep !== 'import' && empty;
+    b.disabled = b.dataset.wdxKeep !== 'import' && (empty || (preview && b.dataset.wdxKeep === 'save'));
   }
 }
 
@@ -390,8 +392,8 @@ function drawFooter(ctx) {
   outfitActions(ctx, shell(ctx), n);
   for (const b of qa(ctx, '[data-wdx-write]')) {
     b.classList.toggle('wdx-is-demo', demo);
-    if (!b.classList.contains('wdx-tab')) b.classList.toggle('primary', !demo && !!file && n > 0);
-    b.setAttribute('aria-disabled', String(!demo && (!file || !n)));
+    if (!b.classList.contains('wdx-tab')) b.classList.toggle('primary', !demo && !ctx.host.editorPreview && !!file && n > 0);
+    b.setAttribute('aria-disabled', String(!!ctx.host.editorPreview || (!demo && (!file || !n))));
   }
   const t = q(ctx, '[data-wdx-write-t]');
   if (t) t.textContent = demo ? 'Write to a save (in the app)' : 'Write to save';
@@ -590,6 +592,12 @@ function namesOf(ctx, ids, who) {
 }
 
 async function openWrite(ctx) {
+  if (ctx.host.editorPreview) {
+    const text = ctx.t('Preview is read-only. Leave preview to work with a save.');
+    ctx.host.toast?.(text, 'info');
+    ctx.announce(text);
+    return;
+  }
   const me = current, dlg = q(ctx, '[data-wdx-write-dlg]');
   if (!me || !dlg) return;
   const {host, store} = ctx, who = store.get().who, o = store.outfit(who), E = ctx.esc;
@@ -1238,12 +1246,13 @@ export async function mount(root, host = {}) {
     const kp = t.closest?.('[data-wdx-keep]');
     if (kp) { keep(ctx, kp.dataset.wdxKeep); return; }
     if (t.closest?.('[data-wdx-share]')) {
+      // The sheet remembers its tab. After Import the Share button must still open Share.
+      ctx.share.open({tab: 'share'});
       if (sh.ownerDocument?.documentElement?.dataset?.design === 'zema') {
-        ctx.share.open({tab: 'share'});
         const code = q(ctx, 'textarea[data-wdx-share-sel]');
         code?.focus();
         code?.select();
-      } else B.emit('share:open', {});
+      }
       return;
     }
     if (t.closest?.('[data-wdx-write]')) { openWrite(ctx); return; }

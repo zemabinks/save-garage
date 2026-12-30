@@ -181,6 +181,22 @@ out.fromData = {n: s3.length, tags: s3[0].tags, calls: calls.length};
         self.assertEqual(out['saveNoFile'], 0)
         self.assertEqual(out['fromData'], {'n': 1, 'tags': ['story'], 'calls': 0})
 
+    def test_editor_preview_never_reports_a_temporary_outfit_as_saved(self):
+        out = self.run_js('''
+const a = make(), messages = [];
+a.host.editorPreview = true;
+a.bus.on('toast', data => messages.push(data.text));
+a.builder.apply({type: 'wear', id: '0008a1ae'});
+out.id = a.looks.saveLook('Temporary');
+out.messages = messages;
+out.stored = mem.has('sg-wdx-looks');
+out.size = (await a.looks.list('mine', 'lucia')).length;
+''')
+        self.assertEqual(out['id'], '')
+        self.assertFalse(out['stored'])
+        self.assertEqual(out['size'], 0)
+        self.assertEqual(out['messages'], ['Preview is read-only. Leave preview to work with a save.'])
+
     def test_my_looks(self):
         out = self.run_js('''
 const a = make();

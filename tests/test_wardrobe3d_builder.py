@@ -126,6 +126,24 @@ const s2 = S.create({session, initial: {file: 'SAVE1'}}); s2.restore();
 out.reseed = s2.seed('lucia', {pieces: [{id: J, state: null, hidden: false, pinned: false}]});
 console.log(JSON.stringify(out));''')
 
+    def test_editor_preview_starts_dressed_but_never_posts_checks_or_stages(self):
+        out = node(r'''
+host.editorPreview = true;
+b.mount(el); await settle();
+out.worn = ids();
+b.apply({type:'wear', id:H1});
+out.triedOn = ids().includes(H1);
+await b.check();
+out.stage = await b.stage('lucia');
+out.calls = calls; out.staged = staged.length;
+console.log(JSON.stringify(out));
+''')
+        self.assertEqual(out['worn'], ['000000a1', '000000a2'])
+        self.assertTrue(out['triedOn'])
+        self.assertEqual(out['stage'], {'ok': False, 'code': 'no_engine'})
+        self.assertEqual(out['staged'], 0)
+        self.assertNotIn('/api/outfit-editor/check', out['calls'])
+
     def test_starting_draft_is_what_she_wears(self):
         o = self.out
         self.assertEqual(o['seed'], ['000000a1', '000000a2'])

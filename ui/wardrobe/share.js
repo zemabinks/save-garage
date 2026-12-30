@@ -220,7 +220,10 @@ export function create(ctx = {}) {
     let list;
     try { list = kind === 'file' ? X.parseFile(body) : [X.decode(body)]; }
     catch (e) { return {error: e?.code || 'share_bad_file', detail: e?.detail || '', source: kind}; }
-    if (engine()) {                                      // the engine reads it again, and its answer counts
+    // A read-only example has no writable target slot. Use the same local
+    // catalogue check as the demo and leave the imported label alone.
+    const checkWithSave = engine() && !host.editorPreview;
+    if (checkWithSave) {                                 // the engine reads it again, and its answer counts
       let r;
       try { r = await host.api('/api/outfit-editor/import', kind === 'file' ? {file: body} : {code: body}); } catch (e) { r = {refused: e?.code || 'request_failed'}; }
       if (r?.refused) return {error: r.refused, detail: r.detail || '', source: kind};
@@ -229,7 +232,7 @@ export function create(ctx = {}) {
     const o0 = list.find(o => o.character === w);
     if (!o0) return {error: 'share_other_character', character: list[0]?.character || OTHER[w], who: w, source: kind};
     let o = o0, notes = [];
-    if (engine()) {
+    if (checkWithSave) {
       await loadOe();
       const c = oeChar(w), slot = checkSlot(c, w);
       if (c && X.fit) [o, notes] = X.fit(o0, (c.labels || []).map(l => l.hash), c.slots?.find(s => s.slot === slot)?.flag || 0);
@@ -237,7 +240,7 @@ export function create(ctx = {}) {
     try { if (ctx.data?.load && !ctx.data.ready?.(w)) await ctx.data.load(w); } catch { /* checked without it */ }
     // with an engine its check decides (only a piece made for the other body is left out: the rest gets its status and
     // its fixes in the Wearing strip); without one the catalogue does
-    const codes = engine() ? await engineCodes(o, w) : null;
+    const codes = checkWithSave ? await engineCodes(o, w) : null;
     if (!codes && o.kits.some(([id]) => inCatalogue(id, w) === false) && ctx.data?.load && !ctx.data.ready?.(OTHER[w])) {
       try { await ctx.data.load(OTHER[w]); } catch { /* unknown, then */ }
     }

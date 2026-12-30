@@ -8377,7 +8377,7 @@
     const initialSearch = NW3.query;
     NW3.query = '';
     return {contract: 1, studio: true, done: () => nw3Shut(), version: PAGE_VERSION || '', demo: !!window.SG_DEMO, file, who: () => (S.wd.who === 'jason' ? 'jason' : 'lucia'),
-      initialSearch,
+      initialSearch, editorPreview: !!(window.SG_EDITOR_EXAMPLE || S.editorPreview),
       api, garmentSearch, T, esc, lang: () => document.documentElement.lang || 'en', experimental: () => wdExp(),
       // 1.64.0 (xboxwarn): the platform this save is for. 'xbox' when it was opened as an Xbox save (state.platform.source),
       // or the Xbox cloud console was chosen on Windows (SGPlatformChoice); else the save's own source, 'ps5' by default.
@@ -16865,6 +16865,11 @@
     return {...out, outfits: list, max: 300};
   }
   async function myoLoad() {
+    // The example can search the bundled catalogue, never the owner's outfit library.
+    if (window.SG_EDITOR_EXAMPLE || S.editorPreview) {
+      Object.assign(MYO, {list: [], max: 300, failed: '', loading: false});
+      return;
+    }
     if (MYO.loading) return;
     MYO.loading = true;
     let r;
@@ -16874,6 +16879,10 @@
   }
   // one change; the answer when it went in, else null (said in a toast)
   async function myoDo(body) {
+    if (window.SG_EDITOR_EXAMPLE || S.editorPreview) {
+      toast(T('Preview is read-only. Leave preview to work with a save.'), 'info');
+      return null;
+    }
     if (MYO.busy) return null;
     MYO.busy = true;
     let r;
