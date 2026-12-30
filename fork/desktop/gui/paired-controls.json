@@ -1,19 +1,19 @@
 {
   "world": {
     "button": 1,
-    "button act=world-fill": 3,
+    "button act=world-fill": 5,
     "button act=world-fill who=jason": 5,
     "button act=world-fill who=lucia": 5,
     "button button act=pp3-who who=jason": 1,
     "button button act=pp3-who who=lucia": 1,
     "button button act=world-time": 5,
-    "input number": 3,
+    "input number": 4,
     "input number who=jason": 1,
     "input number who=lucia": 1,
     "input range": 1,
     "input search": 1,
-    "select": 1,
-    "summary": 10
+    "select": 2,
+    "summary": 12
   },
   "body": {
     "button button act=bs-3d who=lucia": 1,
@@ -27,28 +27,35 @@
     "input text": 1
   },
   "npcswap": {
+    "button button act=nh-open who=lucia": 1,
+    "button button act=npcf-retry": 1,
     "button button act=ns-body who=lucia": 1,
     "button button act=ns-f who=lucia f=all": 1,
     "button button act=ns-f who=lucia f=body": 1,
-    "button button act=ns-f who=lucia f=people": 1,
+    "button button act=ns-f who=lucia f=old": 1,
     "button button act=ns-f who=lucia f=players": 1,
     "button button act=ns-f who=lucia f=proven": 1,
-    "button button act=ns-f who=lucia f=story": 1,
     "button button act=ns-more who=lucia": 1,
+    "button button act=ns-nails-add who=lucia": 1,
+    "button button act=ns-p who=lucia": 16,
     "button button act=ns-pierce-add who=lucia": 1,
+    "button button act=ns-tone who=lucia": 44,
     "button button act=ns-tools who=lucia": 1,
     "button button act=ns-use who=lucia": 48,
+    "button button act=ns-use who=lucia one=hair": 48,
     "button button act=ns-wear who=lucia": 1,
+    "button button act=ns-wear-keep who=lucia": 1,
+    "button button act=ns-wear-slot who=lucia": 1,
     "button button act=ns-who who=jason": 1,
     "button button act=ns-who who=lucia": 1,
     "button submit": 2,
     "input checkbox switch": 1,
-    "input checkbox who=lucia": 7,
+    "input checkbox who=lucia": 6,
     "input search who=lucia": 2,
     "input text who=lucia": 2,
-    "select": 1,
+    "select": 3,
     "select who=lucia": 1,
-    "summary": 6,
+    "summary": 8,
     "textarea who=lucia": 1
   },
   "wardrobe": {
@@ -85,10 +92,10 @@
     "button button tab act=wd-sub sub=outfits": 1,
     "button button tab act=wd-sub sub=tools": 1,
     "button button tab act=wd-sub sub=weapons": 1,
-    "input checkbox switch": 4,
+    "input checkbox switch": 5,
     "input checkbox wd-kind=clothing": 110,
     "input search": 1,
-    "summary": 4
+    "summary": 3
   },
   "garage": {
     "button act=ga-customize": 2,
@@ -158,6 +165,7 @@
     "summary": 4
   },
   "completion": {
+    "button": 5,
     "button act=act-line": 10,
     "button act=coll-add": 6,
     "button act=comp-add feature=activities": 1,
@@ -178,6 +186,7 @@
     "button act=sr-all": 1,
     "button act=sr-count": 1,
     "button act=sr-none": 1,
+    "button act=ss-pick": 23,
     "button act=stunts": 3,
     "button button act=art-preview kind=vehicle": 211,
     "button button act=comp-exp-goto": 5,
@@ -192,7 +201,7 @@
     "input number": 1,
     "input search": 4,
     "select": 44,
-    "summary": 29
+    "summary": 31
   },
   "missions": {
     "a": 1,
@@ -286,9 +295,12 @@
     "select": 1,
     "summary": 5
   },
+  "builder": {
+    "button button act=mb-open": 1
+  },
   "fix": {
     "button button act=find-open": 1,
-    "button button act=fix-go": 14,
+    "button button act=fix-go": 21,
     "button button act=go": 1
   },
   "all": {
@@ -298,7 +310,7 @@
     "summary": 1
   },
   "data": {
-    "button act=sd-open": 20,
+    "button act=sd-open": 22,
     "input search": 1,
     "summary": 1
   }

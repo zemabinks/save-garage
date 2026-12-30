@@ -26,6 +26,8 @@ A synthetic update intercepts the example's JavaScript in the browser only. It a
 
 Teleport loads its map after the section first appears. Wait for the loaded tree before recording controls. Compare each filter, its target and enabled state across the two layouts. In a separate keyboard check, open each reviewed group from its native button and from the corresponding wide Zema shortcut. Check the focus destination, search toggle and unchanged filter selection. A missing group in either report blocks packaging.
 
+The two layouts also open **Map builder** from the example save, place one object, undo it and return focus to the same button. The example uses its own empty object list and the normal season and news readers. The character checks hold back the portrait list while the search or an open warning has keyboard focus. They include the failed download and **Try again** in the control comparison, then provide a local test portrait and check that the original card stays in place. No online account or live save is used.
+
 ## Integration checklist
 
 Before preparing or signing any new package, download both compatibility reports for the exact release commit. Keep them together in the package directory’s `paired-editor` subdirectory or pass the directory with `--compatibility` to the [owner signing tool](desktop/UPDATES.md). It checks both reports against the local Git history again before asking for a signature. A report for a different build, an incomplete journey or a stale review stops preparation. Verification of existing signed updates is unchanged.

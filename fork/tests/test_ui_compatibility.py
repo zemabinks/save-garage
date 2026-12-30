@@ -216,6 +216,7 @@ class Compatibility(unittest.TestCase):
                              for k in ('Default', 'Zema')},
                     showroom=dict(sameRecord=True, installedAgain=True, privateBuffersFreed=True, reducedMotion=True),
                     map={'Default': ['places'], 'Zema': ['places']},
+                    builder={name: dict(placed=1, undone=True, focused=True) for name in ('Default', 'Zema')},
                     journeys=['rail', 'compact', 'search-empty', 'dialog-cancel', 'dynamic-tab', 'escape', 'plate-reset'],
                     update=dict(Default=effects, Zema=effects, rejected=['missing', 'unreachable']))
 
@@ -228,6 +229,12 @@ class Compatibility(unittest.TestCase):
         self.assertFalse(gate.paired({**report, 'journeys': []}, self.before))
         self.assertFalse(gate.paired({**report, 'plate': {}}, self.before))
         self.assertFalse(gate.paired({**report, 'showroom': {}}, self.before))
+        for design in ('Default', 'Zema'):
+            partial = self.evidence(self.before)
+            partial['builder'][design]['undone'] = False
+            self.assertFalse(gate.paired(partial, self.before))
+            del partial['builder'][design]
+            self.assertFalse(gate.paired(partial, self.before))
         for missing in ({}, {'Default': ['places'], 'Zema': []}, {'Default': ['wrong'], 'Zema': ['wrong']}):
             self.assertFalse(gate.paired({**report, 'map': missing}, self.before))
         self.assertFalse(gate.paired({**report, 'stagedCandidate': self.up}, self.before))

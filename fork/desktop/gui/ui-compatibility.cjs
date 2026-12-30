@@ -9,7 +9,7 @@ const screens = {
   world: '.pp3-world', body: '.bs-view', npcswap: '.ns-page', wardrobe: '.wd3-tabs',
   garage: '.ga-subtabs', ammo: '.mg3-guns', consumables: '.consumables',
   money: '.mg3-money', completion: '.cp3-hero', missions: '.ms-page',
-  trophies: '.cp3-tr-hero', stats: '.pp3-stats', teleport: '.tp-page',
+  trophies: '.cp3-tr-hero', stats: '.pp3-stats', teleport: '.tp-page', builder: '.mb-page',
   fix: '.st3-fixes', all: '#allrows', data: '.pp3-data'
 };
 
@@ -58,6 +58,10 @@ function inventory(checkedLinks = []) {
     !el.matches('[data-tpm-host] .lm3-znav > button:is(.lm3-ztoggle,[data-z-group])')).map(el => {
     const ids = el.closest('.lm3') ? names.concat('group-on','cat-on','only','look','dim','dim2','level','tilt','found','size','names') : names;
     const data = ids.filter(k => el.hasAttribute('data-' + k)).map(k => k + '=' + el.getAttribute('data-' + k));
+    // Compare each origin, skin tone and model, distinguishing hair-only
+    // picks from the full look even when the cards have the same title.
+    const extra = {'ns-p':['p'], 'ns-tone':['kit'], 'ns-use':['one','id']}[el.dataset.act];
+    for (const k of extra || []) if (el.hasAttribute('data-' + k)) data.push(k + '=' + el.dataset[k]);
     // Some selection keys contain literal pipes. Keep their boundaries intact.
     const key = [el.localName, el.getAttribute('type'), el.getAttribute('role'), el.name, ...data];
     const mirror = el.hasAttribute('data-z-mirrored') && document.getElementById('z-' + el.id);
@@ -277,7 +281,7 @@ function contract(originals) {
     for (const [key] of items) {
       // Values, item IDs and spot IDs are compared exactly between designs.
       // Avoid pinning individual save records or translated strings here.
-      const family = key.filter(part => part && !/^(?:spot|value|wd-item|key|cat-on|only)=/.test(part)).join(' ');
+      const family = key.filter(part => part && !/^(?:spot|value|wd-item|key|cat-on|only|p|kit|id)=/.test(part)).join(' ');
       counts[family] = (counts[family] || 0) + 1;
     }
     list[tab] = Object.fromEntries(Object.entries(counts).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0));
@@ -583,10 +587,100 @@ async function checkCrewFocus(page) {
   await skills.fill(initial);
 }
 
-async function audit(browser, base, zema, originals, plate, rails, map) {
+// A failed portrait list must not recreate the row while a reader is
+// checking a warning. Keep the offline Retry control in the comparison.
+async function holdPortraits(page, base) {
+  const assets = new URL('/example-faces/', base), api = new URL('/api/models3d', base);
+  const manifest = new URL('thumbs/manifest.json', assets);
+  const key = await page.evaluate(() => SGNpcFaces.key('cs_andrea'));
+  const picture = new URL('thumbs/npc/' + key + '.webp', assets);
+  let release, requests = 0;
+  const held = new Promise(resolve => { release = resolve; });
+  page.once('close', release);
+  const models = route => route.request().method() === 'GET'
+    ? route.fulfill({json:{assets:{base:assets.href}}}) : route.fallback();
+  const faces = async route => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    if (++requests === 1) {
+      await held;
+      return route.fulfill({status:403, body:'offline'});
+    }
+    await route.fulfill({json:{format:'save-garage-thumbs/1', items:{npc:[key]}}});
+  };
+  const image = route => route.request().method() === 'GET'
+    ? route.fulfill({contentType:'image/svg+xml', body:'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>'})
+    : route.fallback();
+  await page.route(api.href, models);
+  await page.route(manifest.href, faces);
+  await page.route(picture.href, image);
+  const retry = page.locator('#panel [data-act="npcf-retry"]');
+  return {
+    async offline(zema) {
+      const field = page.locator(zema ? '.ns-card .z-ns-note > summary' : '.ns-pick [data-ns-q]').first();
+      await reachable(field);
+      const old = await field.elementHandle();
+      if (zema) await field.press('Enter');
+      release();
+      await retry.waitFor({state:'attached'});
+      assert.equal(requests, 1);
+      assert(await old.evaluate(el => el.isConnected && document.activeElement === el),
+        'A late portrait error replaced the focused control');
+      if (zema) {
+        assert(await old.evaluate(el => el.parentElement.open));
+        await field.press('Enter');
+      }
+    },
+    async recover() {
+      const row = page.locator('.ns-card[data-nsid=andrea]');
+      const before = await row.elementHandle();
+      await retry.click();
+      await row.locator('[data-npcf]').waitFor({state:'attached'});
+      assert.equal(await retry.count(), 0);
+      assert(await before.evaluate(el => el.isConnected), 'Retry replaced the character card');
+      assert.equal(requests, 2);
+    },
+    async dispose() {
+      page.off('close', release);
+      release();
+      await page.unroute(api.href, models);
+      await page.unroute(manifest.href, faces);
+      await page.unroute(picture.href, image);
+    }
+  };
+}
+
+// Map builder opens outside #panel. Exercise the real read-only example in
+// each layout, including the return focus and a reversible placement.
+async function builderPreview(page) {
+  const button = page.locator('#panel [data-act="mb-open"]');
+  await reachable(button);
+  await page.keyboard.press('Enter');
+  const studio = page.locator('.st.mbs[role="dialog"]');
+  await studio.waitFor({state:'visible'});
+  assert.equal(await studio.getAttribute('aria-modal'), 'true');
+  const count = studio.locator('[data-mb-count] b').first();
+  const undo = studio.locator('[data-mb="undo"]');
+  assert.equal(await count.textContent(), '0');
+  assert(await undo.isDisabled());
+  await studio.locator('[data-mb-tab="objects"]').click();
+  const piece = studio.locator('[data-mb="add"]').first();
+  await reachable(piece);
+  await page.keyboard.press('Enter');
+  assert.equal(await count.textContent(), '1');
+  await undo.click();
+  assert.equal(await count.textContent(), '0');
+  assert(await undo.isDisabled());
+  await studio.locator('.st-done[data-mb="close"]').click();
+  await studio.waitFor({state:'detached'});
+  assert(await button.evaluate(el => el === document.activeElement), 'Return to the Map builder button');
+  return {placed:1, undone:true, focused:true};
+}
+
+async function audit(browser, base, zema, originals, plate, rails, map, builder) {
   const {page, enter, finish} = await start(browser, base, zema), result = {};
   const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   for (const tab of Object.keys(screens)) {
+    const faces = tab === 'npcswap' ? await holdPortraits(page, base) : null;
     await enter(tab);
     if (zema) {
       const visited = await require('./ui-rails.cjs')(page, tab);
@@ -606,6 +700,7 @@ async function audit(browser, base, zema, originals, plate, rails, map) {
     }
     const shortcuts = zema && tab === 'completion' ? await completionIndex(page) : [];
     if (tab === 'npcswap') {
+      await faces.offline(zema);
       const notes = await page.locator('#panel .ns-card .ns-card-note').evaluateAll(nodes =>
         nodes.map(n => [n.closest('.ns-card').dataset.nsid, n.textContent.trim()]));
       if (zema) {
@@ -618,6 +713,11 @@ async function audit(browser, base, zema, originals, plate, rails, map) {
     else result[tab] = {...compareControls(tab, originals[tab].items, items),
       helpTested: {Default:originals[tab].disclosures, Zema:disclosures}};
     if (zema && tab === 'teleport') await checkMapSheet(page);
+    if (faces) {
+      try { await faces.recover(); }
+      finally { await faces.dispose(); }
+    }
+    if (tab === 'builder') builder[zema ? 'Zema' : 'Default'] = await builderPreview(page);
   }
   await finish();
   return result;
@@ -873,12 +973,12 @@ module.exports = async function verifyCompatibility(browser, base, progress = ()
   await checkStartup(browser, base);
   await checkHelpReturn(browser, base);
   for (const zema of [false, true]) await unavailableMap(browser, base, zema);
-  const originals = {}, plate = {}, rails = {}, map = {};
+  const originals = {}, plate = {}, rails = {}, map = {}, builder = {};
   progress('Default controls');
-  await audit(browser, base, false, originals, plate, rails, map);
+  await audit(browser, base, false, originals, plate, rails, map, builder);
   contract(originals);
   progress('Zema controls');
-  const sections = await audit(browser, base, true, originals, plate, rails, map);
+  const sections = await audit(browser, base, true, originals, plate, rails, map, builder);
   assert.deepEqual(map.Zema, map.Default);
   progress('Keyboard focus during model loading');
   assert.deepEqual(await delayedFocus(browser, base, 'garage'), plate.Zema);
@@ -893,6 +993,6 @@ module.exports = async function verifyCompatibility(browser, base, progress = ()
   const subtabs = await require('./ui-subtabs.cjs')(start, browser, base);
   progress('Showroom');
   const showroom = await require('./zema-showroom.cjs')(start, browser, base);
-  return {status:'passed', sections, plate, rails, map, subtabs, showroom, journeys:['rail','compact','search-empty','dialog-cancel','dynamic-tab','escape','plate-reset'],
+  return {status:'passed', sections, plate, rails, map, builder, subtabs, showroom, journeys:['rail','compact','search-empty','dialog-cancel','dynamic-tab','escape','plate-reset'],
     update:{Default:original.effects, Zema:alternate.effects, rejected:alternate.rejected}};
 };
