@@ -135,11 +135,27 @@ class Colours(Import):
     def test_an_earlier_imports_colours_are_checked_too(self):
         """A pack with no table keeps the colours of the import before it: the bad ones of an import made before this
         fix go at the next import."""
-        write(self.ui / 'mm-hq', {'index.json': json.dumps({'cars': {}, 'paint': {'growler': {'P': MARKUP}},
+        write(car_models.store(self.data) / 'mm-hq', {'index.json': json.dumps({'cars': {}, 'paint': {'growler': {'P': MARKUP}},
                                                            'colours': [{'id': 1, 'name': 'Bad', 'srgb': MARKUP}, self.GOOD[0]]}).encode()})
         st = self.run_import(write(self.tmp / 'pack', car_files()))
         self.assertEqual(st['state'], 'done', st)
         self.assertEqual((self.index()['colours'], self.index()['paint']), ([self.GOOD[0]], {}))
+
+    def test_migrating_earlier_colours_requires_a_complete_legacy_library(self):
+        files = car_files()
+        old = {'cars': {'%08x' % mmhq.joaat('growler'): 'growler'}, 'files': sorted(files),
+               'paint': {'growler': {'P': MARKUP, 'S': 'ABC123'}},
+               'colours': [{'id': 1, 'name': 'Bad', 'srgb': MARKUP}, self.GOOD[0]]}
+        legacy = write(self.ui / 'mm-hq', {'index.json': json.dumps(old).encode()})
+        self.assertFalse(mmhq.adopt(self.ui, self.data))
+        self.assertFalse((car_models.store(self.data) / 'mm-hq').exists())
+        write(legacy, files)
+        self.assertEqual(self.run_import(write(self.tmp / 'pack', car_files('second')))['state'], 'done')
+        index = self.index()
+        self.assertEqual(set(index['cars'].values()), {'growler', 'second'})
+        self.assertEqual(index['colours'], [self.GOOD[0]])
+        self.assertEqual(index['paint'], {'growler': {'P': '', 'S': 'ABC123'}})
+        self.assertEqual(json.loads((legacy / 'index.json').read_text()), old)
 
     def test_what_a_colour_is(self):
         for v in ('f4f4f0', 'F4F4F0', '000000', 'AbCdEf'):

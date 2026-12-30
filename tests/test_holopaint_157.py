@@ -308,13 +308,32 @@ const FLIP = ['c66b774d', '9b841b5b', '807d555d'], draft = {finish: {}}, gaDraft
 const S = {garage: {f: {paintFinishes: {items: [{item: '6bf3ff46', parts: FLIP}, {item: '42d5b274', parts: ['84e6741c', '7ea0619c', '9ccc8e07']}]}}}};
 const stBuildOf = () => ['00000011', '84e6741c', '7ea0619c', '000000aa', '00000022'], geSwaps = () => ({}), pmStore = () => pm, gePicks = () => ({});
 const stPaintKind = w => (w === 0xaa ? 'pTf' : null), stLightKind = w => (w === 0x84e6741c ? 'pPf' : null), pmDropEmpty = () => {}, gaTidy = () => {};
-eval(line('GE_FINISH_LAY').replace('const', 'var') + line('stLightSaved').replace('const', 'var') + fn('mmHqWords') + fn('stLightPick'));
+// The saved words now come from the slot or the record. Include the whole multiline reader.
+const start = js.indexOf('\n  const stLightSaved = ');
+assert.ok(start > 0);
+const stLightOpts = k => ({pPc: [[5]], pPf: [[9]]})[k] || [];
+eval(line('GE_FINISH_LAY').replace('const', 'var') + line('ST_LIGHT_SLOT').replace('const', 'var')
+  + js.slice(start, js.indexOf('\n  };', start) + 5).replace('const stLightSaved', 'var stLightSaved')
+  + fn('stLamp') + fn('mmHqWords') + fn('stLightPick') + fn('stSnapHq') + fn('stRestoreHq'));
+S.ga = {ge: {look: {}}};
+const stBpSnap = () => '', stBpRestore = () => {}, gaRender = () => {};
 const car = {kind: 'car', model: 'm', v: {key: '00000001'}}, d = {opts: {}, optCat: new Map()}, words = () => mmHqWords('f', car, d).map(w => w.toString(16).padStart(8, '0'));
 assert.deepEqual(words(), stBuildOf());                                       // nothing picked: the record's own
 draft.finish['00000001'] = '6bf3ff46';
 assert.deepEqual(words(), ['00000011', '00000022', ...FLIP]);                 // the car's three type words out, the finish's in
 stLightPick({file: 'f'}, car, 'pPc', 5, true); assert.equal(draft.finish['00000001'], '6bf3ff46');   // a colour leaves it
-stLightPick({file: 'f'}, car, 'pPf', 0x9, true); assert.equal(draft.finish['00000001'], undefined);  // a layer's finish takes it back
+assert.deepEqual(pm['mg:lt:pPc'].put, ['00000005']);
+const pending = stSnapHq('f');
+// A pending three-layer coat must be reset before an individual finish can be applied.
+assert.equal(stLightPick({file: 'f'}, car, 'pPf', 9, true), false);
+assert.equal(draft.finish['00000001'], '6bf3ff46');
+assert.equal(pm['mg:lt:pPf'], undefined);
+delete draft.finish['00000001'];
+const cleared = stSnapHq('f');
+stRestoreHq(pending); assert.equal(draft.finish['00000001'], '6bf3ff46');
+stRestoreHq(cleared); assert.equal(draft.finish['00000001'], undefined);
+assert.equal(stLightPick({file: 'f'}, car, 'pPf', 10, true), false);
+stLightPick({file: 'f'}, car, 'pPf', 9, true);
 assert.deepEqual(pm['mg:lt:pPf'].put, ['00000009']);
 console.log('ok');
 """
@@ -347,9 +366,8 @@ class Page(unittest.TestCase):
         r = nodescript.run(['node', '-e', WORDS, str(ROOT / 'ui' / 'app.js')], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIn('ok', r.stdout)
-        self.assertIn('paint: geFinishUi(s.file, car, true) + (CH && stPt()', self.js)
-        snap = self.js[self.js.index('function stSnapHq('):self.js.index('function stActHq(')]
-        self.assertEqual(snap.count('finish'), 5)                             # Undo knows the pick
+        self.assertIn('paint: () => geFinishUi(s.file, car, true) + (CH && stPt()', self.js)
+        self.assertIn('Reset the three-layer coat to edit individual finishes.', self.js)
 
     def test_find_entry(self):
         line = next(x for x in self.js.splitlines() if x.strip().startswith("['Paint finish',"))
