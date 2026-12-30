@@ -256,7 +256,10 @@ S.garage.f.mods.engineWear = {presets:[kit,otherKit],states:[engine]};
 const stSay = () => {}, ERR = {save_mod_slot_locked:'locked'}, T = text => text;
 // A model used to draw a saved word is not proof of its donor.
 const esc = s => s.replaceAll('&','&amp;');
-const GE_REAR_NONE = 'ef849027', stLightKind = () => null, pmOwnWords = () => new Set();
+const GE_REAR_NONE = 'ef849027', rear = '758f0146', rear2 = '24de9186', pmOwnWords = () => new Set();
+const stLightKind = w => [rear,rear2].includes(w.toString(16).padStart(8,'0')) ? 'lr' : null;
+let refuse = false;
+const stLightPick = (s,c,k,w,keep) => {assert.deepEqual([k,w,keep],['lr',null,true]);return !refuse;};
 const recorded = {[coal]:from}, renderOnly = '7b4a1f55';
 const label = h => { assert.equal(h,from); return 'Sandking & XT'; };
 assert.equal(stMgSavedFrom(undefined,coal,renderOnly,label),'');
@@ -348,6 +351,26 @@ for (const hq of [true,false]) {
   // gaMerge and gaMmIn restore just a clean put/drop payload, with no donor.
   // A new explicit selection must take precedence, without editing that original.
   const prior = (put,drop=[],rows=[]) => ({clean:true,saved:true,from:'',put,drop,rows});
+  // A restored Merge draft has no donor. Tail light tint → None must
+  // clear just its tint without writing the menu's placeholder as a part.
+  const tail = 'light_tint_rear', previous = prior([rear,a],['02222222']);
+  for (const c of [free,added]) {
+    const saved = JSON.stringify(previous);
+    store = {saved:previous};
+    refuse = true; pick(c,hq,tail,GE_REAR_NONE); refuse = false;
+    assert.deepEqual(mmFlat(store),{put:[rear,a],drop:['02222222']});
+    pick(c,hq,tail,GE_REAR_NONE);
+    assert.deepEqual(mmFlat(store),{put:[a],drop:['02222222']});
+    assert.equal(JSON.stringify(previous),saved);
+    // Removing the new override restores the original draft for Undo.
+    delete store['mg:lt:lr'];
+    assert.deepEqual(mmFlat(store),{put:[rear,a],drop:['02222222']});
+    for (const base of [prior([rear,rear2]),prior([rear],[],[{slot:tail,item:'12345678'}])]) {
+      store = {saved:base};const before = mmFlat(store);
+      pick(c,hq,tail,GE_REAR_NONE);
+      assert.deepEqual(mmFlat(store),before);
+    }
+  }
   for (const [c,sl,first,next] of [[free,FX,coal,red],[added,FX,red,coal],
                                [free,sticker,a,b],[car,FX,pink,coal]]) {
     const source = prior([first,'01111111'],['02222222'],[{slot:'engine',item:'e0111111'}]);

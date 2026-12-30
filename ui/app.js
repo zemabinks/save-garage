@@ -18410,8 +18410,11 @@
     if (!base?.saved || !base.clean || !base.put?.length) return edits;
     const replaced = new Set();
     for (const m of edits) {
-      if (m?.mg && m.replacesSaved && !m.hidden && !m.gone && m.put?.includes(m.part)
-          && !m.goneW?.includes(m.part) && !m.offW?.includes(m.part)) replaced.add(m.replacesSaved);
+      if (!m?.mg || !m.replacesSaved || m.hidden || m.gone) continue;
+      const noTint = m.lt && m.slot === 'lr' && m.part === '' && !m.put?.length;
+      if ((noTint || m.put?.includes(m.part)) && !m.goneW?.includes(m.part) && !m.offW?.includes(m.part)) {
+        replaced.add(m.replacesSaved);
+      }
     }
     if (!replaced.size) return edits;
     return edits.map(m => m === base ? {...m, put: m.put.filter(w => !replaced.has(w))} : m);
@@ -25667,6 +25670,22 @@
     });
     if (previous.length === 1 && previous[0] !== edit.part) edit.replacesSaved = previous[0];
   }
+  // A reopened draft carries its tint in saved.put, not the live donor
+  // list. None has no word of its own. Mask only one unambiguous tint,
+  // keeping unrelated words, stacks, purchases and the undo source intact.
+  function stMgRearNone(s, car) {
+    if (stLightPick(s, car, 'lr', null, true) === false) return false;
+    const store = pmStore(s.file, car), base = store.saved;
+    if (!base?.saved || !base.clean || !base.put?.length ||
+        base.rows?.some(r => stMgId(r.slot) === stMgId('light_tint_rear'))) return true;
+    const tints = base.put.filter(w => stLightKind(parseInt(w, 16) >>> 0) === 'lr');
+    if (tints.length === 1) {
+      const key = 'mg:lt:lr';
+      const edit = store[key] ||= {from: car.model, slot: 'lr', part: '', put: [], drop: [], mg: true, lt: true};
+      edit.replacesSaved = tints[0];
+    }
+    return true;
+  }
   function stMgReplaced(s, car, store, cat, drop) {
     const fx = cat === ST_MG_EXHAUST, added = car.kind === 'add' && pmWrites(s.file, car);
     const slots = added ? gaBuild(car)?.slots : car.v?.mods?.slots;
@@ -25895,7 +25914,7 @@
     if (PM_NEVER.has(w)) return false;
     const G = pmGarage(), d = G[from], mo = d?.mods?.[w] || d?.decals?.[w], src = geSource(car), st = pmStore(s.file, car, true);
     // the rear lamps' None has no word in the game: whatever tint is on goes (stLightPick)
-    if (w === GE_REAR_NONE) { stLightPick(s, car, 'lr', null, true); return true; }
+    if (w === GE_REAR_NONE) return stMgRearNone(s, car);
     const fit = stFitKind(slot), key = mo && src.gv ? mo.slot : 'mg:' + slot;
     const cat = stMgId(slot), was = stMgRepeat(st, cat, from, w, [key]);
     if (was.length) {
@@ -31287,7 +31306,7 @@
   }
   function stMgPickHq(s, car, cat, w) {
     const st = pmStore(s.file, car, true), k = stMgKey(ST.mgFrom, cat, w), hex = x => (x >>> 0).toString(16).padStart(8, '0');
-    if (hex(w) === GE_REAR_NONE) return stLightPick(s, car, 'lr', null, true);        // as in stMgPick
+    if (hex(w) === GE_REAR_NONE) return stMgRearNone(s, car);
     // a borrowed fitment option of the same kind already in the save (a tyre width written earlier): the new pick
     // takes its place; picked again itself, it is taken off
     if (PM_NEVER.has(hex(w))) return;
