@@ -47,7 +47,7 @@
     ['guns', 'Guns', ['ammo', 'consumables'], 'Guns and ammo', 'Consumables'],
     ['money', 'Money', ['money'], 'Bank account', 'Family Savings'],
     ['progress', 'Progress', ['completion', 'missions', 'trophies', 'stats'], 'Completion', 'Missions'],
-    ['map', 'Map', ['teleport'], 'Teleport', 'Map'],
+    ['map', 'Map', ['teleport', 'builder'], 'Teleport', 'Map builder'],
     ['extras', 'Extras', ['fix', 'all', 'data'], 'Fix a problem', 'Save data']
   ];
   // Keep the eight picture panels stable. A new editor section still has its
@@ -1453,7 +1453,7 @@
         if (turntable) { turntable.close(); turntable = null; }
         const more = $('.z-full', header);
         more.hidden = !outfit && fullTab !== c.tab;
-        const scene = {all: 'motel', data: 'city', stats: 'hills', teleport: 'keys', body: c.wardrobe || 'lucia',
+        const scene = {all: 'motel', data: 'city', stats: 'hills', teleport: 'keys', builder: 'keys', body: c.wardrobe || 'lucia',
           garage: 'motel', wardrobe: c.wardrobe || 'lucia', npcswap: 'jason', fix: 'motel', completion: 'hills',
           missions: 'city', trophies: 'keys', world: 'lucia', ammo: 'jason', consumables: 'motel', money: 'palms'}[c.tab];
         if (scene && !c.studio) stage.dataset.art = scene;

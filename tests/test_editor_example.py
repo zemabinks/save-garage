@@ -47,6 +47,38 @@ class ExampleModels(unittest.TestCase):
                 self.assertTrue(character['own']['records'])
         self.assertTrue({'mandy', 'vicki'} <= {p['id'] for p in looks['presets']['lucia']})
 
+    def test_preview_world_uses_real_builder_season_and_news_readers(self):
+        import newsapp, placed, season
+
+        data = E.example_bytes()
+        original = bytes(data)
+        world = E.response(app, 'world', {})
+        for reader in (placed, season, newsapp):
+            with self.subTest(feature=reader.FEATURE):
+                result = world.get(reader.FEATURE)
+                self.assertEqual(result, reader.read(data))
+                self.assertIsNone(result.get('problem'))
+        self.assertEqual(world['builder']['items'], [])
+        self.assertTrue(world['builder']['catalogue'])
+        self.assertIn(world['season']['now'], season.SEASONS)
+        self.assertGreater(world['news']['unread'], 0)
+        self.assertEqual(data, original)
+
+    def test_preview_builder_follows_the_selected_copy_even_if_its_list_is_missing(self):
+        import placed
+
+        source = E.example_bytes()
+        item = {'k': 'container_long', 'p': [-2264, -1300, 4.1], 'r': [18, 0, 0]}
+        changed, _ = placed.apply(source, {'items': [item]})
+        for copy, available in [(changed, True), (E.container([(k, v) for k, v in E.sections(source).items() if k != placed.SEC]), False)]:
+            with self.subTest(available=available), patch.object(E, '_private_slot', return_value={'_example_bytes': copy}):
+                world = E.response(app, 'world', {}, private_root=Path('unused'))
+                self.assertEqual(world['builder'], placed.read(copy))
+                self.assertEqual(bool(world['builder']['problem']), not available)
+                if available:
+                    self.assertEqual(world['builder']['items'][0]['k'], item['k'])
+        self.assertEqual(E.response(app, 'world', {})['builder']['items'], [])
+
     def test_every_editor_read_model_is_available_without_layout_errors(self):
         for path in ('slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'missions', 'outfit-editor', 'mymods/char'):
             with self.subTest(path=path):
