@@ -317,19 +317,22 @@
   async function setLang(code, save) {
     const request = ++languageRequest;
     if (!LANGS.some(([c]) => c === code)) code = 'en';
-    let dict = {}, catalogue = {};
+    let dict = {}, catalogue = {}, extras = {};
     if (code !== 'en') {
-      // A missing optional parts catalogue must not disable the regular translation.
+      // French also covers fork-specific controls and vehicle names. Either
+      // supplement may be missing on an older installation. The regular
+      // dictionary takes priority, including the packaged update labels.
       const read = async path => (await fetch(path, {cache: 'no-cache'})).json();
       try {
-        [dict, catalogue] = await Promise.all([
+        [dict, catalogue, extras] = await Promise.all([
           read(`i18n/${code}.json`),
           code === 'fr' ? read('studio/garage-fr.json').catch(() => ({})) : {},
+          code === 'fr' ? read('fork-fr.json').catch(() => ({})) : {},
         ]);
       } catch { code = 'en'; }
     }
     if (request !== languageRequest) return;
-    lang = code; compile(dict, catalogue);
+    lang = code; compile(code === 'fr' ? {...extras, ...dict} : dict, catalogue);
     if (save) try { localStorage.setItem(KEY, code); } catch { /* private mode */ }
     document.documentElement.lang = code;
     document.documentElement.dir = RTL.has(code) ? 'rtl' : 'ltr';

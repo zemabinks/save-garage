@@ -31,6 +31,8 @@ const unchanged = JSON.stringify([STS.words,STS.cats]);
   await SGI18N.setLang('fr');
   const label = SGI18N.garageLabel;
   assert.equal(typeof label, 'function');
+  assert.equal(SGI18N.tr('Vehicle editor'),'Éditeur de véhicules');
+  assert.equal(SGI18N.tr('Purple Met'),'Violet métallisé');
   assert.equal(label('Full Body Graffiti'), 'Graffitis sur toute la carrosserie');
   assert.equal(label('REAR RIM LIGHTS'), 'Éclairage des jantes arrière');
   assert.equal(label('Coal Roll'), 'Fumée noire');
@@ -62,11 +64,33 @@ const unchanged = JSON.stringify([STS.words,STS.cats]);
   assert.equal(document.documentElement.lang,'fr');
   assert.equal(label('Coal Roll'),'Coal Roll');
   assert.equal(SGI18N.tr('Rim lights'),'Éclairage des jantes');
+  assert.equal(SGI18N.tr('Vehicle editor'),'Éditeur de véhicules');
+  globalThis.fetch = async path => {
+    if (path === 'fork-fr.json') throw Error('missing fork terms');
+    return oldFetch(path);
+  };
+  await SGI18N.setLang('fr');
+  assert.equal(label('Coal Roll'),'Fumée noire');
+  assert.equal(SGI18N.tr('Purple Met'),'Violet métallisé');
+  globalThis.fetch = async path => path === 'fork-fr.json'
+    ? {json:async()=>({'Purple Met':'old translation'})} : oldFetch(path);
+  await SGI18N.setLang('fr');
+  assert.equal(SGI18N.tr('Purple Met'),'Violet métallisé');
 })().catch(err=>{console.error(err);process.exitCode=1;});
 """
 
 
 class Catalogue(unittest.TestCase):
+    def test_supplement_does_not_shadow_the_common_dictionary(self):
+        main = json.loads((ROOT / 'ui/i18n/fr.json').read_text(encoding='utf-8'))
+        rows = json.loads((ROOT / 'ui/fork-fr.json').read_text(encoding='utf-8'), object_pairs_hook=list)
+        self.assertEqual(len(rows), len(dict(rows)))
+        self.assertFalse(set(main) & set(dict(rows)))
+        for key, value in rows:
+            self.assertTrue(key.strip() and value.strip())
+            self.assertNotRegex(key + value, r'[<>\x00-\x1f\u202a-\u202e]')
+            self.assertCountEqual(re.findall(r'\{\d+\}', key), re.findall(r'\{\d+\}', value))
+
     def test_scoped_labels_are_plain_and_cover_every_named_studio_list(self):
         def unique(pairs):
             folded = {k.lower(): v for k, v in pairs}
