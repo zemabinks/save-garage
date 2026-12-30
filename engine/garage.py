@@ -2884,6 +2884,24 @@ def _car_mods(v, recs, cars=None):
     return out
 
 
+def _order_rim_sizes(words, touched):
+    """The game applies rim sizes in record order (Carbonizzare tests by lameche33, #13).
+
+    Put the shared setting first only for a rim edit. Keep the order within each
+    group, including stacked parts, and leave all other word positions intact.
+    """
+    import garagefit
+    shared = garagefit.WORDS[0x39d5e253]
+    front = garagefit.WORDS[0xc603838c]
+    rear = garagefit.WORDS[0x8cbb1281]
+    if not any(w in shared or w in front or w in rear for w in touched):
+        return
+    indices = [i for i, w in enumerate(words) if w in shared or w in front or w in rear]
+    ordered = sorted((words[i] for i in indices), key=lambda w: w not in shared)
+    for i, w in zip(indices, ordered):
+        words[i] = w
+
+
 def _mod_changes(st, want):
     """What setting `want` ({slot: (word or None, item or 0)}, _check_mods) on a car of state st (_car_mods) changes:
     (the record's new word list, rows to take out, rows to add as (item, slot id), [(slot, old word, new word)]). A
@@ -2918,6 +2936,7 @@ def _mod_changes(st, want):
         changes.append((slot, old, new))
     if set(words) & set(TRACKER_WORDS) - set(st['words']) or any(i in TRACKER_ITEMS for i, _ in add):
         raise fl.FeatureError('verify_failed')          # TRACKERS: a mod edit never adds a tracker
+    _order_rim_sizes(words, (w for _, old, new in changes for w in (old, new)))
     return words, remove, add, changes
 
 
@@ -3151,6 +3170,7 @@ def _swap_changes(st, sw):
         raise fl.FeatureError('mod_slot_locked')
     if set(kept) & set(TRACKER_WORDS) - set(st['words']):
         raise fl.FeatureError('verify_failed')
+    _order_rim_sizes(kept, drop.intersection(words).union(put))
     return kept, remove
 
 
