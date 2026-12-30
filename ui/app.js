@@ -24677,8 +24677,16 @@
       if (name && !sl.names?.[o.p] && !sl.paint?.[o.p] && !stName(s.file, o.p)) o.label = name;
     }
     const sortL = l => { const by = new Map(l.map(o => [o.p, o])); return stNumSort(l.map(o => o.p), p => by.get(p).label).map(p => by.get(p)); };
-    const hit = o => !q || hq?.name(o.p)?.toLowerCase().includes(q) || o.label.toLowerCase().includes(q) || globalThis.SGI18N?.garageLabel?.(o.label)?.toLowerCase().includes(q) || o.p?.includes(q);
     const configured = stConfiguredOptions(s, car, sl.slot);
+    // Standout liveries may share a part with a saved factory colour. The
+    // shop adds a purchase row. A factory change keeps the original layout.
+    const factoryLivery = sl.slot === 'livery' && !!configured;
+    const aliases = new Map();
+    if (factoryLivery) for (const o of own) {
+      if (configured[o.p] && o.name) aliases.set(o.p, [o.label, configured[o.p]]);
+    }
+    const matches = text => text.toLowerCase().includes(q) || globalThis.SGI18N?.garageLabel?.(text)?.toLowerCase().includes(q);
+    const hit = o => !q || hq?.name(o.p)?.toLowerCase().includes(q) || matches(o.label) || o.p?.includes(q) || aliases.get(o.p)?.some(matches);
     const configuredRows = Object.entries(configured || {}).map(([p, label]) => ({p, label})).filter(hit);
     const configuredOn = configured && (!info.changed(sl) || !!stCh(s, car, sl.slot)?.configured);
     const tryOn = sl.extra && car.kind === 'model';
@@ -24705,9 +24713,13 @@
         sl.paint?.[o.p] || hq?.colour?.(o.p);
       const on = (!configured || !!o.configured === !!configuredOn) && (o.p || null) === (cur ?? null), n = o.odd ? [] : (fit[o.p] || []).filter(m => m !== car.model);
       return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="${native ? 'st-chpick' : act}" data-slot="${esc(sl.slot)}" data-p="${esc(o.p)}" ${attrs}${ok ? '' : 'disabled'}>
-          ${/^[0-9a-f]{6}$/.test(swatch || '') ? `<span aria-hidden="true" class="st-swd" style="--sw:#${mmHex(swatch)}"></span>` : ''}${sl.slot === 'plate_front_rear' && gePlate(s.file, o.p) ? `<img class="st-opt-pl" src="${esc(gePlate(s.file, o.p).img)}" alt="" width="64" height="32" loading="lazy" decoding="async">` : ''}${stOptName(o.label, [sl.shopExtra?.[o.p] ? T('Experimental') : '', sl.slot === 'plate_front_rear' && gePlate(s.file, o.p) && !gePlate(s.file, o.p).seen ? T('Never seen in a save') : '', tagLack(o.p) ? T(ST_NO3D) : mostLack && o.p && !lacks(o.p) ? T('Shown in 3D') : ''])}${o.p && stock.includes(o.p) ? `<span class="st-tag">${esc(T('Factory'))}</span>` : ''}${n.length ? `<span class="st-tag st-fit" title="${esc(`${T('Also on')}: ${n.slice(0, 8).map(m => stCarName(X, m)).join(', ')}${n.length > 8 ? ' …' : ''}`)}">${ic('car')}${nf.format(n.length)}</span>` : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`;
+          ${/^[0-9a-f]{6}$/.test(swatch || '') ? `<span aria-hidden="true" class="st-swd" style="--sw:#${mmHex(swatch)}"></span>` : ''}${sl.slot === 'plate_front_rear' && gePlate(s.file, o.p) ? `<img class="st-opt-pl" src="${esc(gePlate(s.file, o.p).img)}" alt="" width="64" height="32" loading="lazy" decoding="async">` : ''}${stOptName(o.label, [aliases.get(o.p)?.find(label => label !== o.label), sl.shopExtra?.[o.p] ? T('Experimental') : '', sl.slot === 'plate_front_rear' && gePlate(s.file, o.p) && !gePlate(s.file, o.p).seen ? T('Never seen in a save') : '', tagLack(o.p) ? T(ST_NO3D) : mostLack && o.p && !lacks(o.p) ? T('Shown in 3D') : ''])}${o.p && stock.includes(o.p) ? `<span class="st-tag">${esc(T('Factory'))}</span>` : ''}${n.length ? `<span class="st-tag st-fit" title="${esc(`${T('Also on')}: ${n.slice(0, 8).map(m => stCarName(X, m)).join(', ')}${n.length > 8 ? ' …' : ''}`)}">${ic('car')}${nf.format(n.length)}</span>` : ''}${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`;
     };
-    return `<div class="st-ph"><button type="button" class="st-back" data-act="st-close-list" aria-label="${esc(T('Back'))}">${ic('chevron-right')}</button><h3 data-garage-slot>${esc(stSlotText(sl, car.model, true))}</h3><span class="st-ph-n">${nf.format(own.length + rest.length + additional.length + borrowed.length)}</span></div>
+    const factoryOptions = configuredRows.length ? `<h4 class="st-gh">${esc(T('Factory configurations'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
+        <p class="st-note">${esc(T('These choices replace one saved part without a shop purchase. Effects are unverified. Keep a backup.'))}</p>
+        ${sl.slot === 'livery' ? `<p class="st-note">${esc(T('HQ colour samples are references. The livery layout on this vehicle is unverified.'))}</p>` : ''}
+        ${configuredRows.map(o => opt({...o, configured: true}, !locked && ((live && mmX()) || o.p === info.now(sl)), 'st-configured')).join('')}` : '';
+    return `<div class="st-ph"><button type="button" class="st-back" data-act="st-close-list" aria-label="${esc(T('Back'))}">${ic('chevron-right')}</button><h3 data-garage-slot>${esc(stSlotText(sl, car.model, true))}</h3><span class="st-ph-n">${nf.format(own.length + rest.length + additional.length + borrowed.length + Object.keys(configured || {}).length)}</span></div>
       <label class="st-search">${ic('search')}<input type="search" data-st-q value="${esc(ST.q)}" placeholder="${esc(T('Search parts…'))}" aria-label="${esc(T('Search parts…'))}" autocomplete="off"></label>
       ${plGroups.length > 1 ? `<label class="st-wt"><span>${esc(T('Plate group'))}</span><select data-ge-sel="plg"><option value="">${esc(T('All plates'))} (${nf.format(own.length)})</option>${plGroups.map(g => `<option value="${esc(g.key)}"${g.key === plg ? ' selected' : ''}>${esc(T(g.label))}</option>`).join('')}</select></label>` : ''}
       ${types.length > 1 ? `<label class="st-wt"><span>${esc(T('Wheel type'))}</span><select data-ge-sel="wt" data-ge-wt-slot="${esc(sl.slot)}"><option value="">${esc(T('All wheel types'))}</option>${types.map(([t, name]) => `<option value="${esc(t)}"${t === wt ? ' selected' : ''}>${esc(T(name))}</option>`).join('')}</select></label>` : ''}
@@ -24720,13 +24732,13 @@
       ${sl.wheelSets ? (mmX() ? '' : `<p class="st-note">${esc(T(MM_X_OFF))}</p>`) : sl.extra && chOk ? `<p class="st-note">${esc(T(ST_EXTRA_SAVE))} ${esc(T(ST_X_NOTE))}</p>${mmX() ? '' : `<p class="st-note">${esc(T(MM_X_OFF))}</p>`}` : sl.extra ? `<p class="st-note">${esc(T(tryOn ? ST_EXTRA_TRY : ST_EXTRA_NOTE))}</p>` : live ? '' : `<p class="st-note">${esc(T(stNoWrite(car, canWrite, expOn)))}</p>`}
       ${noList3d ? `<p class="st-note">${esc(T(sl.slot === 'plate_front_rear' ? 'Plate designs aren’t drawn in 3D: the picture next to each one shows it.' : 'The 3D view can’t draw this list, so a pick doesn’t change the car on screen.'))}</p>`
         : mostLack ? `<p class="st-note">${esc(T(live && car.kind !== 'model' && !sl.extra ? 'Most of these have no 3D model yet, so the car is shown without them. They are still fitted when you save.' : 'Most of these have no 3D model yet, so the car is shown without them.'))}</p>` : ''}
-      <div class="st-list${sl.factory || sl.shopExtra || configured ? ' st-wide' : sl.slot === 'plate_front_rear' ? ' st-list-1' : ''}" role="listbox" aria-label="${esc(stSlotText(sl, car.model))}">${list.map(o => sl.extra && chOk ? opt(o, !locked && (mmX() || (o.p || null) === (cur ?? null)), 'st-chpick') : opt(o, sl.extra ? tryOn : live && !locked)).join('') || (more.length || configuredRows.length || additional.some(hit) || borrowed.some(o => hit({p: o.w.toString(16).padStart(8, '0'), label: o.label})) ? '' : `<p class="st-note">${esc(T('No part matches.'))}</p>`)}
+      <div class="st-list${sl.factory || sl.shopExtra || configured ? ' st-wide' : sl.slot === 'plate_front_rear' ? ' st-list-1' : ''}" role="listbox" aria-label="${esc(stSlotText(sl, car.model))}">
+      ${factoryLivery ? factoryOptions : ''}
+      ${factoryLivery && configuredRows.length && list.length ? `<h4 class="st-gh">${esc(T(sl.extra ? 'More options of this car' : 'Mod shop'))}</h4>` : ''}
+      ${list.map(o => sl.extra && chOk ? opt(o, !locked && (mmX() || (o.p || null) === (cur ?? null)), 'st-chpick') : opt(o, sl.extra ? tryOn : live && !locked)).join('') || (more.length || configuredRows.length || additional.some(hit) || borrowed.some(o => hit({p: o.w.toString(16).padStart(8, '0'), label: o.label})) ? '' : `<p class="st-note">${esc(T('No part matches.'))}</p>`)}
       ${borrowed.length ? stDecList(s, car, hq.CH, X, known, locked || (car.kind !== 'model' && !(chOk && mmX()))) : ''}
       ${additional.filter(hit).map(o => opt(o, !locked && (car.kind === 'model' || (chOk && mmX())), 'native')).join('')}
-      ${configuredRows.length ? `<h4 class="st-gh">${esc(T('Factory configurations'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
-        <p class="st-note">${esc(T('These choices replace one saved part without a shop purchase. Effects are unverified. Keep a backup.'))}</p>
-        ${sl.slot === 'livery' ? `<p class="st-note">${esc(T('HQ colour samples are references. The livery layout on this vehicle is unverified.'))}</p>` : ''}
-        ${configuredRows.map(o => opt({...o, configured: true}, !locked && ((live && mmX()) || o.p === info.now(sl)), 'st-configured')).join('')}` : ''}
+      ${factoryLivery ? '' : factoryOptions}
       ${more.length ? `<h4 class="st-gh">${esc(T('More options of this car'))} <span class="st-only">${esc(T(chOk ? 'Experimental' : 'Shown only, not written'))}</span></h4>${chOk ? `<p class="st-note">${esc(T('The Mod shop doesn’t sell these for this car. A pick is saved as the car’s part words.'))} ${esc(T(ST_X_NOTE))}</p>` : ''}${more.map(o => hq?.other.has(o.p) && !chOk && car.kind === 'model'
           ? opt(o, true, 'native')
           : chOk ? opt(o, !locked && mmX(), 'st-chpick') : opt(o, false)).join('')}` : ''}</div>`;

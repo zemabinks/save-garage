@@ -3769,6 +3769,57 @@ stChPut(s,car,{slot:'engine',options:['11111111']},'21d5a89c');
 assert.deepEqual(mmFlat(store),{put:['21d5a89c'],drop:['eab2ba57']});
 """, text=True, check=True)
 
+    @unittest.skipUnless(shutil.which('node'), 'requires Node')
+    def test_factory_livery_choices_are_first_and_searchable_in_both_lists(self):
+        code = HEX + section('  function stSlotPanel(', '  const ST_NO_WRITE =')
+        subprocess.run(['node'], input=code + """
+const assert=require('node:assert/strict');
+const S={ga:{ge:{}}}, SD={d:{}}, ST={q:''}, s={file:'f'}, X={}, nf=new Intl.NumberFormat('en');
+const saved='e509d6d6', shared='2175cfd5', car={kind:'car',model:'08852855',v:{key:'1',
+  mods:{slots:{livery:{part:saved}}},liverySamples:{[shared]:'1f1f1f'}}};
+const sl={slot:'livery',nullable:false,options:[shared],label:'Livery'};
+const config={[saved]:'Cherry Pie',[shared]:'Licorice'};
+const stCarData=()=>({o:{}}),stCanWrite=()=>true,pmWrites=()=>true,gaExpOn=()=>true,
+  gaDraft=()=>({}),geOptions=()=>[{p:shared,name:'Pink Sunset Baller'}],stCarbonName=x=>x,
+  stNumSort=x=>x,stCanOff=()=>false,T=x=>x,esc=String,ic=()=>'',stSlotText=()=>sl.label,
+  stShopFitNote=()=>'',stCh=()=>null,stConfiguredOptions=()=>config,ST_NO3D='no preview';
+let enabled=true;const mmX=()=>enabled;
+const info={cur:()=>saved,now:()=>saved,name:()=>config[saved],changed:()=>false};
+for(const hq of [null,{native:{},other:new Set(),name:()=>'',drawn:()=>false}]) {
+  const panel=()=>stSlotPanel(s,car,X,info,sl,{},hq);
+  ST.q=''; enabled=true;
+  const page=panel(), factory=page.indexOf('Factory configurations'), shop=page.indexOf('Mod shop');
+  assert(factory>=0 && factory<shop && shop<page.indexOf('data-act="st-pick"'));
+  assert(page.includes('st-ph-n">3</span>'));
+  assert.equal(page.match(/aria-selected="true"/g).length,1);
+  assert(page.includes('style="--sw:#1f1f1f"'));
+  for(const term of ['pink sunset','LICORICE',shared]) {
+    ST.q=term;
+    const match=panel();
+    assert(match.includes('data-act="st-configured"') && match.includes('data-act="st-pick"'));
+    assert.equal(match.match(/data-p="2175cfd5"/g).length,2);
+    assert(!match.includes('data-p="e509d6d6"'));
+  }
+  ST.q='nothing matching';
+  assert(!panel().includes('Factory configurations') && !panel().includes('Mod shop'));
+  ST.q='licorice'; enabled=false;
+  assert.match(panel(),/data-act="st-configured"[^>]+ disabled>/);
+}
+""", text=True, timeout=30, check=True)
+
+    def test_identical_factory_and_standout_word_have_distinct_purchase_records(self):
+        src = _make_garage_save([dict(model='baller2', spot=0, key=0x5001, street=True, kids=[],
+                                       words=(0x11111111, 0xe509d6d6, 0x22222222))])
+        part, key = '2175cfd5', '00005001'
+        for change, expected in ((dict(mmSwaps=[dict(key=key, factoryLivery=part)]), None),
+                                 (dict(mods=[dict(key=key, set=dict(livery=part))]), 'cdd0b214')):
+            with self.subTest(purchase=expected):
+                edited, _ = garage.apply(src, dict(experimental=True, **change))
+                v = garage.read(edited)['vehicles'][0]
+                self.assertEqual(v['mods']['words'], ['11111111', part, '22222222'])
+                self.assertEqual(v['mods']['slots']['livery']['item'], expected)
+                self.assertEqual('livery' in v.get('factoryParts', {}), expected is None)
+
     def test_factory_livery_preserves_non_livery_parts_and_limits_to_one_family(self):
         def change(data, name):
             return garage.apply(data, dict(experimental=True, mmSwaps=[
