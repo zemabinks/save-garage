@@ -3064,6 +3064,9 @@
         if (caret && back && back === document.activeElement && 'setSelectionRange' in back) back.setSelectionRange(...caret);
       } catch { /* not a selector, or not a text box */ }
     }
+    // Restoring the previous scroll offset can hide the active category
+    // when an Undo or Redo adds or removes a count earlier in the strip.
+    if (ST.on && document.documentElement.dataset.design === 'zema') window.SGZema?.refreshStudio?.();
     const to = S.scrollTo && document.getElementById(S.scrollTo);   // a character card's Edit: their part of World
     if (to) { S.scrollTo = null; to.scrollIntoView({block: 'start', behavior: motionOK() ? 'smooth' : 'auto'}); }
     if (!codeShown && main.querySelector('[data-signin-code]')) main.querySelector('[data-signin-open]')?.focus();   // the code came: next, open GarlicSaves
@@ -3168,6 +3171,8 @@
       if (el.hasAttribute('data-wd-exp')) return 'input[data-wd-exp]';
       // These hosts are rebuilt as a model moves through loading, failure
       // and retry. Keep the same keyboard camera when geometry arrives.
+      if (el.matches('.st-stage .bd3-toggle')) return '.st-stage .bd3-toggle:not([hidden])';
+      if (el.matches('.st-colour-info > summary')) return '.st-colour-info > summary';
       if (el.hasAttribute('data-ge3d-host')) return '[data-ge3d-host]';
       if (el.hasAttribute('data-gp3d-host')) return '[data-gp3d-host]';
     }
@@ -28266,6 +28271,7 @@
       + (G?.tint ? `<p class="st-note">${esc(T('Written as the game keeps them: one word in the car’s record. Only the headlight and tail light tints have been seen in a save so far, so keep a backup.'))}</p>` : '');
   }
   function stLightList(s, car, M) {
+    const zema = globalThis.document?.documentElement?.dataset?.design === 'zema';
     const k = ST.light, grp = [...ST_LIGHT, ST_PAINT_GRP, ST_DOOR_GRP].find(g => g[2].some(r => r[0] === k)), row = grp[2].find(r => r[0] === k);
     const lamp = stLamp(s, car, M, k), all = stLightFor(M, k, car);
     const opts = lamp?.allowed ? all.filter(o => lamp.allowed.includes(o[0])) : all;
@@ -28286,11 +28292,14 @@
     const hint = (glass || paint && k[2] !== 'f') ? ' · #RRGGBB · 0x…' : ' · 0x…';
     const title = o => paint || glass ? [T(o[1]), mmHex(o[2]) && '#' + o[2].toUpperCase(), '0x' + id(o[0])]
       .filter((x, i, all) => x && all.indexOf(x) === i).join(' · ') : T(o[1]);
+    // Only the general paint instructions can fold. Keep the current
+    // save value, preview coverage and any warnings beside the choices.
+    const tips = `<p class="st-note">${esc(T(grp[1]))} ${esc(T('Pick the one that is on again to go back to what your save has.'))}</p>`;
     const counts = new Map();
     if (paint) for (const o of opts) counts.set(T(o[1]), (counts.get(T(o[1])) || 0) + 1);
     const display = o => o[0] == null ? o[1] : counts.get(T(o[1])) > 1 ? T(o[1]) + ' · ' + id(o[0]) : T(o[1]);
     return `<div class="st-ph"><button type="button" class="st-back" data-act="st-light" data-k="" aria-label="Back">${ic('chevron-right')}</button><h3>${esc(T(row[1]))}</h3><span class="st-ph-n">${query ? nf.format(shown.length) + " / " : ""}${nf.format(opts.length)}</span></div>
-      <p class="st-note">${esc(T(grp[1]))} ${esc(T('Pick the one that is on again to go back to what your save has.'))}</p>
+      ${zema && paint ? `<details class="st-colour-info" data-layer="${esc(k)}"${ST.help ? ' open' : ''}><summary>${esc(T('How it works'))}</summary>${tips}</details>` : tips}
       ${car.kind === 'car' ? `<div class="st-was"><span>${esc(T('In your save'))}: <b data-no-i18n>${esc(nameOf(saved))}</b></span></div>` : ''}
       ${lamp?.blocked ? `<p class="st-note">${esc(T(lamp.blocked))}</p>` : ''}
       ${pmWrites(s.file, car) ? '' : `<p class="st-note">${esc(T('Shown only: this car isn’t parked in a garage of this save, so its parts can’t be written.'))}</p>`}
@@ -28298,14 +28307,14 @@
       ${paint && car.model ? `<p class="st-note" data-st-paint-layers data-layer="${esc(k[1])}">${esc(stPaintCoverage(car, k[1]))}</p>` : ''}
       ${paint && k[2] === 'c' ? `<div class="st-chips"><button type="button" class="st-chip${ST.baseOnly ? ' is-on' : ''}" aria-pressed="${!!ST.baseOnly}" data-act="st-base-only">${esc(T('Keep current highlight'))}</button></div>` : ''}
       ${(() => {
-        const search = paint || glass ? `<label class="st-search">${ic('search')}<input type="search" data-st-q maxlength="96" value="${esc(ST.q || '')}" aria-label="${esc(T('Search parts…'))}" placeholder="${esc(T('Search parts…') + hint)}" autocomplete="off"></label>` : '';
+        const search = paint || glass ? `<label class="st-search">${ic('search')}<input type="search" data-st-q maxlength="96" value="${esc(ST.q || '')}" aria-label="${esc(T(zema ? 'Search this category' : 'Search parts…'))}" placeholder="${esc(T(zema ? 'Name' : 'Search parts…') + hint)}" autocomplete="off"></label>` : '';
         const swN = opts.filter(o => o[2]).length, swCan = swN >= 6 && swN >= opts.length * 0.6, grid = swCan && !ST.swList, onW = now ? now.w : null;
         const btn = o => { const on = onW === o[0];
           return `<button type="button" class="st-opt${on ? ' is-on' : ''}" role="option" aria-selected="${on}" data-act="st-light-pick" data-k="${k}" data-w="${o[0] ?? ''}"${(paint || glass) && o[0] != null ? ` title="${esc(title(o))}"` : ''}${lamp?.blocked || held(o) ? ' disabled' : ''}>${o[2] ? `<span class="st-swd" style="--sw:#${mmHex(o[2])}"></span>` : ''}<span class="st-opt-n" data-no-i18n>${esc(display(o))}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; };
         const sw = o => { const on = onW === o[0];
           return `<button type="button" class="st-swo${on ? ' is-on' : ''}" data-act="st-light-pick" data-k="${k}" data-w="${o[0]}" style="--sw:#${mmHex(o[2])}" title="${esc(title(o))}" aria-label="${esc(title(o))}" aria-pressed="${on}"${lamp?.blocked ? ' disabled' : ''}></button>`; };
         const mode = swCan ? `<div class="st-chips st-g-f"><button type="button" class="st-chip" data-act="st-swmode" title="${esc(T('Colours as a grid of swatches, or as a list of names'))}">${esc(T(ST.swList ? 'Swatches' : 'Names'))}</button></div>` : '';
-        const controls = search && mode && globalThis.document?.documentElement?.dataset?.design === 'zema'
+        const controls = search && mode && zema
           ? `<div class="st-colour-controls">${search}${mode}</div>` : search + mode;
         return `${controls}<div class="st-list ${paint || glass || grid || opts.some(o => String(o[1]).length > 26) ? 'st-wide' : 'st-down'}" style="--n:${Math.max(1, Math.ceil(list.length / 2))}" role="listbox" aria-label="${esc(T(row[1]))}">${grid
           ? `<div class="st-pvn" data-st-pvn data-no-i18n data-now="${esc(nameOf(onW))}">${esc(nameOf(onW))}</div>${list.filter(o => !o[2]).map(btn).join('')}<div class="st-swg">${list.filter(o => o[2]).map(sw).join('')}</div>`
@@ -31469,6 +31478,10 @@
     t.innerHTML = ST.on ? stEditor(s, plan, refresh) : (S.ga.sub === 'merge' ? mmEditor : geEditor)(s, plan);   // EXPCODES' FORK: Merge Cars
     const neu = t.firstElementChild, host = neu.querySelector('[data-ge3d-host]');
     if (GE.el && host) host.append(GE.el);
+    if (ST.on && ST.light && old.classList.contains('st-help') === neu.classList.contains('st-help')) {
+      const help = old.querySelector('.st-colour-info'), next = help && neu.querySelector('.st-colour-info');
+      if (next && help.dataset.layer === next.dataset.layer) next.open = help.open;
+    }
     if (ST.on && ST.cat === 'presets') globalThis.SGZema?.keepPresetFields?.(old, neu);
     const nextModels = models && neu.querySelector('.st-model-list');
     if (models && nextModels) {
@@ -31598,7 +31611,7 @@
       restoredPanel.scrollTop = optionScroll.panel;
       old.scrollTop = optionScroll.studio;
     }
-    if (shop) window.SGZema?.revealStudioTab?.();
+    if (inStudio) window.SGZema?.refreshStudio?.();
     // Mount restores the previous list offset. A donor change can insert
     // the fitted part above the current row, moving the target below it.
     if (inStudio && (leaving || document.activeElement.closest('.st .ge-ps, .st .st-pre-code, .st .st-pre-b, .st .st-pre-f, .st .st-chips, .st .st-height-quick'))) {

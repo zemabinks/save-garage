@@ -184,6 +184,16 @@
     if (need > 0 && box.top > 6) window.scrollBy({top: Math.min(need, box.top - 6), behavior: 'instant'});
   }
   // A parts search can change the selected category without focusing its tab.
+  function refreshStudio() {
+    // Give the category filter its own name below the global search.
+    // Paint and glass already describe the accepted formats.
+    const local = $('.st-panel input[data-st-q]', main);
+    if (local && local.placeholder === tr('Search parts…')) {
+      local.placeholder = tr('Search this category');
+      local.setAttribute('aria-label', local.placeholder);
+    }
+    revealStudioTab();
+  }
   // Keep the label visible after a resize or redraw without moving focus.
   function revealStudioTab() {
     const rail = $('.st .st-rail', main);
@@ -2060,19 +2070,44 @@
       stepStudioTab(studio, key === 'e' ? 1 : -1);
       return;
     }
-    if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+    const cell = e.target.matches('.st-swg > .st-swo');
+    if (!vertical && !(cell && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key))) return;
     const panel = e.target.closest('.st-panel');
     if (!panel) return;
     const row = '.st-list > .st-row, .st-list > .st-opt, .st-list > .st-choice > .st-opt';
     const onTab = e.target.matches('.st-rail-b');
-    if (!onTab && !e.target.matches(row)) return;
-    const rows = all(row, panel).filter(el => !el.disabled && el.getClientRects().length);
-    if (!rows.length) return;
+    if (!cell && !onTab && !e.target.matches(row)) return;
+    const up = e.key === 'ArrowUp';
+    let target;
+    if (cell) {
+      // The grid reflows as the window, font or scrollbar changes.
+      const grid = e.target.parentElement, cells = grid.children;
+      const style = getComputedStyle(grid);
+      const columns = style.gridTemplateColumns.split(' ').length;
+      const i = Array.prototype.indexOf.call(cells, e.target);
+      const forward = style.direction === 'rtl' ? -1 : 1;
+      const index = {
+        ArrowLeft: i - forward, ArrowRight: i + forward,
+        ArrowUp: i - columns, ArrowDown: i + columns,
+        Home: 0, End: cells.length - 1,
+      }[e.key];
+      target = cells[index];
+      if (!target && e.key === 'ArrowDown' && Math.floor(i / columns) < Math.floor((cells.length - 1) / columns))
+        target = grid.lastElementChild;
+    }
+    if (!target && vertical) {
+      // Paint puts the factory option above the colours. Part pickers
+      // put uncoloured options below them. Enter either grid at its edge.
+      const rows = all(row + ', .st-list > .st-swg:not(:empty)', panel)
+        .filter(el => !el.disabled && el.getClientRects().length);
+      if (!rows.length) return;
+      const i = rows.indexOf(cell ? e.target.parentElement : e.target);
+      target = onTab ? (up ? rows.at(-1) : rows[0]) :
+        up && i === 0 ? $('.st-rail-b.is-on', panel) : rows[i + (up ? -1 : 1)];
+      if (target?.matches('.st-swg')) target = up ? target.lastElementChild : target.firstElementChild;
+    }
     e.preventDefault();
-    const i = rows.indexOf(e.target);
-    const target = onTab ? (e.key === 'ArrowUp' ? rows.at(-1) : rows[0]) :
-      e.key === 'ArrowUp' && i === 0 ? $('.st-rail-b.is-on', panel) :
-      rows[i + (e.key === 'ArrowUp' ? -1 : 1)];
     target?.focus({preventScroll: true});
     target?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
   }
@@ -2213,6 +2248,15 @@
       // A new draft bar or a shorter replacement page can leave the
       // restored control behind the header or footer after layout.
       const target = e.target;
+      if (target.matches('.st-panel .st-swo')) {
+        const caption = $('[data-st-pvn]', target.closest('.st-list'));
+        if (caption) {
+          caption.textContent = target.title;
+          target.addEventListener('blur', () => {
+            caption.textContent = caption.dataset.now || '';
+          }, {once: true});
+        }
+      }
       if (target.matches('.w3e-sw, .w3e-swmore')) revealOutfitColour(target);
       if (target.matches('.ns-pick [data-ns-q], .ns-pick [data-act="ns-f"]')) {
         requestAnimationFrame(() => {
@@ -2426,6 +2470,6 @@
       });
     } else target?.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
-  window.SGZema = {connect, draw, refresh, revealStudioTab, keepPresetFields, presetFeedback, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
+  window.SGZema = {connect, draw, refresh, refreshStudio, keepPresetFields, presetFeedback, studioImport, navigated, revealOutfitMatches, beforeListPage, wardrobeNotice, outfitAdded, keepOutfitNotice, returnToOutfit, confirmLook, returnToLook, beforeCharacterRemoval, characterFeedback, revealSaveField, beforeXbox, beforeSwitch, reveal, locate, focusReplacement, show: node => board?.reveal(node),
     arrive, standoutNotice, restoreGarageSpot, focusFileStep, modelsChanged: () => board?.modelsChanged(), presentationFold: e => foldState.has(e)};
 })();

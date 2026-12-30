@@ -63,7 +63,12 @@ module.exports = async function check(start, browser, base) {
       }
       requests.push(path);
       if (path === '/mm-hq/index.json') return route.fulfill({json:{studioIndex:2,
-        cars:{'16186345':'first', '440851d8':'second'}, files:['first.glb', 'second.glb']}});
+        cars:{'16186345':'first', '440851d8':'second'}, files:['first.glb', 'second.glb', 'game.json']}});
+      if (path === '/mm-hq/game.json') {
+        const words = Array.from({length: 93}, (_, i) => 3000 + i);
+        const col = words.map((w, i) => [(w * 251).toString(16).padStart(6, '0'), 'Sample ' + i]);
+        return route.fulfill({json:{tint:{}, paint:{col, w:{P:[[], words, []]}}}});
+      }
       if (path.endsWith('.glb')) return route.fulfill({body:triangle(),contentType:'model/gltf-binary'});
       if (path.endsWith('_parts.opts.json')) return route.fulfill({json:{
         labels:{1302:'Interior panel insert with multiple material layers and a secondary textile colour'},
@@ -123,6 +128,33 @@ module.exports = async function check(start, browser, base) {
       && document.querySelectorAll('.st .z-st-facts').length === 1;
   });
   assert.equal((await camera(1440,900)).lens,stage.lens, 'A settled frame keeps its lens shift');
+  // The offline fixture has no room asset. Use the same optional switch
+  // as the live viewer to check the space reserved beside the shortcuts.
+  assert(await page.evaluate(() => {
+    const host = document.querySelector('.st .st-stage .m3d-canvas');
+    const toggle = host.querySelector('.bd3-toggle:not([hidden])') || document.createElement('button');
+    const temporary = !toggle.isConnected;
+    if (temporary) {
+      toggle.className = 'bd3-toggle';
+      toggle.textContent = 'Simple background';
+      host.append(toggle);
+    }
+    try {
+      const a = toggle.getBoundingClientRect();
+      const b = document.querySelector('.st .z-st-keys').getBoundingClientRect();
+      toggle.focus();
+      // Refresh twice without moving pointer focus to Help.
+      const help = () => document.querySelector('.st [data-act=st-help]');
+      const before = help().getAttribute('aria-pressed');
+      help().click();
+      const kept = document.activeElement === toggle && help().getAttribute('aria-pressed') !== before;
+      help().click();
+      return kept && document.activeElement === toggle && a.width > 0 && b.width > 0 &&
+        (a.right < b.left || b.right < a.left);
+    } finally {
+      if (temporary) toggle.remove();
+    }
+  }), 'Keep keyboard focus on the background switch and its label clear of workshop hints');
   // Browse and search the live parts catalogue without changing the model.
   const activeCategory = page.locator('.st .st-rail-b.is-on');
   const originalCategory = await activeCategory.getAttribute('data-cat');
@@ -152,6 +184,24 @@ module.exports = async function check(start, browser, base) {
   await page.keyboard.press('q');
   assert.equal(await page.locator('#st-gq').inputValue(), 'q', 'Typing must never switch tabs');
   await page.locator('#st-gq').fill('');
+  await page.locator('.st .st-rail-b[data-cat=paint]').press('Enter');
+  await page.locator('.st [data-act=st-light][data-k=pPc]').press('Enter');
+  const swatches = page.locator('.st .st-swg .st-swo');
+  const clearPaint = page.locator('.st .st-list .st-opt[data-act=st-light-pick]');
+  const columns = await swatches.evaluateAll(cells => cells.filter(b => b.offsetTop === cells[0].offsetTop).length);
+  assert(columns > 1 && columns < 92);
+  await clearPaint.focus();
+  for (const [key,index] of [['ArrowDown',0],['ArrowRight',1],['ArrowDown',columns+1],['End',92],['Home',0]]) {
+    await page.keyboard.press(key);
+    assert(await swatches.nth(index).evaluate(b => {
+      const r = b.getBoundingClientRect();
+      return b === document.activeElement && b.title === document.querySelector('.st [data-st-pvn]').textContent &&
+        b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }), key + ' should reveal the focused swatch and its name');
+  }
+  await page.keyboard.press('ArrowUp');
+  assert(await clearPaint.evaluate(b => b === document.activeElement));
+  assert(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled(), 'Browsing paint must not apply it');
   await page.locator(`.st .st-rail-b[data-cat="${originalCategory}"]`).click();
   await camera(1040,940);
   await page.click('.st-cams [data-do=left]');
@@ -262,6 +312,9 @@ module.exports = async function check(start, browser, base) {
     return note && note.getClientRects().length > 0 && getComputedStyle(note).color === getComputedStyle(b).color;
   }), true, 'Keep the preview limitation legible on a highlighted row');
   await page.click('.st [data-act=st-chopen][data-cat="1234"]');
+  const localSearch = page.locator('.st [data-st-q]');
+  assert.equal(await localSearch.getAttribute('placeholder'), 'Search this category');
+  assert.notEqual(await localSearch.getAttribute('placeholder'), await page.locator('#st-gq').getAttribute('placeholder'));
   const stars = page.locator('.st [data-act=st-fav]');
   await stars.nth(1).waitFor();
   const star = stars.nth(1);
@@ -307,6 +360,19 @@ module.exports = async function check(start, browser, base) {
   assert.equal(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled(), true);
   assert.equal(await choice.getAttribute('aria-pressed'), current);
   await page.click('.st [data-act=st-chclose]');
+  await more.press('Enter');
+  for (const action of ['st-redo','st-undo']) {
+    await page.locator(`.st .st-ur [data-act=${action}]`).click();
+    await page.waitForFunction(() => {
+      const tab = document.querySelector('.st .st-rail-b.is-on[data-cat=more]');
+      if (!tab) return false;
+      const r = tab.getBoundingClientRect(), rail = tab.parentElement.getBoundingClientRect();
+      return r.left >= rail.left - 1 && r.right <= rail.right + 1 &&
+        tab.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+  }
+  assert(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled());
+  await page.locator('.st .st-rail-b[data-cat=body]').press('Enter');
   await camera(original.width,original.height);
   // Reopening a search must leave the browser editing the same input.
   // Detaching on focus can insert the next query before the old one.

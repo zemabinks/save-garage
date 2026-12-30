@@ -6,6 +6,22 @@
    would push focused controls below the bottom of short parts lists. */
 :root[data-design="zema"] #main .st .st-panel :is(button, input, label, summary) { scroll-margin-block: .2rem; }
 :root[data-design="zema"] .st-colour-controls { display: contents; }
+:root[data-design="zema"] .st-panel > .st-colour-info {
+  margin: 0 0 .36rem; padding-inline: .5rem; border: 0; background: none;
+  flex: none; color: var(--sg-text-1);
+  & summary {
+    display: flex; align-items: center; gap: .58rem; min-height: 2rem;
+    cursor: pointer; list-style: none; font-weight: 580;
+  }
+  & summary::-webkit-details-marker { display: none; }
+  & summary::after {
+    content: ""; height: .42rem; width: .42rem;
+    border-bottom: 2px solid; border-right: 2px solid; transform: translateY(-.1rem) rotate(45deg);
+  }
+  &[open] summary::after { transform: translateY(.1rem) rotate(225deg); }
+  & summary:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+  & .st-note { margin: .15rem 0 .5rem; line-height: 1.4; }
+}
 :root[data-design=zema] .st :is(.z-st-heading, .z-st-keys) { display: none; }
 :root[data-design=zema] .st .st-panel {
   & .z-st-track { display: contents; }
@@ -214,6 +230,28 @@
       grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none;
     }
     & .st-panel .st-list:has(.st-pvn) { scroll-padding-block: 2.25rem .25rem; }
+    & .st-panel .st-pvn {
+      font-weight: 580; min-height: 1.8rem; margin-bottom: .12rem;
+      padding-inline: .5rem; border-inline-start: .2rem solid var(--sg-text-accent);
+      color: #fff; background: #232131; overflow-wrap: anywhere;
+    }
+    & .st-panel .st-swg {
+      gap: .28rem; margin-block-start: .28rem;
+      @media (pointer: coarse) { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+    }
+    & .st-panel .st-swo {
+      border-radius: 0; border: 1px solid #fff4; transform: none;
+      &:is(:hover, .is-pv) { border-color: white; }
+      &:is(.is-on, .is-found, :focus-visible) {
+        border-color: white; box-shadow: inset 0 0 0 2px #161421;
+        outline: 2px solid white; outline-offset: -2px;
+      }
+      &:focus-visible { outline-color: var(--sg-focus); }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      & .st-colour-info[open] .st-note { animation: z-reveal .13s var(--z-motion); }
+      & .st-panel .st-swo { transition: border-color .1s, box-shadow .1s; }
+    }
     & .st-panel .st-colour-controls {
       display: flex; flex: none; align-items: center; gap: .3rem; margin-block-end: .4rem;
       & .st-search { min-width: 0; flex: 1; margin: 0; min-height: 2.25rem; }
@@ -303,8 +341,8 @@
       & button { flex: none; color: #ffaccf; }
     }
     & .st-view .bd3-toggle {
-      position: absolute; bottom: var(--shop-bottom, 6.5rem); inset-inline-end: var(--shop-gap); min-height: 2.25rem;
-      max-width: calc(17vw - .4rem);
+      position: absolute; bottom: var(--shop-bottom, 6.5rem); inset-inline: auto var(--shop-gap); min-height: 2.25rem;
+      max-width: calc(.17 * var(--shop-width) - .55rem); overflow-wrap: anywhere;
       background: #1b1924ef; color: white; border-radius: 0;
     }
     & .st-cams {
@@ -403,9 +441,22 @@
         margin-block: 0 clamp(.55rem, 1.45vh, 1.3rem); gap: .34rem;
       }
       & .st-gbar > .z-st-heading {
-        grid-column: 1 / -1; display: block; margin: 0 0 .24em; overflow-wrap: anywhere;
+        flex: 1; min-width: 0; display: block; margin: 0; overflow-wrap: anywhere;
         font: 780 clamp(2.25rem, 2.95vw, 4.1rem)/1 var(--sg-font-display);
         font-stretch: 72%; text-transform: uppercase; color: white; letter-spacing: .015em;
+      }
+      /* Keep a single header row. The real search field expands in place
+         on click or F, and stays open while a query is present. */
+      & .st-gbar:has(> .z-st-heading) {
+        display: flex; align-items: center; min-height: max(44px, 2.95vw);
+        &:has(.st-gsearch:focus-within, .st-gsearch.is-on, .st-gsearch input:not(:placeholder-shown)) .z-st-heading {
+          position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+        }
+        & .st-gsearch:not(:focus-within, .is-on):has(input:placeholder-shown) {
+          flex: 0 0 44px; position: relative; justify-content: center; padding: 0;
+          & input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+          &:hover { background: var(--z-menu-hilite); color: var(--shop-ink); }
+        }
       }
       & .st-gbar > :is(.st-gsearch, .st-helpb) {
         border-radius: 0; height: auto; min-height: 44px; margin: 0;
@@ -432,6 +483,14 @@
         & button:enabled:is(:hover, :focus-visible) { background: white; color: var(--shop-ink); }
       }
       & .st-view > .st-toast { top: max(4.5rem, 7.7vh); }
+      /* With cameras at the top, put the live room switch next to the
+         parts list. The keyboard guide keeps the far end of this row. */
+      --shop-switch: min(22vw, 18rem);
+      & .st-view .st-stage .bd3-toggle {
+        inset-inline: calc(var(--shop-gap) + var(--shop-rail) + 1.5rem) auto;
+        max-width: var(--shop-switch); min-height: 44px;
+        &:is(:hover, :focus-visible) { background: white; color: var(--shop-ink); }
+      }
       & .z-st-facts {
         bottom: 3.2rem; background: rgb(27 25 40 / 88%);
         border-block-end: 1px solid #fff3;
@@ -454,9 +513,10 @@
       & .z-st-facts .vs-d { grid-column: 2 / -1; text-align: end; }
       & .z-st-facts .vs-bar { grid-column: 2; grid-row: 1; height: clamp(.36rem, .8vh, .66rem); }
       & .st-view > .z-st-keys {
-        display: flex; position: absolute; inset-inline-end: 0; bottom: .28rem;
+        display: flex; position: absolute; inset-inline-end: 0; bottom: .125rem;
         gap: 1em; justify-content: end; pointer-events: none; z-index: 2;
-        flex-wrap: wrap; max-width: 100%;
+        flex-wrap: wrap; align-items: center; min-height: 44px;
+        max-width: calc(100% - var(--shop-rail) - var(--shop-switch) - 2.5rem);
         font: 580 clamp(.82rem, .8vw, 1.1rem)/1.16 var(--sg-font-text);
         color: white; text-shadow: 0 1px 3px #100f17;
         & span { display: inline-flex; gap: .28rem; align-items: center; }
