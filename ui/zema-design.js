@@ -136,6 +136,12 @@
     if (medium !== root.hasAttribute('data-z-medium')) {
       root.toggleAttribute('data-z-medium', medium);
       board?.resizePhoto();
+      // The sticky list becomes an inline strip when the window narrows.
+      // Keep the focused link on screen through the change of layout.
+      const link = document.activeElement;
+      if (link?.matches('.z-closet-index a')) requestAnimationFrame(() => {
+        if (link === document.activeElement) link.scrollIntoView({block: 'nearest', behavior: 'instant'});
+      });
     }
     header?.placeStandouts?.();
   }
@@ -1035,7 +1041,9 @@
     } else if (part === 'wd-tab-tools') {
       groups = all('.wd-tools-grid > .wd-tool-sec, .wd-fixes-wrap > .wd-foot', stage);
     } else return;
-    sectionIndex(groups, main, panel, 'closet', $('#z-section-title')?.textContent || tr('Wardrobe and gear'));
+    const space = $(':scope > .wd3-foot', panel);
+    if (space) groups.push(space);
+    sectionIndex(groups, panel, panel.firstChild, 'closet', $('#z-section-title')?.textContent || tr('Wardrobe and gear'));
     // A section link can land well below the safety switch. Take the
     // reader to the setting and its warning without changing the setting.
     const experimental = $('input[data-wd-exp]:not(:checked)', panel);
@@ -1189,7 +1197,7 @@
         group.scrollIntoView({block: 'start', behavior: 'instant'});
         group.focus({preventScroll: true});
         const above = group.previousElementSibling;
-        if (above?.matches('.ga-standouts')) anchorJump(group, above);
+        if (above?.matches('.ga-standouts, #wd-stage')) anchorJump(group, above);
         arrive($('h3, h4', group), 6, 0, 130);
       });
     }
@@ -1210,6 +1218,8 @@
   function watchSections(links, top = '-8%') {
     if (!links.length || !window.IntersectionObserver) return;
     const groups = links.map(a => document.getElementById(a.hash.slice(1)));
+    const tail = groups.at(-1);
+    const space = tail?.matches('.wd3-foot') ? tail : null;
     // Let native fragment navigation put the keyboard at the section it
     // reveals. Leave existing Tab stops and the other design untouched.
     const marked = groups.filter(el => el && !el.hasAttribute('tabindex'));
@@ -1222,11 +1232,18 @@
         if (entry.isIntersecting) seen.add(entry.target);
         else seen.delete(entry.target);
       }
-      const next = links[groups.findIndex(group => seen.has(group))];
+      // The space summary ends the page. It can never scroll past the
+      // section above, even when reached directly from the shortcuts.
+      const next = space && seen.has(space) ? links.at(-1) : links[groups.findIndex(group => seen.has(group))];
       if (next === activeLink) return;
       activeLink?.removeAttribute('aria-current');
       activeLink = next;
       next?.setAttribute('aria-current', 'location');
+      const nav = next?.parentElement;
+      if (nav?.matches('.z-closet-index') && !nav.contains(document.activeElement) && nav.scrollHeight > nav.clientHeight) {
+        const y = next.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+        if (y < 0 || y + next.offsetHeight > nav.clientHeight) nav.scrollTop += y - (nav.clientHeight - next.offsetHeight) / 2;
+      }
     }, {rootMargin: top + ' 0px -14% 0px'});
     for (const el of groups) if (el) observer.observe(el);
     function stop() {

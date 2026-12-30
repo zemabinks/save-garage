@@ -279,7 +279,31 @@ async function lookSearch(page) {
 async function salonShortcuts(page) {
   const size = page.viewportSize();
   try {
+    // The last jump passes a long, deferred catalogue. After it lays out,
+    // the space heading and its selected shortcut should both be reachable.
+    await page.setViewportSize({width:1152, height:676});
+    const rail = page.locator('.z-closet-index');
+    const space = page.locator('#panel > .wd3-foot');
+    const last = rail.locator('a').last();
+    assert(await rail.evaluate(el => el.getBoundingClientRect().top < innerHeight - 80));
+    await last.press('Enter');
+    await focused(space);
+    await page.waitForFunction(() => {
+      const last = document.querySelector('.z-closet-index a:last-child[aria-current]');
+      const heading = document.querySelector('#wd3-foot-h');
+      return [last, heading].every(el => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left + 5, r.top + r.height / 2));
+      });
+    });
+    await last.focus();
     await page.setViewportSize({width:740, height:390});
+    await page.waitForFunction(() => {
+      const link = document.querySelector('.z-closet-index a:focus');
+      const r = link?.getBoundingClientRect();
+      return !!r && link.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
     for (const kind of ['colour', 'style', 'colour']) {
       const section = page.locator('.bb-sec[aria-labelledby="bb-h-' + kind + '"]');
       const id = await section.getAttribute('id');

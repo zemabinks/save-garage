@@ -1707,17 +1707,20 @@
     display: grid; align-items: start; column-gap: var(--z-gap);
     grid-template-columns: minmax(0, var(--z-list)) minmax(0, 1fr);
     grid-template-rows: repeat(8, max-content) 1fr;
-    & > * { grid-column: 1; }
-    & > #wd-stage { grid-area: 1 / 2 / -1 / -1; }
-    & > #wd3-sum-warn:not(:empty) { grid-area: 1 / 1 / 2 / -1; }
-    &:has(> #wd3-sum-warn:not(:empty)) > #wd-stage { grid-row-start: 2; }
-    & > .wd-exp-top { display: grid; grid-template-columns: minmax(0, 1fr); }
-    & > .wd3-who-row .wd3-who { grid-template-columns: minmax(0, 1fr); }
+    &:has(> .z-closet-index) > :not(.z-closet-index) { grid-column: 2; }
+    &:not(:has(> .z-closet-index)) {
+      & > * { grid-column: 1; }
+      & > #wd-stage { grid-area: 1 / 2 / -1 / -1; }
+      & > #wd3-sum-warn:not(:empty) { grid-area: 1 / 1 / 2 / -1; }
+      &:has(> #wd3-sum-warn:not(:empty)) > #wd-stage { grid-row-start: 2; }
+      & > .wd-exp-top { display: grid; grid-template-columns: minmax(0, 1fr); }
+      & > .wd3-who-row .wd3-who { grid-template-columns: minmax(0, 1fr); }
+    }
     & > .wd3-foot .ga-hud { gap: .38rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
   }
   & #panel > .wd3-head { margin: 0; gap: .3rem; }
   & #panel > .wd3-head > .wd3-lead { font-size: .94rem; line-height: 1.4; max-width: 68ch; }
-  &[data-z-small] #panel {
+  &:is([data-z-small], :not([data-z-medium]):has(#panel > .z-closet-index)) #panel {
     /* Each page is already named above the tabs. Keep the introduction
        with its disclosure and the character choices close to the tools. */
     & > .wd3-head:has(> [data-keep=wd3-about]:not([open])) > :is(h2, .wd3-lead) {
@@ -3335,7 +3338,7 @@
 
 :root[data-z-view=garage] #ga-stage .z-garage-index,
 :root[data-z-view=completion] #panel .z-completion-index,
-:root[data-z-view="wardrobe"] #main > .z-closet-index {
+:root[data-z-view="wardrobe"][data-z-medium] #panel > .z-closet-index {
   display: flex; align-items: stretch; gap: .34rem; min-width: 0;
   padding: .3rem .22rem .52rem; margin-block-end: .55rem;
   overflow: auto; scrollbar-width: thin; scroll-padding-inline: .5rem;
@@ -3351,7 +3354,24 @@
   & a:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: 1px; }
 }
 :root:is([data-z-closet-page=barber],[data-z-closet-page=tools]) {
-  & #main > .z-closet-index {
+  /* The shortcuts share the free column while long catalogues scroll.
+     The one-column layout keeps the original strip above the form. */
+  &:not([data-z-medium]) #panel > .z-closet-index {
+    grid-area: 1 / 1 / -1 / 2;
+    position: sticky; top: .75rem; align-self: start;
+    max-height: max(4.5rem, calc(100dvh - var(--z-footer) - var(--z-pending) - 1.5rem));
+    overflow: auto; scrollbar-width: thin; padding-block: .2rem;
+    & a {
+      display: flex; align-items: center; padding: .56em .7em;
+      min-height: var(--z-menu-row); border-block-end: 1px solid var(--z-line);
+      color: var(--sg-text-1); text-decoration: none; overflow-wrap: anywhere;
+      font: 510 var(--z-menu-size)/1.24 var(--sg-font-text);
+    }
+    & a:hover { background: var(--z-panel); }
+    & a:is([aria-current], :focus-visible) { color: var(--z-ink); background: var(--z-menu-hilite); }
+    & a:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+  }
+  &[data-z-medium] #panel > .z-closet-index {
     flex-wrap: wrap; gap: .2rem;
     & a {
       min-width: 0; max-width: 100%; flex: 1 1 auto;
@@ -3360,6 +3380,20 @@
     }
   }
   & #wd-stage .cl-promo-head .cl-promo-ic { display: none; }
+  & #wd-stage .cl-list {
+    gap: 0;
+    & .cl-row {
+      padding: .8rem .55rem; background: none; border: 0;
+      border-block-end: 1px solid var(--z-line); border-radius: 0;
+    }
+    & .cl-row:is(.on, :focus-within) {
+      background: var(--z-panel); box-shadow: inset .2rem 0 var(--sg-text-accent);
+    }
+    & .cl-row:dir(rtl):is(.on, :focus-within) { box-shadow: inset -.2rem 0 var(--sg-text-accent); }
+    & .of-srow-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; }
+    & .of-srow-title b { font-size: 1.07rem; }
+    & .of-slot-acts { gap: .35rem; }
+  }
   & #wd-stage .ga-pill {
     background: var(--z-panel); border: 1px solid var(--z-line);
     &:is(.is-on,:focus-visible) {
@@ -3658,7 +3692,7 @@
 }
 @media (forced-colors: active) {
   :root[data-z-view=garage] #ga-stage .z-garage-index a[aria-current],
-  :root[data-z-view="wardrobe"] #main > .z-closet-index a[aria-current] { text-decoration: underline; }
+  :root[data-z-view="wardrobe"] #main .z-closet-index a[aria-current] { text-decoration: underline; }
   :root[data-design="zema"][data-z-view="teleport"] .tp3d > .lm3 {
     & .lm3-top .lm3-seg button[aria-pressed="true"] { border-block-end-color: Highlight; text-decoration: underline; }
     & .lm3-znav button:is([data-state="mixed"],[data-state="on"],[aria-expanded="true"]) { border-inline-start-color: Highlight; }

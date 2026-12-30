@@ -326,6 +326,34 @@ const base = 'http://127.0.0.1:8123';
     assert(await page.evaluate(()=>window.undoChoice()));
     assert.equal(await page.evaluate(()=>window.chosenColour()),'00000001');
     await page.evaluate(()=>window.disposeBuilder());
+
+    // Both an intermediate and the final page must land on the first new
+    // look. Merely moving through the library must never wear a piece.
+    await page.setViewportSize({width:1366,height:768});
+    await page.addStyleTag({url:'/wardrobe/looks.css'});
+    await page.evaluate(async () => {
+      const {create, PAGE} = await import('/wardrobe/looks.js');
+      document.documentElement.removeAttribute('data-z-medium');
+      document.body.innerHTML = '<div class="wdx wdx-root"><div class="wdx-looks" style="overflow:auto;height:410px"></div></div>';
+      const rows = Array.from({length:PAGE*2+1},(_,i)=>({
+        id:'look-'+i, name:'Story '+i, pieces:[{id:'00000001'}]
+      }));
+      const looks = create({data:{storyLooks:()=>rows},local:null});
+      looks.mount(document.querySelector('.wdx-looks'));
+      window.disposeLooks = () => looks.dispose();
+    });
+    const moreLooks = page.locator('[data-wdx-lk-act=more]');
+    for (const index of [40,80]) {
+      await moreLooks.press('Enter');
+      const card = page.locator('[data-wdx-lk-id="look-'+index+'"] [data-wdx-lk-act=wear]');
+      await card.waitFor();
+      assert(await card.evaluate(el=>{
+        const r = el.getBoundingClientRect();
+        return document.activeElement===el && el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      }), 'Focus must reach the first new look at '+index);
+    }
+    assert.equal(await moreLooks.count(),0);
+    await page.evaluate(()=>window.disposeLooks());
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(err=>{ console.error(err); process.exitCode = 1; });
