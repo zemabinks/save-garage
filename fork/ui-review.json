@@ -180,7 +180,7 @@
     "engine/missions.py": "20213a9f7b3bb79a5d5089c1b8c8f6ced5ec7c76",
     "engine/mm_gmods154.py": "05660b690522cebb0c82c2d23ab52a882db4c9b8",
     "engine/mmchar.py": "22429185d3dc49bea53decc4bf8f95c28e214b28",
-    "engine/mmhq.py": "d8e23fa3eb0be48fba91b5d7945e20a2b65f6744",
+    "engine/mmhq.py": "46df5553d6f01a854b0fdc6253c52efafce7e95f",
     "engine/moddedlooks.py": "b5c046f24dfa83cd52cab08c0394c62c396d1eac",
     "engine/model_download.py": "3e46741f6594d4e632c046af2aa040e2e974a7c9",
     "engine/models3d.py": "a35948e302cd74f113dab24b1f201a3ffd4e8cd4",

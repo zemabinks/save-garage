@@ -2,6 +2,7 @@
 import io
 import json
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -18,13 +19,19 @@ import car_models
 import mmhq
 
 
+def glb(label):
+    asset = json.dumps({'asset': {'version': '2.0', 'generator': label}, 'scenes': [{'nodes': []}], 'scene': 0}).encode()
+    asset += b' ' * (-len(asset) % 4)
+    return struct.pack('<4sIII4s', b'glTF', 2, 20 + len(asset), len(asset), b'JSON') + asset
+
+
 def pack(path, prefix='models/'):
     files = {
-        'blista.glb': b'glTFsynthetic-model',
+        'blista.glb': glb('synthetic-model'),
         'blista.opts.json': json.dumps({'categories': [{'id': 42, 'group': 'wheels.fitment.rim_offset', 'label': 'Rim offset', 'options': [123]}]}).encode(),
         'blista_parts.opts.json': json.dumps({'labels': {'123': 'Offset +0.01'}, 'categoryNames': {'42': 'Rim offset'}, 'partGeometry': {'42': {'123': {'effects': {'wheels': {'rimOffset': 0.01}}}}}}).encode(),
-        'rim_example.glb': b'glTFsynthetic-rim',
-        'tyre_example.glb': b'glTFsynthetic-tyre',
+        'rim_example.glb': glb('synthetic-rim'),
+        'tyre_example.glb': glb('synthetic-tyre'),
         'paint.webp': b'synthetic-texture',
     }
     with zipfile.ZipFile(path, 'w') as archive:
@@ -141,12 +148,36 @@ class ModelImport(ModelSetup):
         store = self.root / 'store'
         (store / 'mm-hq').mkdir(parents=True)
         (store / 'mm-hq/blista.glb').write_bytes(b'existing')
-        raw = self.zip.read_bytes().replace(b'glTFsynthetic-model', b'badFsynthetic-model', 1)
+        raw = self.zip.read_bytes().replace(b'glTF', b'badF', 1)
+        self.assertNotEqual(raw, self.zip.read_bytes())
         self.zip.write_bytes(raw)
         mmhq._run(str(self.zip), store)
         self.assertEqual(mmhq.status(store)['error'], 'bad_zip')
         self.assertEqual((store / 'mm-hq/blista.glb').read_bytes(), b'existing')
         self.assertEqual(list((store / 'mm-hq').glob('*.part')), [])
+
+    def test_invalid_glb_in_valid_archive_keeps_working_library(self):
+        store = car_models.store(self.root)
+        mmhq._run(str(self.zip), store)
+        active = store / 'mm-hq'
+        before = {p.name: p.read_bytes() for p in active.iterdir()}
+        body = self.files['blista.glb']
+        for name, payload in [('blista.glb', b'bad!'), ('blista.glb', b'nope' + body[4:]),
+                              ('blista.glb', body[:-4]), ('rim_example.glb', b''),
+                              ('tyre_example.glb', body[:12] + struct.pack('<I', len(body)) + body[16:]),
+                              ('blista.glb', body[:16] + b'BIN ' + body[20:])]:
+            with self.subTest(name=name, length=len(payload)):
+                with zipfile.ZipFile(self.zip, 'w') as archive:
+                    for part, value in self.files.items():
+                        archive.writestr('models/' + part, payload if name == part else value)
+                with zipfile.ZipFile(self.zip) as archive:
+                    self.assertIsNone(archive.testzip())
+                mmhq._run(str(self.zip), store)
+                self.assertEqual(mmhq.status(store)['error'], 'incomplete')
+                self.assertTrue(mmhq.installed(store, deep=True))
+                self.assertEqual(before, {p.name: p.read_bytes() for p in active.iterdir()})
+                self.assertFalse((store / '.models-next').exists())
+                self.assertFalse((store / '.model-install.json').exists())
 
     def test_import_cancellation_preserves_existing_models(self):
         store = self.root / 'store'

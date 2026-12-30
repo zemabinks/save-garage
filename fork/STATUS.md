@@ -8,7 +8,7 @@ This update combines the changes since 1.69.1-dev.2 with HGM 1.70.0 and subseque
 
 In **Merge**, choose **Sandking XT** and look under **Exhaust flames** for **Coal Roll**. Save Garage uses a vehicle’s own effect slot where available. On a Chavos XS, Penumbra or Rebla GTS, the part survives a local save and reopen without a matching purchase slot. The game still needs to confirm whether those cars emit smoke. Existing stacked parts and unrelated purchases survive a merge.
 
-Resetting a car in HQ and using **Undo** restores the pending parts and previews. Choosing **None** for a borrowed rear light tint also works after reopening a draft. Model-specific rim previews and search results use the receiving car. When you undo a paint change on a plain rim, its original colour and shine return. Keep the existing MM-HQ download.
+Resetting a car in HQ and using **Undo** restores the pending parts and previews. Choosing **None** for a borrowed rear light tint also works after reopening a draft. Model-specific rim previews and search results use the receiving car. When you undo a paint change on a plain rim, its original colour and shine return. Keep the existing MM-HQ download. Importing a model with a broken GLB header now stops before it can replace your working library.
 
 **Paint → Livery** lists compatible factory colours and patterns first. The factory option keeps the original purchase records. A shop option can add a purchase. Paint shows one finish picker. Studio also corrects side and rear neon colours on affected libraries and applies shared rim sizes before separate axle settings. Thanks to lameche33 for the Carbonizzare case and the French translation improvements.
 

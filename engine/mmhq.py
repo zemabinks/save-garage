@@ -28,6 +28,7 @@ import re
 import shutil
 import stat
 import string
+import struct
 import threading
 import time
 import zipfile
@@ -789,7 +790,7 @@ def _json_of(z, where):
         return None
 
 
-def _inventory(folder, deep=False, progress=None, *, recorded=None):
+def _inventory(folder, deep=False, progress=None, *, recorded=None, incoming=()):
     folder = Path(folder)
     index = _load(str(folder / 'index.json'))
     if not isinstance(index, dict):
@@ -825,6 +826,18 @@ def _inventory(folder, deep=False, progress=None, *, recorded=None):
                 raise ImportError_('cancelled')
             digest = hashlib.sha256()
             with path.open('rb') as f:
+                # A valid ZIP checksum can still cover a truncated model. Check the
+                # GLB envelope while hashing new files, before replacing the library.
+                # Retained models from older imports are not part of this update.
+                if name.endswith('.glb') and name in incoming:
+                    header = f.read(20)
+                    if len(header) != 20:
+                        raise ImportError_('incomplete')
+                    magic, version, size, length, kind = struct.unpack('<4sIII4s', header)
+                    if (magic != b'glTF' or version != 2 or size != info.st_size or
+                            kind != b'JSON' or length % 4 or not 0 < length <= size - 20):
+                        raise ImportError_('incomplete')
+                    digest.update(header)
                 while chunk := f.read(1 << 20):
                     if CANCEL.is_set():
                         raise ImportError_('cancelled')
@@ -955,7 +968,7 @@ def _run(folder, ui, expected=None, known_pack=None, *, data=None, require_pin=F
         out = build_index(str(dst), table, seed, tick)
         with LOCK:
             JOB.update(stage='check', done=0, total=out['files'])
-        index, inventory = _inventory(dst, deep=True, progress=tick)
+        index, inventory = _inventory(dst, deep=True, progress=tick, incoming=got['files'])
         for asset in index['cars'].values():
             if not isinstance(_load(str(dst / (asset + '.opts.json'))), dict) or not isinstance(_load(str(dst / (asset + '_parts.opts.json'))), dict):
                 raise ImportError_('incomplete')
