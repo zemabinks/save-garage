@@ -1,6 +1,26 @@
 # Development checkpoint
 
-## Unreleased · Outfit Editor
+## 1.70.0-dev.1 · Wardrobe, Garage and transfers
+
+This update combines the changes since 1.69.1-dev.2 with HGM 1.70.0 and subsequent main changes through 4113549e.
+
+### Garage and Car Editor Studio
+
+In **Merge**, choose **Sandking XT** and look under **Exhaust flames** for **Coal Roll**. Save Garage uses a vehicle’s own effect slot where available. On a Chavos XS, Penumbra or Rebla GTS, the part survives a local save and reopen without a matching purchase slot. The game still needs to confirm whether those cars emit smoke. Existing stacked parts and unrelated purchases survive a merge.
+
+Resetting a car in HQ and using **Undo** restores the pending parts and previews. Choosing **None** for a borrowed rear light tint also works after reopening a draft. Model-specific rim previews and search results use the receiving car. Keep the existing MM-HQ download.
+
+**Paint → Livery** lists compatible factory colours and patterns first. The factory option keeps the original purchase records. A shop option can add a purchase. Paint shows one finish picker. Studio also corrects side and rear neon colours on affected libraries and applies shared rim sizes before separate axle settings. Thanks to lameche33 for the Carbonizzare case and the French translation improvements.
+
+**Duplicate** can add a copy again after **Undo**. A delayed response cannot add a copy to a newly opened save.
+
+### HGM updates
+
+Try **Map → Map builder** in Editor Preview, or open **Season and colours** to select a chapter’s weather cycle. Wardrobe adds Police clothing and the option to borrow only a character’s hair. Race medals and wins can be edited individually. The release includes the Moses vehicle job fixes and PS5 backup and restore controls.
+
+### Outfit Editor
+
+With enlarged text, the studio makes space for **Done** and the wardrobe toolbar in both designs. Scroll below the preview for outfit actions. **Quick mode** gives that space to the catalogue. In **Editor Preview**, try an outfit code or search by character name without opening your personal outfits. **Share** opens the correct tab after importing a code.
 
 In **Wearing**, choose a piece and change **How it’s worn**. When the model library identifies that style, the preview switches its cut or colour and keeps the camera in place. If the style can’t load, the editor tells you when it’s still showing the previous one. Older libraries can only show their usual model.
 
@@ -14,21 +34,25 @@ Search for **Downplay**, **DWNPLY** or **cs_dwnply** to find the same look for J
 
 In **NPC swap**, **Clothes made for a character** now checks each piece’s style before it shows **Take off**. If you have the same shoes in another style, the outfit still offers **Put it on**.
 
-## Unreleased · Xbox and Studio
+### Transfers and Studio
+
+PS5 pairing reports a busy port and shows when sent edits have been accepted. Search Help for **NW-102254-4** for connection checks. Saved local files have a **Go to export** shortcut.
 
 **Send back to Xbox** shows progress from connecting and backing up through upload and verification. If the Windows helper stops answering, the app explains how to recover. Reopening the window can follow an active transfer. If delivery is uncertain, check the cloud copy before sending again. Tested offline with simulated transfers. Live Xbox confirmation is still pending.
 
 **Car Editor Studio → More** uses the part name from the open list when it can be identified. For example, the Chavos XS now shows **Full Body Graffiti**. Unknown lists keep their ID. This changes the labels only.
 
-## Unreleased · first visit
+### First visit
 
 New profiles start in **zema design**. Choose **Preview the editor** to try the picture menu without signing in or opening a save. **Use original layout** switches back immediately. Existing profiles keep their layout. An older installation with no choice on record gets one **Use zema design** invitation beside the preview button. You can always switch in **Colours**.
 
-## In progress · Zema navigation and vehicle previews
+### zema navigation and vehicle previews
 
 In zema design, open Garage and use the arrow keys to browse your cars. The photo and car details follow each selection. When you pause, the 3D preview loads if the model is available. You can also start it immediately with Turntable. In Special vehicles, use the section links to jump past long lists.
 
 The car, outfit and equipment galleries use larger previews and clearer captions. Changing a clothing category keeps the rest of the editor in place. Short transitions follow menu changes and respect Reduce Motion. Default remains available on the same draft.
+
+Help keeps its return button in view on short screens. Search includes French names for vehicle parts. Update controls are available in Hungarian.
 
 ## 1.69.1-dev.2 · Zema Design
 

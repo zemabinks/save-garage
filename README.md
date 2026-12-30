@@ -1,10 +1,10 @@
 # Garage Development Build
 
-**[Download v1.69.1-dev.2][release]** · [Install MM-HQ](#mm-hq-models) · [Update the app](#updates) · [Get help](#support-and-feedback)
+**[Download v1.70.0-dev.1][release]** · [Install MM-HQ](#mm-hq-models) · [Update the app](#updates) · [Get help](#support-and-feedback)
 
 This free, open-source editor lets you edit GTA VI story saves on your computer. Try parts and paint in Car Editor Studio or put outfits together for Lucia and Jason. Choose **Preview the editor** to explore the editor without a save or sign-in.
 
-This is **[zema](https://github.com/zemabinks)’s unofficial, modified fork** of Save Garage 1.69.1. NotHGM maintains the original project and does not make, check or support these builds.
+This is **[zema](https://github.com/zemabinks)’s unofficial, modified fork** of Save Garage 1.70.0. NotHGM maintains the original project and does not make, check or support these builds.
 
 Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)
 
@@ -46,18 +46,22 @@ Allow about **10 GiB free** for a fresh installation. The ZIP is 3.35 GiB and th
 
 [Model setup, storage and troubleshooting][models]
 
-## What’s new in 1.69.1-dev.2
+## What’s new in 1.70.0-dev.1
 
-- **zema design** adds a picture menu and a split editor. Use **Colours** to turn it on or return to the original layout.
-- **Switch saves** from the zema home screen. Choose **Download** to return to the console transfer screen or **Open another save** to see earlier PS5 downloads. If you opened a standalone file, use **Close the file** first.
-- **Garage** keeps your selection and keyboard focus while the vehicle list loads. Studio adds a workshop view and a simple background.
-- **Studio → Paint** shows individual paint layers, swatches and searchable part names. On supported models you can see which panels share a colour before changing it.
-- **Outfit Editor** keeps your latest choices when you switch characters or quality while models are loading.
-
-This update includes Save Garage 1.69.1 with driven-wheel selection, easier outfit browsing and the fix for saving outfits with a body code.
+- **Merge cars** now finds Coal Roll from donors such as the Sandking XT with either model library. In Studio, open **Merge**, choose the donor and look for **Coal Roll** under **Exhaust flames**. The editor uses the receiving car’s own effect slot where one is known. A saved part alone does not guarantee smoke in the game.
+- **Paint → Livery** puts the colours and patterns supported by the saved configuration first. Search for a colour or a named Standout livery. A factory change keeps the original purchase records. A shop choice can add a purchase.
+- **Studio → More** uses the name inside the list. For example, the Chavos XS shows **Full Body Graffiti**. The update also corrects side and rear neon colours on affected libraries and keeps front and rear rim sizes separate.
+- **Transfers** show progress during Xbox send-back on Windows and explain how to recover if the helper stops responding. PS5 users get clearer pairing errors and a confirmation when the console accepts their edits.
+- **First visit** opens zema design on new profiles. Select **Use original layout** to switch back. Existing profiles keep their choice. You can change it later under **Colours**.
+- **Map → Map builder** opens HGM’s editor for ramps, loops and races. You can try it in **Editor Preview** without a save. To change the weather cycle, open **Crew → Lucia and Jason → Season and colours**.
+- **Wardrobe** includes HGM’s **Police** section. In **Play as**, choose **Only the hair** or browse by where characters are from. If portraits fail to load, **Try again** keeps the current search and open details.
+- **Garage → Duplicate** lets you review a copy before adding it. Undo lets you add it again. The copy stays with the save you started from. Large Studio searches and keyboard navigation are more responsive.
+- **Language and accessibility** include Hungarian update controls, French part searches and a visible Help return button on small screens at large text sizes.
 
 ### Car Editor Studio
 
+- **Saved merges** preserve existing stacks and purchases. Selecting **None** for a borrowed rear light tint clears it even after reopening a draft.
+- **Undo** restores your pending donor parts and try-on choices after you reset the car in HQ. **Redo** clears them again. Paint shows a single finish picker. Model-specific rim previews stay with compatible vehicles.
 - **Body Paint** lets you set the base colour, finish and reflected highlight independently across five layers. Choose **Keep current highlight** to change the base alone. Studio shows which layers the model uses.
 - **Try Purple Met** under **Paint → Secondary · Purple Met**. Rotate the car to see where the secondary material catches light. The pairing preserves your finish. The preview approximates reflections, and an in-game gradient remains unconfirmed.
 - **Vehicle options** include standard parts alongside HQ choices. Look under **Wheels** for **Rim lights** and **Rear rim lights** on supported vehicles. Studio does not show rim lighting in 3D. Its in-game appearance remains unverified.
@@ -68,7 +72,10 @@ This update includes Save Garage 1.69.1 with driven-wheel selection, easier outf
 
 ### Wardrobe, creations and backups
 
-- Search the NPC clothing gallery, combine multiple pieces and choose the exact version when several items share a code. The 1.68 update expands support for clothing, tattoos, piercings and accessories.
+- In **Wearing**, choose a piece and open **How it’s worn**. When the library has that style, the preview switches without moving the camera. If a replacement fails, the editor tells you which style or character is still visible.
+- In **Wardrobe**, open **More → Quick mode** to browse without loading the 3D view. With large text, open **Browse** from the toolbar and scroll below the preview for outfit actions.
+- In **NPC swap**, try **Downplay** or **DWNPLY**. The gallery checks each piece’s style when deciding whether to show **Put it on** or **Take off**.
+- **Editor Preview** can search the clothing catalogue and try an outfit code without opening your personal outfit library. Open a save to keep outfits. The **Share** button opens the sharing tab even after you’ve imported a code.
 - Store vehicle and character creations locally, organise them and review imports before applying them. Leaving Preview discards changes to the example save. Named Studio presets you explicitly save are kept.
 - Use **Keep a copy** on a local save to preserve a checkpoint without replacing the open file. This build also includes the 1.67 readability and controller navigation changes.
 
@@ -87,7 +94,7 @@ These examples come from the original Save Garage project. Available controls de
 
 Open the version button in the main window to see the running build. **Check automatically** looks for a newer build at startup and every six hours. **Check for updates** runs a check now. If the switch gives a read-only error in Editor Preview, choose **Leave preview** and change it in the main window.
 
-- **Windows x64, Intel Mac, Apple Silicon Mac and Linux x64** have signed in-app updates for this release. Choose **Download and install**, finish your edits and transfers, then choose **Restart**. The app verifies the package for your platform.
+- **Windows x64, Intel Mac, Apple Silicon Mac and Linux x64** use the signed update list. Choose **Download and install**, finish your edits and transfers, then choose **Restart**. The app verifies the package for your platform.
 - **On 1.60.1-dev.2 or earlier?** Install a current build from [Downloads](#downloads) manually. Those older versions cannot verify this fork’s update key.
 
 [Signed update list][index] · [Signature][signature] · [How updates work][updates]
@@ -96,7 +103,7 @@ Open the version button in the main window to see the running build. **Check aut
 
 Keep an untouched backup. Start with a spare manual save and check the result in game before replacing anything you need.
 
-- **PS5** — Put your computer and PS5 on the same local network. Choose **Find my PS5**, sign in to GarlicSaves and follow the pairing and Data Transfer prompts. Download a save, edit it and review the changes before sending it back. The normal PS5 workflow sends save data and your PSN account ID to GarlicSaves for processing. [Transfer guide][transfer] · [Data and privacy][privacy]
+- **PS5** — Put your computer and PS5 on the same local network. Choose **Find my PS5**, sign in to GarlicSaves and follow the pairing and Data Transfer prompts. Download a save, edit it and review the changes before sending it back. The normal PS5 workflow sends save data and your PSN account ID to GarlicSaves for processing. Review the backup options before storing a download there. [Transfer guide][transfer] · [Data and privacy][privacy]
 - **Local file** — Choose **Open a save file** to edit a copy of a supported local save. Review the export destination before replacing a file.
 - **Xbox Series X|S** — Cloud transfer requires Windows and the Xbox app. Read the in-app account and cloud sync warnings before continuing. [Platform guide][platforms]
 
@@ -117,7 +124,7 @@ These notes preserve the original project’s player reports. They do not certif
 
 </details>
 
-For detailed game mechanics, see the original 1.69.1 guides to [editing][edits], [vehicles][vehicles], [transfers][network] and [troubleshooting][help]. Use the fork downloads and update instructions above for Garage Development Build.
+For detailed game mechanics, see the original 1.70.0 guides to [editing][edits], [vehicles][vehicles], [transfers][network] and [troubleshooting][help]. Use the fork downloads and update instructions above for Garage Development Build.
 
 ## Support and feedback
 
@@ -131,32 +138,32 @@ Include your running version, operating system, desktop or browser mode and step
 
 ## Source and credits
 
-Use the [1.69.1-dev.2 source tree][tree] to inspect the published build. The default development branch can differ from a release. [Fork workflow](fork/README.md) · [Contributing](CONTRIBUTING.md)
+Use the [1.70.0-dev.1 source tree][tree] to inspect the published build. The default development branch can differ from a release. [Fork workflow](fork/README.md) · [Contributing](CONTRIBUTING.md)
 
 Thanks to NotHGM and the Save Garage contributors, and to expcodes for the original Car Editor Studio. [Support the original project](https://savegarage.dev/support) · [Full credits](CREDITS.md)
 
 The code is available under [GPL-3.0](LICENSE) with the additional terms in [NOTICE](NOTICE). Game models and artwork belong to their respective owners. This fan project is independent of Rockstar Games and Take-Two Interactive.
 
-[release]: https://github.com/zemabinks/save-garage/releases/tag/v1.69.1-dev.2
-[win-setup]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-windows-x64-setup.exe
-[win-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-windows-x64.zip
-[intel-dmg]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-macos-x64.dmg
-[intel-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-macos-x64.zip
-[arm-dmg]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-macos-arm64.dmg
-[arm-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-macos-arm64.zip
-[linux]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-linux-x64.tar.gz
-[source]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-1.69.1-dev.2-source.tar.gz
-[build-info]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/BUILD-INFO.json
-[hashes]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/SHA256SUMS.txt
-[index]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-updates.json
-[signature]: https://github.com/zemabinks/save-garage/releases/download/v1.69.1-dev.2/GarageDevBuild-updates.json.sig
-[tree]: https://github.com/zemabinks/save-garage/tree/v1.69.1-dev.2
-[models]: https://github.com/zemabinks/save-garage/blob/v1.69.1-dev.2/docs/CAR-EDITOR-STUDIO.md
-[updates]: https://github.com/zemabinks/save-garage/blob/v1.69.1-dev.2/fork/desktop/UPDATES.md
-[network]: https://github.com/zemabinks/save-garage/blob/v1.69.1-dev.2/docs/transfer-network.md
-[transfer]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#how-to-use-it
-[privacy]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#what-leaves-your-computer
-[platforms]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#other-platforms-experimental
-[edits]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#what-you-can-change
-[vehicles]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#vehicles
-[help]: https://github.com/NotHGM/save-garage/blob/v1.69.1/README.md#troubleshooting
+[release]: https://github.com/zemabinks/save-garage/releases/tag/v1.70.0-dev.1
+[win-setup]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/GarageDevBuild-1.70.0-dev.1-windows-x64-setup.exe
+[win-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/GarageDevBuild-1.70.0-dev.1-windows-x64.zip
+[intel-dmg]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/GarageDevBuild-1.70.0-dev.1-macos-x64.dmg
+[intel-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/GarageDevBuild-1.70.0-dev.1-macos-x64.zip
+[arm-dmg]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/GarageDevBuild-1.70.0-dev.1-macos-arm64.dmg
+[arm-zip]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/GarageDevBuild-1.70.0-dev.1-macos-arm64.zip
+[linux]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/GarageDevBuild-1.70.0-dev.1-linux-x64.tar.gz
+[source]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/GarageDevBuild-1.70.0-dev.1-source.tar.gz
+[build-info]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/BUILD-INFO.json
+[hashes]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/SHA256SUMS.txt
+[index]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/GarageDevBuild-updates.json
+[signature]: https://github.com/zemabinks/save-garage/releases/download/v1.70.0-dev.1/GarageDevBuild-updates.json.sig
+[tree]: https://github.com/zemabinks/save-garage/tree/v1.70.0-dev.1
+[models]: https://github.com/zemabinks/save-garage/blob/v1.70.0-dev.1/docs/CAR-EDITOR-STUDIO.md
+[updates]: https://github.com/zemabinks/save-garage/blob/v1.70.0-dev.1/fork/desktop/UPDATES.md
+[network]: https://github.com/zemabinks/save-garage/blob/v1.70.0-dev.1/docs/transfer-network.md
+[transfer]: https://github.com/NotHGM/save-garage/blob/v1.70.0/README.md#how-to-use-it
+[privacy]: https://github.com/NotHGM/save-garage/blob/v1.70.0/README.md#what-leaves-your-computer
+[platforms]: https://github.com/NotHGM/save-garage/blob/v1.70.0/README.md#other-platforms-experimental
+[edits]: https://github.com/NotHGM/save-garage/blob/v1.70.0/README.md#what-you-can-change
+[vehicles]: https://github.com/NotHGM/save-garage/blob/v1.70.0/README.md#vehicles
+[help]: https://github.com/NotHGM/save-garage/blob/v1.70.0/README.md#troubleshooting
