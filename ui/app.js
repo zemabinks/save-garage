@@ -42760,9 +42760,12 @@
       const top = SIDE.includes(v) || v === 'back' || !!b.closest('.foot');
       main.focus({preventScroll: true});
       if (top) {
-        const mast = $('#mast');
-        if (mast && getComputedStyle(mast).top === 'auto') main.scrollIntoView({block: 'start', behavior: 'instant'});
-        else window.scrollTo({top: 0, behavior: 'instant'});
+        const mast = $('#mast'), style = mast && getComputedStyle(mast);
+        // The small-window header now scrolls with the page. A relative
+        // element can report a computed top of 0px even with top: auto.
+        if (style && (style.top === 'auto' || (SIDE.includes(v) && ['relative', 'static'].includes(style.position)))) {
+          main.scrollIntoView({block: 'start', behavior: 'instant'});
+        } else window.scrollTo({top: 0, behavior: 'instant'});
       }
       return;
     }

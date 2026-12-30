@@ -240,9 +240,9 @@ async function checkStartup(browser, base) {
 // On a phone the wrapped steps can cover the entire screen. Open Help from
 // a scrolled editor and verify keyboard focus before a click can scroll it.
 async function checkHelpReturn(browser, base) {
-  for (const size of ['100', '175', '200']) {
+  for (const [size, height] of [['100', 900], ['175', 900], ['200', 900], ['175', 520]]) {
     const {page, finish} = await start(browser, base, false, false, async pg => {
-      await pg.setViewportSize({width:390, height:900});
+      await pg.setViewportSize({width:390, height});
       await pg.addInitScript(s => localStorage.setItem('save-garage-text-size', s), size);
     });
     await page.evaluate(() => document.fonts.ready);
@@ -255,9 +255,10 @@ async function checkHelpReturn(browser, base) {
     const back = page.locator('.side-back button');
     const reachable = () => back.evaluate(button => {
       const {x, y, width, height} = button.getBoundingClientRect();
-      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      return y >= 0 && y + height <= innerHeight &&
+        button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
     });
-    assert(await reachable(), 'Help return is covered at ' + size + '%');
+    assert(await reachable(), 'Help return is covered at ' + size + '% in a ' + height + 'px window');
     await page.keyboard.press('Tab');
     assert(await back.evaluate(button => button === document.activeElement));
     assert(await reachable(), 'Help return lost its visible focus at ' + size + '%');
