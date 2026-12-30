@@ -281,7 +281,8 @@ class TheIpField(unittest.TestCase):
 
     def test_a_redraw_puts_the_caret_back(self):
         render = between(JS, '  function renderMain() {', '\n  window.SGPlatformChoice.setRefresh(')
-        self.assertIn("const caret = had && document.activeElement.matches?.(", render)
+        self.assertIn("const caret = (had || wardrobeFocus) && document.activeElement.matches?.(", render)
+        self.assertIn("back === document.activeElement", render)
         self.assertIn('back.setSelectionRange(...caret)', render)
         self.assertTrue(re.search(r"'input', e => \{ if \(e\.target\.id === 'ip'", JS))
 

@@ -120,7 +120,7 @@ These notes preserve the original project’s player reports. They do not certif
 | --- | --- |
 | **Garage** | The **Police & emergency** tab includes 3D previews where models are available. You can add the Enforcer Coquette, the Valiant Tempesta and the Alpha Bison (research by someasshole). The Enforcer Coquette tested on a PS5 by someasshole was built using TwistIt’s method. |
 | **Completion** | Shooting range medals were tested on a PS5 by sauronshotdogs and .88888: the map shows gold. Player .88888 saw gold medal icons on every course on the map on a PS5. For rewards, start a challenge at each range and quit it or fail it, but don't finish it (a finished run below gold sets the medal back down): each range's rewards unlock after that, one range at a time. |
-| **Missed events** | If you missed **No Paws Clause**, the editor can re-offer it (experimental, not tested on a PS5 yet). An earlier attempt left the encounter marked as finished. 1.52.0's re-offer clears that too; it needs a PS5 test. |
+| **Missed events** | If you missed **No Paws Clause**, the editor can re-offer it (experimental; a player made the same change by hand and played the encounter to the end). An earlier attempt left the encounter marked as finished. 1.52.0's re-offer clears that too, and since 1.70.0 the encounter's own cooldown as well. Keep a backup. This fork still needs a console test. |
 
 </details>
 

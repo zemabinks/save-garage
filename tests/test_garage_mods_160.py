@@ -383,15 +383,17 @@ class Page(unittest.TestCase):
                    take('  function geSelect(', '  function geKey(') +
                    take('  const stAddWrites =', "  // EXPCODES' FORK: PARTS ALREADY IN THE SAVE") +
                    take('  const mmHex =', '\n') + take('  function mmHqWords(', '  // a finish by its name') +
-                   take('  const ST_LIGHT = [', "  // EXPCODES' FORK: BODY PAINT AS THE SAVE"))
+                   take('  const GE_FINISH_LAY =', '\n') +
+                   take('  const ST_LIGHT = [', '  let stPtMemo ='))
         slots = [sl for sl in garage._mod_catalogue(J('comet7')) if sl['slot'].startswith('light_tint_')]
         self.assertEqual(len(slots), 2)
         script = runtime + r"""
 const assert = require('node:assert/strict');
 const [front, rear] = JSON.parse(process.argv[1]);
-const s = {file:'f'}, S = {slot:'f', ga:{ge:{look:{}}}}, ST = {light:'lr'}, PM_BADGE = '';
+const s = {file:'f'}, S = {slot:'f', ga:{ge:{look:{}}}, garage:{f:{paintFinishes:{items:[], layers:{}}}}};
+const ST = {light:'lr'}, PM_BADGE = '';
 const T = String, esc = String, nf = new Intl.NumberFormat('en'), ic = () => '';
-const ST_PAINT_GRP = ['', '', []], ST_DOOR_GRP = ['', '', []], stDoorIs = () => false;
+const ST_DOOR_GRP = ['', '', []], stDoorIs = () => false;
 const MM_X_OFF = 'off', ERR = {save_mod_slot_locked:'locked'};
 let slots = [front, rear], experimental = true;
 const draft = {mods:{}, mm:{}, swaps:{}}, car = {kind:'car', id:'v:c', model:'440851d8',
@@ -432,8 +434,16 @@ assert.deepEqual(draft.mm.c['mg:lt:lr'].put,['33003d0a']);
 assert.deepEqual(draft.mm.c['mg:lt:lr'].drop,['c92ebbd3']);
 assert.deepEqual(draft.mods,{});
 MMHQ.game = null; slots = [front,rear];
-const legacy = stLightUi(s,car,M, sl => sl.slot);
-assert.match(legacy,/Lamp tint[\s\S]*light_tint_front[\s\S]*light_tint_rear/);
+// With an older pack, 1.70 supplies its own tint table. The swatches still
+// have to match the car's allowed words, with no second set of shop buttons.
+const legacy = () => stLightUi(s,car,M, sl => sl.slot);
+assert.match(legacy(),/Lamp tint[\s\S]*data-k="lf"[\s\S]*Headlights[\s\S]*data-k="lr"[\s\S]*Rear lights/);
+assert.doesNotMatch(legacy(),/light_tint_front|light_tint_rear/);
+for (const k of ['lf','lr']) assert.equal(legacy().split('data-k="'+k+'"').length,2);
+// If the shop uses different words, both native rows must still be reachable.
+slots = [front, rear].map(sl => ({...sl, options:['12345678']}));
+assert.match(legacy(),/Lamp tint[\s\S]*light_tint_front[\s\S]*light_tint_rear/);
+assert.doesNotMatch(legacy(),/data-k="l[fr]"/);
 """
         result = nodescript.run(['node', '-e', script, json.dumps(slots)], capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
