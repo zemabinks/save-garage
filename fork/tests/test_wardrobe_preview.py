@@ -481,6 +481,86 @@ await dress(b);
 assert.deepEqual(report(), {id, requested: b, shown: b, status: 'exact'});
 """)
 
+    def test_empty_style_keeps_the_worn_mesh_and_can_recover(self):
+        self.check_stage(VARIANTS + """
+await dress(a);
+const original = worn().root;
+const empty = model('empty');
+const geometry = empty.getObjectByName('empty').geometry;
+geometry.setIndex([]);
+let disposed = false;
+geometry.addEventListener('dispose', () => { disposed = true; });
+files.set(high.url, empty);
+await dress(b);
+assert.ok(worn().root === original, 'an empty index replaced the working shoe');
+assert.deepEqual(report(), {id, requested: b, shown: a, status: 'failed'});
+assert.equal(errors.length, 1);
+assert.equal(errors.shift().garment, true);
+assert.ok(disposed);
+files.set(high.url, model('recovered'));
+await dress(b);
+assert.ok(worn().root.getObjectByName('recovered'));
+assert.equal(report().status, 'exact');
+""")
+
+    def test_repaired_download_at_the_same_url_replaces_a_broken_style(self):
+        self.check_stage(VARIANTS + """
+await dress(a);
+const original = worn().root, broken = new ArrayBuffer(12), repaired = new ArrayBuffer(32);
+let reads = 0;
+globalThis.fetch = async () => ({ok: true, headers: new Map(), arrayBuffer: () => reads++ ? repaired : broken});
+v.parse = obj => obj === repaired ? model('replacement') : V.Viewer.prototype.parse.call(v, obj);
+files.set(high.url, await V.fetchModel(high));
+await dress(b);
+assert.ok(worn().root === original);
+assert.equal(report().status, 'failed');
+assert.equal(errors.shift().code, 'bad');
+files.set(high.url, await V.fetchModel(high));
+await dress(b);
+assert.equal(reads, 2, 'the rejected file was still in the byte cache');
+assert.equal(report().status, 'exact');
+assert.ok(worn().root.getObjectByName('replacement'));
+assert.deepEqual(errors, []);
+""")
+
+    def test_only_visible_draw_ranges_can_replace_a_style(self):
+        self.check_stage(VARIANTS + """
+await dress(a);
+const original = worn().root;
+const hidden = model('hidden');
+hidden.visible = false;
+const partial = model('partial');
+partial.getObjectByName('partial').geometry.setDrawRange(1, 2);
+partial.add(hidden);
+files.set(high.url, partial);
+await dress(b);
+assert.ok(worn().root === original);
+assert.equal(errors.shift().code, 'bad');
+const valid = model('nonindexed');
+valid.getObjectByName('nonindexed').geometry.setIndex(null);
+files.set(high.url, valid);
+await dress(b);
+assert.equal(report().status, 'exact');
+assert.ok(worn().root.getObjectByName('nonindexed'));
+assert.deepEqual(errors, []);
+""")
+
+    def test_empty_hd_model_keeps_the_web_garment(self):
+        self.check_stage(VARIANTS + """
+const rig = new T.Group();
+bone(rig, 'SKEL_ROOT', 0, 0, 0);
+variants[a].hd = source('rig-only.glb', rig);
+await dress(a);
+const web = worn().root;
+await drain();
+await finishFades();
+assert.ok(worn().root === web && web.getObjectByName('low')?.visible);
+assert.equal(v.slots.has(id + '#hd'), false);
+assert.equal(report().status, 'exact');
+assert.equal(errors.length, 1);
+assert.equal(errors.shift().code, 'bad');
+""")
+
     def test_new_colour_wins_during_the_shared_web_load_and_hd_fade(self):
         self.check_stage(VARIANTS + """
 const hd = source('high-hd.glb', model('hd'));
@@ -699,6 +779,43 @@ assert.equal(wardrobe.stats().modelNote, '');
 assert.ok(v.slots.get('base-hair').root.getObjectByName('npc-hair'));
 assert.equal(v.slots.has(id), false);
 assert.equal(wardrobe.stats().variants[0].status, 'covered');
+""")
+
+    def test_npc_file_with_only_a_skeleton_restores_the_player(self):
+        self.check_stage("""
+const {GLTFLoader} = await import('three/addons/loaders/GLTFLoader.js');
+const baseURL = 'https://models.invalid/';
+host.models3d = () => ({manifest, assets: {base: baseURL}});
+host.npcLook = () => ({id: 'missingmesh'});
+const src = {url: baseURL + 'npc/empty.glb'}, other = {url: baseURL + 'kept.glb'};
+let reads = 0;
+const repaired = new ArrayBuffer(16), kept = new ArrayBuffer(8);
+globalThis.fetch = async url => ({
+  ok: true, headers: new Map(),
+  json: () => ({format: 'save-garage-npc3d/1',
+    looks: {lucia: {missingmesh: {base: {file: 'npc/empty.glb'}, skin: ['upper']}}}}),
+  arrayBuffer: () => url === other.url ? kept.slice(0) : (reads++ ? repaired : buf),
+});
+// A valid GLB can parse successfully while its scene contains no surfaces.
+const json = JSON.stringify({asset: {version: '2.0'}, scene: 0, scenes: [{nodes: [0]}], nodes: [{name: 'SKEL_ROOT'}]});
+const data = new TextEncoder().encode(json.padEnd(Math.ceil(json.length / 4) * 4));
+const buf = new ArrayBuffer(20 + data.length);
+new Uint32Array(buf, 0, 5).set([0x46546c67, 2, buf.byteLength, data.length, 0x4e4f534a]);
+new Uint8Array(buf, 20).set(data);
+v.loader = new GLTFLoader();
+v.parse = obj => obj === buf ? V.Viewer.prototype.parse.call(v, buf) : obj === repaired ? model('replacement') : obj;
+const intact = await V.fetchModel(other);
+source(src.url, await V.fetchModel(src));
+await wardrobe.setCharacter('lucia');
+assert.equal(wardrobe.stats().model, '');
+assert.match(wardrobe.stats().modelNote, /Showing Lucia/);
+assert.ok(v.base.root.getObjectByName('skin')?.visible);
+assert.ok(await V.fetchModel(other) === intact, 'other models must stay cached');
+source(src.url, await V.fetchModel(src));
+await wardrobe.setCharacter('lucia');
+assert.equal(reads, 2);
+assert.equal(wardrobe.stats().model, 'missingmesh');
+assert.ok(v.base.root.getObjectByName('replacement'));
 """)
 
     def test_close_beard_retains_fine_strands_and_motion_budget(self):

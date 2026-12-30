@@ -130,6 +130,15 @@ class PlainSave(unittest.TestCase):
 
 
 class LookTattoos(unittest.TestCase):
+    def test_tourguard_armour_does_not_count_as_ink(self):
+        body = charlooks.PRESETS['jason', 'cellerica_tourguard']['body']
+        self.assertIn(['9a99d035', charlooks.BASE], body)
+        kits = [pair[:] for pair in body]
+        self.assertEqual(charlooks.look_tattoos('jason', [(0, (), kits)]), [])
+        self.assertEqual(kits, body)
+        decal = next(k for k in charlooks.LOOK_TATTOOS if k not in charlooks.C.OWN['jason'])
+        self.assertEqual(charlooks.look_tattoos('jason', [(0, (), kits + [[decal, charlooks.BASE]])]), [decal])
+
     def test_only_a_looks_own_tattoo_kits(self):
         tat = next(k for k, r in charlooks.ROLES.items() if r == 'tattoo' and k not in charlooks.C.OWN['lucia'])
         own = next(k for k, r in charlooks.C.OWN['lucia'].items() if r == 'tattoo')

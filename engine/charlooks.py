@@ -3334,8 +3334,11 @@ def look_tattoos(who, recs):
     tattoos that are body decals of its outfit (LOOK_TATTOOS: Bones', and Freddie's, Big Mike's, Dardan's and
     Jermaine Dukes's skin decals; 1.63.0 mandydecal, GitHub #424: Mandy's make-up decals MAKEUP_DECALS; 1.63.0
     vickidecal, GitHub #400/#424: Mandy's base body decal BODY_DECALS). Read only."""
-    return sorted({k for _, _, kits in recs for k, _ in kits or ()
-                   if (ROLES.get(k) == 'tattoo' or k in LOOK_TATTOOS) and k not in C.OWN[who]})
+    # The generated Tourguard look lists its torso armour under 'tattoo'. Exclude only that state
+    # from the warning. Keep its body kit and the roles used to write and restore the look intact.
+    return sorted({k for _, _, kits in recs for k, state in kits or ()
+                   if k not in C.OWN[who] and (k in LOOK_TATTOOS or
+                      (ROLES.get(k) == 'tattoo' and (k, state) != ('9a99d035', BASE)))})
 
 
 # 1.60.0 (piercings): the shop's face piercings the character owns (barber.py PIERCINGS_MAX has why the page counts them)

@@ -730,6 +730,17 @@ export function create(ctx = {}) {
 
   // ---- reading models: fetch (queue), parse (sliced), strand hair, normals, seams, pictures, then kept (cache)
   const inflight = new Map();
+  function hasSurface(root) {
+    let found = false;
+    root.traverseVisible(o => {
+      if (found || !o.isMesh || o.count === 0) return;
+      const g = o.geometry, n = g.getAttribute('position')?.count || 0;
+      if (n < 3 || g.instanceCount === 0) return;
+      const {start, count} = g.drawRange;
+      found = Math.min(count, (g.index?.count ?? n) - start) >= 3;
+    });
+    return found;
+  }
   function template(src, tier, {signal, priority = 0, kind = 'garment'} = {}) {
     const key = `${src.url}|${quality === 'simple' ? 's' : 'f'}`;
     const hit = cache.get(key);
@@ -742,11 +753,22 @@ export function create(ctx = {}) {
         const buf = await queue.get(src, {tier, priority, signal: ctl.signal});
         await slicer.yield();
         if (!view?.renderer) throw abortErr();
-        const v = view, obj = await v.parse(buf, {meshopt: !!src.meshopt});
-        const {THREE, S, H, L, V} = M;
+        const v = view, {THREE, S, H, L, V} = M;
+        let obj;
+        try { obj = await v.parse(buf, {meshopt: !!src.meshopt}); }
+        catch (e) {
+          if (e?.code === 'bad') v.discardModel(src, buf);
+          throw e;
+        }
         L.fixNormals(obj, S.greenUp(src.url));
         const segs = H.countSegments(obj);
         if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: v.quality !== 'simple', tier, phone: phone(), yieldFn: () => slicer.yield()});
+        // A skeleton can parse successfully. Check after strand conversion, before replacing a working model.
+        if (!hasSurface(obj)) {
+          freeTemplate({root: obj});
+          v.discardModel(src, buf);
+          throw new V.ModelError('bad', 'No drawable mesh');
+        }
         if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); }
         V.shareTree(obj);
         await L.uploadTextures(v.renderer, obj, slicer);

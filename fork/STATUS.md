@@ -6,6 +6,10 @@ In **Wearing**, choose a piece and change **How it’s worn**. When the model li
 
 On a small screen, use the information button beside the model to see which pieces or character could not be shown. Close the message to return to the same view.
 
+If a model file is broken or has no drawable surface, the preview keeps the working garment or falls back to the player. Select the style or look again after the file is repaired. An empty HD model leaves the standard model visible.
+
+The tattoo warning no longer counts Cellerica Tourguard’s torso armour as ink. This changes only the warning. The saved look still includes the armour.
+
 Search for **Downplay**, **DWNPLY** or **cs_dwnply** to find the same look for Jason and the matching clothes in **NPC swap**. If **Play as another character** uses Jason or Lucia for a missing or mixed look, the preview says who is on screen. The choices that can be saved stay the same.
 
 In **NPC swap**, **Clothes made for a character** now checks each piece’s style before it shows **Take off**. If you have the same shoes in another style, the outfit still offers **Put it on**.

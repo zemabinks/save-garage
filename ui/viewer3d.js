@@ -499,6 +499,11 @@ export class Viewer {
     const gltf = await new Promise((res, rej) => this.loader.parse(buf, '', res, e => rej(new ModelError('bad', String(e?.message || e)))));
     return this.prepare(gltf.scene);
   }
+  // Retry a rejected Wardrobe file without evicting other models or a newer download at the same address.
+  discardModel(src, buf) {
+    const key = new URL(src.url, location.href).href;
+    if (buf && cache.get(key) === buf) { cache.delete(key); cached -= buf.byteLength; }
+  }
   async open(src, opts) {
     const data = await fetchModel(src, opts);
     if (opts?.signal?.aborted) throw new DOMException('aborted', 'AbortError');
