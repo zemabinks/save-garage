@@ -170,6 +170,42 @@ async function checkPlayAs(page) {
   await page.waitForSelector('.z-deck');
 }
 
+// The built-in example has both characters but no skill records. Keep
+// its real empty state and supply scores only in an isolated test page.
+async function checkCrewScores(context, local) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.route(url => url.origin === local.origin && url.pathname === '/api/editor-example/world', async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const response = await route.fetch({maxRedirects: 0});
+      const data = await response.json();
+      const levels = data.levels;
+      levels.problem = null;
+      for (const person of levels.characters) {
+        const [muscle, cardio, focus] = person.key === 'lucia' ? [4, 0, 1] : [2, 1, 3];
+        for (const [skill, value] of Object.entries({muscle, cardio, focus})) {
+          person.levels[skill] = {value, stat: value, max: levels.charMax[person.key][skill]};
+        }
+      }
+      await route.fulfill({response, json: data});
+    });
+    await page.goto(new URL('?editor-example=1', local).href, {waitUntil: 'domcontentloaded'});
+    const crew = page.locator('#z-home-crew');
+    await crew.focus();
+    await crew.locator('.z-levels').waitFor();
+    assert.match(await crew.getAttribute('aria-label'),
+      /Lucia .*Strength 5\/5, Cardio 1\/4, Focus 2\/4.*Jason .*Strength 3\/4, Cardio 2\/4, Focus 4\/4/);
+    const cells = crew.locator('.z-levels > *');
+    assert.deepEqual(await cells.allTextContents(), ['', 'Strength', 'Cardio', 'Focus',
+      'Lucia', '5/5', '1/4', '2/4', 'Jason', '3/4', '2/4', '4/4']);
+    assert(await cells.evaluateAll(ns => ns.every(n => n.scrollWidth <= n.clientWidth + 1)),
+      'Skill names and both scores fit the tile');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
 async function run(base) {
   const local = new URL(base);
   assert.equal(local.hostname, '127.0.0.1');
@@ -260,10 +296,10 @@ async function run(base) {
     await checkPlayAs(page);
     const crew = page.locator('#z-home-crew');
     await crew.focus();
-    await crew.locator('.z-levels').waitFor();
-    assert.match(await crew.getAttribute('aria-label'), /Lucia .*Strength \d+\/\d+.*Cardio.*Focus.*Jason .*Strength/);
-    assert(await crew.locator('.z-levels > *').evaluateAll(cells => cells.length === 12 &&
-      cells.every(n => n.scrollWidth <= n.clientWidth + 1)), 'Skill names and both scores fit the tile');
+    assert.equal(await crew.locator('.z-levels').count(), 0);
+    assert.equal(await crew.locator('.z-brief').textContent(), 'Lucia and Jason');
+    assert.equal(await crew.locator('.z-sub').textContent(), 'Body sliders');
+    await checkCrewScores(context, local);
     const face = page.locator('#z-home-garage .z-face');
     assert(await face.evaluate(n => getComputedStyle(n).pointerEvents === 'none' &&
       parseFloat(getComputedStyle(n).transitionDuration) > 0));

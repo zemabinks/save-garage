@@ -2966,6 +2966,7 @@
     const newView = view !== S.shownView;
     const had = main.contains(document.activeElement) && document.activeElement !== main ? focusKey(document.activeElement) : null;
     const previous = had && !newView && document.documentElement.dataset.design === 'zema' ? document.activeElement : null;
+    const pickerRequest = previous?.id === 'z-wd-tab-editor' && waitingForPicker.get(previous);
     // The preview moves its existing controls into the refreshed page.
     // Preserve the actual focused node, including a search in progress.
     const wardrobeFocus = !newView && document.documentElement.dataset.design === 'zema' &&
@@ -3034,6 +3035,15 @@
     else if (had && !newView && !(kept && main.querySelector('.w3e')?.contains(document.activeElement))) {
       try {
         let back = main.querySelector(had);
+        // A late model list can redraw Garage between focusing Reset
+        // and pressing Enter. Keep that same action while it is available.
+        // After activation it disappears and focusKey points to its field.
+        if (previous?.matches('#ga-mine-body [data-key]:is([data-act$="-reset"], [data-act="ga-plate-blank"])')) {
+          const {act, key, field} = previous.dataset;
+          const part = field == null ? '' : `[data-field="${CSS.escape(field)}"]`;
+          const target = `[data-act="${CSS.escape(act)}"][data-key="${CSS.escape(key)}"]${part}`;
+          back = main.querySelector('#ga-mine-body ' + target + ':enabled:not([hidden])') || back;
+        }
         // Pick all and Clear take turns being disabled. Keep focus in this
         // character's row, even when the same action exists in other lists.
         if (gunFocus && back?.matches('button:disabled')) {
@@ -3044,6 +3054,11 @@
           if (previous.classList.contains('is-found')) findFlash(back);
         }
         back?.focus({preventScroll: true});
+        // A model refresh can replace the still-focused loading tab.
+        // Follow only the same outfit request and only while focus stays here.
+        if (pickerRequest && back === document.activeElement && OE.data[s?.file] === pickerRequest) {
+          followPicker(back, pickerRequest);
+        }
         if (previous && document.activeElement === document.body) window.SGZema?.focusReplacement?.(previous);
         // A late catalogue can change the heights above a focused card.
         // Restore its position only if the user was looking at it.
@@ -3134,6 +3149,7 @@
     // A Studio category can hold hundreds of parts. Restore the exact
     // option or star, including the donor car when it is a search result.
     if (el.dataset.act?.startsWith('st-')) keys.push('m', 'w', 'k', 's');
+    if (el.dataset.act === 'st-gown') keys.push('v');
     if (document.documentElement.dataset.design === 'zema') {
       if (el.dataset.act === 'sd-open') keys.push('section', 'path');
       if (el.dataset.act === 'rc-pick') keys.push('item');
@@ -3173,6 +3189,7 @@
       // and retry. Keep the same keyboard camera when geometry arrives.
       if (el.matches('.st-stage .bd3-toggle')) return '.st-stage .bd3-toggle:not([hidden])';
       if (el.matches('.st-colour-info > summary')) return '.st-colour-info > summary';
+      if (el.matches('.st-g-guide > summary')) return '.st-g-guide > summary';
       if (el.hasAttribute('data-ge3d-host')) return '[data-ge3d-host]';
       if (el.hasAttribute('data-gp3d-host')) return '[data-gp3d-host]';
     }
@@ -15150,15 +15167,21 @@
     bad_hash: 'That isn’t a valid hash.', bad_request: 'The outfit isn’t valid (each garment once, hashes in hex, no flag without garments).',
     slot_worn: 'That slot is the outfit the character is wearing; it can’t be edited here.',
     slot_unknown: 'That outfit slot holds a record Save Garage doesn’t know; it can only be emptied.'};
+  const waitingForPicker = new WeakMap();
+  function followPicker(tab, request) {
+    if (!request?.loading || waitingForPicker.get(tab) === request) return;
+    waitingForPicker.set(tab, request);
+    tab.addEventListener('blur', () => waitingForPicker.delete(tab), {once: true});
+  }
   async function oeLoad(file, force) {
     if (OE.data[file] && !force) return;
-    OE.data[file] = {loading: true};
+    const request = OE.data[file] = {loading: true};
     try { OE.data[file] = await api('/api/outfit-editor?file=' + encodeURIComponent(file)); npcFrom(OE.data[file]); } catch (e) { OE.data[file] = {failed: e.code || 'request_failed'}; }
     // The costume shortcut can open before the picker has loaded. Only
     // follow it if the user is still waiting on that editor tab.
-    const search = document.activeElement?.hasAttribute('data-z-await-picker') && slotOf(S.slot)?.file === file;
+    const search = waitingForPicker.get(document.activeElement) === request && slotOf(S.slot)?.file === file;
     wdRender(true);
-    if (search) $('[data-w3e="q"]')?.focus();
+    if (search) $('[data-w3e="q"]')?.focus({preventScroll: true});
   }
   const oeChar = (file, who) => OE.data[file]?.characters?.find(c => c.key === who);
   const oeDraft = (file, who) => { const d = draftOf(file); d.outfitEditor ||= {}; return d.outfitEditor[who] ||= {slots: {}}; };
@@ -23310,7 +23333,7 @@
         <span class="st-car-pic">${gaPicImg(c.kind === 'add' ? gaPickModel(X.byId.get(c.model), c.a) : X.byId.get(c.model), c.v)}</span>
         <span class="st-car-t"><span class="st-car-n" data-no-i18n>${esc(c.label)}</span><span class="st-car-s">${esc(c.where)}</span></span>${n ? '<span class="st-car-dot"></span>' : ''}</button>`; }).join('');
     const cam = (a, label, icon) => `<button type="button" data-act="ge-3d" data-do="${a}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T(label))}" title="${esc(T(label))}">${icon}</button>`;
-    const toast = ST.toast && Date.now() - ST.toast.at < 5000 ? `<div class="st-toast" role="status"><span data-no-i18n>${esc(ST.toast.text)}</span>${ST.toast.plain ? '' : `<button type="button" data-act="st-undo">${esc(T('Undo'))}</button>`}</div>` : '';
+    const toast = stToast();
     // 1.57.1: with Experimental off a car's own parts are greyed out in every section, while the switch is under Car
     // only: each other section of a car that could be written says so once, with the way to the switch
     const expNudge = car.kind !== 'model' && canWrite && !expOn && ST.cat !== 'car' && !ST.all ? `<div class="st-nudge" role="note"><span>${esc(T('Experimental is off, so this car’s own parts can only be tried on in 3D.'))}</span><button type="button" class="st-chip" data-act="st-cat" data-cat="car">${esc(T('Turn it on under Car'))}</button></div>` : '';
@@ -24837,6 +24860,9 @@
     for (const [k, m] of Object.entries(JSON.parse(x.adds))) if (g.add[k]) { if (m) g.add[k].mods = m; else delete g.add[k].mods; }
     stBpRestore(g, x.bp);
     gaTidy(x.file); gaRender();
+  }
+  function stToast() {
+    return ST.toast && Date.now() - ST.toast.at < 5000 ? `<div class="st-toast" role="status"><span data-no-i18n>${esc(ST.toast.text)}</span>${ST.toast.plain ? '' : `<button type="button" data-act="st-undo">${esc(T('Undo'))}</button>`}</div>` : '';
   }
   function stSay(text, plain) {
     ST.toast = {text, at: Date.now(), plain: !!plain};
@@ -26382,7 +26408,7 @@
     }
     return {a, d, cats, words, prints, configured};
   }
-  function stChPick(s, car, cat, w) {
+  function stChPick(s, car, cat, w, deferRefresh = false) {
     const M = stChModel(s, car);
     if (!M) return false;
     const suspension = 0x8a4a3454, parent = 'ch:' + suspension;
@@ -26414,7 +26440,7 @@
     }
     pmDropEmpty(s.file, car);
     gaTidy(s.file);
-    geRefresh();
+    if (!deferRefresh) geRefresh();
     return true;
   }
   function stChPutHq(s, car, M, cat, w) {
@@ -26566,7 +26592,26 @@
     for (const x of t) { x.of = per.get(x.ci); x.k = (at.get(x.ci) || 0) + 1; at.set(x.ci, x.k); }
     return g.t = t;
   }
-  function stSearch(s, car, hq, CH, X) {
+  // Arrows move between parts. Tab still reaches the favourite and
+  // vehicle buttons, and only Down leaves the search field.
+  function stSearchKey(e) {
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+        document.fullscreenElement || document.querySelector('dialog[open], [data-st-ask]')) return;
+    const field = e.target.matches?.('[data-st-gq]');
+    if (field ? e.key !== 'ArrowDown' : !e.target.matches?.('.st-g-results .st-g-main, .st-g-results .st-g-more')) return;
+    const panel = e.target.closest('.st-panel'), list = panel?.querySelector('.st-g-results');
+    if (!list) return;
+    // Reading every row's geometry would also lay out the offscreen groups.
+    const rows = [...list.querySelectorAll('.st-g-main:enabled, .st-g-more:enabled')];
+    if (!rows.length) return;
+    const index = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 :
+      rows.indexOf(e.target) + (e.key === 'ArrowUp' ? -1 : 1);
+    const next = index < 0 ? panel.querySelector('[data-st-gq]') : rows[index];
+    e.preventDefault();
+    next?.focus({preventScroll: true});
+    next?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+  }
+  function stSearch(s, car, hq, CH, X, refresh) {
     const head = n => `<div class="st-ph"><button type="button" class="st-back" data-act="st-gclose" aria-label="Back">${ic('chevron-right')}</button><h3>${esc(T(ST.gOwn && STS.cars?.includes(car.model) ? 'Search: this car' : 'Search: every vehicle'))}</h3>${n == null ? '' : `<span class="st-ph-n">${nf.format(n)}</span>`}</div>`;
     if (!stsLoad()) return `${head()}<div class="st-list st-wide"><p class="st-note">${esc(T(STS.state === 'none' ? 'The list of every vehicle’s parts isn’t on this PC yet. Import 3D models, at the top, makes it from the high-quality car files.' : 'Loading the part names…'))}</p></div>`;
     const res = stsFind(pmNorm(ST.gq), ST.gNo3d, car.model), cur = STS.cars.indexOf(car.model), mine = cur >= 0 ? stsMine(cur) : new Set();
@@ -26588,7 +26633,7 @@
       const kr = own ? '' : stKitRideTxt(x.w);
       if (kr) small = small ? `${small} · ${kr}` : kr;
       const act = !can ? `data-act="st-gcar" ${go}` : own ? `data-act="st-chpick" data-cat="${c.id}" data-w="${x.w}"` : `data-act="st-mg-pick" data-m="${h}" data-cat="${c.id}" data-w="${x.w}" data-n="${esc(`${g.name} (${nm[t.ci]})`)}"`;
-      return `<div class="st-g${sub ? ' st-g-sub' : ''}"><button type="button" class="st-opt st-g-main${on ? ' is-on' : ''}" ${act} aria-pressed="${on}" title="${esc(T(!can ? 'Open the vehicle that has it' : own ? 'Put it on this car' : on ? 'Take it off this car' : 'Put it on this car, from that vehicle'))}">
+      return `<div role="listitem" class="st-g${sub ? ' st-g-sub' : ''}"><button type="button" class="st-opt st-g-main${on ? ' is-on' : ''}" ${act} aria-pressed="${on}" title="${esc(T(!can ? 'Open the vehicle that has it' : own ? 'Put it on this car' : on ? 'Take it off this car' : 'Put it on this car, from that vehicle'))}">
           <span class="st-g-t"><span class="st-opt-n" data-no-i18n>${esc(title)}</span>${small ? `<small data-no-i18n${tip ? ` title="${esc(tip)}"` : ''}>${esc(small)}</small>` : ''}</span>${x.look ? '' : no3d}${on ? check : ''}</button>${stFavStar(h, c.id, x.w, g.name, target)}
         <button type="button" class="st-g-go" data-act="st-gcar" ${go} aria-label="${esc(T(own ? 'Open this list on this car' : 'Open that vehicle and this list'))}" title="${esc(T(own ? 'Open this list on this car' : 'Open that vehicle and this list'))}">${ic('chevron-right')}</button></div>`;
     };
@@ -26599,23 +26644,28 @@
     const toks = res.q.split(' ').filter(Boolean), set = pmStore(s.file, car, false);
     const looks = ownOnly || !geSource(car).gv ? [] : stLooks().filter(p => { const t = pmNorm(`${p.name} ${p.what || ''} ${MM_CATS.find(c => c[0] === MM_CAT_OF[p.id])?.[1] || ''}`); return toks.every(w => t.includes(w)); });
     const lookRows = looks.map(p => { const on = pmPresetOn(set, p);
-      return `<div class="st-g"><button type="button" class="st-opt st-g-main${on ? ' is-on' : ''}" data-act="st-preset" data-id="${esc(p.id)}" aria-pressed="${on}" title="${esc(p.what || '')}">
+      return `<div role="listitem" class="st-g"><button type="button" class="st-opt st-g-main${on ? ' is-on' : ''}" data-act="st-preset" data-id="${esc(p.id)}" aria-pressed="${on}" title="${esc(p.what || '')}">
           <span class="st-g-t"><span class="st-opt-n">${esc(p.name)}</span><small>${esc(T(MM_CATS.find(c => c[0] === MM_CAT_OF[p.id])?.[1] || 'Look'))} · ${esc(p.what || '')}</small></span>${on ? check : ''}</button></div>`; }).join('');
-    const found = ownOnly ? res.groups.filter(g => g.items.some(wi => mine.has(wi))).sort((a, b) => (a.sec - b.sec) || (b.hit - a.hit) || a.cat.localeCompare(b.cat) || a.name.localeCompare(b.name, undefined, {numeric: true})) : res.groups;
-    const secN = new Map(); for (const g of found) secN.set(g.sec, (secN.get(g.sec) || 0) + 1);
+    const secN = new Map();
     let secAt = -2;
     const secHead = g => { if (g.sec === secAt) return ''; secAt = g.sec; return `<h4 class="st-gh">${esc(T(ST_CATS_HQ[g.sec]?.[1] === 'Lights & windows' ? 'Lights' : ST_CATS_HQ[g.sec]?.[1] || 'Other'))} <span class="st-only">${nf.format(secN.get(g.sec))}</span></h4>`; };
-    // the parts with nothing to draw in 3D: left out until the chip is on (how many: all of them less the drawn ones)
-    const nOf = gs => ownOnly ? gs.filter(g => g.items.some(wi => mine.has(wi))).length : gs.length;
-    const nNo3d = nOf(stsFind(res.q, true, car.model).groups) - nOf(stsFind(res.q, false, car.model).groups);
+    // Count individual variants, including hidden variants of a visible
+    // name. No need to group and sort the other filter just to count it.
+    let nNo3d = 0;
+    for (const wi of STS.res.hits) {
+      if (!STS.words[wi].look && (ownOnly ? mine.has(wi) : STS.inLists[wi].some(li => STS.listCars[li].length))) nNo3d++;
+    }
     // EXPCODES' FORK: every hit is a row of its own, nothing to open first. A part is one option; an option several vehicles
     // list is one row, from this car when it has it, else from the first vehicle whose files are here (the others
     // are counted, and named in the tip)
-    const shown = ST.gAll ? found : found.slice(0, 150);
-    const flat = ownOnly ? null : (() => {
+    const flat = (() => {
+      if (ownOnly) return res.ownRows ||= res.groups.flatMap(g => {
+        const own = g.items.filter(wi => mine.has(wi));
+        return own.map((wi, i) => ({g, ci: cur, wi, k: i + 1, of: own.length}));
+      });
       const hasF = STS.cars.map(h => !!mmHqCar(h)), out = [], fk = `${cur}|${hasF.filter(Boolean).length}`;
       if (res.flat?.k === fk) return res.flat.rows;
-      for (const g of found) {
+      for (const g of res.groups) {
         const rs = g.items.map(wi => { const cs = []; for (const li of STS.inLists[wi]) for (const ci of STS.listCars[li]) if (!cs.includes(ci)) cs.push(ci);
           const own = cs.includes(cur); return {g, wi, cs, own, ci: own ? cur : cs.find(c => hasF[c]) ?? cs[0]}; }).filter(r => r.ci != null);
         rs.sort((a, b) => (b.own - a.own) || nm[a.ci].localeCompare(nm[b.ci]));
@@ -26628,17 +26678,40 @@
       res.flat = {k: fk, rows: out};
       return out;
     })();
-    if (flat) { secN.clear(); for (const r of flat) secN.set(r.g.sec, (secN.get(r.g.sec) || 0) + 1); }
-    const total = flat ? flat.length : found.length, shownN = flat ? (ST.gAll ? total : Math.min(total, 150)) : shown.length;
-    const rows = flat ? flat.slice(0, shownN).map(r => { const more = r.cs.filter(c => c !== r.ci);
-        return secHead(r.g) + one(r.g, {ci: r.ci, wi: r.wi}, r.of > 1 ? `${r.g.name} · ${r.k}/${r.of}` : r.g.name, `${r.g.cat} · ${r.own ? T('this car') : nm[r.ci]}${more.length ? ` +${nf.format(more.length)}` : ''}`, false,
-          more.length ? `${T('Also on')}: ${more.slice(0, 14).map(c => nm[c]).join(', ')}${more.length > 14 ? '…' : ''}` : ''); }).join('')
-      : shown.map(g => { const own = g.items.filter(wi => mine.has(wi));
-        // this car only: each of its own options a row
-        return secHead(g) + own.map((wi, i) => one(g, {ci: cur, wi}, own.length > 1 ? `${g.name} · ${T('variant')} ${i + 1} ${T('of')} ${own.length}` : g.name, g.cat)).join(''); }).join('');
+    for (const {g} of flat) secN.set(g.sec, (secN.get(g.sec) || 0) + 1);
+    const total = flat.length, shownN = ST.gAll ? total : Math.min(total, 150);
+    const results = flat.slice(0, shownN).map(r => {
+      const {g, k, of} = r;
+      if (ownOnly) return secHead(g) + one(g, r, of > 1 ? `${g.name} · ${T('variant')} ${k} ${T('of')} ${of}` : g.name, g.cat);
+      const more = r.cs.filter(c => c !== r.ci);
+      return secHead(g) + one(g, r, of > 1 ? `${g.name} · ${k}/${of}` : g.name, `${g.cat} · ${r.own ? T('this car') : nm[r.ci]}${more.length ? ` +${nf.format(more.length)}` : ''}`, false,
+        more.length ? `${T('Also on')}: ${more.slice(0, 14).map(c => nm[c]).join(', ')}${more.length > 14 ? '…' : ''}` : '');
+    });
+    // Keep every result in the document for Find, focus and assistive
+    // technology. The browser can skip layout of whole offscreen groups.
+    // All UI labels in a group already use T(). Do not scan the game
+    // names and thousands of translated button titles a second time.
+    const blocks = [];
+    const batch = 24;
+    // On a refresh, let morph keep the mounted groups of an expanded
+    // search. Compare their complete markup so linked edits, translations
+    // and different donors are updated as well as the chosen part.
+    const expanded = refresh && ST.gAll;
+    if (expanded) refresh.partGroups = [];
+    for (let i = 0; i < results.length; i += batch) {
+      const group = results.slice(i, i + batch);
+      const html = group.join('');
+      if (expanded) refresh.partGroups.push(html);
+      const key = expanded ? ` data-key="part-group-${i}" data-morph-own` : '';
+      blocks.push(`<div class="st-g-group" role="none" data-no-i18n${key} style="--st-items:${group.length}">${expanded ? '' : html}</div>`);
+    }
+    const rows = blocks.join('');
+    // Keep availability warnings in view. Only the optional usage guide folds.
+    const guide = `<p class="st-note">${esc(T(!can ? 'A click opens the vehicle that has the part. Putting it on this car from here needs this car’s high-quality files.' : ownOnly ? 'This car’s own parts with that name, list by list. Click one to put it on; the arrow opens its list.' : 'Rest the pointer on a part to see it on the car, click to put it on. This car’s own parts are picked, parts of other vehicles go on through Merge. The arrow opens the vehicle and the list it is in; the star keeps a part in Favourites. Sorted by section, then list and name.'))}</p>`;
+    const fold = can && !ST.help && document.documentElement.dataset.design === 'zema';
     const chips = `<div class="st-chips st-g-f"><button type="button" class="st-chip${ownOnly ? '' : ' is-on'}" data-act="st-gown" data-v="" aria-pressed="${!ownOnly}">${esc(T('Every vehicle'))}</button><button type="button" class="st-chip${ownOnly ? ' is-on' : ''}" data-act="st-gown" data-v="1" aria-pressed="${ownOnly}" ${cur >= 0 ? '' : 'disabled'}>${esc(T('This car only'))}</button><button type="button" class="st-chip st-g-no3d${ST.gNo3d ? ' is-on' : ''}" data-act="st-gno3d" aria-pressed="${ST.gNo3d}" title="${esc(T('Parts with no 3D don’t show in the editor but may show in the game.'))}">${ST.gNo3d ? ic('check') : ''}${esc(T('Show parts with no 3D'))} (${nf.format(nNo3d)})</button></div>`;
-    return `${head(total + looks.length)}${chips}<div class="st-list st-wide" role="list" aria-label="${esc(T('Parts found'))}">
-      <p class="st-note">${esc(T(!can ? 'A click opens the vehicle that has the part. Putting it on this car from here needs this car’s high-quality files.' : ownOnly ? 'This car’s own parts with that name, list by list. Click one to put it on; the arrow opens its list.' : 'Rest the pointer on a part to see it on the car, click to put it on. This car’s own parts are picked, parts of other vehicles go on through Merge. The arrow opens the vehicle and the list it is in; the star keeps a part in Favourites. Sorted by section, then list and name.'))}</p>
+    return `${head(total + looks.length)}${chips}<div class="st-list st-wide st-g-results${ST.gAll ? ' is-expanded' : ''}" role="list" aria-label="${esc(T('Parts found'))}">
+      ${fold ? `<details class="st-g-guide"><summary>${esc(T('How it works'))}</summary>${guide}</details>` : guide}
       <p class="st-note st-g-note3d">${esc(T('Parts with no 3D don’t show in the editor but may show in the game.'))}${ST.gNo3d ? '' : ` ${esc(T('Left out here'))}: ${nf.format(nNo3d)}.`}</p>
       ${lookRows ? `<h4 class="st-gh">${PM_BADGE} ${esc(T('One-click looks'))} <span class="st-only">${nf.format(looks.length)}</span></h4>${lookRows}${rows ? `<h4 class="st-gh">${esc(T('Parts'))} <span class="st-only">${nf.format(total)}</span></h4>` : ''}` : ''}
       ${rows || (lookRows ? '' : `<p class="st-note">${esc(T(nNo3d && !ST.gNo3d ? 'No part with 3D has that name. Turn on Show parts with no 3D to see the others.' : ownOnly ? 'This car has no part with that name. Try Every vehicle.' : 'No part of any vehicle has that name. Try another word or a shorter one.'))}</p>`)}
@@ -27103,7 +27176,7 @@
         <span class="st-row-n" data-no-i18n>${esc(chShort(x))}${x.changed ? '<span class="st-mark" aria-label="Changed"></span>' : ''}${shown(x) ? '' : `<small class="st-no3d">${esc(T('not shown in 3D'))}</small>`}</span>
         <span class="st-row-v" data-no-i18n>${dot(x.cur != null && (x.sw(x.cur) || stPanelColour(hq.look?.colours, x.id, x.cur)))}${esc(x.name(x.cur))}</span>${ic('chevron-right')}</button>`;
     // EXPCODES' FORK: SEARCH EVERY VEHICLE
-    if (ST.g) panel = stSearch(s, car, hq, CH, X);
+    if (ST.g) panel = stSearch(s, car, hq, CH, X, refresh);
     else if (ST.all) panel = stAllCarsHq(X);                        // EXPCODES' FORK: every vehicle of the game
     else if (ST.cat === 'view') panel = stViewPanel();               // EXPCODES' FORK: 3D VIEWER SETTINGS
     else if (ST.cat === 'discover') panel = stDiscover(s, car, hq, CH, X);   // EXPCODES' FORK: FAVOURITES AND RANDOMIZER
@@ -27235,7 +27308,7 @@
         <span class="st-car-pic">${gaPicImg(c.kind === 'add' ? gaPickModel(X.byId.get(c.model), c.a) : X.byId.get(c.model), c.v)}</span>
         <span class="st-car-t"><span class="st-car-n" data-no-i18n>${esc(c.label)}</span><span class="st-car-s">${esc(c.where)}${c.kind === 'car' && !c.v.modEdit ? ` · ${esc(T('shown only'))}` : ''}</span></span>${n ? '<span class="st-car-dot"></span>' : ''}</button>`; }).join('');
     const cam = (a, label, icon) => `<button type="button" data-act="ge-3d" data-do="${a}" ${loaded && !GE.busy ? '' : 'disabled'} aria-label="${esc(T(label))}" title="${esc(T(label))}">${icon}</button>`;
-    const toast = ST.toast && Date.now() - ST.toast.at < 5000 ? `<div class="st-toast" role="status"><span data-no-i18n>${esc(ST.toast.text)}</span>${ST.toast.plain ? '' : `<button type="button" data-act="st-undo">${esc(T('Undo'))}</button>`}</div>` : '';
+    const toast = stToast();
     const pills = `${hq && hq !== 'wait' ? `<span class="st-pill">${esc(T('High quality'))}</span>` : ''}${stCountHq(s, car) && car.kind !== 'model' ? `<span class="st-pill is-ed">${esc(T('Edited'))}</span>` : ''}${car.kind === 'model' ? `<span class="st-pill">${esc(T('Try it on'))}</span>` : ''}${car.kind === 'car' && !writes ? `<span class="st-pill is-ro" title="${esc(T('The save doesn’t keep this car’s parts at this spot (a story car, a special garage, or a car that is out in the game), so what you change here is only shown in 3D and nothing is written. A car a character is driving is in the list as Out in the game: edit that one.'))}">${esc(T('Shown only: can’t be saved'))}</span>` : ''}`;
     return `<div class="group ge st${ST.help ? ' st-help' : ''}" data-st>
       <header class="st-top">
@@ -29565,7 +29638,7 @@
     if (a === 'st-gall' || a === 'st-liv-all') {
       const liveries = a === 'st-liv-all';
       const selector = liveries ? '.st .st-g-list .st-g-main' : '.st .st-list .st-g-main';
-      const follow = document.documentElement.dataset.design === 'zema' && document.activeElement === b;
+      const follow = document.activeElement === b && (!liveries || document.documentElement.dataset.design === 'zema');
       const count = follow && main.querySelectorAll(selector).length;
       keepY();
       if (liveries) STL.all = !STL.all;
@@ -29621,18 +29694,21 @@
       keepY();
       const before = stSnapHq(s.file), cat = Number(b.dataset.cat) >>> 0, w = b.dataset.w === '' ? null : Number(b.dataset.w) >>> 0;
       const pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+      // Draw the part and its Undo entry together, after linked choices settle.
+      let repaint = false;
       // Keep Try it on in one per-slot draft when switching sources.
       if (b.dataset.slot && car.kind === 'model') {
         geSelect({dataset: {geSlot: b.dataset.slot}, value: w.toString(16).padStart(8, '0')});
-      } else stChPick(s, car, cat, w);
+      } else repaint = stChPick(s, car, cat, w, true);
       const after = stSnapHq(s.file);
       if (after.mods !== before.mods || after.swaps !== before.swaps || after.look !== before.look || after.adds !== before.adds || JSON.stringify(S.ga.ge.pm?.[car.id] || {}) !== pmBefore) {
         ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
         const x = stChModel(s, car)?.cats.find(c => c.id === cat);
         ST.toast = {text: `${x ? x.label : ''}: ${x ? x.name(w) : ''}`, at: Date.now()};
         setTimeout(() => { if (ST.toast && Date.now() - ST.toast.at >= 5000) { ST.toast = null; main.querySelector('.st-toast')?.remove(); } }, 5100);
-        geRefresh();
+        repaint = true;
       }
+      if (repaint) geRefresh();
       return;
     }
     // EXPCODES' FORK: every vehicle, and merging
@@ -29784,6 +29860,22 @@
       const index = b === document.activeElement && b.matches(saved) ? [...main.querySelectorAll(saved)].indexOf(b) : -1;
       const on = stFavFlip(b.dataset.m, Number(b.dataset.cat), Number(b.dataset.w), b.dataset.n, b.dataset.l);
       stSay(T(on ? 'Kept in Favourites' : 'Taken out of Favourites'));
+      // Favourites do not reorder the search. Keep the focused star,
+      // the scroll anchor and the model in place, even after Show all.
+      const results = b.closest('.st-g-results'), view = results && b.closest('.st')?.querySelector('.st-view');
+      if (view) {
+        const {m, w} = b.dataset;
+        const template = document.createElement('template');
+        for (const star of results.querySelectorAll(`.st-fav[data-m="${CSS.escape(m)}"][data-w="${CSS.escape(w)}"]`)) {
+          const {cat, n, l} = star.dataset;
+          template.innerHTML = stFavStar(m, cat, w, n, l);
+          morph(star, template.content.firstElementChild);
+          star.closest('.st-g-group').stMarkup = null;
+        }
+        view.querySelector('.st-toast')?.remove();
+        view.insertAdjacentHTML('beforeend', stToast());
+        return;
+      }
       geRefresh();
       if (!on && index >= 0) {
         const rest = main.querySelectorAll(saved);
@@ -30082,6 +30174,10 @@
       return;
     }
     if (e.key === 'Escape' && main.querySelector('[data-st-ask]')) { stImpLater(); geRefresh(); return; }   // EXPCODES' FORK: the window that asks to import
+    if (ST.on && ST.g && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+      stSearchKey(e);
+      return;
+    }
     if (e.key !== 'Escape' || !ST.on || !ST.hqWay || !main.querySelector('.st')) return;
     if (ST.g) { ST.g = false; ST.y = ST.gBack || 0; geRefresh(); return; }   // EXPCODES' FORK: SEARCH EVERY VEHICLE
     if (ST.slot || ST.ch || ST.dec) { ST.slot = ''; ST.ch = 0; ST.dec = false; ST.q = ''; ST.y = ST.back || 0; geRefresh(); }
@@ -31459,6 +31555,7 @@
     const partsAction = zemaFocus && document.activeElement.matches('.mm-pane[data-mm-pane="more"] [data-act]') && document.activeElement.dataset.act;
     const shop = inStudio && document.activeElement.closest('.st-panel');
     const modelAction = inStudio && document.activeElement.dataset.act;
+    const searchJump = ST.on && had && document.activeElement.dataset.act === 'st-gcar';
     // The chosen finish becomes disabled. The previous finish is now the
     // enabled way back, even when it wasn't the first factory option.
     const priorFinish = modelAction === 'st-shell-finish' && old.querySelector('[data-act="st-shell-finish"].is-on');
@@ -31478,8 +31575,9 @@
     t.innerHTML = ST.on ? stEditor(s, plan, refresh) : (S.ga.sub === 'merge' ? mmEditor : geEditor)(s, plan);   // EXPCODES' FORK: Merge Cars
     const neu = t.firstElementChild, host = neu.querySelector('[data-ge3d-host]');
     if (GE.el && host) host.append(GE.el);
-    if (ST.on && ST.light && old.classList.contains('st-help') === neu.classList.contains('st-help')) {
-      const help = old.querySelector('.st-colour-info'), next = help && neu.querySelector('.st-colour-info');
+    if (ST.on && (ST.light || ST.g) && old.classList.contains('st-help') === neu.classList.contains('st-help')) {
+      const selector = ST.g ? '.st-g-guide' : '.st-colour-info';
+      const help = old.querySelector(selector), next = help && neu.querySelector(selector);
       if (next && help.dataset.layer === next.dataset.layer) next.open = help.open;
     }
     if (ST.on && ST.cat === 'presets') globalThis.SGZema?.keepPresetFields?.(old, neu);
@@ -31515,12 +31613,19 @@
       // identical section button cancels its click, so keep its ancestors too.
       const rail = old.querySelector(':scope > .st-panel > .st-rail');
       const nextRail = neu.querySelector(':scope > .st-panel > .st-rail');
-      const panel = rail && rail.isEqualNode(nextRail) ? rail.parentNode : null;
+      // Fitting a part can change a tab's count while the list stays put.
+      const keepResults = refresh.partGroups && nextRail && rail?.parentNode.querySelector('.st-g-results');
+      const panel = keepResults || (rail && rail.isEqualNode(nextRail)) ? rail.parentNode : null;
       for (const child of [...old.childNodes]) if (child !== strip && child !== panel) child.remove();
       while (neu.firstChild !== nextStrip) strip.before(neu.firstChild);
       let after = strip;
       for (const child of [...neu.childNodes].slice(1)) {
         if (panel && child === nextRail.parentNode) {
+          if (keepResults) {
+            morph(panel, child);
+            after = panel;
+            continue;
+          }
           // Focusing a previous query opens its results. Detaching the
           // input in focusin loses the browser's selection, so a paste or
           // replacement can get inserted *before* the original query.
@@ -31546,6 +31651,12 @@
         if (node) { node.scrollTop = y; node.scrollLeft = x; }
       }
     } else old.replaceWith(neu);
+    if (refresh.partGroups) {
+      main.querySelectorAll('.st-g-results .st-g-group').forEach((group, i) => {
+        const html = refresh.partGroups[i];
+        if (group.stMarkup !== html) group.innerHTML = group.stMarkup = html;
+      });
+    }
     if (modelTop && nextModels) nextModels.scrollTop = modelTop;
     if (had) { try { const n = main.querySelector(had); if (n && n !== document.activeElement) { n.focus({preventScroll: true}); if (caret) n.setSelectionRange(caret[0], caret[1]); } } catch { /* not a selector */ } }
     if (document.activeElement === document.body && (priorFinish || modelAction === 'st-aero')) {
@@ -31567,8 +31678,8 @@
     }
     // A cross-vehicle search opens a list directly. Its search result is
     // gone after the redraw, so Back should return to that list's own row.
-    if (modelAction === 'st-gcar' && ST.ch) {
-      ST.zReturn = {opener: `[data-act="st-chopen"][data-cat="${ST.ch}"]`, car: S.ga.ge.sel, category: ST.cat};
+    if (searchJump && ST.ch) {
+      if (inStudio) ST.zReturn = {opener: `[data-act="st-chopen"][data-cat="${ST.ch}"]`, car: S.ga.ge.sel, category: ST.cat};
       if (document.activeElement === document.body) {
         const panel = main.querySelector('.st .st-panel');
         (panel?.querySelector('.is-found:enabled') || panel?.querySelector('.st-back'))?.focus({preventScroll: true});
@@ -31612,6 +31723,11 @@
       old.scrollTop = optionScroll.studio;
     }
     if (inStudio) window.SGZema?.refreshStudio?.();
+    // A freshly mounted search uses estimated heights until each group
+    // is measured. The old scroll offset can miss the restored part.
+    if (ST.on && ST.g && document.activeElement.matches('.st-g-results .st-g-main')) {
+      document.activeElement.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    }
     // Mount restores the previous list offset. A donor change can insert
     // the fitted part above the current row, moving the target below it.
     if (inStudio && (leaving || document.activeElement.closest('.st .ge-ps, .st .st-pre-code, .st .st-pre-b, .st .st-pre-f, .st .st-chips, .st .st-height-quick'))) {
@@ -39822,9 +39938,8 @@
         else if (zema && $('.w3e.is-loading')) {
           const tab = $('#z-wd-tab-editor');
           if (tab) {
-            tab.setAttribute('data-z-await-picker', '');
-            tab.addEventListener('blur', () => tab.removeAttribute('data-z-await-picker'), {once: true});
             tab.focus({preventScroll: true});
+            if (document.activeElement === tab) followPicker(tab, OE.data[slotOf(S.slot)?.file]);
           }
         }
       }

@@ -6735,6 +6735,23 @@ details.sp-fold > summary .cp3-picked { margin-inline-start: auto; }
 .vsh-list .osh-pop:has([data-library]) { flex-wrap: wrap; width: max-content; max-width: min(24rem,80vw); white-space: normal; }
 .st-pre-b:has([data-library]) { flex-wrap: wrap; }
 
+/* Preserve the full parts list for Find and assistive technology while
+   letting the browser skip offscreen rows in either Studio layout. */
+.st-g-results .st-g-group {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: inherit;
+}
+/* Keep the initial page at its measured height. Otherwise measuring
+   the last group can push Show all out of view after End. */
+.st-g-results.is-expanded .st-g-group {
+  content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--st-items) * var(--st-hit-size, 3rem));
+}
+#main .st-g-results :is(button, summary) { scroll-margin-block: .2rem; }
+.st .st-g-results .st-g-t { flex-wrap: wrap; row-gap: .12rem; }
+.st .st-g-results .st-g-t :is(.st-opt-n, small) {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere; overflow: visible;
+}
+.st .st-g-results .st-g-go:dir(rtl) .icon { transform: scaleX(-1); }
+
 .creations [data-content] :is(p,span):empty { display: none; }
 
 .st .st-emergency { margin-bottom: var(--sg-space-3); min-width: 0; overflow-wrap: anywhere; }

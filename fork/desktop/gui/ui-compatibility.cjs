@@ -289,7 +289,7 @@ function contract(originals) {
 
 // An individual edit updates both the parked card and the bulk plate editor.
 // Check the common live path before expanding the alternate navigation.
-async function plateEdit(page) {
+async function plateEdit(page, releaseModels) {
   const action = page.locator('.ga3-car:visible [data-act="ga-customize"]').first();
   await reachable(action);
   const spot = await action.getAttribute('data-spot');
@@ -311,9 +311,19 @@ async function plateEdit(page) {
   assert.equal(await field.getAttribute('aria-invalid'), 'false');
   assert((await badge.textContent()).includes('Z9'), 'stale plate badge');
   await reachable(reset);
+  if (releaseModels) {
+    // Finish the background read between focus and activation. Pressing
+    // Enter must still reset this plate rather than edit its text.
+    const before = await reset.elementHandle();
+    releaseModels();
+    await page.waitForFunction(button => !button.isConnected, before);
+    await before.dispose();
+    assert(await reset.evaluate(el => el === document.activeElement), 'Late model list moved focus off Reset');
+  }
   await page.keyboard.press('Enter');
   await reset.waitFor({state:'hidden'});
   assert.equal(await badge.textContent(), original);
+  if (releaseModels) assert(await field.evaluate(el => el === document.activeElement), 'Reset lost the plate field');
   if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
   await page.locator('.ga-mod-panel').waitFor({state:'detached'});
   assert(!await toggle.getAttribute('aria-controls'), 'collapsed control references a missing panel');
@@ -722,6 +732,50 @@ async function reachable(locator) {
   await locator.click({trial:true});
 }
 
+function delayModels(page, base, models) {
+  return page.route(url => url.origin === base.origin && url.pathname === '/api/models3d', async route => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    await models;
+    await route.fulfill({json:{assets:null}});
+  });
+}
+
+// Exercise a late model list on a fresh page for each destination. It
+// must not discard a keyboard action while it redraws the loading view.
+async function delayedFocus(browser, base, tab) {
+  let releaseModels, releaseOutfits;
+  const models = new Promise(resolve => { releaseModels = resolve; });
+  const outfits = new Promise(resolve => { releaseOutfits = resolve; });
+  const {page, enter, finish} = await start(browser, base, true, false, async p => {
+    await delayModels(p, base, models);
+    if (tab === 'wardrobe') await p.route(url =>
+      url.origin === base.origin && url.pathname === '/api/editor-example/outfit-editor', async route => {
+      if (route.request().method() === 'GET') await outfits;
+      await route.fallback();
+    });
+  });
+  try {
+    await enter(tab);
+    if (tab === 'garage') return await plateEdit(page, releaseModels);
+    await page.locator('[data-wd-q]').first().fill('costume');
+    await page.locator('[data-act=gg3-editor]').first().press('Enter');
+    const loading = page.locator('#z-wd-tab-editor:focus');
+    const before = await loading.elementHandle();
+    releaseModels();
+    await page.waitForFunction(button => !button.isConnected, before);
+    await before.dispose();
+    assert(await loading.isVisible(), 'Loading tab lost focus during a refresh');
+    releaseOutfits();
+    const field = page.locator('[data-w3e=q]:focus');
+    await field.waitFor();
+    assert.equal(await field.inputValue(), 'costume');
+  } finally {
+    releaseModels();
+    releaseOutfits();
+    await finish();
+  }
+}
+
 async function example(browser, base, zema) {
   // The parked preview reads the handling catalogue in the background. Make
   // it arrive *during* confirmation, when losing a DOM-only choice is visible.
@@ -729,11 +783,7 @@ async function example(browser, base, zema) {
   const pending = new Promise(resolve => { releaseStats = resolve; });
   const models = new Promise(resolve => { releaseModels = resolve; });
   const {page, enter, finish} = await start(browser, base, zema, true, async p => {
-    await p.route(url => url.origin === base.origin && url.pathname === '/api/models3d', async route => {
-      if (route.request().method() !== 'GET') return route.fallback();
-      await models;
-      await route.fulfill({json:{assets:null}});
-    });
+    await delayModels(p, base, models);
     if (zema) await p.route(url => url.origin === base.origin && url.pathname === '/studio/studio-cars.json', async route => {
       if (route.request().method() !== 'GET') return route.fallback();
       await pending;
@@ -829,6 +879,9 @@ module.exports = async function verifyCompatibility(browser, base, progress = ()
   progress('Zema controls');
   const sections = await audit(browser, base, true, originals, plate, rails, map);
   assert.deepEqual(map.Zema, map.Default);
+  progress('Keyboard focus during model loading');
+  assert.deepEqual(await delayedFocus(browser, base, 'garage'), plate.Zema);
+  await delayedFocus(browser, base, 'wardrobe');
   progress('Default editing');
   const original = await example(browser, base, false);
   progress('Zema editing');

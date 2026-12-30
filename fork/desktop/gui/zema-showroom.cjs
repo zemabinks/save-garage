@@ -23,9 +23,126 @@ function triangle() {
     description,header(body.length,0x004e4942),body]);
 }
 
+// The same catalogue in both designs. It has two real choices on the
+// synthetic second car and enough donors to go well beyond Show all.
+function sampleParts() {
+  // Sort this car's options deep into the expanded list.
+  const count = 3946;
+  const words = Array.from({length:count}, (_, i) =>
+    [i < 2 ? 1201 + i : 5000 + i, 0, 'Sample rim ' + (1 + (i + 2000) % count), true]);
+  // Distinct factory options can share a name.
+  words[0][2] = words[1][2];
+  return {cars:['16186345','440851d8'], cats:[[1234,'Long sample description for a donor vehicle', 'body.exhaust']],
+    words, lists:[words.map((_, i) => i).slice(2), [0,1]], has:[[0],[1]]};
+}
+
+async function partSearch(page, zema) {
+  const query = page.locator('.st [data-st-gq]');
+  const rows = page.locator('.st .st-list .st-g-main');
+  const more = page.locator('.st [data-act=st-gall]');
+  const undo = page.locator('.st .st-ur [data-act=st-undo]');
+  const at = async index => {
+    const row = rows.nth(index);
+    assert(await row.evaluate((button, z) => {
+      const r = button.getBoundingClientRect(), list = button.closest('.st-list').getBoundingClientRect();
+      const small = button.querySelector('small');
+      return button === document.activeElement && r.top >= list.top - 1 && r.bottom <= list.bottom + 1 &&
+        button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) &&
+        small && small.clientWidth > 0 && small.scrollWidth <= small.clientWidth + 1 &&
+        (!z || getComputedStyle(small).color === getComputedStyle(button).color);
+    }, zema), 'Unreachable part or unreadable description at ' + index);
+    return row.getAttribute('data-w');
+  };
+  await page.mouse.move(2, 2);
+  await query.fill('sample rim');
+  await more.waitFor();
+  assert.equal(await rows.count(), 150);
+  const guide = page.locator('.st .st-g-guide');
+  assert.equal(await guide.count(), zema ? 1 : 0);
+  assert(await page.locator('.st .st-g-note3d').isVisible());
+  if (zema) {
+    const help = guide.locator('summary');
+    await help.press('Enter');
+    assert(await guide.locator('.st-note').isVisible());
+    await help.press('Space');
+    assert(await guide.locator('.st-note').isHidden());
+  }
+  await query.press('Home');
+  assert.equal(await query.evaluate(el => el.selectionStart), 0);
+  await query.press('ArrowDown');
+  await at(0);
+  await page.keyboard.press('ArrowUp');
+  assert(await query.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  assert(await more.evaluate(async el => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const r = el.getBoundingClientRect();
+    return el === document.activeElement && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }), 'End must keep Show all in view after layout');
+  await page.keyboard.press('ArrowUp');
+  await at(149);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await rows.count(), 3946);
+  await at(150);
+  await page.keyboard.press('ArrowDown');
+  await at(151);
+  await page.keyboard.press('End');
+  const last = await at(3945);
+  await page.keyboard.press('Tab');
+  const star = page.locator('.st .st-list .st-fav:focus');
+  assert.equal(await star.getAttribute('data-w'), last);
+  const original = await star.elementHandle();
+  for (const [key, pressed] of [['Enter','true'], ['Space','false']]) {
+    await page.keyboard.press(key);
+    assert(await original.evaluate(el => el.isConnected && el === document.activeElement),
+      'A bookmark must keep the original list and keyboard position');
+    assert.equal(await star.getAttribute('aria-pressed'), pressed);
+    assert.equal(await page.locator('.st .st-toast [data-act=st-undo]').count(), 0);
+    assert(await undo.isDisabled());
+  }
+  await original.dispose();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator('.st .st-g-go:focus').getAttribute('data-w'), last);
+  // Applying a choice also changes the tab count. An unrelated area
+  // must stay mounted, and the focus must land inside the viewport.
+  const untouched = await rows.first().elementHandle();
+  const deep = rows.and(page.locator('[data-act=st-chpick][aria-pressed=false]')).first();
+  const index = await deep.evaluate(el => [...el.closest('.st-list').querySelectorAll('.st-g-main')].indexOf(el));
+  assert(index > 1000);
+  const deepWord = await deep.getAttribute('data-w');
+  await deep.press('Enter');
+  assert.equal(await at(index), deepWord);
+  assert.equal(await rows.nth(index).getAttribute('aria-pressed'), 'true');
+  assert(await untouched.evaluate(el => el.isConnected), 'Rebuilt the entire catalogue on a single edit');
+  await untouched.dispose();
+  await undo.press('Enter');
+  assert.equal(await rows.nth(index).getAttribute('aria-pressed'), 'false');
+  assert(await undo.isDisabled());
+  const own = page.locator('.st [data-act=st-gown][data-v="1"]');
+  await own.press('Enter');
+  assert(await own.evaluate(el => el.matches(':focus[aria-pressed=true]')));
+  assert.equal(await rows.count(), 2);
+  assert.equal(await page.locator('.st .st-ph-n').innerText(), '2');
+  assert.equal(await page.locator('.st .st-g-results .st-gh .st-only').innerText(), '2');
+  assert.notEqual(await rows.first().innerText(), await rows.last().innerText());
+  const choice = rows.and(page.locator('[aria-pressed=false]')).first();
+  const word = await choice.getAttribute('data-w');
+  await choice.press('Enter');
+  const picked = page.locator(`.st .st-g-main[data-w="${word}"]`);
+  assert(await picked.evaluate(el => el.matches(':focus[aria-pressed=true]')));
+  await undo.press('Enter');
+  assert.equal(await picked.getAttribute('aria-pressed'), 'false');
+  assert(await undo.isDisabled());
+  await page.locator('.st [data-act=st-gown][data-v=""]').press('Enter');
+  await query.fill('');
+  return {last, word};
+}
+
 module.exports = async function check(start, browser, base) {
   const requests = [];
-  const {page,enter,finish} = await start(browser, base, true, false, async page => {
+  const fixture = async page => {
     await page.route(url => url.origin === base.origin &&
       ['/api/models3d','/viewer3d.js','/mm-hq/'].some(p => url.pathname.startsWith(p)), async route => {
       const req = route.request(), path = new URL(req.url()).pathname;
@@ -76,10 +193,11 @@ module.exports = async function check(start, browser, base) {
       if (path.endsWith('.opts.json')) return route.fulfill({json:{factory:{1235:1302},
         categories:[{id:1234, group:'body.exhaust', label:'Sample exhaust', options:[1201,1202]},
           {id:1235, group:'interior.trim', label:'Interior door panel insert respray', options:[1301,1302,1303]}]}});
-      if (path.endsWith('search.json')) return route.fulfill({json:{words:[],lists:[],has:[],cars:[],cats:[]}});
+      if (path.endsWith('search.json')) return route.fulfill({json:sampleParts()});
       return route.fulfill({status:404,json:{error:'not_found'}});
     });
-  });
+  };
+  const {page,enter,finish} = await start(browser, base, true, false, fixture);
   page.setDefaultTimeout(30000);
   await page.evaluate(() => {
     sessionStorage.setItem('mm-hq-ask','0');
@@ -374,6 +492,7 @@ module.exports = async function check(start, browser, base) {
   assert(await page.locator('.st .st-ur [data-act=st-undo]').isDisabled());
   await page.locator('.st .st-rail-b[data-cat=body]').press('Enter');
   await camera(original.width,original.height);
+  const zemaSearch = await partSearch(page, true);
   // Reopening a search must leave the browser editing the same input.
   // Detaching on focus can insert the next query before the old one.
   const search = page.locator('.st [data-st-gq]');
@@ -415,5 +534,19 @@ module.exports = async function check(start, browser, base) {
   assert.equal(await problem.count(), 0);
   assert.equal(await code.getAttribute('aria-invalid'), null);
   await finish();
+
+  const standard = await start(browser, base, false, false, fixture);
+  await standard.page.evaluate(() => {
+    sessionStorage.setItem('mm-hq-ask','0');
+    localStorage.setItem('save-garage-studio-tips','1');
+  });
+  await standard.enter('garage');
+  await standard.page.click('#ga-tab-merge');
+  const second = standard.page.locator('.st .st-car[data-car="v:00001002"]');
+  if (await second.getAttribute('aria-pressed') !== 'true') await second.click();
+  await standard.page.waitForFunction(() => renderChecks.builds.some(b => b.where === 'studio' && b.asset === 'second'));
+  await standard.page.locator('.st .st-rail-b[data-cat=body]').press('Enter');
+  assert.deepEqual(await partSearch(standard.page, false), zemaSearch);
+  await standard.finish();
   return {sameRecord:true, installedAgain:true, privateBuffersFreed:true, reducedMotion:true};
 };

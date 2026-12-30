@@ -6,7 +6,7 @@
    would push focused controls below the bottom of short parts lists. */
 :root[data-design="zema"] #main .st .st-panel :is(button, input, label, summary) { scroll-margin-block: .2rem; }
 :root[data-design="zema"] .st-colour-controls { display: contents; }
-:root[data-design="zema"] .st-panel > .st-colour-info {
+:root[data-design="zema"] :is(.st-panel > .st-colour-info, .st-g-results > .st-g-guide) {
   margin: 0 0 .36rem; padding-inline: .5rem; border: 0; background: none;
   flex: none; color: var(--sg-text-1);
   & summary {
@@ -112,7 +112,62 @@
     border-block-start: 2px solid #ff94bc;
   }
 }
+/* Retain the same search hierarchy when enlarged text moves the
+   controls beside the model. One scrollable strip leaves space for
+   results without reducing the chosen type size. */
 @media (min-width: 800px) and (min-height: 600px) and (forced-colors: none) {
+  :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette]):not([data-st-workshop]) .st[data-st] {
+    & .st-g-results { --st-hit-size: 4.65rem; grid-template-columns: minmax(0, 1fr); }
+    & .st-panel > .st-g-f {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .22rem; margin-inline: 0;
+      & .st-chip { padding-inline: .35rem; font: 650 1.15rem/1.12 var(--sg-font-display); font-stretch: 67%; }
+      & [data-act="st-gown"][aria-pressed=true] {
+        background: #fff; color: var(--z-ink); border-color: #fff;
+      }
+      & .st-g-no3d { grid-column: 1 / -1; margin: 0; width: 100%; }
+    }
+    /* A result can have both a part name and a donor vehicle. Keep
+       the second line readable when the selection turns white. */
+    & .st-g-results .st-g {
+      gap: 1px; border-block-end: 1px solid #fff3;
+      & .st-g-main {
+        min-width: 0; padding: .48rem .7rem; border: 0;
+        &:not(.is-on) { background: transparent; }
+        /* Several matching parts can be fitted. Reserve the bright row
+           for the pointer or keyboard, with a tick on each fitted part. */
+        &.is-on:enabled:not(:hover, :focus-visible) {
+          background: #ffffff10; color: white;
+          & .st-check { color: #ff99c6; }
+        }
+        &:is(:hover, :focus-visible):enabled { background: var(--z-menu-hilite); color: var(--z-ink); }
+        &:focus-visible { outline-offset: -3px; }
+      }
+      & .st-g-t {
+        display: grid; grid-template-columns: minmax(0, 1fr); gap: .16rem;
+        text-align: start; overflow-wrap: anywhere;
+        & .st-opt-n { text-wrap: balance; }
+        & small {
+          margin: 0; text-align: start;
+          font: 470 clamp(.84rem, .92vw, 1.14rem)/1.27 var(--sg-font-text); color: inherit;
+        }
+      }
+      & .st-g-main:not(:hover, :focus-visible, .is-on) small { color: #ded8e5; }
+      & :is(.st-g-go, .st-fav) {
+        min-width: 2.45rem; border: 0; border-radius: 0; background: transparent;
+        &:is(:hover, :focus-visible):enabled { color: var(--z-ink); background: white; }
+      }
+    }
+  }
+  :root[data-design="zema"][data-text-size]:not([data-cv], [data-theme="light"], [data-palette]):not([data-st-workshop]) .st[data-st] {
+    & .st-panel .st-rail {
+      display: flex; flex-flow: row nowrap; flex: none; align-items: stretch;
+      overflow: auto hidden; scrollbar-width: thin; gap: .25rem;
+    }
+    & .st-rail .st-rail-b { flex: none; flex-wrap: nowrap; min-width: fit-content; }
+    & .st-rail .st-rail-t { white-space: nowrap; }
+    & .st-panel > .st-g-f { margin-inline: var(--sg-space-3); }
+  }
   :root[data-design="zema"]:not([data-cv], [data-theme="light"], [data-palette], [data-text-size]):not([data-st-workshop]) .st[data-st] {
     --z-showroom: wide;
     --shop-gap: clamp(.85rem, 1.7vw, 2.4rem);
@@ -249,7 +304,7 @@
       &:focus-visible { outline-color: var(--sg-focus); }
     }
     @media (prefers-reduced-motion: no-preference) {
-      & .st-colour-info[open] .st-note { animation: z-reveal .13s var(--z-motion); }
+      & :is(.st-colour-info, .st-g-guide)[open] .st-note { animation: z-reveal .13s var(--z-motion); }
       & .st-panel .st-swo { transition: border-color .1s, box-shadow .1s; }
     }
     & .st-panel .st-colour-controls {
@@ -270,7 +325,7 @@
     }
     & .st-row-n, & .st-opt-n { font-size: clamp(.99rem, 1.03vw, 1.55rem); font-weight: 570; line-height: 1.26; }
     & .st-row-v { font-weight: 480; font-size: clamp(.89rem, .96vw, 1.22rem); color: #ddd6e2; }
-    & .st-list > .st-gh {
+    & :is(.st-list, .st-g-group) > .st-gh {
       padding-inline: .12rem; margin-block: 1em .33em; color: #c9c4d2;
       font: 680 clamp(.9rem, .97vw, 1.28rem)/1.22 var(--sg-font-text);
       text-transform: uppercase; letter-spacing: .055em;
@@ -503,15 +558,27 @@
       & .z-st-facts .vs-card { padding: .55rem .9rem .75rem; }
       & .z-st-facts .st-card-k { font-size: clamp(1.05rem, 1.07vw, 1.4rem); }
       & .z-st-facts .vs-r {
-        align-items: center; grid-template-columns: minmax(0, 39fr) minmax(0, 48fr) auto;
-        gap: .42rem; padding-block: .32rem;
+        align-items: center; gap: .2rem .42rem; padding-block: .32rem;
         font: 510 clamp(.88rem, .88vw, 1.13rem)/1.18 var(--sg-font-text);
         letter-spacing: normal; text-transform: none; overflow-wrap: anywhere;
       }
       & .z-st-facts .vs-k { text-align: start; }
       & .z-st-facts .vs-v { min-width: 2em; text-align: end; font-weight: 680; font-variant-numeric: tabular-nums; }
       & .z-st-facts .vs-d { grid-column: 2 / -1; text-align: end; }
-      & .z-st-facts .vs-bar { grid-column: 2; grid-row: 1; height: clamp(.36rem, .8vh, .66rem); }
+      & .z-st-facts .vs-bar { height: clamp(.36rem, .8vh, .66rem); }
+      /* Use the full-width meters on smaller cards. Where the labels
+         fit beside them, align all three to the longest translation. */
+      @media (min-width: 90rem) {
+        @supports (grid-template-columns: subgrid) {
+          & .z-st-facts .vs-card {
+            display: grid; grid-template-columns: minmax(36%, max-content) minmax(22%, 1fr) auto;
+            gap: 0 .42rem;
+          }
+          & .z-st-facts .st-card-k { grid-column: 1 / -1; }
+          & .z-st-facts .vs-r { grid-column: 1 / -1; grid-template-columns: subgrid; }
+          & .z-st-facts .vs-bar { grid-column: 2; grid-row: 1; }
+        }
+      }
       & .st-view > .z-st-keys {
         display: flex; position: absolute; inset-inline-end: 0; bottom: .125rem;
         gap: 1em; justify-content: end; pointer-events: none; z-index: 2;
