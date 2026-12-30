@@ -14227,7 +14227,7 @@
       } catch (e) { bad = !(e?.kind === 'http' && e.status === 404); }   // no faces: the initials (404: the list has none)
       const news = set.size || bad !== NPCF.bad;
       Object.assign(NPCF, {base, set, bad, busy: false});
-      if (news && S.tab === 'npcswap') { S.mainKey = ''; renderMain(); }
+      if (news && S.tab === 'npcswap' && !npcfRefresh()) { S.mainKey = ''; renderMain(); }
     })();
   }
   // a model's face picture ('' for none)
@@ -14242,9 +14242,34 @@
   const NPCF_NOTE = 'Point at a face, tap it or move to it with Tab to see it bigger.';
   const NPCF_BAD = 'The faces didn’t load from savegarage.dev, so the list shows first letters. Your internet connection or an ad blocker in your browser may have stopped them.';
   const npcfBad = () => !!NF && ((NPCF.bad && !NPCF.set?.size && !S.models3d?.manifest?.npcFaces?.size) || !!NF.blocked?.());
+  // A slow face catalogue can arrive after a search, a disclosure or a
+  // character change. Refresh just the portraits of the cards still shown.
+  function npcfRefresh() {
+    const count = $('.ns-pick .ns-count');
+    if (!count) return false;
+    const results = count.parentElement, who = S.wd.who === 'jason' ? 'jason' : 'lucia';
+    const list = S.items[S.slot]?.charLooks?.presets?.[who] || [];
+    const looks = new Map(list.map(p => [p.id, p])), shown = [];
+    for (const card of $$('.ns-card[data-nsid]', results)) {
+      const p = looks.get(card.dataset.nsid);
+      if (!p) continue;
+      shown.push(p);
+      const initial = $(':scope > .pa-av', card);
+      if (initial && npcfUrl(p.model)) initial.outerHTML = npcfFace(p, paAv(p.id, p.name));
+    }
+    const note = $('.npcf-note', results);
+    if (npcfBad() && note?.querySelector('[data-act="npcf-retry"]')) return true;
+    const focused = note?.contains(document.activeElement);
+    const html = npcfNote(shown);
+    if (note) note.outerHTML = html;
+    else if (html) count.insertAdjacentHTML('afterend', html);
+    if (focused) ($('[data-npcf]', results) || $('.ns-pick [data-ns-q]'))?.focus({preventScroll: true});
+    return true;
+  }
   function npcfRetry() {
     NF?.failed.clear();
     if (!NPCF.set?.size) npcfLoad(true);
+    if (S.tab === 'npcswap' && npcfRefresh()) return;
     S.mainKey = ''; renderMain();
   }
   const npcfNote = list => npcfBad() ? `<p class="note npcf-note"><span>${esc(NPCF_BAD)}</span> <button type="button" class="btn small" data-act="npcf-retry">${ic('refresh')}<span>Try again</span></button></p>` : (list.some(p => npcfUrl(p.model)) ? `<p class="note npcf-note"><b>${esc('Preview')}</b> <span>${esc(NPCF_NOTE)}</span></p>` : '');
