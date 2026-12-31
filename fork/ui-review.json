@@ -309,7 +309,7 @@
     "fork/desktop/MacWindow.swift": "262ee5ae79783f5be411b69e9aa399ee54210281",
     "fork/desktop/ReleaseOwner.swift": "5f178adbc5dc1d7952692177aa601e273801bae2",
     "fork/desktop/WindowsWindow.cs": "1ecdc00cfc637e9fe3e9c26d35f6671f4c3f6748",
-    "fork/desktop/build.py": "6d0f580007bbe7c6509909c580d435c8bf7f8f86",
+    "fork/desktop/build.py": "7e5758ea5d18179287b7bcc1945c339e3baee484",
     "fork/desktop/build_windows_native.py": "82762d4cbe8ba2f5a4db22872bb8ee92e7d63d78",
     "fork/desktop/check-existing-package.py": "295dd04526e4ae9007c63229f2d4c770abf520ef",
     "fork/desktop/check-upgrade.py": "64db47a74038c509db5c9d9f45ba5bb3ea08ed6a",
