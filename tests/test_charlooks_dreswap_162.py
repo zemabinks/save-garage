@@ -15,6 +15,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import hashlib
 import json
 import unittest
+from unittest import mock
 
 import synth  # noqa: F401  (puts engine on sys.path)
 import charlooks as L
@@ -24,9 +25,10 @@ import test_mandysave_157 as MS
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN', 'zh-TW')
 KEY = ('jason', 'drequan')
-# 1.59.5's write of Dre'Quan on test_beardfix_158's Jason save (sha256, first 16 hex digits), when players saw it work
-WRITE_1595 = {None: '99bf768335cdd01a', ('face',): '40c2289804cdd68d', ('hair',): 'ccf2e97dcf83da48',
-              ('face', 'hair'): '58acb54d92c9e4f4'}
+# 1.59.5's write of Dre'Quan on test_beardfix_158's Jason save (sha256, first 16 hex digits), when players saw it work.
+# 1.70.0 (npchair): with the hair, his hair colour ab69479f too, worn and with an entry, and Jason's own ca00e972 out
+WRITE_1595 = {None: '945d242b5bdaa4c0', ('face',): '40c2289804cdd68d', ('hair',): '2563a7f894c9a068',
+              ('face', 'hair'): '791aa5f2012074fc'}
 
 
 def entry():
@@ -59,11 +61,12 @@ class DreQuan(unittest.TestCase):
         self.assertNotIn('aka', entry())
 
     def test_write_unchanged_since_confirmed(self):
-        """The write is byte for byte 1.59.5's, every part checked; the face and hair go on worn and cached."""
+        """The write is byte for byte 1.59.5's but for the hair colour (1.70.0), every part checked; the face and hair go on worn and cached."""
         b = BF.save(BF.FACIAL)
         for parts, want in WRITE_1595.items():
             c = {'preset': 'drequan', **({'parts': list(parts)} if parts else {})}
-            out, _ = L.apply(b, {'experimental': True, 'jason': c})
+            with mock.patch.object(L, '_fit', lambda got, *a: got):      # 1.70.0 changes where entries stand, nothing else
+                out, _ = L.apply(b, {'experimental': True, 'jason': c})
             self.assertEqual(hashlib.sha256(out).hexdigest()[:16], want, parts)
         out, _ = L.apply(b, {'experimental': True, 'jason': {'preset': 'drequan'}})
         worn = MS.kits(out, MS.WORN, 'jason')

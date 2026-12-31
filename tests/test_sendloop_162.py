@@ -85,6 +85,12 @@ def between(text, start, end):
     return text[i:text.index(end, i + len(start))]
 
 
+WAITS = ('One more step before your file can go to the PS5',
+         'The PS5 takes your saves back only as a full set, so your file has to go into a download first.',
+         'Already deleted the save on your PS5? Use the download on this computer. If not, download below.',
+         'Download your saves below.', 'Your file then replaces the same save in it, or one you choose.')
+
+
 class Engine(unittest.TestCase):
     """What a download kept on this computer gives a file opened from it."""
 
@@ -271,7 +277,13 @@ console.log(JSON.stringify({kept: keptCard(st), any: anySaveCard(st)}));
 
     def test_the_cards_are_on_the_download_step_and_the_file_goes_in_after_opening(self):
         view = between(JS, '  function viewDownload() {', '\n  }\n')
-        self.assertIn('${kept}${anySaveCard(st)}', view)
+        self.assertIn("${waits ? '' : kept}${anySaveCard(st)}", view)
+        self.assertIn('const waits = !!returnFile && (!again || !st.paired);', view)
+        self.assertLess(view.index("${waits ? kept : ''}"), view.index("${waits ? returnNote() : ''}"))   # 1.70.0: the download to use comes first
+        for text in WAITS:                                       # and the heading says what the file waits for
+            self.assertIn('>%s<' % text, view)
+            for code, table in LANGS.items():
+                self.assertTrue(table.get(text, '').strip(), (code, text))
         self.assertIn('nothing || returnFile ||', view)          # the kept card shows whenever a file waits
         kept = between(JS, "if (a === 'open-kept') {", 'return;\n    }')
         self.assertIn('if (returnFile) autoPackReturn(next);', kept)
@@ -286,7 +298,7 @@ console.log(JSON.stringify({kept: keptCard(st), any: anySaveCard(st)}));
         self.assertIn('fromHere({console: st.console}, st.localFrom)', dest)
 
     def test_every_new_text_in_14_languages_without_dashes(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for text in NEW:
             self.assertIn(text, JS)
             self.assertNotIn('—', text)

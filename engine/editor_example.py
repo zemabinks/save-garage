@@ -376,8 +376,17 @@ def example_bytes():
     for key, values in list(stats[GROUP_KEYS['int64']].items()):
         stats[GROUP_KEYS['int64']][key] = {'$content': 'int64_array' if key == '$0x450ce2f0' else 'int_array', '$data': values}
     base[fl.STATS] = code_section(fl.STATS, stats)
-    # World clock and health are sufficient for the real World page; its optional parts use their normal readers.
-    base[world.SIMPLE] = code_section(world.SIMPLE, {v: (2026 if k == 'year' else 12 if k == 'hour' else 1) for k, v in world.K.items()})
+    # Keep the new World sections in the synthetic save only. Private previews
+    # read their own rows and must show the normal warning if one is missing.
+    import newsapp, placed, season
+    clock = {v: (2026 if k == 'year' else 12 if k == 'hour' else 1) for k, v in world.K.items()}
+    clock[season.K_SEASON], clock[season.K_CYCLE] = season.SEASONS['ch1']
+    base[world.SIMPLE] = code_section(world.SIMPLE, clock)
+    article = {newsapp.K_ID: {'$data': '0x00000001'}, newsapp.K_FLAGS: 0}
+    for sec, fields in ((newsapp.SEC, {newsapp.K_ARTICLES: [article]}),
+                        (placed.SEC, {'$0xd18d6ae9': [], placed.LIST[-1]: [json.loads(placed.ZERO)]})):
+        script = {world.SCRIPT: {fl.key(sec): {'$0x45a134ec': fields}}}
+        base[sec] = json.dumps(script, separators=(',', ':')).encode()
     model = fl.joaat('player_lucia')
     pos = {'$x': -3170.608154, '$y': -6655.684082, '$z': 3.280289}
     base[teleport.PED] = code_section(teleport.PED, {'$0x4e97df33': model, '$0x0c928991': pos, world.HEALTH: 100.0, '$0x2b1468f0': True, '$0x0834e1d0': 155.0})
@@ -441,10 +450,11 @@ def response(app, path, query, *, private_root=None):
     if path == 'garage': return json.loads(app.slot_garage(slot))
     if path == 'stats': return json.loads(app.slot_stats(slot))
     if path == 'world':
-        import player, levels, growth, fog, radio, phonecontacts
+        import player, levels, growth, fog, radio, phonecontacts, newsapp, season, placed
         out = world.read(b)
         out['errors'] = {}
-        mods = (('player', player), ('levels', levels), ('growth', growth), ('fog', fog), ('radio', radio), ('contacts', phonecontacts))
+        mods = (('player', player), ('levels', levels), ('growth', growth), ('fog', fog), ('radio', radio), ('contacts', phonecontacts),
+                ('news', newsapp), ('season', season), ('builder', placed))
         if savedit.TELEPORT: mods += (('teleport', teleport),)
         for key, module in mods:
             try: out[key] = module.read(b)

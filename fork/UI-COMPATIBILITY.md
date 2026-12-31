@@ -1,6 +1,8 @@
 # Integrating HGM changes in both interfaces
 
-Zema Design is an opt-in presentation in this fork. Default owns the original editor. Keep one set of save handlers, safety checks, keyboard commands and working controls. Changing design must never recreate the editor, apply a draft, start a transfer or save a file.
+New profiles start in **zema design**. The first idle console setup screen introduces the picture menu beside **Preview the editor**. A profile that used the original layout before this change keeps it and gets one invitation. A saved choice skips the introduction. **Colours** switches layouts in either direction.
+
+Check first use on clean and returning profiles. Run the paired comparison with both layouts selected explicitly. Keep one set of save handlers, safety checks, keyboard commands and working controls. Changing design must never recreate the editor, apply a draft, start a transfer or save a file.
 
 ## What runs automatically
 
@@ -23,6 +25,8 @@ The existing compatibility artifact contains `ui-compatibility.json`, `paired-ui
 A synthetic update intercepts the example's JavaScript in the browser only. It adds **Inspect space** beside the Garage tabs. That action creates **Mark space** on a later frame, disabled until confirmed. The test removes the first control, then hides the second behind its parent, and requires both negative checks to fail. The intact controls must each work by keyboard and pointer, require confirmation and increment the same test counter exactly once at 1440 × 900 and 520 × 420. The test never writes to a save.
 
 Teleport loads its map after the section first appears. Wait for the loaded tree before recording controls. Compare each filter, its target and enabled state across the two layouts. In a separate keyboard check, open each reviewed group from its native button and from the corresponding wide Zema shortcut. Check the focus destination, search toggle and unchanged filter selection. A missing group in either report blocks packaging.
+
+The two layouts also open **Map builder** from the example save, place one object, undo it and return focus to the same button. The example uses its own empty object list and the normal season and news readers. The character checks hold back the portrait list while the search or an open warning has keyboard focus. They include the failed download and **Try again** in the control comparison, then provide a local test portrait and check that the original card stays in place. No online account or live save is used.
 
 ## Integration checklist
 

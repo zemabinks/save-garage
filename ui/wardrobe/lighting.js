@@ -317,17 +317,19 @@ export function create(ctx = {}) {
       if (rig.renderer?.domElement?.style) rig.renderer.domElement.style.filter = R.mono ? 'grayscale(1) contrast(1.08)' : rig.prev.filter;
       if (s.backdrop === 'room') wantRoom();
     }
-    if (bd) {
-      const p = backdropPaint(s);
-      bd.style.background = cssBackground(p);
-      bd.dataset.wdxLtKind = p.kind;
-      // The room behind the Zema workspace fills the page. Honour an
-      // explicit background, and leave the photo renderer untouched.
-      if (p.kind === 'radial' && !pref('lighting', null)) bd.dataset.wdxZRoom = '';
-      else delete bd.dataset.wdxZRoom;
-    }
+    paint();
     syncUi();
     redraw();
+  }
+  // behind the canvas: the backdrop, and the gradient of its colour where the walk-in wardrobe can't be drawn
+  function paint() {
+    if (!bd) return;
+    const s = cur(), no = s.backdrop === 'room' && ['simple', 'failed', 'none'].includes(roomState());
+    const p = backdropPaint(no ? {...s, backdrop: 'gradient'} : s);
+    bd.style.background = cssBackground(p);
+    bd.dataset.wdxLtKind = p.kind;
+    if (p.kind === 'radial' && !pref('lighting', null)) bd.dataset.wdxZRoom = '';
+    else delete bd.dataset.wdxZRoom;
   }
   // the walk-in wardrobe: the viewer's game room (ui/viewer3d.js), shown and remembered as the player's choice
   function roomState() {
@@ -349,6 +351,7 @@ export function create(ctx = {}) {
   }
   // a short line under the controls: the room loading or not available
   function note() {
+    paint();
     const p = ui?.querySelector('[data-wdx-lt-note]');
     if (!p) return;
     const st = cur().backdrop === 'room' ? roomState() : '';
@@ -369,6 +372,9 @@ export function create(ctx = {}) {
     return `<div class="wdx-lt-bar" role="toolbar" aria-label="Lighting and backdrop" data-wdx-rove="light">
       <button type="button" class="wdx-lt-btn wdx-lt-main" data-wdx-lt-main aria-expanded="false" aria-controls="wdx-lt-pop"><span class="wdx-lt-dot" data-wdx-lt-dot aria-hidden="true" style="${moodDot(cur().mood)}"></span><span class="wdx-lt-t">Lighting</span></button>
       <button type="button" class="wdx-lt-btn" data-wdx-lt-photo aria-pressed="false">${icon('focus')}<span class="wdx-lt-t">Photo mode</span></button>
+      <button type="button" class="wdx-lt-btn wdx-lt-hd" data-wdx-lt-own="hd" aria-expanded="false" aria-controls="wdx-lt-pop"><span class="wdx-lt-hdi" aria-hidden="true" data-no-i18n>HD</span><span class="wdx-lt-t">HD textures</span><span class="wdx-lt-tag" data-wdx-lt-hdnow></span></button>
+      <button type="button" class="wdx-lt-btn wdx-lt-mk" data-wdx-lt-own="makeup" aria-expanded="false" aria-controls="wdx-lt-pop"><span class="wdx-lt-lips" aria-hidden="true"></span><span class="wdx-lt-t">Make-up</span></button>
+      ${ctx.host?.npcHairs ? `<button type="button" class="wdx-lt-btn wdx-lt-hs" data-wdx-lt-own="hair" aria-expanded="false" aria-controls="wdx-lt-pop">${icon('scissors')}<span class="wdx-lt-t">Hairstyles</span></button>` : ''}
     </div>
     <div class="wdx-lt-pop" id="wdx-lt-pop" data-wdx-lt-pop role="group" hidden></div>
     <p class="wdx-lt-note" data-wdx-lt-note role="status" hidden></p>`;
@@ -407,24 +413,113 @@ export function create(ctx = {}) {
   const tabsHtml = kind => `<div class="wdx-lt-tabs" role="tablist" aria-label="Lighting" data-wdx-rove="lt-tabs">${Object.entries(PANELS).map(([k, label]) =>
     `<button type="button" class="wdx-lt-tab" role="tab" id="wdx-lt-tab-${k}" data-wdx-lt-open="${k}" aria-selected="${k === kind}" aria-controls="wdx-lt-panel">${label}</button>`).join('')}</div>`;
   const popHtml = kind => `${tabsHtml(kind)}<div class="wdx-lt-panel" id="wdx-lt-panel" role="tabpanel" aria-labelledby="wdx-lt-tab-${kind}">${kind === 'mood' ? moodHtml() : kind === 'backdrop' ? backdropHtml() : lightsHtml()}</div>`;
-  let open = '', last = 'mood';                           // the panel showing: '', 'mood', 'backdrop' or 'lights'
+  // 1.70.0: two panels with buttons of their own beside Lighting. HD textures: the 3D quality, which only sat in the bar's
+  // More menu (the owner: "easier to find the hd textures"); Make-up: makeup.js, read when it is first needed
+  const OWN = {hd: 'HD textures', makeup: 'Make-up', hair: 'Hairstyles'};
+  const HD_SAY = {simple: 'Light and fast, for phones and older computers.', web: 'Good pictures that load quickly.', hd: 'HD textures and the full models. Takes longer to load.',
+    hdp: 'The sharpest skin, fabric and hair there is. Loads the most.'};
+  const HD_TAG = {simple: 'Off', web: 'Off', hd: 'On', hdp: 'HD+'};
+  let hdLoad = null, mkMod = null, mkWait = null, hsMod = null, hsWait = null;
+  const hdState = () => ctx.qualityState?.() || {now: store?.get?.().quality || 'web', choices: []};
+  function hdLine() {
+    const {now} = hdState();
+    if (now !== 'hd' && now !== 'hdp') return 'HD textures are off. Pick High to turn them on.';
+    return hdLoad && hdLoad.total && hdLoad.done < hdLoad.total ? `HD ${hdLoad.done} of ${hdLoad.total}` : 'HD textures are on.';
+  }
+  function hdHtml() {
+    const {now, choices} = hdState();
+    return `<p class="wdx-lt-muted" data-wdx-lt-hdline role="status">${hdLine()}</p>
+      <div class="wdx-lt-levels" role="group" aria-label="3D quality">${choices.map(([k, label]) => `<button type="button" class="wdx-lt-level" data-wdx-lt-q="${k}" aria-pressed="${k === now}"><span class="wdx-lt-level-n">${label}</span><span class="wdx-lt-level-d">${HD_SAY[k] || ''}</span></button>`).join('')}</div>`;
+  }
+  function loadMakeup() {
+    return mkWait ||= Promise.all(['makeup', 'makeup-list'].map(n => import(`./${n}.js${query()}`))).then(([m, list]) => { mkMod = m.create(ctx, list); return mkMod; })
+      .catch(e => { mkWait = null; emit('error', {module: NAME, code: 'makeup', detail: String(e?.message || e)}); return null; });
+  }
+  // Hairstyles (hairs.js): the same kind of panel, for both characters
+  function loadHairs() {
+    return hsWait ||= import(`./hairs.js${query()}`).then(m => (hsMod = m.create(ctx)))
+      .catch(e => { hsWait = null; emit('error', {module: NAME, code: 'hairs', detail: String(e?.message || e)}); return null; });
+  }
+  const faceMod = (k = open) => (k === 'makeup' ? mkMod : k === 'hair' ? hsMod : null), isFace = k => k === 'makeup' || k === 'hair';
+  const ownHtml = k => `<div class="wdx-lt-panel" id="wdx-lt-panel">${k === 'hd' ? hdHtml() : faceMod(k) ? faceMod(k).html() : '<p class="wdx-lt-muted" role="status">Loading…</p>'}</div>`;
+  // the character stands in what the open HD textures or Make-up panel leaves free of the stage; with too little room
+  // beside it, Make-up is a strip along the floor and the character moves up
+  function makeRoom() {
+    const v = ctx.viewer, S = el?.getBoundingClientRect?.(), pop = ui?.querySelector('[data-wdx-lt-pop]');
+    if (pop) { delete pop.dataset.wdxStrip; pop.style.removeProperty('--wdx-strip'); }
+    if (!v?.makeRoom) return;
+    if (!OWN[open] || !S?.width || !pop) { v.makeRoom(0, 0); return; }
+    const mid = S.left + S.width / 2;
+    let lo = S.left, hi = S.right;
+    const cut = r => { if (!r?.width || r.bottom <= S.top || r.top >= S.bottom || r.right <= S.left || r.left >= S.right) return;
+      if ((r.left + r.right) / 2 < mid) lo = Math.max(lo, r.right); else hi = Math.min(hi, r.left); };
+    for (const n of ['browse', 'wearing']) cut(ctx.region?.(n)?.getBoundingClientRect?.());
+    const free = hi - lo;
+    cut(pop.getBoundingClientRect());
+    if (hi - lo >= 260) { v.makeRoom((lo + hi) / 2 - mid, 0); return; }
+    if (!isFace(open)) { v.makeRoom(0, 0); return; }
+    pop.dataset.wdxStrip = 'true';
+    pop.style.setProperty('--wdx-strip', `${Math.round(free - 32)}px`);
+    const P = pop.getBoundingClientRect();
+    const under = Math.min(S.height * 0.5, Math.max(0, S.bottom - P.top));
+    v.makeRoom(0, -under / 2, S.height / (S.height - under));
+  }
+  async function openMakeup() {
+    showPop('makeup', false);
+    const m = await loadMakeup();
+    if (!m || open !== 'makeup') return;
+    m.uncover(true);
+    showPop('makeup');
+    ui.querySelector('[data-wdx-mk][aria-pressed="true"]')?.scrollIntoView?.({block: 'nearest', inline: 'center'});
+    ctx.viewer?.camera?.('face');
+  }
+  async function openHairs() {
+    showPop('hair', false);
+    const m = await loadHairs();
+    if (!m || open !== 'hair') return;
+    await m.load();
+    if (disposed || open !== 'hair') return;
+    m.uncover(true);
+    showPop('hair');
+    ui.querySelector('[data-wdx-hs][aria-pressed="true"]')?.scrollIntoView?.({block: 'nearest', inline: 'center'});
+    ctx.viewer?.camera?.('face');
+  }
+  function syncOwn() {
+    if (!ui) return;
+    const tag = ui.querySelector('[data-wdx-lt-hdnow]'), {now} = hdState();
+    if (tag && tag.textContent !== HD_TAG[now]) tag.textContent = HD_TAG[now] || '';
+    const mk = ui.querySelector('[data-wdx-lt-own="makeup"]');
+    if (mk) { mk.hidden = (store?.get?.().who || 'lucia') !== 'lucia'; mk.dataset.wdxOn = String(!!mkMod?.kit()); if (mk.hidden && open === 'makeup') showPop('', false); }
+    const hs = ui.querySelector('[data-wdx-lt-own="hair"]');
+    if (hs) hs.dataset.wdxOn = String(!!hsMod?.picked());
+    const line = ui.querySelector('[data-wdx-lt-hdline]');
+    if (line && line.textContent !== hdLine()) line.textContent = hdLine();
+    if (open === 'hd') for (const b of ui.querySelectorAll('[data-wdx-lt-q]')) b.setAttribute('aria-pressed', String(b.dataset.wdxLtQ === now));
+    if (isFace(open)) faceMod()?.sync(ui.querySelector('[data-wdx-lt-pop]'));
+  }
+  let open = '', last = 'mood';                           // the panel showing: '', 'mood', 'backdrop', 'lights', 'hd', 'makeup' or 'hair'
   function showPop(kind, focus = true) {
     const pop = ui?.querySelector('[data-wdx-lt-pop]');
     if (!pop) return;
-    open = PANELS[kind] ? kind : '';
-    if (open) last = open;
-    ui.querySelector('[data-wdx-lt-main]')?.setAttribute('aria-expanded', String(!!open));
+    open = PANELS[kind] || OWN[kind] ? kind : '';
+    if (PANELS[open]) last = open;
+    ui.querySelector('[data-wdx-lt-main]')?.setAttribute('aria-expanded', String(!!PANELS[open]));
+    for (const b of ui.querySelectorAll('[data-wdx-lt-own]')) b.setAttribute('aria-expanded', String(b.dataset.wdxLtOwn === open));
+    pop.dataset.wdxLtKind = open;
     pop.hidden = !open;
-    if (!open) { pop.innerHTML = ''; return; }
-    pop.setAttribute('aria-label', PANELS[open]);
-    pop.innerHTML = popHtml(open);
+    if (open !== 'makeup') mkMod?.uncover(false);
+    if (open !== 'hair') hsMod?.uncover(false);
+    if (!open) { pop.innerHTML = ''; makeRoom(); return; }
+    pop.setAttribute('aria-label', PANELS[open] || OWN[open]);
+    pop.innerHTML = PANELS[open] ? popHtml(open) : ownHtml(open);
+    makeRoom();
     if (focus === 'tab') pop.querySelector(`[data-wdx-lt-open="${open}"]`)?.focus();
     else if (focus) (pop.querySelector('.wdx-lt-panel [aria-pressed="true"]') || pop.querySelector('.wdx-lt-panel input, .wdx-lt-panel button:not([disabled])'))?.focus();
   }
   // redraw the open panel, unless a slider or colour in it is being moved (it would lose the pointer)
   function refreshPop() {
     const pop = ui?.querySelector('[data-wdx-lt-pop]');
-    if (!pop || !open) return;
+    if (!pop || !PANELS[open]) return;                    // HD textures, Make-up and Hairstyles change in place (syncOwn)
     const a = typeof document !== 'undefined' ? document.activeElement : null;
     if (a && pop.contains(a) && a.matches('input')) return;
     const key = a && pop.contains(a) ? [...a.attributes].filter(x => x.name.startsWith('data-wdx-lt-')).map(x => `[${x.name}="${x.value}"]`).join('') : '';
@@ -437,10 +532,12 @@ export function create(ctx = {}) {
     if (dot) dot.setAttribute('style', moodDot(cur().mood));
     ui.querySelector('[data-wdx-lt-photo]')?.setAttribute('aria-pressed', String(photoOpen));
     refreshPop();
+    syncOwn();
     note();
   }
   function onInput(e) {
     const t = e.target;
+    if (open === 'hair' && hsMod?.input(e, ui.querySelector('[data-wdx-lt-pop]'))) return;
     if (t.matches?.('[data-wdx-lt-k]')) {
       const i = Number(t.closest('[data-wdx-lt-i]')?.dataset.wdxLtI), k = t.dataset.wdxLtK;
       updateLight(i, {[k]: k === 'colour' ? t.value : Number(t.value)});
@@ -449,7 +546,10 @@ export function create(ctx = {}) {
   function onClick(e) {
     const t = e.target.closest?.('button');
     if (!t || !ui?.contains(t)) return;
-    if ('wdxLtMain' in t.dataset) showPop(open ? '' : last);
+    if ('wdxLtMain' in t.dataset) showPop(PANELS[open] ? '' : last);
+    else if (t.dataset.wdxLtOwn) { const k = t.dataset.wdxLtOwn; if (open === k) showPop(''); else if (k === 'makeup') openMakeup(); else if (k === 'hair') openHairs(); else showPop(k); }
+    else if (t.dataset.wdxLtQ) { ctx.setQuality?.(t.dataset.wdxLtQ); syncOwn(); }
+    else if (isFace(open) && faceMod() && t.closest('[data-wdx-lt-pop]')) faceMod().click(t, ui.querySelector('[data-wdx-lt-pop]')).then(() => { if (!disposed) syncOwn(); });
     else if (t.dataset.wdxLtOpen) showPop(t.dataset.wdxLtOpen, 'tab');
     else if (t.matches('[data-wdx-lt-photo]')) { showPop(''); if (photoOpen) closePhoto(); else openPhoto(); }
     else if (t.dataset.wdxLtMood) { apply(t.dataset.wdxLtMood); emit('announce', {text: MOODS.find(m => m[0] === t.dataset.wdxLtMood)?.[1] || ''}); }
@@ -464,9 +564,17 @@ export function create(ctx = {}) {
       ui.querySelector('[data-wdx-lt-pop] input, [data-wdx-lt-pop] button:not([disabled])')?.focus();
     }
   }
+  // Make-up as a strip: a mouse wheel moves its one row
+  function onWheel(e) {
+    const g = e.target.closest?.('[data-wdx-strip="true"] :is([data-wdx-mk-grid], [data-wdx-hs-grid])');
+    if (!g || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    g.scrollLeft += getComputedStyle(g).direction === 'rtl' ? -e.deltaY : e.deltaY;
+    e.preventDefault();
+  }
   function onKey(e) {
+    if (isFace(open) && faceMod()?.key(e)) return;
     if (e.key === 'Escape' && open) {
-      const b = ui.querySelector('[data-wdx-lt-main]');
+      const b = ui.querySelector(OWN[open] ? `[data-wdx-lt-own="${open}"]` : '[data-wdx-lt-main]');
       showPop('');
       b?.focus();
       e.stopPropagation();
@@ -497,6 +605,7 @@ export function create(ctx = {}) {
     ui.addEventListener('input', onInput);
     ui.addEventListener('click', onClick);
     ui.addEventListener('keydown', onKey);
+    ui.addEventListener('wheel', onWheel, {passive: false});
     document.addEventListener('pointerdown', onDocDown, true);
     handStage();
     sync();
@@ -682,7 +791,7 @@ export function create(ctx = {}) {
     detach();
     try { ctx.viewer?.setStage?.(null); } catch { /* the viewer is gone */ }
     if (typeof document !== 'undefined') document.removeEventListener('pointerdown', onDocDown, true);
-    if (ui) { ui.removeEventListener('input', onInput); ui.removeEventListener('click', onClick); ui.removeEventListener('keydown', onKey); }
+    if (ui) { ui.removeEventListener('input', onInput); ui.removeEventListener('click', onClick); ui.removeEventListener('keydown', onKey); ui.removeEventListener('wheel', onWheel); }
     ui?.remove(); bd?.remove(); ui = bd = el = null;
     if (lastUrl) { try { URL.revokeObjectURL(lastUrl); } catch { /* no URL */ } lastUrl = ''; }
   }
@@ -701,6 +810,13 @@ export function create(ctx = {}) {
     for (const n of ['viewer:progress', 'outfit:change', 'char:change']) offs.push(bus.on(n, () => { if (rig) { rig.dirty = true; redraw(); } }));
     offs.push(bus.on('quality:change', () => { if (rig) { rig.built = ''; sync(); } }));   // the shadow's size follows quality
     offs.push(bus.on('host:update', () => syncUi()));
+    offs.push(bus.on('layout:change', () => makeRoom()));
+    offs.push(bus.on('viewer:progress', d => { hdLoad = d?.hd || null; syncOwn(); }));
+    for (const n of ['quality:change', 'char:change', 'store:change', 'makeup:change']) offs.push(bus.on(n, () => syncOwn()));
+    offs.push(bus.on('hairs:open', () => openHairs()));
+    offs.push(bus.on('char:change', () => { if (open === 'hair') openHairs(); }));       // the other character's hairstyles
+    // the make-up of the save (or the one picked for it) on her face from the start
+    offs.push(bus.on('viewer:ready', () => { const x = mkMod ? null : ctx.host?.makeupNow?.(); if (x && (x.staged || x.saved)) loadMakeup().then(m => { if (m && !disposed && !m.kit()) m.start(); }); }));
   }
   return {mount, apply, backdrop, addLight, updateLight, removeLight, openPhoto, closePhoto, capture, dispose, stage, state: cur};
 }

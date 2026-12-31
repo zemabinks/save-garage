@@ -89,7 +89,11 @@ const app = src.slice(0,boot) + '(' + fixture.toString() + ')();})();';
     page.setDefaultTimeout(4500);
     const errors = [], downloads = [];
     page.on('pageerror', e => { errors.push(e.message); console.error(e.stack); });
-    await page.addInitScript(()=>localStorage.setItem('sg-car-models-offered','1'));
+    // Exercise the original tab rail and overview shortcuts explicitly.
+    await page.addInitScript(() => {
+      localStorage.setItem('save-garage-design','default');
+      localStorage.setItem('sg-car-models-offered','1');
+    });
     const base = 'http://127.0.0.1:8123';
     await page.route('**/*', async route=>{
       const u = new URL(route.request().url());

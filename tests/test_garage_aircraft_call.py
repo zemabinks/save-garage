@@ -195,6 +195,24 @@ class Page(unittest.TestCase):
                                 timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_170_help_says_why_a_jet_isnt_in_scooterbrothers(self):
+        """phantomslayer._, kelvin04154 and sleepietv (Discord, 26 Dec 2026) looked for added jets that ScooterBrothers
+        never lists; Help had no answer."""
+        js = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
+        at = js.index("      ['jet-call', ")
+        ans = js[at:js.index("      ['zero', ", at)]
+        self.assertIn("{help: ['edit', 'jet-call']}", js)                              # the search opens it
+        self.assertIn('Call it with ScooterBrothers ticked', ans)
+        texts = re.findall(r"'([^']{20,})'", ans)
+        self.assertEqual(len(texts), 7)
+        langs = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
+        self.assertEqual(len(langs), 16)
+        for f in langs:
+            d = json.loads(f.read_text(encoding='utf-8'))
+            for t in texts:
+                self.assertTrue(d.get(t), (f.stem, t))
+                self.assertNotIn('—', d[t])
+
 
 @unittest.skipUnless(os.path.exists(REAL), 'the real decrypted save is not on this machine')
 class RealSave(Mixin, unittest.TestCase):

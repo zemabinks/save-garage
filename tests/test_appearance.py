@@ -472,6 +472,8 @@ class InTheBrowser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        # A newer live release can open a modal over the settings under test.
+        (Path(cls.tmp.name) / 'config.json').write_text('{"autoUpdate": false}', encoding='utf-8')
         port = _free_port()
         env = {**os.environ, 'SAVEGARAGE_DATA': cls.tmp.name, 'SAVEGARAGE_NO_BROWSER': '1'}
         env.pop('SAVEGARAGE_DESKTOP', None)
@@ -683,6 +685,27 @@ class InTheBrowser(unittest.TestCase):
         self.assertLess(self.M['switching']['p95'], 100)            # ms from a choice to the page drawn with it
         self.assertEqual(self.M['dialogs'], {'opened': [1] * 12, 'left': 0})
 
+    def test_compact_editor_sections(self):
+        sections = self.M['sections']
+        self.assertEqual(sections['compact'], 1)
+        self.assertTrue(sections['reachable'])
+        self.assertEqual(sections['open'], sections['total'])
+        self.assertEqual(sections['closed'], 1)
+        self.assertEqual(sections['arrows'], 'true')
+        self.assertEqual(sections['focus'], 'tab-ammo')
+        self.assertEqual(sections['selected'], 'ammo')
+        self.assertEqual(sections['picked'], 1)
+        self.assertTrue(sections['returned'])
+        self.assertEqual(sections['wideFocus'], 'tab-fix')
+        self.assertEqual(sections['wide'], sections['total'])
+        self.assertFalse(sections['button'])
+        self.assertEqual(sections['phone'], sections['total'])
+        self.assertFalse(sections['phoneButton'])
+        self.assertTrue(sections['rotated'])
+        self.assertEqual(sections['short'], 1)
+        self.assertTrue(sections['fixed'])
+        self.assertEqual(sections['container'], 'normal')
+
     def test_fold_pending_edits(self):
         bar = self.M['pending']
         self.assertEqual(bar['initial']['expanded'], 'false' if bar['open']['height'] > 560 / 3 else 'true')
@@ -698,7 +721,13 @@ class InTheBrowser(unittest.TestCase):
             self.assertEqual(state['room'], state['height'])
         self.assertEqual(bar['value'], '90000')
         self.assertTrue(bar['review'])
-        self.assertFalse(bar['canFoldReview'])
+        self.assertTrue(bar['canFoldReview'])                    # 1.70.0 (GitHub #891): the list scrolls in the bar, and folds with it
+        self.assertEqual(bar['destination'], 'sdimg_sce_sdmemory')
+        self.assertTrue(bar['closedPanels'])
+        self.assertTrue(bar['restoredPanels'])
+
+    def test_money_keyboard_focus(self):
+        self.assertEqual(self.M['moneyFocus'], {'forward': True, 'back': True})
 
     def test_no_errors(self):
         self.assertEqual(self.M['errors'], [])

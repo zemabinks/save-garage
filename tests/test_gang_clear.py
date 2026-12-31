@@ -117,6 +117,12 @@ def build(watch_owned=True, watson=False, trap=None, extra_rows=(), extra_sectio
     return b, owned
 
 
+def unmapped(*names):
+    """These hideouts as before 1.70.0, when which watch they give wasn't known (all eight are mapped now, #604): the
+    brand and key rules stay for a hideout the table doesn't have."""
+    return mock.patch.object(HW, 'LOCATION_GARMENT', {k: v for k, v in HW.LOCATION_GARMENT.items() if k not in names})
+
+
 def loc(r, name):
     return next(x for x in r['locations'] if x['id'] == fl.hexid(o(name)))
 
@@ -141,6 +147,9 @@ class GangClear(unittest.TestCase):
     def test_unmapped_hideout_with_its_brand_owned(self):
         # 1.52.1 (lulu1125088 on #116, #138): Watson Bay Safehouse's watch garment isn't known; offered once both
         # characters own every Blanc & Giroux watch a game-written save has shown, else left as it was
+        p = unmapped(WATSON)
+        p.start()
+        self.addCleanup(p.stop)
         b, owned = build(watson=True)
         full = {w: owned[w] | set(HW._watches(w, 'blancgiroux')) for w in owned}
         with mock.patch.object(HW, '_owned', return_value=(full, {'lucia': set(), 'jason': set()})):
@@ -267,6 +276,8 @@ class TrapHouse116(unittest.TestCase):
     def test_cleared_on_the_brand_rule_before_the_watches_go(self):
         b, _ = build(trap={})
         with mock.patch.object(HW, '_owned', return_value=self.brand()):
+            self.assertEqual(loc(G.read(b), TRAP)['watch116Basis'], 'known')      # 1.70.0: mapped
+        with mock.patch.object(HW, '_owned', return_value=self.brand()), unmapped(TRAP):
             x = loc(G.read(b), TRAP)
             self.assertEqual((x['clearWhy'], x['watch116'], x['watch116Basis']), (None, [fl.hexid(G.SLOTS[1])], 'brand'))
             out, log = G.apply(b, {'clear_found': [fl.hexid(o(TRAP))], 'experimental': True})
@@ -310,7 +321,10 @@ class TrapHouse116(unittest.TestCase):
             self.assertEqual(K.read(out)['repairs']['hideoutWatches']['stuck'], [])
             alone, _ = savedit.apply(b, {'completion': {'collectibles': rep}})  # the key repair alone (1.55.0)
             self.assertEqual(C.entries(alone, 'U', [key]), [(0, 0)])
-            self.assertEqual(loc(G.read(alone), TRAP)['clearWhy'], 'items_left')
+            x = loc(G.read(alone), TRAP)                                       # 1.70.0: mapped, so it can give the watch
+            self.assertEqual((x['clearWhy'], x['watch116Basis']), (None, 'give'))
+            with unmapped(TRAP):
+                self.assertEqual(loc(G.read(alone), TRAP)['clearWhy'], 'items_left')
 
 
 P = '/home/helm/projects/gta-6-save/'
@@ -346,7 +360,7 @@ class RealSaves(unittest.TestCase):
         r = G.read(b)
         self.assertEqual(sorted(x['label'] for x in r['locations'] if x.get('watch116')),
                          ['Casa Guardia', 'Saber Shipping Facility', 'Watson Bay Safehouse'])   # 1.52.1: the unmapped one too
-        self.assertEqual(loc(r, WATSON)['watch116Basis'], 'brand')
+        self.assertEqual(loc(r, WATSON)['watch116Basis'], 'known')
         out, _ = G.apply(b, EXP)
         self.assertEqual(HW.read(out)['locations'], [])                       # nothing left stuck on a watch
         self.assertEqual(HW.apply(out, {'locations': 'all'}), (out, []))
@@ -356,7 +370,7 @@ class RealSaves(unittest.TestCase):
         b = pathlib.Path(LULU).read_bytes()
         r = G.read(b)
         self.assertEqual([(x['label'], x['watch116Basis']) for x in r['locations'] if x.get('watch116')],
-                         [('Watson Bay Safehouse', 'brand')])
+                         [('Watson Bay Safehouse', 'key')])                     # 1.70.0: mapped, its watch taken out by her, its key found
         out, _ = G.apply(b, EXP)
         self.assertTrue(loc(G.read(out), WATSON)['cleared'])
         self.assertEqual(G.read(out)['sectionsInSync'], True)

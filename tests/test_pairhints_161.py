@@ -109,6 +109,7 @@ class XboxNeedsWindows(unittest.TestCase):
         for html in (mac, linux):
             self.assertIn(line, html)
             self.assertIn('class="note xbox-needs-win"', html)
+            self.assertIn('<strong>Playing on an Xbox?</strong>', html)     # 1.70.0: players read past the plain line
             self.assertNotIn('data-act', html)                  # a line, nothing to click
         self.assertEqual(self.note(False, False, True, False), '')      # Windows on the PC: the choice screen has Xbox
         self.assertEqual(self.note(False, False, False, False), '')     # a phone or anything else: not this line
@@ -244,7 +245,7 @@ class EveryTextInEveryLanguage(unittest.TestCase):
     def test_translated(self):
         tpl = between(I18N, '  const NUM =', '  const SPLIT') + between(I18N, '  const norm =', '  // the units a text') + between(I18N, '  // placeholders numbered', '\n  let lang')
         keys = run_node(tpl + 'console.log(JSON.stringify(%s.map(t => renumber(templateOf(t)))));' % json.dumps(NEW))
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for code, d in LANGS.items():
             for k in keys:
                 v = d.get(k)

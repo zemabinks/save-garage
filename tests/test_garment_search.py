@@ -37,6 +37,9 @@ CASES = [
     ['boots', ['Wanderstiefel', 'Hiking Boots (Brown)'], True],         # the English name of a translated one
     ['stiefel', ['Wanderstiefel'], True],                               # a part of a word, from 3 letters
     ['靴', ['ランニング靴'], True],                                       # no spaces in Japanese: any part
+    ['stf vest', ['SWAT body armor (worn by Méndez)'], True],            # 1.70.0: what players call it
+    ['bulletproof vest', ['SWAT body armor (worn by Méndez)'], True],
+    ['mendez', ['SWAT body armor (worn by Méndez)'], True],
     ['underwear', ['Thong (Black)', 'Underwear & swim'], True],          # the category
     ['shoes', ['Denim Shorts'], False],                                 # "shoes" isn't "sho..." of shorts
     ['zzqx', ['Fishnet Tights (Black)'], False],

@@ -36,15 +36,27 @@ def _peer_closed(peer):
         return True
 
 
-def recv_keys(sock, deadline, peer=None):
+def _next_waiting(listener):
+    """Whether a newer connection waits on `listener`, not accepted yet."""
+    try:
+        return bool(select.select([listener], [], [], 0)[0])
+    except (OSError, ValueError):       # the listener was closed
+        return False
+
+
+def recv_keys(sock, deadline, peer=None, listener=None, spare=None):
     """The oracle's 40 bytes by `deadline` (a time.monotonic() value). With `peer` (the PS5's connection), a PS5 that
-    closes its connection meanwhile ends the wait at once (KeysAbandoned): its keys could no longer be used."""
+    closes its connection meanwhile ends the wait at once (KeysAbandoned): its keys could no longer be used. With
+    `listener` (where the PS5 connects), a newer connection waiting there ends it too from `spare` (a time.monotonic()
+    value) on: the PS5 has started over without closing this one (Save Garage, GitHub #595)."""
     out = bytearray()
     watch = peer is not None
     while len(out) < 40:
         left = deadline - time.monotonic()
         if left <= 0:
             raise socket.timeout("timed out")
+        if listener is not None and time.monotonic() >= spare and _next_waiting(listener):
+            raise KeysAbandoned("timed out: the PS5 connected again while waiting for its transfer keys")
         ready, _, _ = select.select([sock, peer] if watch else [sock], [], [], min(1.0, left))
         if sock in ready:
             chunk = sock.recv(40 - len(out))
@@ -58,15 +70,17 @@ def recv_keys(sock, deadline, peer=None):
     return bytes(out)
 
 
-def derive_with_oracle(host, port, client_value, server_value, peer=None):
+def derive_with_oracle(host, port, client_value, server_value, peer=None, listener=None):
     """The four session values for one handshake from the key oracle. Save Garage (GitHub #253): the oracle gets
     oracle_wait() seconds in all (30 unless DT_ORACLE_WAIT says more), and with `peer`, the wait ends as soon as the PS5
-    closes that connection."""
+    closes that connection. With `listener` (GitHub #595), it ends after ORACLE_WAIT seconds, as it always did, when the
+    PS5 has connected there again."""
     with socket.create_connection((host, port), timeout=5) as sock:
         # Volunteer workers can take longer than the TCP connect timeout.
         sock.settimeout(30)
         sock.sendall(client_value + server_value)
-        response = recv_keys(sock, time.monotonic() + oracle_wait(), peer)
+        now = time.monotonic()
+        response = recv_keys(sock, now + oracle_wait(), peer, listener, now + ORACLE_WAIT)
     return response[:16], response[16:32], response[32:36], response[36:40]
 
 

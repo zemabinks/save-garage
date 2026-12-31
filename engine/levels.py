@@ -200,14 +200,44 @@ TOP OF THE SCALE (1.57.0; blackcat0173 on Discord, 10 Dec: after Save Garage edi
   of day edit) and the workout windows in $0x539625d9 stay ahead of it; the game reaches them again within that
   in-game day. Lucia's strength 4 before Making Gainz is in no game-written save (the highest there is 3), but the
   mission writes 4 itself, the same top shape as above.
+  JASON'S TOP TAKES A WEIGHT (1.70.0, GitHub #816, Nicholas-Ferguson on an Xbox): his Jason has strength 4 of 4 and
+  ate his way up to the top weight in the game, and the game's own body page says "Overweight Strong, Muscle - Max,
+  Body Fat - Max" for him, "You will maintain weight". Save Garage called that body locked and offered to repair it,
+  which took the weight away again. Jason's body values end at 4 x 3 + 3 = 15, the last value of a scale with four
+  strengths and four weights, so 13 to 15 aren't past the scale; what came back low was 16 (his old strength 4), which
+  is 'above_top'. So the lock is Lucia's only (TOP_LOCKED): her 17 to 19 lie past the 16 the story gives her, and no
+  save or screenshot shows one. Jason's strength 3 now keeps the weight he has and takes any weight.
   RISK: experimental, not tested on a PS5. What would settle it: the locked save as sent back, then Repair body at the
   suggested level, one gym level-up and one "Weight gained" in the game, and the next save after each.
+
+THE RING AT THE TOP (1.70.0, GitHub #816, Nicholas-Ferguson: a level set here starts at the lowest of its three steps)
+  The ring round a level on the phone is the sessions counter (METER). Below the top the game writes 0 to 2 and starts
+  again at 0 with the next level. At the top there is no next level and the counter goes on to 3, the full ring: Jason's
+  strength 3, Lucia's strength 4 and cardio 3 of both hold 3 in saves of three players, and no record below the top does.
+  So a strength or cardio level raised to the top gets 3, the full ring, and any other level 0 as before (also a
+  strength past the top that is brought back to it). Focus has
+  no such counter; its points are 0 at the top in all 100 records there.
+  RISK: experimental, not tested on a console with Save Garage's own write.
 
 REPAIR (repair(), and the World tab's fix): a save that holds Jason's strength above 3 in either copy, or a body value
   past level 3, gets the consistent level 3 state, the one a game save holds at that level (BODY STUCK above), and
   every body whose copies disagree is written as above at the record's strength and weight (one level below the top
   for a body past the scale, TOP OF THE SCALE). That is the same write as choosing those levels, so running it again
   changes nothing.
+
+HUNGER, SLEEP AND FITNESS LOSS (1.70.0; theofficialrhett, GitHub #817, who read the game's scripts and tested it on a PS5
+  with his own editor; not tested with Save Garage's own code yet)
+  Beside each record is a list of timers, $0x539625d9 Lucia and $0x2c2a78ac Jason: [{$0x84e05b57: time, $0xdc34ebfa:
+  type}], the time in game clock seconds. Type 9 is the last meal (hungry 28 hours later), 8 the last sleep (tired 48
+  hours later), 1 and 0 the time strength and cardio start to go down, 2 the weight check, 3 and 4 the wait after a
+  strength and a cardio workout. In the 182 distinct decrypted saves here (364 lists) every entry has these two
+  numbers, 9 and 8 come first in all of them, and 1 and 0 lie up to 81 hours after the record's last update $0x119dc4e7;
+  1 or 0 is missing while 3 or 4 is there.
+  'freeze': 1 writes the times of 9, 8, 1 and 0 FROZEN_FOR (about ten years of game time) after the last update, adds a
+  1 or 0 that is missing and takes 3 and 4 out. His save kept the values through the game's own next save. A finished
+  workout, a meal or a night's sleep sets its own timer back to a normal one, so the choice can be made again.
+  'freeze': 0 puts them back: just eaten and slept, and strength and cardio go down DECAY_AFTER later, as the game
+  writes it. Only the timers past FROZEN_FROM are touched then.
 
 REFUSED (FeatureError, nothing written): levels_layout (a record, level or stat isn't where or what this module
   expects), out_of_range (also Jason's strength above 3), weight_withdrawn (a weight choice while WEIGHT_OFFERED is
@@ -235,17 +265,29 @@ LEVEL_MAX = {'muscle': 4, 'cardio': 3, 'focus': 3}   # counted from 0: five stre
 # what Save Garage writes, per character: Jason's strength stops at 3 (JASON'S STRENGTH STOPS AT 3 above)
 CHAR_MAX = {'lucia': dict(LEVEL_MAX), 'jason': dict(LEVEL_MAX, muscle=3)}
 LABEL = {'muscle': 'Strength', 'cardio': 'Cardio', 'focus': 'Focus'}
+FREEZE_LABEL = 'No hunger, tiredness or fitness loss (%s)'
 KEEP_COUNTS = ('cardio', 'focus', 'weight')          # currentlevel = numlevelups - numleveldowns
 WEIGHT_LEVEL, WEIGHT_POINTS = '$0x1f03ac22', '$0x08afad69'   # the weight level and its points (WEIGHT above)
 WEIGHT_MAX = 3                                       # the highest weight level a game-written save holds (THE BODY)
 WEIGHT_AT_TOP = 0                                    # the weight with the top strength level (TOP OF THE SCALE)
+TOP_LOCKED = ('lucia',)                              # whose top strength takes no other weight (JASON'S TOP TAKES A WEIGHT)
 WEIGHT_OFFERED = True                                # 1.53.0: written with the body (BODY STUCK); False refuses it
-# the sessions done toward the next level (0 to 2), set back to 0 by the game at a level-up (THE BODY)
+# the sessions done toward the next level (0 to 2), set back to 0 by the game at a level-up (THE BODY), and up to
+# METER_TOP with the top level (THE RING AT THE TOP)
+METER_TOP = 3
 METER = {'muscle': '$0x9e5680ec', 'cardio': '$0x62d12a89'}
 # THE LOOK (1.54.0): PlayerCharacter's attribute slots the game works out from the body value, written with it
 SLOT_MUSCLE, SLOT_WEIGHT = 29, 14                    # slot 14 is BodyWeight by the game's own name
 MUSCLE_LOOK = {'lucia': (40, 60, 80, 90, 100), 'jason': (40, 60, 80, 100)}   # by strength (body value // 4)
 WEIGHT_LOOK = (40, 60, 80, 100)                      # by weight (body value % 4)
+# HUNGER, SLEEP AND FITNESS LOSS (1.70.0): the timers beside each record
+TIMERS = {'lucia': '$0x539625d9', 'jason': '$0x2c2a78ac'}
+T_TIME, T_TYPE, UPDATED = '$0x84e05b57', '$0xdc34ebfa', '$0x119dc4e7'
+MEAL, SLEEP, STRENGTH_LOSS, CARDIO_LOSS = 9, 8, 1, 0
+COOLDOWNS = (3, 4)
+FROZEN_FOR = 315360000                               # 10 years in seconds; a clock of 2019 + 10 years stays an int32
+FROZEN_FROM = 30 * 86400                             # further ahead than this is no time the game sets itself
+DECAY_AFTER = 72 * 3600
 _INT = re.compile(rb'-?(?:0|[1-9][0-9]*)')
 
 
@@ -329,13 +371,48 @@ def _look_of(who, strength, weight):
     return {SLOT_MUSCLE: MUSCLE_LOOK[who][strength], SLOT_WEIGHT: WEIGHT_LOOK[weight]}
 
 
+def _timers(t, who):
+    """((span of the list), [(time, type)], the record's last update), or None where the list isn't as the game's."""
+    try:
+        now = _token(t, who, UPDATED)[1]
+        s, e = fl.walk(t, *PATH, TIMERS[who])
+        rows = json.loads(t[s:e])
+    except (fl.FeatureError, IndexError, ValueError):
+        return None
+    if not isinstance(rows, list) or not 0 < now < 2 ** 31 - 1 - FROZEN_FOR - 86400 * 365:
+        return None
+    for r in rows:
+        if not isinstance(r, dict) or list(r) != [T_TIME, T_TYPE] or any(type(v) is not int for v in r.values()):
+            return None
+    out = [(r[T_TIME], r[T_TYPE]) for r in rows]
+    kinds = [k for _, k in out]
+    return ((s, e), out, now) if kinds.count(MEAL) == kinds.count(SLEEP) == 1 and len(set(kinds)) == len(kinds) else None
+
+
+def _frozen(rows, now):
+    """The timers of (9, 8, 1, 0) that stand further ahead than the game sets them."""
+    return {k for v, k in rows if k in (MEAL, SLEEP, STRENGTH_LOSS, CARDIO_LOSS) and v - now > FROZEN_FROM}
+
+
+def _set_timers(rows, now, on):
+    if on:
+        far = now + FROZEN_FOR
+        out = [(max(v, far) if k in (MEAL, SLEEP, STRENGTH_LOSS, CARDIO_LOSS) and v - now <= FROZEN_FROM else v, k)
+               for v, k in rows if k not in COOLDOWNS]
+        have = {k for _, k in out}
+        return out + [(far, k) for k in (STRENGTH_LOSS, CARDIO_LOSS) if k not in have]
+    far = _frozen(rows, now)
+    return [((now if k in (MEAL, SLEEP) else now + DECAY_AFTER) if k in far else v, k) for v, k in rows]
+
+
 def _in_range(v):
     return min(max(v, 0), WEIGHT_MAX)
 
 
 def _weight_with(who, strength, weight):
-    """The weight written beside that strength: WEIGHT_AT_TOP at the character's top strength (TOP OF THE SCALE)."""
-    return WEIGHT_AT_TOP if strength >= CHAR_MAX[who]['muscle'] else weight
+    """The weight written beside that strength: WEIGHT_AT_TOP at Lucia's top strength (TOP OF THE SCALE), the weight
+    itself everywhere else, Jason's top included (JASON'S TOP TAKES A WEIGHT)."""
+    return WEIGHT_AT_TOP if who in TOP_LOCKED and strength >= CHAR_MAX[who]['muscle'] else weight
 
 
 def _count(st, a, o, v, label):
@@ -375,7 +452,7 @@ def _body(ph, st, who, look=None):
         problems.append('weight_copies')             # the stats' weight differs from the record's
     if ph[who]['muscle']['points'][1] or w['points'][1]:
         problems.append('points')                    # 0 in every game-written save
-    if (lvl >= top and raw > WEIGHT_AT_TOP) or 4 * top + WEIGHT_AT_TOP < prog < 4 * (top + 1):
+    if who in TOP_LOCKED and ((lvl >= top and raw > WEIGHT_AT_TOP) or 4 * top + WEIGHT_AT_TOP < prog < 4 * (top + 1)):
         problems.append('top_weight')                # the top strength with a weight: past the scale (TOP OF THE SCALE)
     pick, weight = min(lvl, top), _in_range(raw)
     shown = None
@@ -384,7 +461,7 @@ def _body(ph, st, who, look=None):
         want = _look_of(who, pick, weight)
         if any(look[i][1] != v for i, v in want.items()):
             problems.append('look')                  # the fat and muscle slots differ from the levels' (THE LOOK)
-    if pick == top and weight > WEIGHT_AT_TOP:
+    if who in TOP_LOCKED and pick == top and weight > WEIGHT_AT_TOP:
         pick = top - 1                               # the weight kept, and room for the gym (TOP OF THE SCALE)
     return {'value': prog, 'level': lvl, 'weight': weight, 'pick': pick,
             'expected': 4 * pick + _weight_with(who, pick, weight), 'look': shown, 'problems': problems,
@@ -415,9 +492,14 @@ def read(b):
             stat = st.value('currentlevel', 'weight', OWNER[who])
             out = any(not 0 <= x <= WEIGHT_MAX for x in (wv, stat, prog % 4))
             weight = {'value': _in_range(wv), 'raw': wv, 'stat': stat, 'max': WEIGHT_MAX, 'outOfRange': out,
-                      'inShape': prog % 4, 'consistent': prog % 4 == wv, 'bodyShape': prog}
+                      'inShape': prog % 4, 'consistent': prog % 4 == wv, 'bodyShape': prog, 'lockedAtTop': who in TOP_LOCKED}
             body = _body(ph, st, who, looks.get(who))
-        chars.append({'key': who, 'name': NAME[who], 'levels': lv, 'weight': weight, 'body': body})
+        freeze = None
+        tm = None if problem else _timers(sv.text(SEC), who)
+        if tm:
+            far = _frozen(tm[1], tm[2])
+            freeze = {'on': len(far) == 4, 'some': bool(far)}
+        chars.append({'key': who, 'name': NAME[who], 'levels': lv, 'weight': weight, 'body': body, 'freeze': freeze})
     return {'feature': FEATURE, 'characters': chars, 'max': LEVEL_MAX, 'charMax': CHAR_MAX, 'weightMax': WEIGHT_MAX,
             'weightOffered': WEIGHT_OFFERED, 'problem': problem, 'repair': _repair_choice(chars), 'risk': 'experimental'}
 
@@ -440,19 +522,19 @@ def _checked(choice):
     """choice: {'lucia': {'muscle': 0-4, 'cardio': 0-3, 'focus': 0-3, 'body': 0-4}, 'jason': {'muscle': 0-3, ...}};
     any part may be left out. 'body' is the repair (BODY STUCK) at that strength; with 'muscle' too, both must be the
     same level. 'weight': 0-3, written with the body (refused as weight_withdrawn while WEIGHT_OFFERED is off; written as
-    WEIGHT_AT_TOP beside the top strength, TOP OF THE SCALE)."""
+    WEIGHT_AT_TOP beside the top strength, TOP OF THE SCALE). 'freeze': 1 or 0 (HUNGER, SLEEP AND FITNESS LOSS)."""
     if not isinstance(choice, dict) or not choice or set(choice) - set(RECORD):
         raise fl.FeatureError('bad_request')
     out = {}
     for who, c in choice.items():
-        if not isinstance(c, dict) or set(c) - set(ATTRS) - {'weight', 'body'}:
+        if not isinstance(c, dict) or set(c) - set(ATTRS) - {'weight', 'body', 'freeze'}:
             raise fl.FeatureError('bad_request')
         for a, v in c.items():
             if isinstance(v, bool) or not isinstance(v, int):
                 raise fl.FeatureError('bad_request')
             if a == 'weight' and not WEIGHT_OFFERED:
                 raise fl.FeatureError('weight_withdrawn')
-            top = WEIGHT_MAX if a == 'weight' else CHAR_MAX[who]['muscle' if a == 'body' else a]
+            top = 1 if a == 'freeze' else WEIGHT_MAX if a == 'weight' else CHAR_MAX[who]['muscle' if a == 'body' else a]
             if not 0 <= v <= top:
                 raise fl.FeatureError('out_of_range')
             out.setdefault(who, {})[a] = v
@@ -467,19 +549,31 @@ def apply(b, choice):
     record and stats hold the weight, strength ('muscle' or 'body') and the weight are written together, the way a
     game-written save holds them (BODY STUCK): both strength copies, the weight in the record and the stats, the body
     value 4 x strength + weight, the points 0, and the weight 0 beside the top strength (TOP OF THE SCALE). A level that
-    moves also has its sessions counter set to 0, as the game does at a level-up."""
+    moves also has its sessions counter set to 0, as the game does at a level-up, or to 3 at the top (THE RING AT THE
+    TOP)."""
     want = _checked(choice)
     s, ph, st = _load(b)
     if any(('body' in c or 'weight' in c) and ph[who]['weight'] is None for who, c in want.items()):
         raise fl.FeatureError('levels_layout', "this save doesn't hold the weight where the game keeps it")
     t = s.text(SEC)
+    freeze = {who: c.pop('freeze') for who, c in want.items() if 'freeze' in c}
+    timers = {who: _timers(t, who) for who in freeze}
+    if None in timers.values():
+        raise fl.FeatureError('levels_layout', "this save doesn't hold the hunger and sleep times where the game keeps them")
     looks = _looks(s)
     edits, log, look_edits = [], [], []
+    for who, on in freeze.items():
+        (vs, ve), rows, now = timers[who]
+        new = _set_timers(rows, now, on)
+        if new != rows:
+            edits.append(((vs, ve), b'[%s]' % b','.join(b'{"%s":%d,"%s":%d}' % (T_TIME.encode(), v, T_TYPE.encode(), k) for v, k in new)))
+            log.append({'what': 'world', 'label': FREEZE_LABEL % NAME[who], 'from': 'on' if len(_frozen(rows, now)) == 4 else 'off',
+                        'to': 'on' if on else 'off'})
 
-    def meter(who, a):                                # a level moved: its sessions toward the next level start again
-        m = ph[who][a].get('meter')
-        if m is not None and m[1]:
-            edits.append((m[0], 0))
+    def meter(who, a, v):                             # a level moved: its sessions start again, or are full at the top
+        m, new = ph[who][a].get('meter'), METER_TOP if ph[who][a]['level'][1] < v == CHAR_MAX[who][a] else 0
+        if m is not None and m[1] != new:
+            edits.append((m[0], new))
 
     for who, c in want.items():
         o = OWNER[who]
@@ -499,7 +593,7 @@ def apply(b, choice):
             ups, downs = st.value('numlevelups', 'weight', o), st.value('numleveldowns', 'weight', o)
             if now != sv:
                 edits.append((span, sv))
-                meter(who, 'muscle')
+                meter(who, 'muscle', sv)
             if points:
                 edits.append((pspan, 0))
             if raw != wv:
@@ -530,7 +624,7 @@ def apply(b, choice):
             stat_now = st.value('currentlevel', a, o)
             if now != v:
                 edits.append((span, v))
-                meter(who, a)
+                meter(who, a, v)
                 if points:
                     edits.append((pspan, 0))
             moved = False
@@ -546,8 +640,8 @@ def apply(b, choice):
                 log.append({'what': 'world', 'label': label, 'from': now + 1, 'to': v + 1})
     if not log:
         return b, []
-    for (vs, ve), v in sorted(edits, reverse=True):      # from the end, so the earlier spans stay valid
-        t = fl.splice(t, vs, ve, b'%d' % v)
+    for (vs, ve), v in sorted(edits, key=lambda x: x[0], reverse=True):      # from the end, so the earlier spans stay valid
+        t = fl.splice(t, vs, ve, v if isinstance(v, bytes) else b'%d' % v)
     json.loads(t)
     s.set_text(SEC, t)
     if look_edits:
@@ -564,6 +658,8 @@ def apply(b, choice):
         raise fl.FeatureError('verify_failed')
     for ch in after['characters']:
         c = dict(want.get(ch['key'], {}))
+        if ch['key'] in freeze and (not ch['freeze'] or ch['freeze']['on' if freeze[ch['key']] else 'some'] != bool(freeze[ch['key']])):
+            raise fl.FeatureError('verify_failed')
         if 'body' in c:
             c['muscle'] = c.pop('body')
         for a, v in c.items():

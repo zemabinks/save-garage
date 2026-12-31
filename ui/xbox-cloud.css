@@ -14,6 +14,21 @@
 .sgxb-message { color: var(--sg-text-2); margin-block: 1.5rem; }
 .sgxb-status { display: flex; align-items: center; gap: .55rem; font-weight: 600; margin: 0; }
 .sgxb-status .icon { width: 1.2rem; height: 1.2rem; flex: none; }
+/* the wait for another device: its two sentences stand below each other, the button beside them */
+.sgxb-wait { flex: 1 1 auto; min-width: 0; display: grid; gap: var(--sg-space-1, .25rem); }
+.sgxb-wait p { margin: 0; }
+.sgxb-wait p + p { font-weight: 400; }
+.sgxb-wait + .btn { flex: none; }
+/* Leave room for both sentences at high zoom and in longer translations. */
+@media (max-width: 42em) {
+  .sgxb-status:has(.sgxb-wait) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .sgxb-wait + .btn { grid-column: 2; justify-self: start; max-width: 100%; }
+}
+.sgxb-elapsed { margin-inline-start: auto; font-variant-numeric: tabular-nums; direction: ltr; }
 .sgxb-status--done { color: var(--sg-sign-green-text, #a1e9aa); }
 .sgxb-status--error { color: var(--sg-sign-red-text, #ff979c); }
 .sgxb-send { margin-top: var(--sg-space-4, 1rem); }

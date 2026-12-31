@@ -3,7 +3,8 @@ both characters stay at low muscle and a lean body however much they train). No 
 strength (Lucia 4, Jason 3) beside a weight above 0: every one holds the body value 16 or 12 there, and Making Gainz
 takes Lucia's weight down as it gives her strength 4. Up to 1.56 Save Garage wrote 17 to 19 for Lucia and 13 to 15 for
 Jason ("Max all" kept the weight, a weight was taken at any strength, the repair kept it at the top), a body the game
-draws low and can't move, since neither level can rise. On small synthetic saves shaped as the game writes the
+draws low and can't move, since neither level can rise. From 1.70.0 the lock is Lucia's only: the game itself holds Jason
+at strength 3 with the weight 3 and calls him "Overweight Strong, Muscle - Max, Body Fat - Max" (GitHub #816). On small synthetic saves shaped as the game writes the
 physique record, the stats and PlayerCharacter's attributes (nothing here comes from a real save)."""
 import pathlib
 import sys
@@ -23,7 +24,9 @@ TOP = {'lucia': 4, 'jason': 3}
 
 def game_bodies(who):
     """The body values a game-written record holds for that character: any weight below the top strength, the weight 0
-    at the top."""
+    at Lucia's top, any at Jason's."""
+    if who == 'jason':
+        return set(range(16))
     return {4 * s + w for s in range(TOP[who]) for w in range(L.WEIGHT_MAX + 1)} | {4 * TOP[who]}
 
 
@@ -65,18 +68,20 @@ class GameShapes(unittest.TestCase):
         b = TL.save(strength=(0, 2), weight=(1, 2))
         out, log = L.apply(b, {'lucia': {'muscle': 4}, 'jason': {'muscle': 3}})
         self.assertEqual(TB.state(out, 'lucia'), (4, 16, 0, 0, 4, 0))
-        self.assertEqual(TB.state(out, 'jason'), (3, 12, 0, 0, 3, 0))
-        self.assertEqual((TL.slots(out), TL.slots(out, 'jason')), ((100, 40), (100, 40)))
+        self.assertEqual(TB.state(out, 'jason'), (3, 14, 2, 2, 3, 2))            # Jason keeps his weight (#816)
+        self.assertEqual((TL.slots(out), TL.slots(out, 'jason')), ((100, 40), (100, 80)))
         self.assertEqual(counters(out, 'lucia'), (0, 1, 1))                      # ups 1 kept, downs 0 -> 1
-        self.assertEqual(counters(out, 'jason'), (0, 2, 2))
+        self.assertEqual(counters(out, 'jason'), (2, 2, 0))
         self.assertEqual(sorted((x['label'], x['from'], x['to']) for x in log),
                          [('Strength level (Jason)', 3, 4), ('Strength level (Lucia)', 1, 5),
-                          ('Weight level (Jason)', 3, 1), ('Weight level (Lucia)', 2, 1)])
+                          ('Weight level (Lucia)', 2, 1)])
         self.assertEqual(L.apply(out, {'lucia': {'muscle': 4}, 'jason': {'muscle': 3}}), (out, []))   # again: nothing
 
     def test_a_weight_at_the_top_is_written_as_the_lowest(self):
         b = TL.save(strength=(4, 3), weight=(0, 0))
-        self.assertEqual(L.apply(b, {'lucia': {'weight': 3}, 'jason': {'weight': 2}}), (b, []))
+        self.assertEqual(L.apply(b, {'lucia': {'weight': 3}}), (b, []))
+        out, _ = L.apply(b, {'jason': {'weight': 2}})                            # Jason's top takes it (#816)
+        self.assertEqual(TB.state(out, 'jason'), (3, 14, 2, 2, 3, 2))
         out, _ = L.apply(b, {'lucia': {'muscle': 3, 'weight': 3}})               # below the top it is taken
         self.assertEqual(TB.state(out, 'lucia'), (3, 15, 3, 3, 3, 3))
 
@@ -99,13 +104,13 @@ class Repair(unittest.TestCase):
         b = TL.save(strength=(4, 3), weight=(2, 1))
         self.assertEqual(TB.state(b, 'lucia')[:3], (4, 18, 2))
         lb, jb = TB.body(b), TB.body(b, 'jason')
-        self.assertEqual((lb['problems'], jb['problems']), (['top_weight'], ['top_weight']))
-        self.assertEqual((lb['pick'], lb['expected'], jb['pick'], jb['expected']), (3, 14, 2, 9))
-        self.assertEqual(L.read(b)['repair'], {'lucia': {'body': 3}, 'jason': {'body': 2}})
+        self.assertEqual((lb['problems'], jb['problems']), (['top_weight'], []))
+        self.assertEqual((lb['pick'], lb['expected'], jb['pick'], jb['expected']), (3, 14, 3, 13))
+        self.assertEqual(L.read(b)['repair'], {'lucia': {'body': 3}})            # Jason's is a body the game has
         out, log = L.repair(b)
         self.assertEqual(TB.state(out, 'lucia'), (3, 14, 2, 2, 3, 2))
-        self.assertEqual(TB.state(out, 'jason'), (2, 9, 1, 1, 2, 1))
-        self.assertEqual((TL.slots(out), TL.slots(out, 'jason')), ((90, 80), (80, 60)))
+        self.assertEqual(TB.state(out, 'jason'), TB.state(b, 'jason'))
+        self.assertEqual(TL.slots(out), (90, 80))
         self.assertIn(('Strength level (Lucia)', 5, 4), [(x['label'], x['from'], x['to']) for x in log])
         self.assertIsNone(L.read(out)['repair'])
         self.assertEqual(L.repair(out), (out, []))
@@ -116,7 +121,7 @@ class Repair(unittest.TestCase):
         """The body value alone past 4 x the top (the levels below it): both problems, repaired at the record's level."""
         b = TL.save(strength=(3, 2), weight=(1, 0), progress=(17, 13), slots={'lucia': (90, 60), 'jason': (80, 40)})
         self.assertEqual(TB.body(b)['problems'], ['body_value', 'top_weight'])
-        self.assertEqual(TB.body(b, 'jason')['problems'], ['body_value', 'top_weight'])
+        self.assertEqual(TB.body(b, 'jason')['problems'], ['body_value'])
         out, _ = L.repair(b)
         self.assertEqual(TB.state(out, 'lucia')[:3], (3, 13, 1))
         self.assertEqual(TB.state(out, 'jason')[:3], (2, 8, 0))
@@ -128,9 +133,21 @@ class Repair(unittest.TestCase):
 
     def test_jason_above_his_top_with_a_weight(self):
         b = TL.save(strength=(0, 4), weight=(0, 2), progress=(0, 18))
-        self.assertEqual(TB.body(b, 'jason')['problems'], ['above_top', 'top_weight'])
+        self.assertEqual(TB.body(b, 'jason')['problems'], ['above_top'])
         out, _ = L.repair(b)
-        self.assertEqual(TB.state(out, 'jason'), (2, 10, 2, 2, 2, 2))
+        self.assertEqual(TB.state(out, 'jason'), (3, 14, 2, 2, 3, 2))
+
+    def test_the_body_the_game_gives_jason(self):
+        """Strength 4 of 4 and the top weight, eaten on in the game (GitHub #816): nothing to repair, and no other edit
+        takes the weight away."""
+        b = TL.save(strength=(0, 3), weight=(0, 3))
+        self.assertEqual((TB.body(b, 'jason')['problems'], TB.body(b, 'jason')['value']), ([], 15))
+        self.assertIsNone(L.read(b)['repair'])
+        self.assertEqual(L.repair(b), (b, []))
+        who = {c['key']: c['weight']['lockedAtTop'] for c in L.read(b)['characters']}
+        self.assertEqual(who, {'lucia': True, 'jason': False})
+        out, _ = L.apply(b, {'jason': {'muscle': 3, 'cardio': 3, 'focus': 3}})     # Max everything
+        self.assertEqual(TB.state(out, 'jason'), TB.state(b, 'jason'))
 
 
 class Page(unittest.TestCase):
@@ -145,7 +162,7 @@ class Page(unittest.TestCase):
     def test_the_page_says_it_in_12_languages(self):
         js = (self.ROOT / 'ui' / 'app.js').read_text('utf-8')
         langs = {f.stem: json.loads(f.read_text('utf-8')) for f in sorted((self.ROOT / 'ui' / 'i18n').glob('*.json'))}
-        self.assertEqual(len(langs), 15)
+        self.assertEqual(len(langs), 16)
         self.assertIn(self.TEMPLATE.replace('{0}', '${B.pick + 1}'), js)
         for t in self.NEW + [self.TEMPLATE]:
             if t in self.NEW:
@@ -160,7 +177,7 @@ class Page(unittest.TestCase):
         js = (self.ROOT / 'ui' / 'app.js').read_text('utf-8')
         self.assertIn("atTop && v > 0 ? ' disabled' : ''", js)                  # the Weight buttons
         self.assertIn("B.problems?.includes('top_weight')", js)                   # Repair body names the lock
-        self.assertEqual(js.count('ch.weight > 0) delete ch.weight'), 2)          # a strength or repair at the top drops a weight pick
+        self.assertEqual(js.count('.weight?.lockedAtTop) delete ch.weight'), 2)          # a strength or repair at the top drops a weight pick
 
 
 if __name__ == '__main__':

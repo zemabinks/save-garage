@@ -241,7 +241,7 @@ class ThePage(unittest.TestCase):
                 for name in ('PS5', 'IPv4', 'IPv6', 'Save Garage'):
                     if name in k:
                         self.assertIn(name, v, (code, name))
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
 
 
 @unittest.skipUnless(HAVE_NODE, 'Node.js is not installed')
@@ -281,7 +281,8 @@ class TheIpField(unittest.TestCase):
 
     def test_a_redraw_puts_the_caret_back(self):
         render = between(JS, '  function renderMain() {', '\n  window.SGPlatformChoice.setRefresh(')
-        self.assertIn("const caret = had && document.activeElement.matches?.(", render)
+        self.assertIn("const caret = (had || wardrobeFocus) && document.activeElement.matches?.(", render)
+        self.assertIn("back === document.activeElement", render)
         self.assertIn('back.setSelectionRange(...caret)', render)
         self.assertTrue(re.search(r"'input', e => \{ if \(e\.target\.id === 'ip'", JS))
 

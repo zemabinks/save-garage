@@ -12,6 +12,7 @@
   add them by hand (manual), not just "the firewall rules couldn't be added" (0enj).
 - The power step: clearer words, and after 90 s without progress, what to check (kingdesta, factory-reset PS5).
 - Every new text in all 14 languages."""
+import errno
 import io
 import json
 import re
@@ -21,7 +22,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -102,6 +102,58 @@ class PowerResults(unittest.TestCase):
         self.assertTrue(err.startswith('RuntimeError: client rejected Data Transfer with result 0x11 (AUTH_NO_ACCOUNT). Stored pairing'), err)
         self.assertEqual(app.download_error(err, 'connecting', []), 'console_rejected')
 
+    def run_hardware(self, by_id, no_second=False):
+        """The PS5 answers a power request by its hardware ID (by_id: ID -> results). (error, IDs asked, events, open)"""
+        asked, live = [], []
+
+        class Channel(FakeChannel):
+            def __init__(self, *a, **kw):
+                if no_second and live:
+                    raise ConnectionRefusedError(111, 'refused')
+                self.left, self.open = [], True
+                live.append(self)
+
+            def request(self, cmd, body=b''):
+                asked.append(body)
+                self.left = list(by_id[body])
+                return 1
+
+            def close(self):
+                self.open = False
+        real = patch.object
+
+        def swap(target, name, *a, **kw):
+            if name == 'DtChannel':
+                return real(target, name, Channel)
+            if name == 'build_power_request_body':
+                return real(target, name, side_effect=lambda firmware, hardware, *_: hardware)
+            return real(target, name, *a, **kw)
+        with patch.object(patch, 'object', swap):
+            err, events = run_power([])
+        return err, asked, events, sum(c.open for c in live)
+
+    def test_a_refused_hardware_id_is_followed_by_the_others(self):
+        # 1.70.0 (Discord, two PS5s on 14.42, 1.69.1): 0x17 to ID 3, and nothing the player could change
+        err, asked, events, still_open = self.run_hardware({3: [0x17], 1: [33, 0]})
+        self.assertEqual(asked, [3, 1])
+        self.assertIn('approved', err)                       # past the power request
+        self.assertIn('powerRequired', [e['type'] for e in events])
+        self.assertEqual(still_open, 0)
+        self.assertEqual(self.run_hardware({3: [0]})[1], [3])        # accepted: no other one is asked
+        self.assertEqual(self.run_hardware({3: [0x11]})[1], [3])     # another refusal: neither
+
+    def test_every_hardware_id_refused(self):
+        err, asked, _, _ = self.run_hardware({3: [0x17], 1: [0x17], 2: [0x17]})
+        self.assertEqual(asked, [3, 1, 2])
+        self.assertEqual(err, 'RuntimeError: client rejected Data Transfer with a hardware mismatch (0x17). '
+                              'Power request used hardware ID 3, 1, 2.')
+        self.assertEqual(app.download_error(err, 'connecting', []), 'console_rejected')
+
+    def test_no_second_connection_after_the_refusal(self):
+        err, asked, _, _ = self.run_hardware({3: [0x17]}, no_second=True)
+        self.assertEqual(asked, [3])
+        self.assertIn('hardware mismatch (0x17). Power request used hardware ID 3.', err)
+
     def test_an_unknown_result_has_no_name(self):
         err, _ = run_power([0x99])
         self.assertEqual(err, 'RuntimeError: client rejected Data Transfer with result 0x99.')
@@ -147,24 +199,34 @@ class DownloadErrors(unittest.TestCase):
         fail, n = self.run_job('RuntimeError: client rejected Data Transfer with result 0x12 (AUTH_TIMEOUT).', 'need_power')
         self.assertEqual((fail.code, n), ('console_rejected', 1))
 
+    def test_a_pairing_gone_from_this_computer_asks_for_a_new_one(self):
+        # trackkanjo1330 (1.69.1, Windows): "download_failed FileNotFoundError ... pairing-14420001.bin"
+        gone = "FileNotFoundError: [Errno 2] No such file or directory: 'consoles/%s/pairing-%s.bin'" % (CONSOLE['hostId'], CONSOLE['firmware'])
+        with patch.object(app, 'refresh_paired', side_effect=lambda: app.STATE.update(paired=False)) as again:
+            fail, n = self.run_job(gone, 'connecting')
+        self.assertEqual((fail.code, n, again.call_count), ('not_paired', 1, 1))
+        with patch.object(app, 'refresh_paired'):                       # found again (GarlicTransfer's copy): as before
+            self.assertEqual(self.run_job(gone, 'connecting')[0].code, 'download_failed')
+        with patch.object(app, 'refresh_paired') as again:              # another file: not about the pairing
+            self.assertEqual(self.run_job("FileNotFoundError: [Errno 2] No such file or directory: 'x.db'", 'connecting')[0].code, 'download_failed')
+        again.assert_not_called()
+
 
 # ---------------------------------------------------------------- pairing: did the PS5's search arrive
 def free_port(kind):
     with socket.socket(socket.AF_INET, kind) as s:
-        s.bind(('127.0.0.1', 0))
+        s.bind(('0.0.0.0', 0))  # match the listener's bind address
         return s.getsockname()[1]
 
 
 class PairingSearch(unittest.TestCase):
     def pair(self, search, launch=False):
-        udp, tcp = free_port(socket.SOCK_DGRAM), free_port(socket.SOCK_STREAM)
         with tempfile.TemporaryDirectory() as folder:
             opts = {'ps5Ip': '127.0.0.1', 'hostId': 'AABBCCDDEEFF', 'systemVersion': '14400005', 'oracleHost': '127.0.0.1',
                     'oraclePort': 9, 'prefixPath': str(Path(folder) / 'prefix'), 'duration': 2}
             answers = []
             if search:
                 def ps5():
-                    time.sleep(0.4)
                     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                         s.settimeout(2)
                         s.sendto(b'SRCH * HTTP/1.1\ndevice-discovery-protocol-version:00030010\n', ('127.0.0.1', udp))
@@ -172,10 +234,26 @@ class PairingSearch(unittest.TestCase):
                         for _ in range(2 if launch else 0):     # "where do I connect", twice: one status line
                             s.sendto(b'LAUNCH4 * HTTP/1.1\ndevice-discovery-protocol-version:00030010\n', ('127.0.0.1', udp))
                             answers.append(s.recvfrom(4096)[0])
-                threading.Thread(target=ps5, daemon=True).start()
+
+            emit = dt_pair.emit
+
+            def on_event(kind, **values):
+                emit(kind, **values)
+                if search and values.get('message', '').startswith('Pairing listener ready.'):
+                    threading.Thread(target=ps5, daemon=True).start()
+
+            # A different process may take a temporary port before pair binds it.
+            # Only reselect ports before the listener starts. Never retry a pairing result.
             out = io.StringIO()
-            with redirect_stdout(out), self.assertRaises(TimeoutError) as got:
-                dt_pair.pair(opts, discovery_port=udp, command_port=tcp, bind_ip='127.0.0.1')
+            for attempt in range(3):
+                udp, tcp = free_port(socket.SOCK_DGRAM), free_port(socket.SOCK_STREAM)
+                try:
+                    with patch.object(dt_pair, 'emit', on_event), redirect_stdout(out), self.assertRaises(TimeoutError) as got:
+                        dt_pair.pair(opts, discovery_port=udp, command_port=tcp, bind_ip='127.0.0.1')
+                    break
+                except OSError as exc:
+                    if exc.errno != errno.EADDRINUSE or out.getvalue() or attempt == 2:
+                        raise
         return str(got.exception), [json.loads(x) for x in out.getvalue().splitlines()], answers
 
     def test_no_search_arrived(self):
@@ -479,7 +557,7 @@ class EveryNewTextInEveryLanguage(unittest.TestCase):
             + between((ROOT / 'ui' / 'i18n.js').read_text('utf-8'), '  // placeholders numbered', '\n  let lang')
         keys = node(tpl + 'console.log(JSON.stringify(%s.map(t => renumber(templateOf(t)))));' % json.dumps(new_texts()))
         keys = sorted(set(keys) | set(card_texts()))
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         missing = {code: [k for k in keys if not d.get(k)] for code, d in LANGS.items()}
         self.assertEqual({c: m for c, m in missing.items() if m}, {})
         for code, d in LANGS.items():

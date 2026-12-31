@@ -86,14 +86,55 @@
 :root[data-z-menu] #mast #route { width: auto; margin-block: .65rem; padding: .55rem 0; border-block: 1px solid var(--z-line); }
 :root[data-z-menu] #mast #route .steps { gap: .25rem .1rem; justify-content: flex-start; }
 :root[data-z-menu] #mast #route .steps > li { flex: 0 1 auto; }
-:root[data-z-menu] #mast #route .step { padding: .35rem .7rem; font-size: 1rem; min-height: 2.2rem; }
-:root[data-z-menu] #mast #status { justify-content: start; margin-block: .12rem .45rem; }
+:root[data-z-menu] #mast #route .step { padding: .35rem .7rem; font-size: 1rem; min-height: max(44px, 2.2rem); }
+/* The standard header is a row. Its 100% mobile status basis would
+   consume a whole extra screen inside this vertical menu. */
+:root[data-z-menu] #mast #status {
+  order: 0; flex: none; justify-content: start; margin: .12rem 0 .45rem;
+}
+:root[data-z-menu] #mast :is(.nav-top, .nav-bottom) { flex: none; }
+:root[data-z-menu] #mast .nav-prefs .lang #lang { min-block-size: max(44px, 2.15rem); }
+:root[data-z-menu] #mast .nav-foot #update {
+  display: grid; width: 100%; gap: .55rem;
+  grid-template-columns: minmax(0, 1fr); justify-items: stretch;
+}
+:root[data-z-menu] #mast #update-status { justify-content: start; font-size: .92rem; }
+:root[data-z-menu] #mast #update-actions {
+  display: flex; width: 100%; gap: 0; align-items: stretch; flex-direction: column;
+  & > :is(button, .link, .toggle) {
+    display: flex; align-items: center; justify-content: start;
+    min-width: 0; max-width: 100%; min-height: max(44px, 2.5rem); margin: 0;
+    padding: .45rem .7rem; text-decoration: none; text-align: start;
+    white-space: normal; overflow-wrap: anywhere; font-size: 1rem; line-height: 1.28;
+    border-radius: 0; border-block-end: 1px solid var(--z-line);
+  }
+  & .toggle .track { flex: none; transform: none; margin: 0; }
+  & .link:is(:hover, :focus-visible), & .toggle:focus-within {
+    color: var(--z-ink); background: var(--z-menu-hilite);
+  }
+}
+:root[data-design=zema][data-z-menu] #mast {
+  container: z-pause / inline-size;
+  padding-block-end: 0; scroll-padding-block-end: max(64px, 4rem);
+}
+@container z-pause (max-width: 17rem) {
+  :root[data-z-menu] #mast .z-close kbd,
+  :root[data-z-menu] #mast .brand .development-label img,
+  :root[data-z-menu] #mast #find-pill .find-kbd,
+  :root[data-z-menu] #mast .nav-prefs .lang .icon { display: none; }
+  :root[data-z-menu] #mast .brand strong { font-size: 1.25rem; }
+  :root[data-z-menu] #mast .brand { margin-block-end: .65rem; }
+  :root[data-z-menu] #mast .nav-prefs .lang { padding-inline: 0; }
+  :root[data-z-menu] #mast #find-pill { padding-inline: .35rem; }
+  :root[data-design=zema][data-z-menu] #mast .z-close { justify-content: center; padding: .38rem .2rem; }
+}
 :root[data-z-menu] #mast #status:empty { display: none; }
 :root[data-z-menu] #mast .nav-foot { margin-block: .4rem; gap: .6rem; }
 :root[data-z-menu] #mast .nav-foot > * { align-self: start; text-align: start; }
 :root[data-z-menu] #mast .z-close {
   flex: none; display: flex; justify-content: space-between; width: 100%; margin-top: auto; padding: .7rem;
-  background: transparent; border-top: 1px solid var(--z-line); color: var(--sg-text-1);
+  position: sticky; bottom: 0; z-index: 3; min-height: 44px;
+  background: var(--sg-bg); border-top: 1px solid var(--z-line); color: var(--sg-text-1);
 }
 :root[data-z-menu] #mast .z-close:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
 @media (max-height: 49rem) {
@@ -171,9 +212,10 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 /* The long Crew and equipment forms use the Settings layout. Keep the
    illustrated character on the focused, single-item editor. */
 :root:is([data-z-view=body], [data-z-view=npcswap], [data-z-view=teleport],
+    [data-z-closet-page=barber], [data-z-closet-page=tools],
     [data-z-view=garage]:not([data-z-mode]),
-    :is([data-z-view=world], [data-z-view=ammo], [data-z-view=consumables]):not([data-z-mode]),
-    [data-z-mode=ammo]:has(.z-pick:is([data-z-pick^=weapons], [data-z-pick=missing], [data-z-pick=add])[aria-pressed=true])) .z-stage {
+    :is([data-z-view=world], [data-z-view=ammo], [data-z-view=consumables]):not([data-z-mode])) .z-stage,
+:root[data-z-mode=ammo] .z-stage:is([data-z-scene^=weapons], [data-z-scene=missing], [data-z-scene=add]) {
   background: var(--z-settings-palms, none) bottom right / min(52vw, 95vh) auto no-repeat, var(--z-menu-scene);
   & :is(.z-backdrop, .z-call), &::after { display: none; }
 }
@@ -182,7 +224,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & .z-backdrop, &::after { display: none; }
 }
 /* The brief text reached from an editor uses the same scene as Help. */
-:root[data-z-mode]:has(.z-pick[data-z-pick=about][aria-pressed=true]) .z-stage {
+:root[data-z-mode] .z-stage[data-z-scene=about] {
   background: var(--z-stats-plane, none) left bottom / min(46vw, 99vh) auto no-repeat, var(--z-menu-scene);
   & :is(.z-backdrop, .z-call), &::after { display: none; }
 }
@@ -217,9 +259,27 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 }
 :root[data-z-view="stats"] #panel .pp3-sgroup h3 { font-size: var(--z-menu-title); }
 :root[data-z-view="stats"] #panel .pp3-stats .pp3-sgroup .section-head > h3 { font-size: var(--z-menu-title); }
+/* Share the label, control and previous-value rows across both people
+   and the total. An edit or a two-line translation must not lift one input. */
+@media (max-width: 600px) {
+  @supports (grid-template-rows: subgrid) {
+    :root[data-z-view="stats"] #panel .pp3-stat-vals {
+      row-gap: .2rem;
+      & > .cell { display: grid; grid-row: span 3; grid-template-rows: subgrid; min-width: 0; }
+      & > .cell > :is(.toggle, .with-unit) { align-self: stretch; min-height: 44px; align-items: center; }
+      & .was { overflow-wrap: anywhere; }
+    }
+  }
+}
 :root[data-z-view="stats"] #panel .pp3-stat-vals input { text-align: end; border-radius: 0; font-variant-numeric: tabular-nums; }
 :root[data-z-view="stats"] #panel .pp3-stat-vals input:not(:disabled,:focus,.bad,[aria-invalid=true]) {
   background: color-mix(in srgb, var(--sg-input-bg) 32%, transparent);
+}
+:root[data-z-view="stats"] #panel .pp3-stat-vals .cell.changed {
+  & input[type="number"]:not(.bad,[aria-invalid=true]) {
+    border-bottom: 2px solid var(--sg-text-accent); box-shadow: none; background-image: none;
+  }
+  & .was:not(:empty) { padding: .08rem 0; border-radius: 0; background: none; }
 }
 :root[data-z-view="stats"] #panel .pp3-stats :is(.pp3-adv,.pp3-tools,.pp3-boost) {
   border: 0; border-bottom: 1px solid var(--z-line); border-radius: 0; background: transparent;
@@ -230,36 +290,41 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 
 /* This save. The selected file's own heading, timestamps and consequences
    remain live. The wide landscape is decorative and never a save thumbnail. */
+:root[data-design="zema"] #main .return-file > .rf-saves,
 :root[data-design="zema"] #main .change-save > .saves:has(> [data-act="slot"]),
 :root[data-design="zema"] #main > .saves:has(> [data-act="slot"]) {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: stretch;
   max-height: max(14rem, 61dvh); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
   scroll-padding-block: .35rem; padding-inline-end: .5rem;
 }
-:root[data-design="zema"] #main .saves > .save[data-act="slot"] {
+:root[data-design="zema"] #main .saves > .save:is([data-act="slot"], [data-act="return-pick"]) {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 42%); gap: .24rem .7rem;
   padding: .64rem .8rem; align-items: center; justify-items: start; text-align: start;
   min-width: 0; min-height: var(--z-menu-row); border: 0; border-radius: 0;
   border-bottom: 1px solid var(--z-line); background: transparent; color: var(--sg-text-1); box-shadow: none;
 }
-:root[data-design="zema"] #main .saves > .save[data-act="slot"] .t {
+:root[data-design="zema"] #main .saves > .save:is([data-act="slot"], [data-act="return-pick"]) .t {
   grid-row: 1; grid-column: 1; font: 500 var(--z-menu-size)/1.3 var(--sg-font-text);
   text-transform: none; letter-spacing: 0; color: inherit; margin: 0;
 }
-:root[data-design="zema"] #main .saves > .save[data-act="slot"] .k { grid-column: 1; grid-row: 2; }
+:root[data-design="zema"] #main .saves > .save:is([data-act="slot"], [data-act="return-pick"]) .k { grid-column: 1; grid-row: 2; }
 :root[data-design="zema"] #main .saves > .save[data-act="slot"] .saved {
   grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; gap: .32rem;
   justify-self: end; justify-content: end; text-align: end; margin: 0; font-variant-numeric: tabular-nums;
 }
-:root[data-design="zema"] #main .saves > .save[data-act="slot"]:is([aria-pressed=true],:focus-visible) {
+:root[data-design="zema"] #main .saves > .save:is([data-act="slot"], [data-act="return-pick"]):is([aria-pressed=true],:focus-visible) {
   color: var(--z-ink); background: var(--z-menu-hilite);
 }
-:root[data-design="zema"] #main .saves > .save[data-act="slot"]:is([aria-pressed=true],:focus-visible) :is(.k,.slot-tag,.slot-id,.saved,.saved > *,.m) {
+:root[data-design="zema"] #main .saves > .save:is([data-act="slot"], [data-act="return-pick"]):is([aria-pressed=true],:focus-visible) :is(.k,.slot-tag,.slot-id,.saved,.saved > *,.m) {
   background: transparent; border-color: currentColor; color: inherit;
 }
-:root[data-design="zema"] #main .saves > .save[data-act="slot"]:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
-:root[data-design="zema"] #main .saves > .save[data-act="slot"]:not([aria-pressed=true],:focus-visible):hover {
+:root[data-design="zema"] #main .saves > .save:is([data-act="slot"], [data-act="return-pick"]):focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+:root[data-design="zema"] #main .saves > .save:is([data-act="slot"], [data-act="return-pick"]):not([aria-pressed=true],:focus-visible):hover {
   background: var(--z-panel);
+}
+/* A replacement choice has a slot ID in place of the timestamp. */
+:root[data-design=zema] #main .rf-saves > .save[data-act="return-pick"] .k {
+  grid-column: 2; grid-row: 1; justify-self: end; justify-content: end;
 }
 @media (min-width: 65rem) {
   :root[data-design=zema] #main > .save-head[data-multi] {
@@ -281,7 +346,8 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   :root[data-design=zema] #main > .save-head[data-multi] ~ .saves ~ * { clear: both; }
 }
 @media (max-width: 38rem) {
-  :root[data-design=zema] #main .saves > .save[data-act=slot] { display: flex; flex-direction: column; align-items: flex-start; }
+  :root[data-design=zema] #main .saves > .save:is([data-act=slot], [data-act=return-pick]) { display: flex; flex-direction: column; align-items: flex-start; }
+  :root[data-design=zema] #main .rf-saves > .save[data-act="return-pick"] { flex-direction: column-reverse; }
   :root[data-design=zema] #main .saves > .save[data-act=slot] .saved { justify-content: start; text-align: start; }
 }
 :root[data-design=zema]:not([data-cv],[data-theme=light],[data-palette]) #main:has(> .save-head) {
@@ -296,12 +362,32 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-z-view=overview] #main > .save-head .sn-edit { margin-inline-start: 0; }
 :root[data-z-view=overview] #main > .save-head > :is(.remove-save-row,.save-export) { margin-block: 0; }
 :root[data-z-view=overview] #main > .save-head > :is(.sn-show,.remove-save-row) .btn { text-align: start; }
+:root[data-design=zema] #main :is(.save-head, .removed-saves) :is(.btn, input[data-sn-name]) { min-height: 44px; }
+:root[data-design=zema] #main :is(.save-head, .saves, .removed-saves) :focus { scroll-margin-block: .6rem; }
+/* Keep the message and the new action visible together at large text sizes. */
+:root[data-z-tiny][data-z-view=overview] #toast:not(.pb-toast):not(:has(.toast-act)) {
+  inset-inline: .5rem; bottom: calc(var(--bar-h, 0px) + .35rem); margin-inline-start: auto;
+  padding: .38rem .5rem; gap: .4rem; overflow-wrap: anywhere;
+}
+:root[data-z-narrow] {
+  & #main > .save-head, & #main .sn-form, & #main .removed-saves { padding-inline: .4rem; }
+  & #main .sn-form .pb-near { margin-inline: -.32rem; }
+  &[data-z-view=overview] #toast:not(.pb-toast):not(:has(.toast-act)) {
+    inset-inline: .22rem; padding: .3rem .36rem; font-size: var(--sg-text-small); line-height: 1.28;
+    & .icon { width: .9rem; height: .9rem; }
+  }
+}
 :root[data-z-view=overview] #main > .support-nudge {
   border: 0; border-radius: 0; box-shadow: none; padding: .8rem 1rem; gap: .85rem;
   background: color-mix(in srgb, var(--sg-bg) 80%, transparent); border-inline-start: .2rem solid var(--sg-text-accent);
 }
 :root[data-z-view=overview] #main > .support-nudge .porthole { background: none; border: 0; color: var(--sg-text-accent); }
 :root[data-z-view=overview] #main > .support-nudge + .support-nudge { margin-block-start: -.75rem; }
+:root[data-z-view=overview][data-z-narrow] #main > .support-nudge {
+  padding: .5rem; gap: .36rem;
+  & .btn { padding-inline: .28rem; min-height: 44px; }
+  & .support-nudge-x { min-width: 44px; margin-inline-start: auto; }
+}
 :root[data-z-view=overview] #main > .hub { margin-block: 2rem; }
 :root[data-z-view=overview] #main .hub :is(.hub-h,.more-tools-h) {
   font: 695 var(--z-menu-title)/1.16 var(--sg-font-display); font-stretch: 65%;
@@ -375,6 +461,31 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 /* Recovery precedes the deck, whose heading normally clears Colours. */
 :root[data-z-view] .sv3-keep:not([hidden]) { padding-block-start: 4.25rem; }
 :root[data-design=zema] .sv3-keep-row { border-inline-start: .2rem solid var(--sg-text-accent); }
+/* A warning scrolls with the commands in the same fixed strip. */
+:root[data-design=zema] #pending {
+  & .pb-card { max-height: none; overflow: visible; }
+  & .review:focus { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+  & .sv3-ask .btn { min-height: 44px; }
+}
+:root[data-z-narrow] #pending {
+  & .review { padding: .25rem .4rem; }
+  & .review li { flex-wrap: wrap; gap: .14rem .5rem; }
+  & .review li > span:last-child:not(:only-child) { margin-inline-start: auto; }
+  & .row:has(> [data-act="undo-saved"]) > .btn { flex: 1 1 100%; padding-inline: .35rem; }
+}
+/* The decrypt page can appear before the editor frame and its size flags.
+   Wrap the title under the icon instead of reserving an icon column. */
+@media (max-width: 38rem) {
+  :root[data-design=zema] {
+    & #main #panel.dec-panel { padding: .46rem; }
+    & .pb-card { padding: .42rem; padding-inline-start: calc(.42rem + 4px); scroll-margin-top: .5rem; }
+    & .pb-head { display: block; }
+    & .pb-head .pb-title { font-size: 1.08rem; text-wrap: balance; }
+    & .pb-sign { float: inline-start; margin-inline-end: .3rem; }
+    & .pb-sign, & .pb-sign svg { width: 1.1rem; height: 1.1rem; }
+    & .pb-acts .btn { padding-inline: .32rem; overflow-wrap: anywhere; }
+  }
+}
 :root[data-design=zema] .pending .copy-panel {
   background: transparent; padding-inline: 0; border: 0; border-top: 1px solid var(--z-line);
 }
@@ -388,7 +499,9 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-design=zema] .copy-panel .copy-to:is(:hover,:focus-within,:has(input:checked)) {
   color: var(--z-ink); background: var(--z-menu-hilite);
 }
-:root[data-design=zema] .copy-panel .copy-to:is(:hover,:focus-within,:has(input:checked)) span { color: inherit; }
+:root[data-design=zema] .copy-panel .copy-to:is(:hover,:focus-within,:has(input:checked)) .copy-name,
+:root[data-design=zema] .copy-panel .copy-to > input:checked + .copy-name span,
+:root[data-design=zema] .copy-panel .copy-to:is(:hover,:focus-within) .copy-name span { color: inherit; }
 :root[data-design=zema] .copy-panel .copy-to input { accent-color: var(--sg-text-accent); }
 :root[data-design=zema] .copy-panel .copy-to:has(:focus-visible) {
   outline: 2px solid var(--sg-focus); outline-offset: -2px;
@@ -657,6 +770,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & #lb-title {
     font: 690 var(--z-menu-title)/1.12 var(--sg-font-display);
     font-stretch: 67%; text-transform: uppercase; margin: 0;
+    hyphens: manual; text-wrap: balance;
   }
   & .lightbox-sub { font-size: 1rem; }
   & .lightbox-head .btn { margin-inline-start: auto; min-height: 2.75rem; }
@@ -669,6 +783,39 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   }
   &.lightbox--weapon .lightbox-stage { height: min(48dvh, 49vw); padding: 3%; }
   &.lightbox--weapon img { width: min(90%, 36rem); height: 100%; min-height: 0; max-height: min(42dvh, 43vw); }
+  /* At large text sizes, focusing Close used to scroll the entire photo
+     off the top of the dialog. Let the caption grow and keep Close in
+     view, with the picture alongside the text on a short landscape phone. */
+  @media (max-width: 28rem), (max-height: 30rem) {
+    width: min(100% - 1rem, 56rem); max-height: calc(100dvh - 1rem);
+    & .lightbox-box {
+      display: grid; grid-template: "art" "caption" "close" / minmax(0, 1fr);
+      background: var(--z-menu-top);
+    }
+    & .lightbox-stage { grid-area: art; background: var(--z-menu-scene); }
+    & .lightbox-stage img { max-height: 52dvh; }
+    & .lightbox-head { display: contents; }
+    & .lightbox-txt {
+      grid-area: caption; padding: .5rem .65rem;
+      border-block-start: 2px solid var(--sg-text-accent);
+    }
+    & #lb-title { font-size: 1.12rem; }
+    & .lightbox-sub { font-size: .9rem; line-height: 1.25; }
+    & .lightbox-head .btn {
+      grid-area: close; position: sticky; bottom: 0; margin: 0;
+      padding: .4rem .6rem; min-height: max(44px, 2.15rem);
+      border: none; border-top: 1px solid var(--z-line); border-radius: 0;
+      background: var(--z-rail-bg); color: var(--sg-text-1); overflow-wrap: anywhere;
+      &:is(:hover, :focus-visible) { color: var(--z-ink); background: var(--z-selected); outline-offset: -3px; }
+      &::after { inset: 0; }
+    }
+    @media (orientation: landscape) {
+      & .lightbox-box { grid-template: "art caption" 1fr "art close" auto / 52% minmax(0, 1fr); }
+      & .lightbox-stage { position: sticky; top: 0; max-height: calc(100dvh - 1rem); }
+      & .lightbox-stage img { max-height: calc(100dvh - 1rem); }
+      & .lightbox-txt { align-content: center; }
+    }
+  }
 }
 
 /* The interactive viewer has a stage, status region and several tool groups.
@@ -691,9 +838,14 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & #m3d-title { font: 690 var(--z-menu-title)/1.08 var(--sg-font-display); font-stretch: 67%; text-transform: uppercase; }
   & .m3d-stage { max-height: 55dvh; border: 0; border-radius: 0; outline-offset: -3px; }
   & :is(.m3d-foot, .m3d-msg):empty { display: none; }
-  & .m3d-tools { gap: .35rem; }
-  & .m3d-tools .btn { flex: 1 1 7.5rem; min-width: 0; justify-content: center; }
-  & .btn { min-height: 2.6rem; height: auto; white-space: normal; border-radius: 0; }
+  & .m3d-tools { gap: .16rem .35rem; }
+  & .m3d-tools .btn {
+    flex: 1 1 7.5rem; min-width: 0; justify-content: center; padding-inline: .35rem;
+    border-block-end: 1px solid var(--z-line);
+  }
+  & .m3d-tools .btn[aria-pressed=true] { color: var(--sg-text-accent); border-color: currentColor; }
+  & .btn { min-height: max(44px, 2.6rem); height: auto; white-space: normal; border-radius: 0; }
+  & :is(.toggle, .m3d-opt select) { min-height: 44px; }
   & .m3d-opt { width: 100%; flex-wrap: wrap; min-width: 0; gap: .4rem; font-size: 1rem; }
   & .m3d-opt :is(input, select) { margin-inline-start: auto; max-width: 100%; min-width: 0; border-radius: 0; }
   & :is(.note, .m3d-msg, .lightbox-sub) { color: inherit; font-size: .96rem; line-height: 1.4; }
@@ -707,6 +859,38 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
     & .m3d-stage { height: 100%; min-height: 7rem; max-height: none; aspect-ratio: auto; cursor: default; }
     & .m3d-msg { align-self: center; z-index: 1; text-align: center; padding-block: 1.4rem; pointer-events: none; }
     & .m3d-foot { grid-row: 3; justify-content: center; }
+  }
+  /* Keep the item visible when the last row of controls needs scrolling. */
+  @media (max-width: 679px) and (max-height: 730px) and (orientation: portrait),
+         (max-width: 479px) and (max-height: 559px) and (orientation: landscape) {
+    & .m3d-box:not(:has(.m3d-msg.is-err)) {
+      --preview-height: min(36dvh, 68vw);
+      row-gap: .3rem;
+      & .lightbox-head { padding-block: .4rem; }
+      & .m3d-stage {
+        position: sticky; inset-block-start: 0; z-index: 2;
+        height: var(--preview-height); aspect-ratio: auto;
+      }
+      & :is(.m3d-tools, .m3d-opts, .m3d-foot) :is(button, input, select, label) {
+        scroll-margin-block-start: calc(var(--preview-height) + .5rem);
+      }
+    }
+  }
+  /* In landscape, keep the orbit target beside the controls even as the
+     user scrolls through longer paint, wearable and quality options. */
+  @media (min-width: 480px) and (orientation: landscape) and (max-height: 559px),
+         (min-width: 680px) and (max-width: 879px) and (min-height: 560px) {
+    & .m3d-box:not(:has(.m3d-msg.is-err)) {
+      grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+      row-gap: .4rem;
+      & > :not(.lightbox-head, .m3d-stage, .vh) { grid-column: 1; padding-inline: .6rem; }
+      & .lightbox-head { padding-block: .4rem; }
+      & .m3d-stage {
+        grid-area: 2 / 2 / span 12; position: sticky; inset-block-start: 0; align-self: start;
+        height: clamp(9rem, 100dvh - 2 * var(--z-menu-inset) - 6.5rem, 24rem);
+        aspect-ratio: auto; max-height: 80dvh;
+      }
+    }
   }
   @media (min-width: 880px) and (min-height: 560px) {
     & .m3d-box { grid-template-columns: minmax(19rem, 33%) minmax(0, 1fr); }
@@ -728,6 +912,9 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-design="zema"] dialog:is(.dialog, .wdx-dlg):is([data-wdx-write-dlg], [aria-labelledby="checkpoint-title"], [aria-labelledby="export-question"],
     .history-export-dialog, [aria-labelledby="vsh-copy-title"], #support[data-mode="ask"], .z-look-confirm) {
   width: 100%; max-height: 100dvh; margin: auto 0 0;
+  @media (prefers-reduced-motion: no-preference) {
+    &[open] { animation: z-sheet var(--z-settle); }
+  }
   background: var(--sg-bg);
   box-shadow: inset 0 1px var(--sg-line-1);
 
@@ -788,6 +975,24 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & :is(.cm-actions, .dialog-actions) { gap: .55rem; }
   /* Leave room for Undo and Apply by shrinking the car list first.
      The outer dialog can still scroll when the garage filters expand. */
+  &.ga-fleet {
+    width: min(74rem, 96vw);
+    & .ga-fleet-options label { color: var(--sg-text-1); font-size: var(--z-dialog-type); }
+    & .ga-fleet-options :is(input, select) { min-height: 2.75rem; }
+    & summary { padding-block: .52rem; border-block-end: 1px solid var(--z-line); }
+    & details .ga-fleet-line {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0 1rem;
+      & label { margin: 0; min-height: var(--z-action-h); display: flex; align-items: center; gap: .6rem; }
+    }
+    & input[type=checkbox] { width: 1.15rem; height: 1.15rem; flex-shrink: 0; }
+    & li label { min-height: var(--z-menu-row); padding: .55rem .85rem; border-color: var(--z-line); }
+    & :is(small, [data-result]) { font-size: .92em; }
+    & li:has(:checked) { background: var(--z-rail-bg); border-inline-start: .2rem solid var(--sg-text-accent); }
+    & li label:is(:hover, :focus-within), & details label:focus-within {
+      background: var(--z-menu-hilite); color: var(--z-ink);
+      & :is(small, [data-result]) { color: inherit; }
+    }
+  }
   &.ga-fleet > .dialog-box {
     display: flex; flex-direction: column; max-height: 94dvh;
     gap: clamp(.55rem, 1.4dvh, 1rem);
@@ -836,10 +1041,19 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   }
 }
 :root[data-design=zema] dialog#fork-feedback {
+  & .feedback-head .btn.small { flex: none; min-width: 44px; min-height: 44px; }
   & .feedback-links { grid-template-columns: 1fr; }
   & .feedback-details { padding: .9rem; border-radius: 0; background: var(--z-rail-bg); }
   & .feedback-foot { flex-wrap: wrap; }
+  & .feedback-foot a { display: inline-flex; min-height: 44px; align-items: center; }
 }
+/* Keep the version in the heading identical to the download and changelog. */
+:root[data-design=zema] #update-dlg #upd-title { text-transform: none; }
+:root[data-design=zema] #update-dlg .upd-now {
+  margin-inline: calc(-1 * var(--z-dialog-space));
+  padding-inline: var(--z-dialog-space);
+}
+:root[data-design=zema] #update-dlg .upd-all { min-height: 44px; overflow-wrap: anywhere; }
 :root[data-design=zema] dialog.cm-dialog {
   & .cm-details { border-block: 1px solid var(--z-line); padding-block: .7rem; }
   & .cm-provider { border: 0; border-radius: 0; background: var(--z-rail-bg); }
@@ -880,6 +1094,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   & :is(input[type=checkbox],input[type=radio]) { accent-color: var(--sg-text-accent); }
 }
 :root[data-design="zema"] .ffd {
+  container: z-find / inline-size;
   width: min(52rem, 100vw - 1.5rem); max-height: min(47rem, 88dvh);
   margin: 6dvh auto auto; --z-find-rule: 1px solid var(--z-line);
 }
@@ -892,6 +1107,52 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   background: var(--z-menu-hilite); color: var(--z-ink); box-shadow: none;
 }
 :root[data-design="zema"] .ffd [aria-selected="true"] :is(.icon,.fo-w,.fo-d) { color: inherit; }
+:root[data-design="zema"] .ffd {
+  & .find-field input { min-width: 0; text-overflow: ellipsis; }
+  & .find-head button { min-height: 44px; min-width: 44px; }
+  & .find-list :is(.fo-t, .fo-w, .fo-d, .find-none) { overflow-wrap: anywhere; }
+}
+@media (max-width: 38rem), (max-height: 30rem) {
+  :root[data-design=zema] .ffd {
+    margin: 0 auto; max-width: 100%; width: min(52rem, 100vw);
+    height: 100dvh; max-height: 100dvh;
+  }
+}
+/* Keep the search and results reachable together with translated, scaled
+   text. The same description stays associated with the listbox. */
+@container z-find (max-width: 24.5rem) {
+  :root[data-design=zema] #find-dialog .find-head {
+    flex-wrap: wrap; gap: .2rem .4rem; padding: .45rem .4rem .1rem;
+    & .find-field { flex: 1 0 100%; }
+    & input { padding: .38rem .5rem; min-height: max(44px, 2.15rem); font-size: 1rem; }
+    & .find-field .icon { display: none; }
+    & button {
+      display: inline-flex; flex: 1 1 auto; padding: .28rem .22rem;
+      white-space: normal; overflow-wrap: anywhere; max-width: 100%;
+    }
+    & .find-guide[aria-expanded=true] { background: var(--z-menu-hilite); color: var(--z-ink); }
+  }
+  :root[data-design=zema] #find-dialog .find-box {
+    grid-template-columns: minmax(0, 1fr);
+    &:has(.find-guide[aria-expanded=false]) .find-hint { display: none; }
+    & .find-hint {
+      max-height: 30dvh; padding: .4rem; overflow: auto; overflow-wrap: anywhere;
+      overscroll-behavior: contain; border-block-end: 1px solid var(--z-line);
+      color: var(--sg-text-1); background: var(--z-panel);
+      &:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+    }
+    & .find-list { grid-row: 3; margin-top: .2rem; padding: 0 .4rem .4rem; }
+    & .find-list :is([role=option], .find-none) { padding: .4rem; }
+    & :is(.fo-w, .fo-d) { padding-inline-start: 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-design=zema] .ffd .find-hint { animation: z-reveal 140ms ease-out; }
+  }
+}
+
+@container z-find (max-width: 14rem) {
+  :root[data-design=zema] .ffd .fo-t > .icon { display: none; }
+}
 
 /* The offline character shelf and the creation library share the Save
    menu's backdrop. Keep important descriptions next to disabled choices. */
@@ -913,6 +1174,9 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-design="zema"] :is(.character-presets,.creations) :is(.row, .lib-filter, label) > * { min-width: 0; }
 :root[data-design="zema"] :is(.character-presets,.creations) :is(.btn, select, input:not([type="checkbox"]), textarea) {
   border-radius: 0; font-size: 1rem; max-width: 100%;
+}
+@media (max-width: 600px), (any-pointer: coarse) {
+  :root[data-design="zema"] :is(.character-presets,.creations) :is(.btn, select) { min-height: 44px; }
 }
 :root[data-design="zema"] :is(.character-presets,.creations) .btn:not(.primary,.danger) {
   background: color-mix(in srgb, var(--sg-surface-1) 76%, transparent); border: 1px solid transparent;
@@ -947,19 +1211,24 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
   :root[data-design="zema"] .character-presets [role="status"] { grid-row: 7; }
 }
 :root[data-design="zema"] .creations [data-rows] {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .28rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0 1.25rem;
 }
 :root[data-design="zema"] .creations :is(.lib-row,.lib-heading) {
-  grid-template-columns: min(22%, 6.5rem) minmax(0, 1fr);
-  padding: .4rem .8rem; border-radius: 0;
-  background: color-mix(in srgb, var(--sg-bg) 50%, transparent);
+  grid-template-columns: min(24%, 7.5rem) minmax(0, 1fr);
+  padding: .42rem .8rem .42rem .35rem; border-radius: 0; min-height: 4.65rem;
+  background: linear-gradient(var(--z-menu-axis), var(--z-panel), transparent);
+  font-size: clamp(1rem, 1.24vw, 1.28rem); overflow-wrap: anywhere;
   border: 0; border-block-end: 1px solid var(--z-line);
+  & small { font-size: .9em; margin-block-start: .17em; }
 }
 :root[data-design="zema"] .creations .lib-row:is(:hover,:focus-visible) {
   background: var(--z-menu-hilite); color: var(--z-ink);
 }
 :root[data-design="zema"] .creations .lib-row:is(:hover,:focus-visible) :is(small,.icon) { color: inherit; }
-:root[data-design="zema"] .creations .lib-thumb { align-self: stretch; background: color-mix(in srgb, var(--sg-text-1) 9%, transparent); }
+:root[data-design="zema"] .creations .lib-thumb {
+  align-self: stretch; background: none;
+  & img { mask-image: linear-gradient(var(--z-menu-axis), #000 78%, transparent); }
+}
 :root[data-design="zema"] .creations :is([data-pages],[data-content] > .row:last-child) {
   gap: .4rem; justify-content: flex-end;
 }
@@ -990,7 +1259,7 @@ body:has(dialog.z-progress[open]) { overflow: hidden; }
 :root[data-z-outer] #main .sgxb-send :is(.sgxb-status, .pb-card)[tabindex="-1"] {
   scroll-margin-block: 4.5rem; outline-offset: .25rem;
 }
-:root[data-z-outer] #main .sgxb-status:has([data-xbox-action=stop-wait]) {
+:root[data-z-outer] #main div.sgxb-status[role=status] {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
   gap: .3rem .8rem;
   & .icon { align-self: start; margin-top: .18rem; }

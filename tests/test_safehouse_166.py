@@ -130,7 +130,7 @@ def script_section(sec, payload):
 
 
 STEP = 0xb1392fe7 - (1 << 32)
-FINISHED = (0x98175b29, 0xb09393b7, 0xf09324e6, 0x292a4d8a, 0xd93496ca, 0x009dfbed)
+FINISHED = (0x98175b29, 0xb09393b7, 0xf09324e6, 0xfa118c2a, 0x292a4d8a, 0xd93496ca, 0xcea793f5, 0x009dfbed)
 END = (0x9530ab91, 0x96f9a142, 0x9fd04b65)
 
 
@@ -161,11 +161,11 @@ class HouseStanding(unittest.TestCase):
         out, plan = safehouse._rebuild(b)
         self.assertEqual(safehouse.house_state(out), 'standing')
         tags, act, done, blocked = self.lists(out)
-        self.assertEqual(tags, [0x292a4d8a, 0xd93496ca, 0x009dfbed, 0xb580be59, 0x8ebfa702, 0x3aa9d384])
+        self.assertEqual(tags, [0x292a4d8a, 0xd93496ca, 0xcea793f5, 0x009dfbed, 0xb580be59, 0x8ebfa702, 0x3aa9d384])
         self.assertEqual(act, [(STEP - 5) & fl.M32, 7])
         self.assertEqual(done, [0xb1392fe7, (-9) & fl.M32, 12])         # at its place, sorted by the signed id
         self.assertEqual(blocked, [0xc30a2610, 0x071e37d1])
-        self.assertEqual(plan['tagsOut'], [0x98175b29, 0xb09393b7, 0xf09324e6])
+        self.assertEqual(plan['tagsOut'], [0x98175b29, 0xb09393b7, 0xf09324e6, 0xfa118c2a])
         sp = safehouse.sp
         self.assertEqual(fl.Save(out).text(sp.SEC_COMPLETION), fl.Save(b).text(sp.SEC_COMPLETION))
 
@@ -181,6 +181,18 @@ class HouseStanding(unittest.TestCase):
         out, plan = safehouse._rebuild(b)
         self.assertEqual(plan, {'tagsOut': [], 'tagsIn': [], 'step': True, 'dolores': False})
         self.assertEqual(self.lists(out)[0], self.lists(b)[0])
+
+    def test_a_house_from_1_69_gets_dolores_enclosure(self):
+        # 1.69 left fa118c2a in: only that tag comes out, and the page is told what this is about
+        b = world_save(tags=(0x292a4d8a, 0xfa118c2a, 0xb580be59, 0x8ebfa702, 0x3aa9d384), active=(7,), blocked=(0xc30a2610,))
+        self.assertEqual(safehouse.house_state(b), 'burnt')
+        self.assertTrue(safehouse.enclosure_missing(b))
+        out, plan = safehouse._rebuild(b)
+        self.assertEqual(plan, {'tagsOut': [0xfa118c2a], 'tagsIn': [], 'step': False, 'dolores': False})
+        self.assertEqual(self.lists(out)[0], [0x292a4d8a, 0xb580be59, 0x8ebfa702, 0x3aa9d384])
+        self.assertEqual(safehouse.house_state(out), 'standing')
+        for other in (out, world_save(), b'not a save'):
+            self.assertFalse(safehouse.enclosure_missing(other))
 
     def test_not_before_the_story_is_finished(self):
         self.assertEqual(safehouse.house_state(world_save(records=END[:2])), 'story')
@@ -298,16 +310,28 @@ class ReferenceSaves(unittest.TestCase):
     def test_restore_owns_property_and_switches_estate_on(self):
         shut = {'motel': 'shut', 'bayside': 'shut', 'yhotel': 'shut'}
         self.assertEqual(safehouse.read(self.post), {'owned': False, 'estateOn': False, 'house': 'burnt',
-                                                     'restorable': True, 'alreadyRestored': False, 'homes': shut})
+                                                     'restorable': True, 'alreadyRestored': False, 'enclosureMissing': False,
+                                                     'homes': shut, 'undo': {'offer': False, 'why': None, 'detail': None}})
         out, log = safehouse.apply(self.post, {'experimental': True})
         self.assertEqual(safehouse.read(out), {'owned': True, 'estateOn': True, 'house': 'standing',
-                                               'restorable': True, 'alreadyRestored': True, 'homes': shut})
+                                               'restorable': True, 'alreadyRestored': True, 'enclosureMissing': False,
+                                               'homes': shut, 'undo': {'offer': True, 'why': None, 'detail': None}})
         # the give reports the property, the estate switch and the house, and says what stays wrong
         steps = [x['step'] for x in log]
         self.assertIn('estate', steps)
         self.assertIn('note', steps)
         self.assertIn('house', steps)
-        self.assertTrue(any('roof' in x['label'] for x in log))
+        self.assertTrue(any('sleep' in x['label'] for x in log))
+        # the same save as 1.69 left it: owned, on, and offered once more for the enclosure alone
+        s = fl.Save(out)
+        t = s.text(safehouse.sp.SEC_TAGS)
+        old = safehouse._write(out, {safehouse.sp.SEC_TAGS: safehouse._tags_text(t, {'tagsOut': [], 'tagsIn': [0xfa118c2a]})})
+        r = safehouse.read(old)
+        self.assertEqual((r['restorable'], r['alreadyRestored'], r['enclosureMissing']), (True, False, True))
+        again, log = safehouse.apply(old, {'experimental': True})
+        self.assertEqual(again, out)
+        self.assertEqual(log[0]['tagsRemoved'], ['fa118c2a'])
+        self.assertIn('enclosure', log[0]['label'])
 
     def test_only_the_five_sections_change(self):
         out, _ = safehouse.apply(self.post, {'experimental': True})

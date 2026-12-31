@@ -90,7 +90,7 @@ const line = a => { const i = src.indexOf(a); return src.slice(i, src.indexOf('\
 const gaVehicles = () => VEH, gaTarget = () => null, gaExpOn = () => EXP;
 const esc = s => String(s), nf = {format: n => String(n)};
 const gaDraft = () => ({add: {}, remove: {}}), gaLooseId = v => v?.guid ? `guid:${v.guid}` : (v?.key || '');   // garagelimit-157: gaOffSpot
-eval(line('  const gaSpotFor =') + grab('gaAddBlock') + grab('gaOffSpot') + grab('gaBlockNote'));
+eval(line('  const gaSpotFor =') + grab('gaAddBlock') + grab('gaOffSpot') + line('  const GA_MANY_TEXT =') + grab('gaManyNote') + grab('gaBlockNote'));
 const plan = {firstFree: withParking => MAIN || (withParking ? PARK : null)};
 S.garage.f = {maxVehicles: 40};
 const out = {};
@@ -99,6 +99,7 @@ VEH = 10; MAIN = null; PARK = {id: 'b:ambient:0'}; out.parking = [gaAddBlock('f'
 EXP = true; out.parkingExp = [gaAddBlock('f', plan), gaBlockNote('f', plan)];   // GitHub #343: Add fills no parking by itself
 EXP = false; PARK = null; out.nospot = [gaAddBlock('f', plan), gaBlockNote('f', plan)];
 MAIN = {id: 'a:0'}; out.ok = [gaAddBlock('f', plan), gaBlockNote('f', plan)];
+out.many = [10, 30, 31, 39, 40].map(n => { VEH = n; return gaManyNote('f', plan); });
 console.log(JSON.stringify(out));
 """
 
@@ -123,6 +124,10 @@ class Page(unittest.TestCase):
         self.assertEqual(out['nospot'][0], 'nospot')
         self.assertIn('No free spot.', out['nospot'][1])
         self.assertEqual(out['ok'], [None, ''])
+        # past 30 vehicles the advice stands on its own; at 40 the limit card carries it (1.70.0, mehdiramez)
+        self.assertEqual([bool(x) for x in out['many']], [False, False, True, True, False])
+        self.assertIn('with more than 30 vehicles, ScooterBrothers stops delivering cars', out['many'][2])
+        self.assertIn('30 or fewer is safer', out['limit'][1])
 
     def test_every_add_section_uses_it(self):
         js = self.js
@@ -131,6 +136,9 @@ class Page(unittest.TestCase):
             body = body[:body.index('\n  }\n')]
             self.assertIn('gaBlockNote(', body, fn)
             self.assertNotIn("'<div class=\"callout ga-target\"><span>No free spot.", body, fn)
+        for fn in ('gaAddCar', 'gaMineBody'):
+            body = js[js.index('  function %s(' % fn):]
+            self.assertIn('gaManyNote(', body[:body.index('\n  }\n')], fn)
         self.assertIn('const gaCanAdd = (file, plan) => !gaAddBlock(file, plan);', js)
         self.assertIn("save_parking_only:", js)
         self.assertIn('Only with Experimental on', js)

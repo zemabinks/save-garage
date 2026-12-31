@@ -164,7 +164,8 @@ class Page(unittest.TestCase):
         sc = SRC['scene.js']
         self.assertIn('function mmBuildingsFor(key)', sc)
         self.assertIn('THREE.ShapeUtils.triangulateShape(contour, holes)', sc)
-        self.assertIn('Math.max(0, heightAt(cx, cy)) * MAP_ZK', sc)
+        self.assertIn('Math.max(0, heightAt(cx, cy)) * MAP_K', sc)
+        self.assertIn('MAP_K = TRUE ? 1 : MAP_ZK', sc)
 
     @unittest.skipUnless(shutil.which('node'), 'node is not installed')
     def test_page_parser_agrees(self):

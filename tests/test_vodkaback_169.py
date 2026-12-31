@@ -35,7 +35,9 @@ console.log(JSON.stringify(r));""" % code))
         bar = APP.index("st.localEdit && !isDirty && vodkaSave()")
         # Local exports live in the header on the fork. The saved VODKA action
         # must survive the bar's early exit and precede the generic local state.
-        self.assertIn('!s.modified || (st.localEdit && !vodkaSave())', APP[APP.index('function renderPendingBar()'):bar])
+        start = APP[APP.index('function renderPendingBar()'):bar]
+        self.assertIn('const headerOnly = st.localEdit && !vodkaSave() &&', start)
+        self.assertIn('!s.modified || headerOnly', start)
         self.assertLess(bar, APP.index(' : !isDirty && (!s.modified || st.localEdit)', bar))
         self.assertIn("platState('local').result?.target === 'vodka'", APP[bar:bar + 1200])
         self.assertIn('data-act="vodka-goto"', APP[bar:bar + 1200])

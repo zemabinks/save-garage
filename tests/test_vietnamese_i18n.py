@@ -90,3 +90,13 @@ function load() {
 """
         result = subprocess.run(['node', '-e', script], cwd=UI, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class ProductNames(unittest.TestCase):
+    def test_kept_as_they_are(self):
+        """1.70.0: Vietnamese called Garlic Manager and GarlicTransfer after the vegetable, a mushroom and a peach."""
+        for f in sorted((UI / 'i18n').glob('*.json')):
+            for key, text in json.loads(f.read_text('utf-8')).items():
+                for name in ('GarlicTransfer', 'Garlic Manager', 'GarlicSaves'):
+                    if name in key:
+                        self.assertIn(name, text, '%s: %s' % (f.stem, key[:80]))

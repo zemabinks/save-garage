@@ -18,6 +18,7 @@ the tint, not the kit list.
 This pins the reverted behaviour so a future edit cannot re-introduce the blonde override:
   * HAIR_TINT is empty and tinted() is a no-op; the look's bun entry is byte-identical to the confirmed save's, tint 0;
   * the bun carries the two colour layers that make the magenta/black two-tone, and a non-empty palette;
+  * (1.70.0: the colour is her own kit 2ad6cf0d now, test_npchair_170.py; the tint was never the cause)
   * a fresh apply writes the bun at tint 0 (byte-equal to SARC0007 when it is on the machine), keeps 18661102 in the
     records but writes NO render-cache entry for it (so it is never the drawn colour), keeps Vicki's tattoo/skin kits,
     and drops Lucia's own upper-body skin;
@@ -115,8 +116,9 @@ class HairApply(unittest.TestCase):
             ce, rk = entries(fresh), rec_kits(fresh)
             self.assertEqual(tints(ce[BUN]), (0, 0, 0), (p.name, 'bun written at its own tint 0 (magenta/black)'))
             self.assertEqual(ce[BUN], bun7, (p.name, 'bun byte-identical to the confirmed SARC0007 bun'))
-            self.assertIn(LIGHT_BLONDE, rk, (p.name, 'Light Blonde kit stays in the records, as SARC0007 holds it'))
-            self.assertNotIn(LIGHT_BLONDE, ce, (p.name, 'Light Blonde has no cache entry, so it is never drawn'))
+            self.assertNotIn(LIGHT_BLONDE, rk, (p.name, '1.70.0: her own colour in its place'))
+            self.assertIn('2ad6cf0d', rk, p.name)
+            self.assertIn('2ad6cf0d', ce, p.name)
             for k in ('4ddc4266', '0e906361'):                 # Vicki's tattoo kit and her own skin (baked tattoos)
                 self.assertIn(k, rk, (p.name, k, 'Vicki tattoo/skin kit must stay'))
             self.assertNotIn('c4a50ff5', rk, (p.name, "Lucia's own upper-body skin must be dropped for Vicki"))

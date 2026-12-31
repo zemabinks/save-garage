@@ -50,7 +50,12 @@ const watch = pg => {
 async function newPage({ theme, size, cv, lang, width = 1280, height = 900, scheme = 'dark', synthetic = false, raw = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: scheme });
   // A returning user can reach Display directly. First-run model setup has its own modal and keyboard tests.
-  await ctx.addInitScript(() => localStorage.setItem('sg-car-models-offered', '1'));
+  // These comparisons measure the original header, keyboard order and colours.
+  // The fork's first-design and paired browser checks exercise the picture menu.
+  await ctx.addInitScript(() => {
+    localStorage.setItem('save-garage-design', 'default');
+    localStorage.setItem('sg-car-models-offered', '1');
+  });
   await ctx.addInitScript(([k, v]) => { for (let i = 0; i < k.length; i++) if (v[i] != null) localStorage.setItem(k[i], v[i]); },
     [[TKEY, SKEY, CVKEY, LKEY], raw || [theme, size, cv, lang]]);
   // Layout tests use local fixtures. Exercise the offline state without contacting the live model service.
@@ -323,7 +328,10 @@ out.defaultIdentical = { start: await pixelsSame(false, 1280), edit: await pixel
     Object.defineProperty(window, 'localStorage', { get() { return { getItem: refuse, setItem: refuse, removeItem: refuse }; } });
   });
   const pg = await ctx.newPage(); watch(pg);
-  await open(pg);
+  // No stored layout is available here, so Display is inside Menu.
+  await pg.goto(APP);
+  await pg.click('#mast .z-menu');
+  await pg.waitForSelector('#ap-pill');
   out.noStorage = await pg.evaluate(() => { const c = window.SGAppearance.chooseTheme('light'); window.SGAppearance.chooseSize('200');
     return { shown: c.shown, theme: document.documentElement.getAttribute('data-theme'), size: document.documentElement.getAttribute('data-text-size') }; });
   await ctx.close();
@@ -597,6 +605,69 @@ for (const [width, size] of [[320, '100'], [390, '150'], [1280, '100']]) {
   await ctx.close();
 }
 
+// Compact editor sections: the current tab stays in reach and the arrows can still reach the others.
+{
+  const { ctx, pg } = await newPage({ synthetic: true, width: 1024, height: 768, size: '150' });
+  await pg.route('**/api/slot?*', r => r.fulfill({ json: STATE.slots[0] }));
+  await open(pg);
+  await pg.locator('[data-act="slot"][data-file="sdimg_SAVEDATASARC0001"]').press('Enter');
+  await pg.locator('[data-tab="money"]').first().press('Enter');
+  const nav = pg.locator('[data-edit-nav]'), toggle = nav.locator('[data-act="section-list"]');
+  const tabs = nav.getByRole('tab');
+  const result = out.sections = { compact: await tabs.count(), total: await nav.locator('[role="tab"]').count() };
+  if (await toggle.isVisible()) {
+    const reachable = el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    };
+    result.reachable = await toggle.evaluate(reachable);
+    await toggle.press('Enter');
+    result.open = await tabs.count();
+    await toggle.press('Space');
+    result.closed = await tabs.count();
+    await nav.locator('#tab-money').press('ArrowRight');
+    result.arrows = await toggle.getAttribute('aria-expanded');
+    result.focus = await pg.evaluate(() => document.activeElement.id);
+    await pg.keyboard.press('Enter');
+    result.selected = await nav.locator('[aria-selected="true"]').getAttribute('data-tab');
+    result.picked = await tabs.count();
+    // In a short window the last tab is below the fold. Picking it should bring it back into view.
+    await pg.setViewportSize({ width: 640, height: 480 });
+    await pg.keyboard.press('End');
+    await pg.keyboard.press('Enter');
+    result.returned = await nav.locator('#tab-fix').evaluate(reachable);
+    await toggle.focus();
+    await pg.setViewportSize({ width: 1440, height: 900 });
+    await settle(pg);
+    result.wideFocus = await pg.evaluate(() => document.activeElement.id);
+    result.wide = await tabs.count();
+    result.button = await toggle.isVisible();
+    await nav.locator('#tab-money').press('Enter');
+    // Narrow alone must not hide sections on a phone. A very short window can still fold them.
+    await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.evaluate(() => SGAppearance.chooseSize('100'));
+    await settle(pg);
+    result.phone = await tabs.count();
+    result.phoneButton = await toggle.isVisible();
+    await nav.locator('#tab-money').press('End');
+    await pg.setViewportSize({ width: 844, height: 390 });
+    await settle(pg);
+    result.rotated = await nav.locator('#tab-fix').evaluate(el => el === document.activeElement && el.offsetWidth > 0);
+    await pg.keyboard.press('Home');
+    await pg.keyboard.press('Enter');
+    await settle(pg);
+    result.short = await tabs.count();
+    // Keep an unsaved edit anchored to the viewport while scrolling in compact mode.
+    await pg.locator('input[data-edit="money"]').first().fill('90000');
+    await pg.evaluate(() => window.scrollTo(0, 200));
+    await settle(pg);
+    result.fixed = await pg.locator('#pending').evaluate(el =>
+      window.scrollY > 0 && Math.abs(el.getBoundingClientRect().bottom - innerHeight) < 1);
+    result.container = await pg.evaluate(() => getComputedStyle(document.body).containerType);
+  }
+  await ctx.close();
+}
+
 // Fold the pending edits on a short screen without losing the edit or hiding an open review.
 {
   const { ctx, pg } = await newPage({ synthetic: true, width: 320, height: 560 });
@@ -624,7 +695,42 @@ for (const [width, size] of [[320, '100'], [390, '150'], [1280, '100']]) {
     await bar.locator('[data-act="review"]').press('Enter');
     result.review = await bar.locator('.review').isVisible();
     result.canFoldReview = await toggle.count();
+    if (result.canFoldReview) {
+      // Copy and Review may be folded together. Keep the chosen destination,
+      // but never press Copy or Save on the fixture.
+      await bar.locator('[data-act="copy-open"]').press('Enter');
+      const box = bar.locator('[data-copy-to]').first();
+      await box.press('Space');
+      result.destination = await box.getAttribute('data-copy-to');
+      await toggle.press('Enter');
+      result.closedPanels = !await bar.locator('.review, .copy-panel').count();
+      await toggle.press('Space');
+      result.restoredPanels = await bar.locator('.review').isVisible() && await box.isChecked()
+        && await box.getAttribute('data-copy-to') === result.destination && await field.inputValue() === '90000';
+    }
   }
+  await ctx.close();
+}
+
+// Keyboard focus in Money can land behind both sticky headers at large text sizes.
+{
+  const { ctx, pg } = await newPage({ synthetic: true, width: 1280, height: 720, size: '200' });
+  await open(pg);
+  await pg.locator('[data-act="slot"][data-file="sdimg_SAVEDATASARC0001"]').press('Enter');
+  await pg.locator('[data-tab="money"]').first().press('Enter');
+  const amount = pg.locator('.mg3-main input[data-edit="money"]');
+  const visible = () => amount.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return document.activeElement === el && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el;
+  });
+  await pg.keyboard.press('Tab');
+  await pg.keyboard.press('Tab');
+  await settle(pg);
+  out.moneyFocus = { forward: await visible() };
+  await pg.keyboard.press('Tab');
+  await pg.keyboard.press('Shift+Tab');
+  await settle(pg);
+  out.moneyFocus.back = await visible();
   await ctx.close();
 }
 

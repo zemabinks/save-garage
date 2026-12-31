@@ -186,6 +186,13 @@ class RemoveArmour(unittest.TestCase):
         a, z = P.apply(worn, {'lucia': {'removeVest': True}})[0], P.apply(b, {'lucia': {'removeVest': True}})[0]
         self.assertEqual(fl.Save(a).secs, fl.Save(z).secs)
 
+    def test_removes_a_stronger_vest(self):                # 1.70.0 ('strongVest'): the same save as without it
+        b = _load(STORED)
+        strong, _ = P.apply(b, {'lucia': {'strongVest': 10000000}})
+        self.assertEqual(_vest(strong, 'lucia')['max'], 1e7)
+        a, z = P.apply(strong, {'lucia': {'removeVest': True}})[0], P.apply(b, {'lucia': {'removeVest': True}})[0]
+        self.assertEqual(fl.Save(a).secs, fl.Save(z).secs)
+
     def test_a_save_without_a_vest_is_left_alone(self):
         b = _load(NO_VEST)
         for who in ('lucia', 'jason'):

@@ -221,9 +221,11 @@ def entry(recs, kit):
 
 def build(recs):
     import charlooks as L
-    kits = sorted(({k for p in L.PRESETS.values() for k, _ in L.worn_candidates(p)} | set(getattr(L, 'PIECE_KITS', ()))
+    kits = sorted(({k for p in L.PRESETS.values() for k, _ in L.worn_candidates(p)} | set(getattr(L, 'PIECE_KITS', ())) | set(L.SKIN_OUT)
                    | set(getattr(L, 'NPC_WEAR_KITS', ()))                      # 1.66.0 (npcrender): NPC pieces a player
-                   | set(getattr(L, 'EYE_COLOUR_KITS', ())))                   # 1.66.0 (eyecolour): eye-colour kits
+                   | set(getattr(L, 'EYE_COLOUR_KITS', ()))                    # 1.66.0 (eyecolour): eye-colour kits
+                   | set(L.OWN_COLOUR.values()) | L.NHC.HEAD)                 # 1.70.0 (npchair): hair colours
+                  - L.NHC.SHOP                                                # (the game knows the shops' ones)
                   - set(L.CW_CACHE) - set(L.SAVE_CACHE) - set(getattr(L, 'COMMUNITY_CACHE', {})))
     ents, skipped = {}, {}
     for k in kits:

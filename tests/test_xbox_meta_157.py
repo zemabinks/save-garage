@@ -319,7 +319,7 @@ class Page(unittest.TestCase):
     def test_the_cards(self):
         out = PC.node("""const ctx = {kind: 'xbox', errText: () => ''};
           console.log(JSON.stringify({gone: problemOf({code: 'xbox_game_not_played', detail: 'reason not_in_history', account: 'Igor<1>'}, ctx),
-            empty: problemOf({code: 'xbox_cloud_not_found'}, ctx), missing: problemOf({code: 'xbox_game_missing'}, ctx),
+            empty: problemOf({code: 'xbox_cloud_not_found'}, ctx), missing: problemOf({code: 'xbox_game_missing'}, ctx), off: problemOf({code: 'xbox_not_connected'}, ctx),
             card: problemCard({code: 'xbox_game_not_played', detail: 'reason not_in_history', account: 'Igor<1>'}, {ctx})}));""")
         gone, empty, card = out['gone'], out['empty'], out['card']
         self.assertEqual(gone['title'], 'GTA VI isn’t on this Xbox account')
@@ -333,12 +333,14 @@ class Page(unittest.TestCase):
         self.assertLessEqual(len(gone['steps']), 5)
         self.assertEqual(empty['fix'], {'xbox': 'signin', 'label': 'Go to Sign in'})
         self.assertEqual(out['missing']['title'], 'Check your Xbox account first')
+        self.assertEqual((out['off']['title'], out['off']['fix']), (out['missing']['title'], {'xbox': 'signin', 'label': 'Go to Sign in'}))   # robloxbossees
+        self.assertIn('Your edits are still on this computer.', out['off']['why'])
         self.assertIn('<span>Xbox account checked:</span> <span data-private="accounts"><code dir="ltr" data-no-i18n>Igor&lt;1&gt;</code></span><span data-private-mask="accounts" data-no-i18n>•••</span>', card)
         self.assertIn('data-xbox-action="app"', card)
 
     def test_every_language(self):
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for f in files:
             d = json.loads(f.read_text('utf-8'))
             for k in self.TEXTS:

@@ -213,7 +213,8 @@ class Endpoints(unittest.TestCase):
                    'data-form="ip"': "dataset.form !== 'ip'", 'data-ah-form': "matches?.('[data-ah-form]')",
                    'data-addc-form': "matches?.('[data-addc-form]')", 'data-ic-form': 'dataset.icForm !== undefined',
                    'data-eq-form': 'dataset.eqForm !== undefined', 'data-wdx-lk-rename': 'dataset?.wdxLkRename',
-                   'data-wdx-lk-form': 'dataset?.wdxLkForm !== undefined'}
+                   'data-wdx-lk-form': 'dataset?.wdxLkForm !== undefined',
+                   'data-myo-form': "closest?.('[data-myo-form]')"}
         forms, listeners, dialogs = [], '', []
         # The model pickers and checkpoint tools install their handlers directly.
         direct = {'car-editor-models.js': 2, 'history.js': 3}
@@ -239,10 +240,10 @@ class Endpoints(unittest.TestCase):
                         forms.append(tag.group())
             for gone in ('.submit(', 'requestSubmit', 'formAction', 'formaction'):
                 self.assertNotIn(gone, src, f.name)
-            listeners += ''.join(re.findall(r"addEventListener\('submit', e => \{.*?\n  \}\);|function onSubmit\(e\) \{.*?\n  \}", src, re.S))
+            listeners += ''.join(re.findall(r"addEventListener\('submit', (?:async )?e => \{.*?\n  \}\);|function onSubmit\(e\) \{.*?\n  \}", src, re.S))
         self.assertFalse(direct)
         self.assertEqual(len(dialogs), 3)
-        self.assertEqual(len(forms), 9)
+        self.assertEqual(len(forms), 10)
         marks = set()
         for tag in forms:
             self.assertIsNone(re.search(r'\s(action|method)=', tag), tag)

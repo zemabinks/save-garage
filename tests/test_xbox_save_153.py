@@ -163,6 +163,47 @@ class SavedEditsReachTheDownload(Base):
         finally:
             srv.shutdown(); srv.server_close()
 
+    def test_a_copied_slot_opens_and_only_the_selected_copy_changes(self):
+        # A previous tool copied slot 15, header and all, into the container for slot 7.
+        source, copy_name = 'SARC0015,savedGame', 'SARC0007,savedGame'
+        raw = X.encode(TX.story_jsav(30), template(X.XBOX, slot='SARC0015'), KEYS)
+        self.c.storage.add(copy_name, {X.BLOB_DATA: raw, X.BLOB_HEADER: X.save_game_header(raw)})
+        untouched = copy.deepcopy(self.c.storage.entries[source])
+        self.c.download()
+        self.c.open_editor()
+        by_name = {s['xboxContainer']: s for s in app.STATE['slots']}
+        self.assertEqual(len(by_name), 3)
+        slot = by_name[copy_name]
+        self.assertEqual(slot['inner'], 'SARC0007')
+        self.assertEqual(by_name[source]['inner'], 'SARC0015')
+        self.assertEqual(self.c.public()['pending'], 0)
+        app.job_patch(slot['file'], self.cash_edit(slot, 55))
+        self.undo(slot['file'])
+        self.assertEqual(self.c.public()['pending'], 0)
+        slot = next(s for s in app.STATE['slots'] if s['xboxContainer'] == copy_name)
+        app.job_patch(slot['file'], self.cash_edit(slot, 75))
+        for value in (75, 30):
+            if value == 30:
+                self.undo(slot['file'])
+            self.c.upload()
+            self.assertEqual(self.c.public()['pending'], 0)
+            self.assertEqual(self.c.storage.entries[source], untouched)
+            blob = next(a for a in self.c.storage.entries[copy_name]['atoms'] if a['name'] == X.BLOB_DATA)
+            edited, header = X.decode(self.c.storage.download(blob['atom']), KEYS)
+            self.assertEqual(header.slot, 'SARC0007')
+            self.assertEqual(app.money.scan(edited)['items'][0]['value'], value)
+        self.assertEqual(self.c.storage.writes, [copy_name, copy_name])
+
+    def test_dont_guess_between_unidentified_or_conflicting_slots(self):
+        for name in ('unmapped,savedGame', 'SARC00150,savedGame', 'SARC0007-other,savedGame'):
+            raw = X.encode(TX.story_jsav(30), template(X.XBOX, slot='SARC0015'), KEYS)
+            self.c.storage.add(name, {X.BLOB_DATA: raw, X.BLOB_HEADER: X.save_game_header(raw)})
+            self.c.download()
+            with self.assertRaisesRegex(ToolError, 'xbox_slot_mismatch'):
+                self.c.open_editor()
+            del self.c.storage.entries[name]
+        self.assertEqual(self.c.storage.writes, [])
+
     def test_a_prepared_file_put_in_by_hand_stays(self):
         self.c.download()
         self.c.open_editor()
@@ -172,6 +213,31 @@ class SavedEditsReachTheDownload(Base):
         self.c.sync()
         self.assertEqual((self.c.batch / save['dataPath']).read_bytes(), prepared)
         self.assertEqual(self.c.public()['pending'], 1)
+
+    def test_the_page_s_poll_reads_only_what_changed(self):
+        # 1.70.0 (steve_cannon, Discord, 28 Dec 2026): "Save Garage isn't answering" after saving an edit. The poll read
+        # every save and its original again after each edit, with the app's lock held.
+        slot, save = self.open()
+        reads, real = [], Path.read_bytes
+        # safe_file resolves the download path, including any short Windows temp alias.
+        batch = self.c.batch.resolve()
+
+        def spy(path):
+            if path.resolve().is_relative_to(batch):
+                reads.append(path.name)
+            return real(path)
+        with patch.object(Path, 'read_bytes', spy):
+            self.assertEqual(self.c.public()['pending'], 0)
+        self.assertEqual(reads, [])                                      # the download read them all a moment ago
+        app.job_patch(slot['file'], self.cash_edit(slot, 777))
+        with patch.object(Path, 'read_bytes', spy):
+            self.assertEqual(self.c.public()['pending'], 1)
+        self.assertEqual(reads, [])                                      # the app wrote that file itself
+        other = self.c.batch / self.c.saves[1]['dataPath']
+        other.write_bytes(X.encode(outfit_jsav(50), template(X.XBOX, slot=self.c.saves[1]['slot']), KEYS))
+        with patch.object(Path, 'read_bytes', spy):
+            self.assertEqual(self.c.public()['pending'], 2)              # a file changed by hand is still noticed
+        self.assertEqual(reads, [other.name])
 
     def test_a_failed_write_into_the_download_keeps_the_save(self):
         slot, save = self.open()
@@ -268,6 +334,7 @@ class AfterASend(Base):
             self.c.upload()
         self.assertEqual(self.c.transfer['status'], 'verified')
         self.assertEqual(self.c.batch, first)
+        self.assertTrue(self.c.transfer['refreshFailed'])
         self.assertFalse(self.c.public()['sent'])
 
 
@@ -286,7 +353,7 @@ class Page(unittest.TestCase):
 
     def test_every_language(self):
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for s in self.NEW:
             self.assertIn(s, self.JS + self.XB)
             self.assertNotIn('—', s)
@@ -309,10 +376,11 @@ class Page(unittest.TestCase):
         # 1.52.0 put these in S.localError for a [data-job] box, which the Edit step doesn't have: Save edits did nothing
         pending = cut(self.JS, '  function renderPending() {', '\n  // the bar leaves when')
         self.assertIn('const localLine = localErrLine(', pending)
-        self.assertIn('const extra = localLine + jobLine', pending)
+        self.assertIn('const extra = localLine + jobLine + big;', pending)
         self.assertIn('const foldable = isDirty && n > 0 && !busy && !extra;', pending)
         self.assertIn('if (S.pendingFold && (!foldable', pending)
-        self.assertIn('const full = S.pendingFold ? title : html + extra;', pending)
+        self.assertIn('const full = S.pendingFold ? title : html + extra + panels;', pending)
+        self.assertIn('const panels = S.pendingFold', pending)
         self.assertIn('patchError(err, s, false)', cut(self.JS, '  function localErrLine(', '\n  }\n'))   # the problem card (1.53.0, sv3)
         gate = cut(self.JS, '  async function oeGate(file) {', '\n  // the problems of the check')
         self.assertIn('renderPending();', gate)

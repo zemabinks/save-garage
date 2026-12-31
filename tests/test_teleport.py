@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))  # synth.py, when run on its own
 
 import unittest
@@ -114,6 +115,29 @@ class Apply(unittest.TestCase):
         out, log = teleport.apply(b, {'spot': s[0]})
         self.assertEqual(len(log), 1)
         self.assertEqual(positions(out)[1], (s[5], s[6], s[7]))
+
+    def test_an_old_save_gets_a_fresh_stamp(self):
+        """The game drops the saved position when RealWorldTimeStamp is over 21 days old, so an old one is renewed."""
+        now, spot = int(time.time()), {'custom': {'x': -1107, 'y': 223, 'z': 3}}
+
+        def stamped(v):
+            ents, secs, _, _, _ = money._load(make())
+            return synth.container([(e[0], bytes(x).replace(b'"$0x5e5ae6ce":1795510198', b'"$0xebeb1c7f":%d' % v))
+                                    for e, x in zip(ents, secs)])
+
+        def stamp(b):
+            return int(re.search(rb'"\$0xebeb1c7f":(-?\d+)', fl.Save(b).text(teleport.SPAWN))[1])
+
+        out, log = teleport.apply(stamped(now - 23 * 86400), spot)
+        self.assertEqual(len(log), 1)
+        self.assertTrue(now - 86400 <= stamp(out) <= now - 86400 + 60)               # never ahead of the game's clock
+        self.assertEqual(teleport.apply(out, spot), (out, []))                       # a second run: nothing
+        for v in (now - 86400, now + 3 * 86400, 0):                                  # recent, ahead of us, none: kept
+            self.assertEqual(stamp(teleport.apply(stamped(v), spot)[0]), v)
+        there = teleport.apply(stamped(now), spot)[0]                                # there already, but old by now
+        old = synth.container([(e[0], bytes(x).replace(b'%d' % now, b'%d' % (now - 30 * 86400)))
+                               for e, x in zip(*money._load(there)[:2])])
+        self.assertGreater(stamp(teleport.apply(old, spot)[0]), now - 2 * 86400)
 
     def test_custom_is_lifted_one_metre(self):
         out, log = teleport.apply(make(), {'custom': {'x': -1000, 'y': 250.5, 'z': 4.25}})
@@ -409,7 +433,7 @@ class MapFiles(unittest.TestCase):
         # 1.57.0: map3d.json, the 3D map's levels and interiors (tools/gen_map3d.py, test_map3d_157.py), and
         # minimap.bin.gz, the game's own pause-map shapes the Map and Night looks draw (tools/gen_minimap.py,
         # test_map5_157.py; about 1.9 MB, so the folder's budget grew from 5 to 6.5 MB)
-        self.assertEqual(files, ['gamemap.bin.gz', 'ground.bin.gz', 'land.webp', 'leonida.json', 'map3d.json', 'minimap.bin.gz', 'places-vehicles.json', 'places.json', 'world.bin.gz'])
+        self.assertEqual(files, ['gamemap.bin.gz', 'ground.bin.gz', 'land.webp', 'leonida.json', 'map3d.json', 'minimap.bin.gz', 'places-vehicles.json', 'places.json', 'races.json', 'world.bin.gz'])
         self.assertLess(sum((d / f).stat().st_size for f in files), 6.5 * 1024 * 1024)
         meta = json.loads((d / 'leonida.json').read_text('utf-8'))
         for f, n in meta['files'].items():

@@ -10,11 +10,29 @@ import nodescript
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / 'ui' / 'app.js').read_text('utf-8')
-WANT = {'advanced editor': 'Outfit editor', 'where do i put the outfit code': 'Outfit editor', 'insert code': 'Outfit editor',
+WANT = {
+    'is it safe': 'Is Save Garage safe?', 'will i get banned': 'Is Save Garage safe?', 'does it steal my data': 'Is Save Garage safe?', 'virus': 'Is Save Garage safe?',   # the owner, 28 Dec 2026
+    'stunt maps': 'Map builder', 'custom race with ai drivers': 'Map builder', 'make my own race track': 'Map builder',   # the owner, 28 Dec 2026
+    'skin tone hash is not applying': 'A skin tone code doesn’t show, or face and body have different skin',   # lennover, Discord, 28 Dec 2026
+    'body skin and face skin is different': 'A skin tone code doesn’t show, or face and body have different skin',   # xoti2
+    'reset race challenge gold medals': 'Race challenge gold medals say Done, but I haven’t won them all',   # eylev, rkebk23, Discord, 28 Dec 2026
+    'race gold bugged': 'My race challenges aren’t gold in the game',   # eylev, Discord, 28 Dec 2026
+    'cant set gold again': 'My race challenges aren’t gold in the game','advanced editor': 'Outfit editor', 'where do i put the outfit code': 'Outfit editor', 'insert code': 'Outfit editor',
         'how do i move a car to another garage': 'Your garages', 'how to import npc': 'Add a character (Kerosene)',
         'add a character': 'Add a character (Kerosene)', 'eye color': 'Eye colour', 'safe maximum': 'Bank account',
         'insufficient funds': 'Bank account', 'hair codes': 'Custom hash', 'bigger wheels': 'Car Editor Studio',
-        'chains': 'Clothing & style', 'eyelashes': 'Barber', 'unlock whole map': 'Map', 'car code': 'Import a shared car'}
+        'chains': 'Clothing & style', 'eyelashes': 'Barber', 'unlock whole map': 'Map', 'car code': 'Import a shared car',
+        # 1.70.0 (Discord, 26 Dec 2026, dimmeys three times in one hour)
+        'npc hairstyles': 'NPC hairstyles', 'where do i find npc hair': 'NPC hairstyles', 'how do i put npc hairstyles on': 'NPC hairstyles',
+        'npc tattoos': 'NPC tattoos', 'where do i add npc tattoos': 'NPC tattoos', 'tattoos': 'Tattoos',
+        'wider rear axle': 'Car Editor Studio', 'how to make the rear axle wider': 'Car Editor Studio', 'wheel spacing': 'Car Editor Studio',
+        # 1.70.0 (Discord, 28 Dec 2026): these found nothing, or only something else
+        'max health': 'Lucia', 'maxed stats': 'Jason', 'turret truck': 'Edition & Special', 'liveries': 'Car Editor Studio',
+        'fitment': 'Car Editor Studio', 'drift': 'Car Editor Studio', 'where to input outfit code': 'Outfit editor',
+        'slider not working': 'Body sliders', 'thigh high boots': 'Clothing & style',
+        # the wardrobe of Bird in the Hand (about ten players): the tool was there, but none of these words found it
+        'wardrobe won’t load': 'Stuck story missions', "wardrobe won't load": 'Stuck story missions', 'chapter 5 wardrobe': 'Stuck story missions',
+        'get changed at the wardrobe': 'Stuck story missions', 'wardrobe empty': 'Stuck story missions'}
 
 
 def between(a, b):
@@ -38,6 +56,24 @@ class PlayersWords(unittest.TestCase):
     def test_words_that_mean_nothing_still_find_nothing(self):
         got = search(['zzqx', 'how do i zzqx', 'where is the'])
         self.assertEqual((got['zzqx'], got['how do i zzqx']), ([], []))
+
+    def test_fix_a_problem_lists_the_stuck_wardrobe(self):
+        fixes = between('  const FIXES = [', '  const fold = ')
+        row = next(l for l in fixes.splitlines() if 'The wardrobe in a story mission is empty' in l)
+        self.assertIn("{tab: 'completion', open: 'compStoryBlock', find: 'Stuck story missions'}", row)
+        self.assertIn("cp3Fold('compStoryBlock'", JS)
+        # saige.systems on Discord: "I can't even save" (inside the mission), so the tool says which save to fix
+        self.assertIn('open the last save you made before the mission here and fix that one.', between('  function storyBlockFix(s) {', '  const sbNotListed = '))
+
+    def test_the_barber_says_where_npc_hairstyles_are(self):
+        i = JS.index('Want a hairstyle an NPC wears?')
+        self.assertIn('data-act="nh-open"', JS[i:i + 220])
+        self.assertIn("{tab: 'wardrobe', wd: 'barber', nh: true, find: 'NPC hairstyles'}", JS)
+
+    def test_the_tattoos_list_says_where_npc_tattoos_go(self):
+        i = JS.index('Want a tattoo an NPC wears?')
+        self.assertIn('data-act="ns-open"', JS[i:i + 220])
+        self.assertIn('ttLookNote(s.file, who) + allBar + npcTt', JS)
 
     def test_the_new_entries_open_what_is_on_the_page(self):
         self.assertIn('data-keep="nsAddcFold"', JS)

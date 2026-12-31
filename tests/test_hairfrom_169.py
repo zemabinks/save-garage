@@ -99,7 +99,9 @@ STEPS = r"""
   const card = (h, id) => ids(h).find(c => c.id === id)?.body || '';
   const B = 'g_m_y_pttyoungins_00_hair13';
   ctx.S.wd.nsLimit = 5000;
-  out.before = card(page(), B).includes('data-one="hair"');
+  out.before = [card(page(), B).includes('data-one="hair"'), card(page(), B).includes('data-one="face"')];
+  await use(B, true); out.hairFirst = now(); out.hairReview = A.clReview(ctx.D.charLooks, 'f').map(x => x.label); await A.onNpcSwap('ns-unpick', {dataset: {who: 'jason', id: B}}); out.hairGone = now();   // 1.70.0
+  ctx.D = {}; ctx.S.wd.clParts = {}; ctx.S.wd.clHad = {};
   await use('pooch');
   out.offered = card(page(), B).includes('data-one="hair"');
   out.hint = page().includes('press Only the face or Only the hair');
@@ -160,7 +162,11 @@ class Page(unittest.TestCase):
     def test_only_the_hair(self):
         r = self.r
         both = {'preset': 'pooch', 'parts': ['face', 'body'], 'hairFrom': BRAIDS}
-        self.assertFalse(r['before'])                              # nothing to combine with yet
+        # 1.70.0: the hair is on offer before any look is picked (the Barber and Find a feature send players here for it)
+        self.assertEqual(r['before'], [True, False])
+        self.assertEqual(r['hairFirst'], {'preset': BRAIDS, 'parts': ['hair']})
+        self.assertEqual(r['hairReview'], ['Jason gets the hair of PTT Youngin$ (M), Asap Rocky Braids'])   # not "will look like"
+        self.assertIsNone(r['hairGone'])
         self.assertTrue(r['offered'] and r['hint'])
         self.assertEqual(r['button'], both)
         self.assertTrue(r['toast'].startswith('The looks are combined'))

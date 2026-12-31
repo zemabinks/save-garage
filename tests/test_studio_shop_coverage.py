@@ -24,6 +24,10 @@ BUILD = ("const gaBuild = () => null;\n" +
 HEX = next(line for line in APP.splitlines() if line.startswith('  const mmHex =')) + '\n'
 
 
+FINISH_LAYERS = next(line for line in APP.splitlines() if line.startswith('  const GE_FINISH_LAY =')) + '\n'
+GAME = next(line for line in APP.splitlines() if line.startswith('  const stGame =')) + '\n'
+
+
 class ShopCoverage(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
@@ -196,6 +200,7 @@ assert.deepEqual(action(first, build(null, first.lsig)), ['load']);
     def test_render_shop_rows_and_gates(self):
         vehicles = section('  function stVehicleIds()', '  function stAllCars(X)')
         strip = section('  function stStrip(html, refresh)', '  function stEmergencyCount(')
+        strip += section('  function stToast()', '  function stSay(')
         code = vehicles + strip + section('  const GE_GROUPS =', '  // 1.57.0 PAINT FINISH') + section(
             '  const ST_GROUPS_HQ =', '  function stInfoHq(') + section(
             '  function stShopExtras(', '  // EXPCODES\' FORK: IMPORT 3D MODELS. A folder')
@@ -472,6 +477,7 @@ for(writable of [true,false])for(enabled of [true,false]){
         code += 'const catalog = ' + json.dumps(garage._finish_catalogue()) + ';'
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'), ST={on:true,hqWay:true,hist:[],fut:[]};
+const main={querySelector:()=>null};
 const S={slot:'test',garage:{test:{paintFinishes:catalog}},ga:{ge:{look:{}}}}, GE={};
 const g={add:{},mods:{},mm:{},finish:{},bulletproof:{}},s={file:'test'};
 const slotOf=()=>s,gaDraft=()=>g,gaTidy=()=>{},gaRender=()=>{},esc=String,ic=()=>'',T=String;
@@ -923,7 +929,7 @@ assert.deepEqual([enabled,excluded],[35,5]);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_paint_highlight_follows_only_automatic_pairs(self):
-        code = section('  const ST_UNNAMED_HIGHLIGHTS =', '  // Use swatches only')
+        code = FINISH_LAYERS + section('  const ST_UNNAMED_HIGHLIGHTS =', '  // Use swatches only')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict');
 let store={}, saved={};
@@ -1008,7 +1014,7 @@ assert.deepEqual(resolve(null,'primary','third'),['third','third']);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_tint_override_can_reselect_saved_shade_after_kit(self):
-        code = section('  function stLightPick(', '  // Use swatches only') + section(
+        code = FINISH_LAYERS + section('  function stLightPick(', '  // Use swatches only') + section(
             '  function mmFlat(set)', '  // EXPCODES\' FORK: an added car\'s Mod-shop')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict');
@@ -1551,7 +1557,7 @@ assert.match(gaPlateSources({...v,plateWord:'11111111'}),/removes that word/);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_factory_windscreen_replaced_by_tint_or_kit(self):
-        code = BUILD + section('  const stLightSaved =', '  // what is on now:') + section(
+        code = FINISH_LAYERS + BUILD + section('  const stLightSaved =', '  // what is on now:') + section(
             '  function stLightPick(', '  // Use swatches only')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict');
@@ -1775,10 +1781,10 @@ assert.equal(stHighlight(pt,'S',199),pt.spec[199]);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_pane_aliases_require_the_model_slot_and_keep_both_ids(self):
-        code = section('  const ST_FACTORY_ZONE =', '  const stLightKind =')
+        code = GAME + section('  const ST_FACTORY_ZONE =', '  const stLightKind =')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'),T=String,ST_ZT={B:'Front window tint'};
-const MMHQ={game:{v:10,zone:{[0xb619146c]:['fs','B']}}};
+const MMHQ={game:{v:10,tint:{},zone:{[0xb619146c]:['fs','B']}}};
 const stLightOpts=()=>[[0xb619146c,'shared',null,'B']];
 const words=new Map([[0x3d6b5b2b,0x75139cd6]]),M={d:{optCat:words}};
 assert.deepEqual(stPaneChoices(M,'zfs').map(o=>o[0]),[0xb619146c,0x3d6b5b2b]);
@@ -1791,11 +1797,11 @@ assert.deepEqual(stWindowZone(0x3d6b5b2b),['rw','C']);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_pane_transfer_drops_only_the_target_pane(self):
-        code = section('  const ST_FACTORY_ZONE =', '  const stLightKind =')
+        code = FINISH_LAYERS + GAME + section('  const ST_FACTORY_ZONE =', '  const stLightKind =')
         code += section('  function stLightPick(', '  // Use swatches only')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'),T=String,ST_ZT={B:'Front window tint'};
-const MMHQ={data:{},game:{v:10,zone:{[0xb619146c]:['fs','B'],[0x085f7239]:['ws','A']}}};
+const MMHQ={data:{},game:{v:10,tint:{},zone:{[0xb619146c]:['fs','B'],[0x085f7239]:['ws','A']}}};
 const stLightOpts=()=>[[0xb619146c,'shared',null,'B']],mmHqCar=()=>null;
 const stLightKind=w=>stWindowZone(w)?'z'+stWindowZone(w)[0]:null;
 const stLamp=()=>null,stLightSaved=()=>[],pmDropEmpty=()=>{},gaTidy=()=>{};
@@ -1837,7 +1843,7 @@ for(const kind of ['add','model']){
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_unnamed_paint_pair_keeps_manual_highlight(self):
-        code = section('  const ST_UNNAMED_HIGHLIGHTS =', '  // Use swatches only')
+        code = FINISH_LAYERS + section('  const ST_UNNAMED_HIGHLIGHTS =', '  // Use swatches only')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'), store={};
 const stLamp=()=>null,pmStore=()=>store,stLightSaved=()=>[],pmDropEmpty=()=>{},gaTidy=()=>{};
@@ -1852,10 +1858,10 @@ assert(!store['mg:lt:pPc']);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_paint_search_matches_catalogue_ids_and_swatch_values_only(self):
-        code = HEX + section('  function stLightList(', '  // what the 3D view draws of them')
+        code = HEX + section('  const ST_FLAKES =', '  let stPtMemo') + section('  function stLightList(', '  // what the 3D view draws of them')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'), ST={light:'pPc'}, T=x=>x==='Copper'?'Kupfer':x, ic=()=>'', nf=new Intl.NumberFormat('en');
-const ST_LIGHT=[['Lamps','',[['lf','Front']]]],ST_PAINT_GRP=['Paint','',[['pPc','Primary']]],ST_DOOR_GRP=['Door','',[]];
+const ST_RIM_GRP=['Rims','',[]], ST_LIGHT=[['Lamps','',[['lf','Front']]]],ST_PAINT_GRP=['Paint','',[['pPc','Primary']]],ST_DOOR_GRP=['Door','',[]];
 const stLamp=()=>null,stLightNow=()=>null,stLightSaved=()=>[],stLightNone=()=>'',pmWrites=()=>true;
 const esc=x=>String(x).replaceAll('<','&lt;').replaceAll('"','&quot;');
 const palette=[[1,'Copper','ab6420'],[2,'Black','123456'],[3,'Black','ab6420'],[4,'Red','000004'],
@@ -2240,58 +2246,75 @@ assert.equal(s.lastIndexOf('texture2D(mmDecTex'),sample);
         src = (Path(__file__).parents[1] / 'ui/viewer3d.js').read_text(encoding='utf-8')
         start = src.index('  setWindowTint(')
         method = src[start:src.index('\n  }', start)+4]
-        for name in ('mmRelook', 'mmApplyLook'):
+        for name in ('mmRelook', 'mmApplyLook', 'mmTints'):
             start = src.index('  ' + name + '(')
             method += ',' + src[start:src.index('\n  }', start)+4]
         classify = src[src.index('const mmTintKind ='):src.index('const shaderOf =')]
+        classify += next(x for x in src.splitlines() if x.startswith('const matName =')) + '\n'
         subprocess.run(['node'], input=classify + 'const show={' + method + '};' + """
 const assert=require('node:assert/strict');
-const THREE={Color:class{constructor(v){this.v=v}}};
-const mesh=(mount,name,locked=false)=>({name:'mesh@'+mount,isMesh:true,
- material:{name,opacity:.35,color:{v:1,copy(x){this.v=x.v;return this},lerp(x,t){this.v+=t*(x.v-this.v)}},
- userData:{sgGlass:{opacity:.35,colour:{v:1}},mmTinted:locked}}});
+class Color {
+ constructor(v){this.v=v}
+ clone(){return new Color(this.v)}
+ copy(x){this.v=x.v;return this}
+ set(v){this.v=v;return this}
+ setRGB(...rgb){this.v=rgb;return this}
+ multiplyScalar(v){this.scale=v;return this}
+}
+const THREE={Color,Box3:class{setFromObject(o){this.min={y:o.low??0};this.max={y:o.high??2};return this}}};
+const mesh=(mount,name)=>({name:'mesh@'+mount,isMesh:true,
+ material:{name,opacity:.35,color:new Color(1),blendColor:new Color(0),
+ userData:{sgGlass:{k:{value:0},to:{value:new Color(0x050608)}}}}});
 const panes=['window_lf','window_rr','window_quarter_lr','windscreen','windscreen_r'].map(x=>mesh(x,'other'));
 const kept=[mesh('headlight_l_glass','lamp_lens'),mesh('indicator_rf_glass','lamp_lens'),
- mesh('reversinglight_l_glass','lamp_lens'),mesh('doorcard_dside_f','other'),mesh('window_rf','glass',true)];
+ mesh('reversinglight_l_glass','lamp_lens'),mesh('doorcard_dside_f','other')];
 const root={traverse(fn){[...panes,...kept].forEach(fn)}};
-show.vehicle={root,hq:true};
-show.setWindowTint(4,false);
-for(const o of panes)assert(Math.abs(o.material.opacity-.908)<1e-10);
-for(const o of kept){assert.equal(o.material.opacity,.35);assert.equal(o.material.color.v,1)}
-show.setWindowTint(0,false);
-for(const o of panes){assert.equal(o.material.opacity,.35);assert.equal(o.material.color.v,1)}
-// Simulate the material pass that resets the window colour and releases a film.
-let film=false, draws=0;
+const glass=o=>o.material.userData.sgGlass;
+const alpha=o=>o.material.opacity*(1-glass(o).k.value)+.97*glass(o).k.value;
+const clean=o=>{assert.equal(o.material.opacity,.35);assert.equal(o.material.color.v,1);assert.equal(glass(o).k.value,0)};
+let draws=0;
 show.mmSurf=show.mmPrints=()=>{};
 show.render=()=>draws++;
-show.mmTints=()=>{
- for(const o of panes)o.material.color.v=9;
- const m=panes[0].material;
- m.userData.mmTinted=film;
- m.opacity=film ? .57 : .35;
-};
-show.mmRelook({});
-assert.equal(panes[0].material.color.v,1);
+show.vehicle={root,hq:true};
 show.setWindowTint(4,false);
-const dark=panes[0].material.color.v;
+for(const o of panes)assert(Math.abs(alpha(o)-.908)<1e-10);
+kept.forEach(clean);
+show.setWindowTint(0,false);
+panes.forEach(clean);
 show.mmRelook({});
-for(const o of panes)assert.equal(o.material.color.v,dark);
-film=true;
+show.setWindowTint(4,false);
 show.mmRelook({});
-assert.equal(panes[0].material.opacity,.57);
-assert.equal(panes[0].material.color.v,9);
-assert.equal(panes[1].material.color.v,dark);
-film=false;
+for(const o of panes)assert(Math.abs(alpha(o)-.908)<1e-10);
+// A saved film takes priority over the shader and must not mix in the
+// showroom tint. Removing it must restore the previous preview level.
+show.mmRelook({tints:{fs:'000000'}});
+const m=panes[0].material;
+assert.equal(m.opacity,1);
+assert.deepEqual(m.blendColor.v,[0,0,0]);
+assert.equal(glass(panes[0]).k.value,0);
+assert.equal(m.userData.mmTinted,true);
+assert(Math.abs(alpha(panes[1])-.908)<1e-10);
 show.mmRelook({});
-assert.equal(panes[0].material.color.v,dark);
-assert(Math.abs(panes[0].material.opacity-.908)<1e-10);
+assert.equal(m.opacity,.35);
+assert.equal(m.userData.mmTinted,false);
+assert(Math.abs(alpha(panes[0])-.908)<1e-10);
 assert.equal(draws,4);
-const normal=mesh('legacy','glass');normal.name='legacy';
-show.mmLookRoot=root;
-show.vehicle={root:{traverse(fn){fn(normal)}}};
+show.setWindowTint('bb0011',false);
+show.mmRelook({tints:{fs:'445566'}});
+assert.equal(glass(panes[0]).k.value,0);
+assert(Number.isFinite(m.opacity) && m.blendColor.v.every(Number.isFinite));
+show.mmRelook({});
+assert.equal(glass(panes[0]).k.value,.45);
+assert.equal(glass(panes[0]).to.value.v,'#bb0011');
+show.setWindowTint(0,false);
+[...panes,...kept].forEach(clean);
+const normal=mesh('legacy','glass'),lamp=mesh('legacy','lamp');
+lamp.high=.8;
+show.vehicle={root:{traverse(fn){fn(normal);fn(lamp)}}};
 assert.equal(show.vehicle.windowTint,undefined);
 show.setWindowTint(4,false);
-assert(Math.abs(normal.material.opacity-.908)<1e-10);
+assert(Math.abs(alpha(normal)-.908)<1e-10);
+clean(lamp);
 """, text=True, check=True)
 
 
@@ -2867,10 +2890,12 @@ assert(!html.includes('data-w="10"'));
         code += section('  function mmFlat(', "  // EXPCODES' FORK: an added car")
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'), draft={mods:{}}, s={file:'f'},ST={mgFrom:'donor'};
+const S={garage:{f:{mods:{}}}}; // No wear presets in this headrest-only catalogue.
 const car={model:'1044926f',kind:'car',v:{key:'k',mods:{words:['3aa9db85','df58a4d4']}}};
 const slot={slot:'1ace9851',factory:true,options:['3aa9db85','bc1f13bf','912ed24f']},cat=0x1ace9851;
 const stCarData=()=>({o:{}}),store={right:{ch:'b93c5532',put:['b73089e6'],drop:['df58a4d4']}};
 const stRecWords=c=>c.v.mods.words,gaDraft=()=>draft,pmWrites=()=>true,pmStore=()=>store,pmDropEmpty=()=>{};
+const GE_REAR_NONE='ef849027', stLightKind=()=>null, MMHQ={data:{}};
 const MM_TYRE_DECAL=505818837,stFitClashHq=()=>[],stMgKey=(from,c)=>'mg:'+c,gaTidy=()=>{},mmX=()=>true;
 const M={cats:[{id:cat}],d:{optCat:new Map([[0x0f25dcf9,cat]])},words:[0x3aa9db85],
  prints:new Map([[cat,{saved:0x3aa9db85}]])},stChModel=()=>M;
@@ -3307,7 +3332,7 @@ assert.doesNotMatch(stConfigRows(m,'',0,other,rec),/Same part IDs/);
 
     @unittest.skipUnless(shutil.which('node'), 'requires Node')
     def test_factory_tint_requires_experimental_and_no_pending_set(self):
-        code = section('  function stLightPick(', '  // Use swatches only')
+        code = FINISH_LAYERS + section('  function stLightPick(', '  // Use swatches only')
         subprocess.run(['node'], input=code + """
 const assert=require('node:assert/strict'),MMHQ={game:{v:10}},draft={};
 const store={},stLamp=()=>null,pmStore=()=>store,pmDropEmpty=()=>{},gaTidy=()=>{};
@@ -3744,6 +3769,57 @@ stConfiguredPick(s,car,'engine','eab2ba57');assert.deepEqual(store,{});
 stChPut(s,car,{slot:'engine',options:['11111111']},'21d5a89c');
 assert.deepEqual(mmFlat(store),{put:['21d5a89c'],drop:['eab2ba57']});
 """, text=True, check=True)
+
+    @unittest.skipUnless(shutil.which('node'), 'requires Node')
+    def test_factory_livery_choices_are_first_and_searchable_in_both_lists(self):
+        code = HEX + section('  function stSlotPanel(', '  const ST_NO_WRITE =')
+        subprocess.run(['node'], input=code + """
+const assert=require('node:assert/strict');
+const S={ga:{ge:{}}}, SD={d:{}}, ST={q:''}, s={file:'f'}, X={}, nf=new Intl.NumberFormat('en');
+const saved='e509d6d6', shared='2175cfd5', car={kind:'car',model:'08852855',v:{key:'1',
+  mods:{slots:{livery:{part:saved}}},liverySamples:{[shared]:'1f1f1f'}}};
+const sl={slot:'livery',nullable:false,options:[shared],label:'Livery'};
+const config={[saved]:'Cherry Pie',[shared]:'Licorice'};
+const stCarData=()=>({o:{}}),stCanWrite=()=>true,pmWrites=()=>true,gaExpOn=()=>true,
+  gaDraft=()=>({}),geOptions=()=>[{p:shared,name:'Pink Sunset Baller'}],stCarbonName=x=>x,
+  stNumSort=x=>x,stCanOff=()=>false,T=x=>x,esc=String,ic=()=>'',stSlotText=()=>sl.label,
+  stShopFitNote=()=>'',stCh=()=>null,stConfiguredOptions=()=>config,ST_NO3D='no preview';
+let enabled=true;const mmX=()=>enabled;
+const info={cur:()=>saved,now:()=>saved,name:()=>config[saved],changed:()=>false};
+for(const hq of [null,{native:{},other:new Set(),name:()=>'',drawn:()=>false}]) {
+  const panel=()=>stSlotPanel(s,car,X,info,sl,{},hq);
+  ST.q=''; enabled=true;
+  const page=panel(), factory=page.indexOf('Factory configurations'), shop=page.indexOf('Mod shop');
+  assert(factory>=0 && factory<shop && shop<page.indexOf('data-act="st-pick"'));
+  assert(page.includes('st-ph-n">3</span>'));
+  assert.equal(page.match(/aria-selected="true"/g).length,1);
+  assert(page.includes('style="--sw:#1f1f1f"'));
+  for(const term of ['pink sunset','LICORICE',shared]) {
+    ST.q=term;
+    const match=panel();
+    assert(match.includes('data-act="st-configured"') && match.includes('data-act="st-pick"'));
+    assert.equal(match.match(/data-p="2175cfd5"/g).length,2);
+    assert(!match.includes('data-p="e509d6d6"'));
+  }
+  ST.q='nothing matching';
+  assert(!panel().includes('Factory configurations') && !panel().includes('Mod shop'));
+  ST.q='licorice'; enabled=false;
+  assert.match(panel(),/data-act="st-configured"[^>]+ disabled>/);
+}
+""", text=True, timeout=30, check=True)
+
+    def test_identical_factory_and_standout_word_have_distinct_purchase_records(self):
+        src = _make_garage_save([dict(model='baller2', spot=0, key=0x5001, street=True, kids=[],
+                                       words=(0x11111111, 0xe509d6d6, 0x22222222))])
+        part, key = '2175cfd5', '00005001'
+        for change, expected in ((dict(mmSwaps=[dict(key=key, factoryLivery=part)]), None),
+                                 (dict(mods=[dict(key=key, set=dict(livery=part))]), 'cdd0b214')):
+            with self.subTest(purchase=expected):
+                edited, _ = garage.apply(src, dict(experimental=True, **change))
+                v = garage.read(edited)['vehicles'][0]
+                self.assertEqual(v['mods']['words'], ['11111111', part, '22222222'])
+                self.assertEqual(v['mods']['slots']['livery']['item'], expected)
+                self.assertEqual('livery' in v.get('factoryParts', {}), expected is None)
 
     def test_factory_livery_preserves_non_livery_parts_and_limits_to_one_family(self):
         def change(data, name):
@@ -4217,7 +4293,7 @@ for(const row of [[n,['lamp_lens']],[n,['paint_S']],[n,[...paint,'glass']],['par
         code = section('  function mmHqLook(', '  // EXPCODES\' FORK: PLATES IN BOTH SIZES')
         script = """
 const assert = require('node:assert/strict');
-const MMHQ = {game:{paint:{}}}, MM_RIMR = 42, MM_TYRE_DECAL = 43;
+const MMHQ = {game:{paint:{}}}, stPt = () => MMHQ.game.paint, MM_RIMR = 42, MM_TYRE_DECAL = 43;
 const mmHqRegs = () => ({byCat:new Map([['9',['zone']]])});
 const mmHqWheelFx = () => [], mmHqSurf = () => {}, mmHqFit = () => {};
 const mmHqPaint = () => null, mmHqDoors = () => null, mmHqTints = () => null;

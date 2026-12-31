@@ -645,6 +645,11 @@ export async function createMap3d(host, opts = {}) {
       if (!$('.lm3-help').hidden) { toggleHelp(false); e.preventDefault(); return; }
       if (!$('.lm3-picker').hidden) { $('.lm3-picker').hidden = true; stage.focus(); e.preventDefault(); return; }
       if (!$('.lm3-results').hidden) { closeResults(); e.preventDefault(); return; }
+      if (zSheet() && el.dataset.sheet !== 'peek') {
+        sheet('peek');
+        e.preventDefault();
+        return;
+      }
       if (sel !== null || point) { closeCard(); stage.focus(); e.preventDefault(); return; }
       if (zWide() && zExpanded()) {
         zBrowse(false);
@@ -747,6 +752,7 @@ export async function createMap3d(host, opts = {}) {
   const zNav = app ? document.createElement('div') : null;
   const zToggle = app ? document.createElement('button') : null;
   const zWide = () => document.documentElement.dataset.design === 'zema' && !!zNav?.getClientRects().length;
+  const zSheet = () => app && document.documentElement.dataset.design === 'zema' && !!$('.lm3-menu').getClientRects().length;
   const zExpanded = () => zToggle?.getAttribute('aria-expanded') === 'true';
 
   function zBrowse(open) {
@@ -940,7 +946,7 @@ export async function createMap3d(host, opts = {}) {
     hidden[g] = 0;
     updateStates();
     if (o.fly) fly({x: PL.x[g], y: PL.y[g], dist: Math.min(cam.dist, 900)});
-    card();
+    card({reveal: true});
     if (o.fly) $('.lm3-card').removeAttribute('data-z-start');
     else zCardSide(true);
     say(placeText(PL, g).title + ', ' + c.name);
@@ -953,7 +959,7 @@ export async function createMap3d(host, opts = {}) {
     el.classList.remove('has-card');
     updateStates(); writeHash(); onFrame();
   }
-  function card() {
+  function card({reveal = false} = {}) {
     const cd = $('.lm3-card');
     if (sel === null) return;
     const g = sel, x = placeText(PL, g), c = x.cat, gr = B.places.groups.find(q => q.cats.includes(c.id));
@@ -986,7 +992,9 @@ export async function createMap3d(host, opts = {}) {
       ${opts.credit?.card ? `<div class="lm3-credit">${opts.credit.card}</div>` : ''}`;
     cd.hidden = false;
     el.classList.add('has-card');
-    if (narrow()) sheet('peek');
+    // Choosing a place brings it forward. Refreshing its counts from the
+    // open filters keeps the drawer and its feedback in front on phones.
+    if (zSheet() ? reveal : narrow()) sheet('peek');
   }
   function showPoint(p) {
     sel = null; point = p;
@@ -1001,6 +1009,7 @@ export async function createMap3d(host, opts = {}) {
       <div class="lm3-cacts"><button type="button" class="lm3-btn" data-act="copy-link">${SVG.link}<span>${esc(t('Copy link'))}</span></button></div>`;
     cd.hidden = false;
     el.classList.add('has-card');
+    if (zSheet()) sheet('peek');
     updateStates(); onFrame();
   }
   async function copy(text, done) {
@@ -1218,6 +1227,7 @@ export async function createMap3d(host, opts = {}) {
       } catch (err) { note.textContent = t('Your save couldn’t be read.'); console.warn(err); } finally {
         b.disabled = false;
         if (focused && document.activeElement === document.body && b.isConnected) b.focus({preventScroll: true});
+        if (document.activeElement === b) showProgressNote(note);
       }
       return;
     }
@@ -1243,13 +1253,25 @@ export async function createMap3d(host, opts = {}) {
     }
     if (i.dataset.act === 'found' && sel !== null) { toggleFound(sel); return; }
     if (i.dataset.act === 'import' && i.files?.[0]) {
+      // Some file pickers return focus to the page. Recover it before
+      // reading the file so later keyboard navigation stays undisturbed.
+      if (progressVisible() &&
+          (document.activeElement === document.body || document.activeElement === el.closest('main'))) {
+        i.focus({preventScroll: true});
+      }
       const s = importFound(await i.files[0].text(), PL), note = $('.lm3-pnote');
       i.value = '';
-      if (!s) { note.textContent = t('That file isn’t map progress from Save Garage.'); return; }
+      if (!s) {
+        note.textContent = t('That file isn’t map progress from Save Garage.');
+        showProgressNote(note);
+        return;
+      }
       for (const id of s) found.add(id);
       saveFound(); updateStates(); tree();
       if (sel !== null) card();
-      note.textContent = t('{0} found places loaded.', s.size);
+      note.textContent = s.size === 1 && app && document.documentElement.dataset.design === 'zema'
+        ? t('Loaded one place marked as found.') : t('{0} found places loaded.', s.size);
+      showProgressNote(note);
     }
   });
   // hovering a category flashes its places
@@ -1263,10 +1285,32 @@ export async function createMap3d(host, opts = {}) {
 
   // ---------------------------------------------------------------------------------------------- layout and UI
   const narrow = () => el.getBoundingClientRect().width < 640;
+  function progressVisible() {
+    if (!app || document.documentElement.dataset.design !== 'zema') return false;
+    return zSheet() ? el.dataset.sheet !== 'peek' : !zWide() || zExpanded();
+  }
+  function showProgressNote(note) {
+    if (!progressVisible()) return;
+    // Scroll the list only. Scrolling the page here moves the map and its controls.
+    const list = $('.lm3-pbody');
+    const overflow = note.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+    if (overflow > 0) list.scrollTop += Math.ceil(overflow) + 8;
+  }
   function sheet(stop) {
     const p = $('.lm3-panel');
+    const hadFocus = p.contains(document.activeElement);
     p.dataset.stop = stop;
     el.dataset.sheet = stop;
+    if (app && document.documentElement.dataset.design === 'zema') {
+      const menu = $('.lm3-menu');
+      menu.setAttribute('aria-controls', p.id);
+      menu.setAttribute('aria-expanded', String(stop !== 'peek'));
+      if (stop === 'peek' && hadFocus && zSheet()) {
+        // On return from filtering, show the selected place's name and close button.
+        if (el.classList.contains('has-card')) $('.lm3-card').scrollTop = 0;
+        menu.focus({preventScroll: true});
+      }
+    }
   }
   // the sheet's handle can be dragged between its three stops
   {

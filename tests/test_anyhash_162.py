@@ -119,6 +119,11 @@ class Parse(unittest.TestCase):
         self.assertEqual(AH.parse('0x1f'), (0x1f, 'hex'))
         self.assertEqual(AH.parse('12345678'), (0x12345678, 'hex'))      # 8 digits: a kit id, as the page writes them
         self.assertEqual(AH.parse('1234'), (1234, 'decimal'))
+        # 1.70.0: letters o, i and l typed for 0 and 1 (3doe7b63 was hashed as a name); a real name stays one
+        self.assertEqual(AH.parse('3doe7b63'), (0x3d0e7b63, 'typo'))
+        self.assertEqual(AH.parse('0xABCDEFlO'), (0xabcdef10, 'typo'))
+        self.assertEqual(AH.parse('bald0001')[1], 'name')
+        self.assertIsNone(AH.parse('0xzz'))
         self.assertEqual(AH.parse('-1'), (0xffffffff, 'decimal'))
         self.assertEqual(AH.parse('base'), (0x44e21c90, 'name'))           # joaat('base'), the StateName of most kits
         self.assertEqual(AH.parse('BASE'), (0x44e21c90, 'name'))           # the game hashes names in lower case

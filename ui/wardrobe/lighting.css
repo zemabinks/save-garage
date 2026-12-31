@@ -29,12 +29,22 @@
 .wdx .wdx-lt-btn:hover { background: rgb(255 255 255 / .09); color: var(--sg-text-1); }
 .wdx .wdx-lt-btn[aria-expanded="true"], .wdx .wdx-lt-btn[aria-pressed="true"] { background: rgb(255 255 255 / .1); color: var(--sg-text-1); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--wdx-tube, var(--sg-accent-solid)) 75%, transparent); }
 @media (pointer: coarse) { .wdx .wdx-lt-btn { min-block-size: 44px; } }
+/* 1.70.0: HD textures (its mark is the word HD, which stays when the words go) and Make-up */
+.wdx .wdx-lt-btn[hidden] { display: none; }
+.wdx .wdx-lt-hdi { display: inline-grid; place-items: center; min-inline-size: 1.65rem; block-size: 1.15rem; padding-inline: .2rem; border-radius: 4px; box-shadow: inset 0 0 0 1.5px currentColor; font: 700 .68rem/1 var(--sg-font-text); }
+.wdx .wdx-lt-tag { color: var(--sg-text-2); font-weight: 500; }
+.wdx .wdx-lt-tag::before { content: "\00b7"; margin-inline-end: .35rem; }
+.wdx .wdx-lt-tag:empty { display: none; }
+.wdx .wdx-lt-lips { inline-size: 18px; block-size: 18px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .55); background: linear-gradient(180deg, #3d5f8f 0 42%, #c9987c 42% 60%, #b2283b 60%); }
+.wdx .wdx-lt-btn[data-wdx-on="true"] { color: var(--sg-text-1); }
+.wdx .wdx-lt-btn[data-wdx-on="true"]::after { content: ""; position: absolute; inset-block-start: 5px; inset-inline-end: 5px; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--wdx-tube, var(--sg-accent-solid)); }
 /* a narrow booth: the words go (they stay the buttons' names), the dot and the icon stay */
-@container wdx-booth (max-width: 520px) {
+@container wdx-booth (max-width: 700px) {
   .wdx .wdx-lt-btn { padding-inline: .5rem; inline-size: 36px; justify-content: center; }
   .wdx .wdx-lt-t { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .wdx .wdx-lt-tag { display: none; }
 }
-@media (pointer: coarse) { @container wdx-booth (max-width: 520px) { .wdx .wdx-lt-btn { inline-size: 44px; } } }
+@media (pointer: coarse) { @container wdx-booth (max-width: 700px) { .wdx .wdx-lt-btn { inline-size: 44px; } } }
 .wdx .wdx-lt-dot { display: inline-block; inline-size: 18px; block-size: 18px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .55); }
 .wdx .wdx-lt-dot-sq { border-radius: 6px; }
 .wdx .wdx-lt-dot-room { background: linear-gradient(180deg, #3a2a1c 0 55%, #1a120c 55%), #0c0806; background: repeating-linear-gradient(90deg, #5a3f28 0 3px, #2b1d12 3px 6px) top / 100% 55% no-repeat, linear-gradient(#2b1d12, #120c08); }
@@ -68,6 +78,48 @@
 .wdx .wdx-lt-tab[aria-selected="true"] { background: var(--sg-surface-3); color: var(--sg-text-1); box-shadow: var(--wdx-raise, none); }
 @media (pointer: coarse) { .wdx .wdx-lt-tab { min-block-size: 44px; } }
 .wdx .wdx-lt-panel { display: grid; gap: var(--sg-space-3); }
+/* 1.70.0: the HD textures panel, one row per quality */
+.wdx .wdx-lt-levels { display: grid; gap: var(--sg-space-1); }
+.wdx .wdx-lt-level { display: grid; gap: 3px; min-block-size: 52px; align-content: center; padding: var(--sg-space-2) var(--sg-space-3); border: 1px solid transparent; border-radius: var(--sg-radius-md); background: transparent; color: var(--sg-text-1); font: inherit; text-align: start; cursor: pointer; }
+.wdx .wdx-lt-level:hover { background: rgb(255 255 255 / .07); }
+.wdx .wdx-lt-level[aria-pressed="true"] { border-color: var(--sg-line-control); background: var(--sg-surface-3); }
+.wdx .wdx-lt-level-n { font-weight: 600; font-size: var(--sg-text-small); }
+.wdx .wdx-lt-level[aria-pressed="true"] .wdx-lt-level-n::after { content: "\2713"; margin-inline-start: .5rem; }
+.wdx .wdx-lt-level-d { color: var(--sg-text-2); font-size: var(--sg-text-label); line-height: 1.35; }
+/* 1.70.0: the Make-up panel (makeup.js): pictures that scroll, what to do with the picked one under them */
+.wdx .wdx-lt-pop[data-wdx-lt-kind="makeup"]:not([hidden]),
+.wdx .wdx-lt-pop[data-wdx-lt-kind="hair"]:not([hidden]) { display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.wdx .wdx-lt-pop[data-wdx-lt-kind="makeup"] .wdx-lt-panel,
+.wdx .wdx-lt-pop[data-wdx-lt-kind="hair"] .wdx-lt-panel { min-block-size: 0; }
+.wdx .wdx-mk { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sg-space-2); min-block-size: 0; }
+.wdx .wdx-mk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); grid-auto-rows: max-content; gap: var(--sg-space-2); min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 3px; margin: -3px; scrollbar-width: thin; }
+.wdx .wdx-mk-c { position: relative; display: grid; gap: 4px; align-content: start; padding: 0 0 5px; border: 0; border-radius: var(--sg-radius-md); background: var(--sg-surface-sunken); color: var(--sg-text-2); font: 600 var(--sg-text-label)/1.2 var(--sg-font-text); cursor: pointer; overflow: hidden; }
+.wdx .wdx-mk-c img { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 1; object-fit: cover; background: var(--sg-surface-3); }
+.wdx .wdx-mk-c:hover { color: var(--sg-text-1); box-shadow: inset 0 0 0 1px var(--sg-line-control); }
+.wdx .wdx-mk-c[aria-pressed="true"] { color: var(--sg-text-1); box-shadow: 0 0 0 2px var(--wdx-tube, var(--sg-accent-solid)); }
+.wdx .wdx-mk-c[aria-pressed="true"] .wdx-mk-n::before { content: "\2713"; margin-inline-end: .3rem; }
+.wdx .wdx-mk-s { position: absolute; inset-block-start: 5px; inset-inline-start: 5px; padding: 2px 6px; border-radius: var(--sg-radius-pill); background: rgb(8 6 24 / .78); color: #fff; font-size: .68rem; }
+.wdx .wdx-mk-s + .wdx-mk-s { inset-block-start: 28px; }
+/* 1.70.0: Hairstyles (hairs.js), in Make-up's shape: the person's face, the style's words, its colours as dots */
+.wdx .wdx-hs-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sg-space-2); }
+.wdx .wdx-hs-q { grid-column: 1 / -1; }
+.wdx .wdx-hs-tools input,
+.wdx .wdx-hs-tools select { min-block-size: 40px; min-inline-size: 0; padding-inline: .6rem; border: 1px solid var(--sg-line-control); border-radius: var(--sg-radius-sm); background: var(--sg-surface-sunken); color: var(--sg-text-1); font: inherit; font-size: var(--sg-text-small); }
+.wdx .wdx-hs-pic { position: relative; display: grid; place-items: center; aspect-ratio: 1; background: var(--sg-surface-3); color: var(--sg-text-3); }
+.wdx .wdx-hs-pic img { position: absolute; inset: 0; block-size: 100%; object-position: 50% 0; }
+.wdx .wdx-hs-pic .icon { inline-size: 1.5rem; block-size: 1.5rem; opacity: .6; }
+.wdx .wdx-hs-none, .wdx .wdx-hs-more { grid-column: 1 / -1; }
+.wdx .wdx-hs-w { min-inline-size: 0; font-weight: 650; }
+.wdx .wdx-hs-dots { display: flex; flex-wrap: wrap; margin-inline-start: -.35rem; }
+.wdx .wdx-hs-db { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+.wdx .wdx-hs-dot { inline-size: 1.15rem; block-size: 1.15rem; border-radius: 50%; border: 1px solid rgb(255 255 255 / .25); background: var(--sg-surface-3); }
+.wdx .wdx-hs-db[aria-pressed="true"] .wdx-hs-dot { outline: 2px solid var(--sg-text-1); outline-offset: 2px; }
+@media (pointer: coarse) { .wdx .wdx-hs-db { inline-size: 2.75rem; block-size: 2.75rem; } }
+.wdx .wdx-mk-foot { display: grid; gap: var(--sg-space-1); padding-block-start: var(--sg-space-2); border-block-start: 1px solid var(--sg-line-control); }
+.wdx .wdx-mk-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sg-space-2); }
+.wdx .wdx-mk-row .btn { margin-inline-start: auto; }
+.wdx .wdx-mk-code { color: var(--sg-text-2); font-size: var(--sg-text-label); user-select: all; }
+.wdx .wdx-mk-warn { margin: 0; font-size: var(--sg-text-label); color: var(--sg-text-1); }
 .wdx .wdx-lt-pop[hidden] { display: none; }
 .wdx .wdx-lt-pop-head { display: grid; gap: 2px; }
 .wdx .wdx-lt-light { margin: 0; padding: var(--sg-space-2) var(--sg-space-3) var(--sg-space-3); border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-md); display: grid; gap: var(--sg-space-1); }
@@ -124,3 +176,24 @@
 }
 @media (prefers-reduced-motion: reduce) { .wdx .wdx-lt-bd { transition: none; } }
 @media (forced-colors: active) { .wdx .wdx-lt-btn[aria-expanded="true"], .wdx .wdx-lt-btn[aria-pressed="true"], .wdx .wdx-lt-tab[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }
+/* a stage with no room beside the panel (a phone, both side panels open; lighting.js makeRoom says so): the pictures in
+   one row along the floor, the face above them */
+.wdx .wdx-lt-pop[data-wdx-strip="true"] { align-self: end; inline-size: var(--wdx-strip, calc(100cqi - 1rem)); max-inline-size: none; padding-block-end: var(--sg-space-2); }
+.wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-mk > .wdx-lt-muted { display: none; }
+.wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-mk-grid { display: flex; }
+.wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-mk-c { flex: 0 0 80px; }
+.wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-mk-foot { gap: 2px; }
+@container wdx-booth (max-height: 480px) {
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-mk-c { flex-basis: 66px; }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-mk-c:first-child { flex-basis: 84px; }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-mk-c img { aspect-ratio: 1.1; }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-mk-c:first-child img { aspect-ratio: 1.4; }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] :is(.wdx-mk-code, .wdx-mk-row ~ .wdx-lt-muted, .wdx-mk-s) { display: none; }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-mk-row { flex-wrap: nowrap; }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-hs-tools { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-hs-q { grid-column: auto; }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-hs-pic { aspect-ratio: 1.1; }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-hs-c:first-child { flex-basis: 96px; }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-hs-dots { flex-wrap: nowrap; overflow-x: auto; }
+  .wdx .wdx-lt-pop[data-wdx-strip="true"] .wdx-mk-n { font-size: .72rem; white-space: nowrap; }
+}

@@ -383,15 +383,17 @@ class Page(unittest.TestCase):
                    take('  function geSelect(', '  function geKey(') +
                    take('  const stAddWrites =', "  // EXPCODES' FORK: PARTS ALREADY IN THE SAVE") +
                    take('  const mmHex =', '\n') + take('  function mmHqWords(', '  // a finish by its name') +
-                   take('  const ST_LIGHT = [', "  // EXPCODES' FORK: BODY PAINT AS THE SAVE"))
+                   take('  const GE_FINISH_LAY =', '\n') +
+                   take('  const ST_LIGHT = [', '  let stPtMemo ='))
         slots = [sl for sl in garage._mod_catalogue(J('comet7')) if sl['slot'].startswith('light_tint_')]
         self.assertEqual(len(slots), 2)
         script = runtime + r"""
 const assert = require('node:assert/strict');
 const [front, rear] = JSON.parse(process.argv[1]);
-const s = {file:'f'}, S = {slot:'f', ga:{ge:{look:{}}}}, ST = {light:'lr'}, PM_BADGE = '';
+const s = {file:'f'}, S = {slot:'f', ga:{ge:{look:{}}}, garage:{f:{paintFinishes:{items:[], layers:{}}}}};
+const ST = {light:'lr'}, PM_BADGE = '';
 const T = String, esc = String, nf = new Intl.NumberFormat('en'), ic = () => '';
-const ST_PAINT_GRP = ['', '', []], ST_DOOR_GRP = ['', '', []], stDoorIs = () => false;
+const ST_DOOR_GRP = ['', '', []], stDoorIs = () => false;
 const MM_X_OFF = 'off', ERR = {save_mod_slot_locked:'locked'};
 let slots = [front, rear], experimental = true;
 const draft = {mods:{}, mm:{}, swaps:{}}, car = {kind:'car', id:'v:c', model:'440851d8',
@@ -432,8 +434,16 @@ assert.deepEqual(draft.mm.c['mg:lt:lr'].put,['33003d0a']);
 assert.deepEqual(draft.mm.c['mg:lt:lr'].drop,['c92ebbd3']);
 assert.deepEqual(draft.mods,{});
 MMHQ.game = null; slots = [front,rear];
-const legacy = stLightUi(s,car,M, sl => sl.slot);
-assert.match(legacy,/Lamp tint[\s\S]*light_tint_front[\s\S]*light_tint_rear/);
+// With an older pack, 1.70 supplies its own tint table. The swatches still
+// have to match the car's allowed words, with no second set of shop buttons.
+const legacy = () => stLightUi(s,car,M, sl => sl.slot);
+assert.match(legacy(),/Lamp tint[\s\S]*data-k="lf"[\s\S]*Headlights[\s\S]*data-k="lr"[\s\S]*Rear lights/);
+assert.doesNotMatch(legacy(),/light_tint_front|light_tint_rear/);
+for (const k of ['lf','lr']) assert.equal(legacy().split('data-k="'+k+'"').length,2);
+// If the shop uses different words, both native rows must still be reachable.
+slots = [front, rear].map(sl => ({...sl, options:['12345678']}));
+assert.match(legacy(),/Lamp tint[\s\S]*light_tint_front[\s\S]*light_tint_rear/);
+assert.doesNotMatch(legacy(),/data-k="l[fr]"/);
 """
         result = nodescript.run(['node', '-e', script, json.dumps(slots)], capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -464,6 +474,10 @@ const M = {cats:[{lk:'if'}, {lk:'ir'}], words:[], d:{opts:{}, optCat:new Map()}}
 const panel = () => stLightUi({}, car, M, sl => '[' + sl.slot + ']');
 assert.match(panel(), /Lamp tint[\s\S]*\[light_tint_front\]\[light_tint_rear\]/);
 assert.doesNotMatch(panel(), /data-k="l[fr]"/);
+// Players look for "underglow" and did not find it under "Neon" (1.70.0): the heading carries both words
+MMHQ.game = {...MMHQ.game, neon: {'1':['front','White','ffffff'], '2':['back','White','ffffff'], '3':['side','White','ffffff']}};
+M.cats.push({lk:'nf'}, {lk:'nb'});
+assert.match(panel(), /<h4[^>]*>\s*Underglow \(neon\)/);
 slots = [front];
 assert.match(panel(), /\[light_tint_front\][\s\S]*data-k="lr"/);
 slots = [front, rear];
@@ -471,9 +485,11 @@ M.cats.push({lk:'lf', slot:front});
 assert.doesNotMatch(panel(), /light_tint_front|data-k="lf"/);
 MMHQ.game = null;  // older pack, no shared tint table
 assert.match(panel(), /\[light_tint_rear\]/);
-assert.doesNotMatch(panel(), /light_tint_front|data-k=/);
+assert.doesNotMatch(panel(), /light_tint_front|data-k="l/);
+assert.match(panel(), /data-k="ns"[\s\S]*data-k="gA"/);   // 1.70.0: underglow and window tint from the app's own small table
 // Clearing the rear tint must remove its old colour from the preview even without an optCat entry.
 const gePicks = () => ({light_tint_rear:'ef849027'});
+const S = {garage: {}}, gaDraft = () => ({}), GE_FINISH_LAY = ['pPf', 'pSf', 'pTf'];
 assert.deepEqual(mmHqWords('file', car, M.d), [0x87781935, 0xef849027]);
 """
         result = nodescript.run(['node', '-e', script], capture_output=True, text=True)
@@ -481,7 +497,8 @@ assert.deepEqual(mmHqWords('file', car, M.d), [0x87781935, 0xef849027]);
 
     def test_labels_in_every_language(self):
         keys = [gm.LABELS[s] for s in NEW] + ['Bike parts', 'Written as the game keeps them: one word in the car’s record. '
-                                                            'Only the headlight and tail light tints have been seen in a save so far, so keep a backup.']
+                                                            'Cars in real saves carry window tints, lamp tints, underglow and headlight bulbs. '
+                                                            'Indicator tints were not seen in one yet, so keep a backup.']
         for code in LANGS:
             d = json.loads((ROOT / 'ui' / 'i18n' / ('%s.json' % code)).read_text(encoding='utf-8'))
             for k in keys:

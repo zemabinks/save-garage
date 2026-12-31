@@ -62,6 +62,7 @@ OUT = ROOT / 'engine' / 'charlooksdata.py'
 BASE = '44e21c90'
 OVERLAY = 'c31870ed'                       # the layer of the head set, the overlays and the colour kits
 NAILS = 'edf746ae'
+MAKEUPS = frozenset()                      # gen_charlooksnpc.py sets it; the players' own ones stay as they were (1.57.0)
 FITS = {'fr1': 'lucia', 'mr1': 'jason'}
 GROUP = {'head': 'face', 'eyes': 'face', 'eyecaps': 'face', 'teeth': 'face', 'brows': 'face', 'lashes': 'face',
          'overlay': 'face', 'complexion': 'face', 'decal': 'face',
@@ -110,6 +111,8 @@ def role(it, drawable):
         return 'overlay'
     if '0d6de047' in t:
         return 'complexion'
+    if it.get('item') in MAKEUPS:
+        return 'overlay'
     if it.get('decorations') and not it.get('drawable'):
         return 'decal' if lay == OVERLAY else 'tattoo'
     if lay == OVERLAY and not t and not it.get('drawable'):

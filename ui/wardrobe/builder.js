@@ -71,7 +71,7 @@ const STYLE_N = L('Style {0}');                 // var_001, var_002...: "Style 1
 const NONAME = L('Piece (no name yet)');        // a piece nobody has named (not in the catalogue, the save or the game's lists)
 // the status words as the strip shows them: [icon, English label]
 const BADGE = {safe: ['check', L('OK')], added: ['plus', L('Will be added to your wardrobe')], experimental: ['sign-caution', L('Experimental')],
-  refused: ['lock', L('Can’t be saved')], unknown: ['help', L('Not checked yet')]};
+  refused: ['lock', L('Can’t be saved')], unknown: ['help', L('Not checked yet')], kept: ['check', L('In your save')]};
 // the icon of a piece without a picture, by its 3D part
 const PART_ICON = {top: 'shirt', outer: 'shirt', full: 'hanger', bottom: 'pants', feet: 'shoe', hat: 'hat', mask: 'hat', accessory: 'gem',
   neck: 'gem', watch: 'time', bracelet: 'gem', gloves: 'hanger', hair: 'scissors', beard: 'scissors'};
@@ -102,7 +102,10 @@ export function create(ctx = {}) {
   const who_ = w => (w === 'lucia' || w === 'jason' ? w : store?.get().who || 'lucia');
   const now = who => store.outfit(who_(who));
   const file = () => { try { return typeof host.file === 'function' ? host.file() || '' : ''; } catch { return ''; } };
-  const engine = () => !host.demo && typeof host.api === 'function' && !!file();
+  // Editor Preview can read what the example is wearing. Its transport
+  // refuses all POSTs, including a draft check that would never be written.
+  const canRead = () => !host.demo && typeof host.api === 'function' && !!file();
+  const engine = () => canRead() && !host.editorPreview;
   const experimental = () => { try { return !!host.experimental?.(); } catch { return false; } };
   // 1.64.0 (noshow-164, GitHub #297): the save's platform. A noshow='xbox' piece is hard-refused only on an Xbox save;
   // on a PS5 or unknown/PS5-default save it is treated as a try-on piece the experimental switch can let through.
@@ -153,7 +156,7 @@ export function create(ctx = {}) {
   // again when they are: host:update)
   function ensure() {
     const f = file();
-    if (!engine() || typeof host.outfitEditor !== 'function') { rules = null; rulesRaw = null; rulesFor = f; return Promise.resolve(null); }
+    if (!canRead() || typeof host.outfitEditor !== 'function') { rules = null; rulesRaw = null; if (rulesFor !== f) seedDemo(f); rulesFor = f; return Promise.resolve(null); }
     // asked again while a read is on its way (the page drew again when the rules arrived): read once more after it, so
     // the answer that arrived meanwhile is never missed
     if (loading?.file === f) { loading.again = true; return loading.p; }
@@ -180,17 +183,30 @@ export function create(ctx = {}) {
   // each character's starting draft: what the save shows them wearing, while their draft is empty and has no history
   // (store.seed refuses otherwise, so this never replaces work). Asked after every read of the rules, as the shell may
   // have started the drafts over (another save) after the rules first arrived.
-  function seedAll() {
+  function seedAll() { for (const w of ['lucia', 'jason']) { const C = char(w); if (C) seedWorn(w, C.raw); } }
+  function seedWorn(w, raw) {
     if (!store?.seed) return;
-    for (const w of ['lucia', 'jason']) {
-      const C = char(w);
-      if (!C) continue;
-      // 1.60.0 (npcdress): an NPC look's face, hair and skin in the outfit worn (lookPieces) aren't clothes to dress with
-      const look = new Set(Array.isArray(C.raw.current?.lookPieces) ? C.raw.current.lookPieces : []);
-      const cur = (C.raw.current?.kits || []).filter(k => HEX8.test(k?.id || '') && !look.has(k.id));
-      if (cur.length) store.seed(w, {who: w, slot: null, label: null, flag: 0, allowUnwritten: false,
-        pieces: cur.map(k => ({id: k.id, state: HEX8.test(k.state || '') ? k.state : null, hidden: false, pinned: false}))});
-    }
+    // 1.60.0 (npcdress): an NPC look's face, hair and skin in the outfit worn (lookPieces) aren't clothes to dress with
+    const look = new Set(Array.isArray(raw?.current?.lookPieces) ? raw.current.lookPieces : []);
+    const cur = (raw?.current?.kits || []).filter(k => HEX8.test(k?.id || '') && !look.has(k.id));
+    if (cur.length) store.seed(w, {who: w, slot: null, label: null, flag: 0, allowUnwritten: false,
+      pieces: cur.map(k => ({id: k.id, state: HEX8.test(k.state || '') ? k.state : null, hidden: false, pinned: false}))});
+  }
+  // the website's demo has no engine to check an outfit with, but its save was read: its characters start in what they
+  // wear there, too
+  function seedDemo(f) {
+    if (!host.demo || !f || typeof host.outfitEditor !== 'function') return;
+    Promise.resolve().then(() => host.outfitEditor(false)).then(d => {
+      if (disposed || file() !== f) return;
+      if (d?.loading) { if ((retries[f] = (retries[f] || 0) + 1) <= 120) setTimeout(() => { if (!disposed && file() === f) seedDemo(f); }, 500); return; }
+      for (const c of Array.isArray(d?.characters) ? d.characters : []) if (['lucia', 'jason'].includes(c?.key) && !c.problem) seedWorn(c.key, c);
+      demoNames(who_());
+    }).catch(() => {});
+  }
+  // the pieces worn are named by the catalogue there, which can come after them
+  function demoNames(w) {
+    if (!host.demo || typeof ctx.data?.load !== 'function') return;
+    Promise.resolve().then(() => ctx.data.load(w)).then(() => { if (!disposed) { asked[w].clear(); askNames(w); render(); } }).catch(() => {});
   }
   // after the rules arrive: each character's starting draft (what the save shows them wearing, no undo step), the save's
   // outfit to compare with, the lookups the rules leave open, a check
@@ -570,10 +586,11 @@ export function create(ctx = {}) {
         const seen = new Set(), pieces = [];
         for (const p of x.pieces) if (p && HEX8.test(p.id || '') && !seen.has(p.id)) { seen.add(p.id); pieces.push(normPiece(p)); }
         const flag = Number.isInteger(x.flag) && x.flag >= 0 && x.flag <= 999 ? x.flag : 0;
-        // the outfit's own switch comes with the look; the character's two options stay as they are
+        // the outfit's own switch comes with the look; the character's two options stay as they are, but for a Police
+        // uniform (untested), whose ski mask no save has shown on yet: the uniform goes on whole
         next = {...o, slot: HEX8.test(x.slot || '') ? x.slot : o.slot, label: HEX8.test(x.label || '') ? x.label : null, flag,
-          allowUnwritten: !!x.allowUnwritten, pieces};
-        label = 'Loaded a look'; note = 'Loaded a look.';
+          allowUnwritten: !!x.allowUnwritten, ...(x.untested === true ? {allowUntested: true} : {}), pieces};
+        label = a.colour ? 'Changed a colour' : 'Loaded a look'; note = a.colour ? 'Changed a colour.' : 'Loaded a look.';
         break;
       }
       case 'slot':
@@ -603,6 +620,19 @@ export function create(ctx = {}) {
     return {added: [...is.keys()].filter(id => !was.has(id)), removed: [...was.keys()].filter(id => !is.has(id)),
       changed: [...is.values()].filter(p => was.has(p.id)).map(p => ({id: p.id, from: was.get(p.id).state, to: stateOf(p, w)}))
         .filter(x => x.from && x.to && x.from !== x.to)};
+  }
+  // the draft is the outfit as the save has it: nothing put on, taken off or worn another way
+  function asSaved(who) {
+    if (!store?.get().saved[who_(who)]?.pieces?.length) return false;
+    const d = diff(who);
+    return !d.added.length && !d.removed.length && !d.changed.length;
+  }
+  // a worn piece as the strip shows it. 1.70.0: the clothes that came with another character's look read "Can't be saved",
+  // in red, in an outfit nobody had changed. They are in the save and stay there: only another outfit slot refuses them,
+  // and that is said once a slot is picked or something changed (the write dialog and blockers() as before)
+  function shownOf(id, w) {
+    const d = detailOf(id, w);
+    return d.s === 'refused' && asSaved(w) ? {s: 'kept', code: ''} : d;
   }
   // the engine's target for the draft (outfiteditor.py _target): {kits: [[id, state]], label, flag, allowUnwritten?}.
   // A piece whose way of wearing nothing knows (no engine data) is left out: it can't be written anyway.
@@ -671,13 +701,9 @@ export function create(ctx = {}) {
       const m = host.models3d?.(), base = m?.assets?.base;
       if (base && m?.manifest?.thumbs?.[w]?.has?.(id)) { try { t = {url: new URL(`thumbs/${w}/${id}.webp`, base).href}; } catch { t = null; } }
     }
-    if (t?.url) return `<img class="wdx-chip-pic" src="${esc(t.url)}" alt="" loading="lazy" decoding="async" crossorigin="anonymous">`;
-    // a sprite sheet's cell, scaled to the chip's picture whatever its size (percentages of the sheet, as Browse does)
-    if (t?.sheet && t.sw > 0 && t.sh > 0 && t.w > 0 && t.h > 0) {
-      const px = t.sw > t.w ? (t.x / (t.sw - t.w)) * 100 : 0, py = t.sh > t.h ? (t.y / (t.sh - t.h)) * 100 : 0;
-      return `<span class="wdx-chip-pic" aria-hidden="true" style="background-image:url(&quot;${esc(t.sheet)}&quot;);background-size:${(t.sw / t.w) * 100}% ${(t.sh / t.h) * 100}%;background-position:${px}% ${py}%"></span>`;
-    }
-    return `<span class="wdx-chip-pic wdx-is-icon" aria-hidden="true">${ic(PART_ICON[part(id, w)] || 'hanger')}</span>`;
+    const glyph = PART_ICON[part(id, w)] || 'hanger';
+    const image = ctx.exports?.browse?.pieceImage?.(t, glyph);
+    return `<span class="wdx-chip-pic${image ? '' : ' wdx-is-icon'}" aria-hidden="true">${image || ic(glyph)}</span>`;
   }
   const badge = (s, words = false) => { const [i, t] = BADGE[s] || BADGE.unknown; return `<span class="wdx-badge wdx-is-${s}">${ic(i)}<span class="${s === 'safe' && !words ? 'vh' : 'wdx-badge-t'}">${t}</span></span>`; };
   function seg(p, w) {
@@ -691,8 +717,15 @@ export function create(ctx = {}) {
     };
     return `<div class="wdx-seg-row"><span class="wdx-seg-l" id="wdx-seg-l">How it’s worn</span><div class="wdx-seg" role="group" aria-labelledby="wdx-seg-l">${list.map(b).join('')}</div></div>`;
   }
-  // a way of wearing picked that the 3D export has no model of (it has one per piece: the usual way)
-  const shownUsual = (p, w) => HEX8.test(p.state || '') && p.state !== gameState(p.id, w) && !(item(p.id, w)?.m3d?.states || []).includes(p.state);
+  // The list of save choices and the list of models have different sources. An older library has one
+  // unlabelled model. A newer one can explicitly lack the way selected, including the game's default.
+  function styleNote(p, w) {
+    const m = item(p.id, w)?.m3d, state = stateOf(p, w);
+    if (!state) return '';
+    if (m?.variants) return m.variants[state]?.web ? '' : 'No 3D preview for this style.';
+    if (p.state && p.state !== gameState(p.id, w) && !m?.states?.includes(state)) return 'Usual way in 3D';
+    return m && wearStates(p, w).length > 1 ? 'Approximate preview' : '';
+  }
   // a piece's name for its chip and the details: a piece nobody has named yet (not in the catalogue, the save or the
   // game's lists) says so in words; its code is only in the details (1.60.0: no raw codes on the chips)
   function nameHtml(id, w, cls, title = true) {
@@ -707,7 +740,7 @@ export function create(ctx = {}) {
     if (!canFav()) return '';
     const on = isFav(id, w), words = on ? 'Remove from favourites' : 'Add to favourites';
     return k === 'fav' ? `<button type="button" class="wdx-ib wdx-fav${on ? ' wdx-is-on' : ''}" data-wdx-b="fav" data-wdx-id="${id}" aria-pressed="${on}" title="${words}">${ic('heart')}<span class="vh">Favourite</span></button>`
-      : `<button type="button" class="btn small quiet wdx-fav${on ? ' wdx-is-on' : ''}" data-wdx-b="fav-sel" data-wdx-id="${id}" aria-pressed="${on}">${ic('heart')}<span>Favourite</span></button>`;
+      : `<button type="button" class="btn small quiet wdx-fav${on ? ' wdx-is-on' : ''}" title="${words}" data-wdx-b="fav-sel" data-wdx-id="${id}" aria-pressed="${on}">${ic('heart')}<span>Favourite</span></button>`;
   }
   function toggleFav(id) {
     const w = store.get().who, on = !isFav(id, w);
@@ -720,25 +753,53 @@ export function create(ctx = {}) {
   // one chip (1.60.0: one low row, about 56 px): picture, name on one line, status and way of wearing under it, marks;
   // the piece's buttons are in the details under the strip. Only one chip is in the Tab order (tab); the cross is for a
   // pointer (the keyboard has Delete on the chip and "Take it off" in the details)
+  // 1.70.0 (wdstudio): in the studio the Wearing list stands beside the stage, one piece a row, with room for the piece's
+  // other colours: a press puts that colour on in the same place, in one undo step (the pieces worn with it stay)
+  const ROW_COLOURS = 6;
+  const studio = () => ctx.host?.studio === true;
+  function colours(p, w) {
+    const it = item(p.id, w), cs = (it?.colours || []).filter(c => HEX8.test(c));
+    if (cs.length < 2) return '';
+    let list = cs.slice(0, ROW_COLOURS);
+    if (!list.includes(p.id)) list = [...list.slice(0, ROW_COLOURS - 1), p.id];
+    return `<span class="wdx-sw wdx-chip-sw" role="group" aria-label="Colours">${list.map(c => {
+      const x = item(c, w) || it, rgb = x.colour?.rgb || '', name = x.colour?.name || nameOf(c, w);
+      return `<button type="button" class="wdx-sw-b${c === p.id ? ' wdx-is-on' : ''}" data-wdx-b="colour" data-wdx-id="${p.id}" data-wdx-to="${c}" aria-pressed="${c === p.id}" aria-label="${esc(name)}" title="${esc(name)}" data-no-i18n${rgb ? ` style="--wdx-c: ${esc(rgb)}"` : ''}></button>`;
+    }).join('')}${cs.length > list.length ? `<button type="button" class="wdx-sw-more" data-wdx-b="select" data-wdx-id="${p.id}" tabindex="-1" aria-hidden="true">+${cs.length - list.length}</button>` : ''}</span>`;
+  }
+  // "Tops · Black" on a row of the studio's list (a piece that is fine needs no more words)
+  function kindHtml(id, w) {
+    const it = item(id, w), cat = (ctx.exports?.data?.CATEGORIES || []).find(c => c[0] === it?.cat)?.[1] || '', col = it?.colour?.name || '';
+    return cat || col ? `<span class="wdx-chip-kind">${cat ? `<span>${esc(cat)}</span>` : ''}${cat && col ? '<span aria-hidden="true"> · </span>' : ''}${col ? `<span data-no-i18n>${esc(col)}</span>` : ''}</span>` : '';
+  }
+  function recolour(id, to) {
+    const o = now(), i = o.pieces.findIndex(p => p.id === id);
+    if (i < 0 || id === to || !HEX8.test(to || '')) return;
+    if (o.pieces.some(p => p.id === to)) return;                  // that colour is on already (worn twice in one outfit)
+    if (store.get().selected === id) store.set({selected: to});
+    focusId = to;
+    apply({type: 'load', colour: true, outfit: {...o, pieces: o.pieces.map((p, k) => (k === i ? {...p, id: to, state: gameState(to, store.get().who) || null} : p))}});
+    el?.querySelector(`[data-wdx-b="colour"][data-wdx-id="${to}"][data-wdx-to="${to}"]`)?.focus({preventScroll: true});
+  }
   function chip(p, w, sel, tab) {
-    const d = detailOf(p.id, w), nm = esc(nameOf(p.id, w)), list = ways(p, w), cur = stateOf(p, w);
-    const way = list.length > 1 ? list.find(x => x.h === cur) : null;
+    const d = shownOf(p.id, w), nm = esc(nameOf(p.id, w)), list = ways(p, w), cur = stateOf(p, w);
+    const way = list.length > 1 ? list.find(x => x.h === cur) : null, note = styleNote(p, w);
     const flags = (p.pinned ? flag('pin', 'Kept when you randomise or clear') : '') + (p.hidden ? flag('eyeoff', 'Hidden in the 3D view') : '')
-      + (shownUsual(p, w) ? flag('info', 'Usual way in 3D') : '');
+      + (note ? flag('info', note) : '');
     return `<li class="wdx-chip wdx-is-${d.s}${sel ? ' wdx-is-sel' : ''}${p.hidden ? ' wdx-is-hidden' : ''}" data-wdx-piece="${p.id}">
-      <button type="button" class="wdx-chip-main" data-wdx-b="select" data-wdx-id="${p.id}" aria-pressed="${sel}" aria-keyshortcuts="Delete" tabindex="${tab ? 0 : -1}">${pic(p.id, w)}<span class="wdx-chip-txt">${nameHtml(p.id, w, 'wdx-chip-name')}<span class="wdx-chip-sub">${badge(d.s)}${way ? `<span class="wdx-chip-way">${wayHtml(way, w)}</span>` : ''}${flags}</span></span></button>
-      <button type="button" class="wdx-chip-x" data-wdx-b="off" data-wdx-id="${p.id}" tabindex="-1" title="Take it off">${ic('x')}<span class="vh">Take it off</span> ${named(p.id, w) ? `<span class="vh" data-no-i18n>${nm}</span>` : `<span class="vh">${NONAME}</span>`}</button></li>`;
+      <button type="button" class="wdx-chip-main" data-wdx-b="select" data-wdx-id="${p.id}" aria-pressed="${sel}" aria-keyshortcuts="Delete" tabindex="${tab ? 0 : -1}">${pic(p.id, w)}<span class="wdx-chip-txt">${nameHtml(p.id, w, 'wdx-chip-name')}<span class="wdx-chip-sub">${studio() ? kindHtml(p.id, w) : ''}${studio() && d.s === 'safe' ? '' : badge(d.s)}${way ? `<span class="wdx-chip-way">${wayHtml(way, w)}</span>` : ''}${flags}</span></span></button>
+      <button type="button" class="wdx-chip-x" data-wdx-b="off" data-wdx-id="${p.id}" tabindex="-1" title="Take it off">${ic('x')}<span class="vh">Take it off</span> ${named(p.id, w) ? `<span class="vh" data-no-i18n>${nm}</span>` : `<span class="vh">${NONAME}</span>`}</button>${studio() ? colours(p, w) : ''}</li>`;
   }
   // the selected piece's details under the strip: its whole name, kind, colour (and its code when it has no name), how
   // it's worn, its buttons (favourite, hide in the 3D view, keep through Randomise and Clear, take off) and what needs doing
   function insp(id, w) {
     const p = now(w).pieces.find(x => x.id === id);
     if (!p) return '';
-    const d = detailOf(id, w), x = why(id, w, d), it = item(id, w);
+    const d = shownOf(id, w), x = why(id, w, d), it = item(id, w);
     const cat = (ctx.exports?.data?.CATEGORIES || []).find(c => c[0] === it?.cat)?.[1] || '', col = it?.colour?.name || '';
     const code = named(id, w) ? '' : `<span class="wdx-chip-code" data-no-i18n>0x${esc(id.toUpperCase())}</span>`;
     const meta = cat || col || code ? `<span class="wdx-prob-meta">${cat ? `<span>${esc(cat)}</span>` : ''}${col ? `<span data-no-i18n>${esc(col)}</span>` : ''}${code}</span>` : '';
-    const tog = (k, on, icon, words) => `<button type="button" class="btn small quiet wdx-insp-b" data-wdx-b="${k}" data-wdx-id="${id}" aria-pressed="${on}">${ic(icon)}<span>${words}</span></button>`;
+    const tog = (k, on, icon, words) => `<button type="button" class="btn small quiet wdx-insp-b" title="${words}" data-wdx-b="${k}" data-wdx-id="${id}" aria-pressed="${on}">${ic(icon)}<span>${words}</span></button>`;
     const acts = favBtn(id, w, 'fav-sel') + tog('hide', !!p.hidden, p.hidden ? 'eyeoff' : 'eye', 'Hide in the 3D view')
       + tog('pin', !!p.pinned, 'pin', 'Keep it when you randomise or clear') + (d.s === 'refused' ? '' : btn('off', id, 'minus', 'Take it off'));
     // one wrapping row on a wide screen (name, how it's worn, buttons), so the strip grows by about one line
@@ -790,6 +851,7 @@ export function create(ctx = {}) {
       case 'try_on': text = 'A try-on piece made for someone else. It isn’t tested on a console: the game may swap it back or drop it.'; break;
       case 'added': text = jason ? 'Jason doesn’t own this piece yet. Saving adds it to his wardrobe too, so the outfit can use it. This is experimental and not tested on a PS5 yet.'
         : 'Lucia doesn’t own this piece yet. Saving adds it to her wardrobe too, so the outfit can use it. This is experimental and not tested on a PS5 yet.'; break;
+      case 'kept': text = 'It’s on in your save and stays there. Another outfit slot may not take it.'; break;
       case 'unknown': text = engine() ? 'Save Garage checks the outfit a moment after each change.' : 'Checked when you open this look in the app with a save.'; break;
       default: text = '';
     }
@@ -809,12 +871,13 @@ export function create(ctx = {}) {
         fix = (d.code === 'slot_clash' ? '' : '<p class="wdx-note">No option can let this piece through.</p>') + back + off;
       }
     }
-    return {text, fix, three: p && shownUsual(p, w) ? 'The 3D view shows the usual way of wearing it.' : ''};
+    const note = p && styleNote(p, w);
+    return {text, fix, three: note === 'Usual way in 3D' ? 'The 3D view shows the usual way of wearing it.' : note};
   }
   // a piece's row under the strip: what needs attention, and for the selected piece always (its whole name, kind and
   // colour, which the chip cuts short)
   function noteRow(id, w, sel) {
-    const d = detailOf(id, w), x = why(id, w, d);
+    const d = shownOf(id, w), x = why(id, w, d);
     if (!sel && !x.text && !x.fix && !x.three) return '';
     const it = item(id, w), cat = sel ? (ctx.exports?.data?.CATEGORIES || []).find(c => c[0] === it?.cat)?.[1] || '' : '', col = sel ? it?.colour?.name || '' : '';
     const meta = cat || col ? `<p class="wdx-prob-meta">${cat ? `<span>${esc(cat)}</span>` : ''}${col ? `<span data-no-i18n>${esc(col)}</span>` : ''}</p>` : '';
@@ -827,7 +890,7 @@ export function create(ctx = {}) {
     const o = now(w), jason = w === 'jason', exp = experimental();
     const by = {allow: [], untested: [], ack: []};
     for (const p of o.pieces) {
-      const d = detailOf(p.id, w);
+      const d = shownOf(p.id, w);
       const k = d.s === 'refused' ? needs(p.id, w, d) : d.code === 'unwritten_garment' ? 'allow' : d.code === 'untested_state' ? 'untested' : d.s === 'experimental' && d.code === 'unknown_state' ? 'ack' : '';
       if (k) by[k].push(p.id);
     }
@@ -840,7 +903,7 @@ export function create(ctx = {}) {
       ? `<p class="wdx-sw-for"><span>Needed for:</span> ${tags(by[k])}${k === 'ack' && badName ? ' <span class="wdx-tag">The outfit’s name</span>' : ''}</p>`
       : wrong ? '' : '<p class="wdx-sw-for">Nothing in this outfit needs this.</p>';
     const allowName = jason ? 'Allow pieces the game hasn’t given Jason (this outfit only)' : 'Allow pieces the game hasn’t given Lucia (this outfit only)';
-    const refusedIds = k => o.pieces.filter(p => { const d = detailOf(p.id, w); return d.s === 'refused' && needs(p.id, w, d) === k; }).map(p => p.id);
+    const refusedIds = k => o.pieces.filter(p => { const d = shownOf(p.id, w); return d.s === 'refused' && needs(p.id, w, d) === k; }).map(p => p.id);
     const refusedBy = k => refusedIds(k).length > 0;
     // a switch that is on and covers nothing while another one is needed: which one, and for which pieces (GitHub #263;
     // 1.60.0, outfitsize-160: without "Nothing in this outfit needs this" above it, which read as if nothing were needed)
@@ -882,25 +945,27 @@ export function create(ctx = {}) {
   function rovingId(o, sel) {
     return [focusId, sel].find(id => id && o.pieces.some(p => p.id === id)) || o.pieces[0]?.id || null;
   }
-  function html() {
+  function html(zema) {
     const st = store.get(), w = st.who, o = now(w), sel = st.selected, tab = rovingId(o, sel);
     const chips = o.pieces.length ? o.pieces.map(p => chip(p, w, p.id === sel, p.id === tab)).join('') : '<li class="wdx-chips-empty">Nothing on yet. Pick clothes in Browse, or start from a look.</li>';
     // the selected piece's details under the strip, then (folded, 1.60.0) every other piece that needs attention
     // (refused, then experimental) and the outfit's switches
     const rank = {refused: 0, experimental: 1, added: 2, unknown: 3, safe: 4};
     const det = sel && o.pieces.some(p => p.id === sel) ? insp(sel, w) : '';
-    const notes = o.pieces.filter(p => p.id !== sel && ['refused', 'experimental'].includes(detailOf(p.id, w).s))
+    const notes = o.pieces.filter(p => p.id !== sel && ['refused', 'experimental'].includes(shownOf(p.id, w).s))
       .sort((a, b) => rank[detailOf(a.id, w).s] - rank[detailOf(b.id, w).s]).map(p => noteRow(p.id, w, false)).join('');
-    const sw = switches(w), refused = o.pieces.filter(p => detailOf(p.id, w).s === 'refused').length;
+    const sw = switches(w), refused = o.pieces.filter(p => shownOf(p.id, w).s === 'refused').length;
     const exp = o.pieces.filter(p => detailOf(p.id, w).s === 'experimental').length;
     const count = (n, s) => (n ? `<span class="wdx-badge wdx-is-${s}">${ic(BADGE[s][0])}<span>${n}</span><span class="vh">${BADGE[s][1]}</span></span>` : '');
-    const moreB = notes || sw ? `<button type="button" class="wdx-wear-tog" data-wdx-b="more" aria-expanded="${!!moreOpen}" aria-controls="wdx-more-p"><span>Problems and options</span> ${count(refused, 'refused')} ${count(exp, 'experimental')}${ic('chevron-down', 'icon wdx-tog-i')}</button>` : '';
+    const counts = `${count(refused, 'refused')} ${count(exp, 'experimental')}`;
+    const badges = zema ? `<span class="wdx-counts">${counts}</span>` : counts;
+    const moreB = notes || sw ? `<button type="button" class="wdx-wear-tog" data-wdx-b="more" aria-expanded="${!!moreOpen}" aria-controls="wdx-more-p"><span>Problems and options</span> ${badges}${ic('chevron-down', 'icon wdx-tog-i')}</button>` : '';
     const more = notes || sw ? `<div class="wdx-more" id="wdx-more-p" ${moreOpen ? '' : 'hidden'}>${notes ? `<ul class="wdx-probs">${notes}</ul>` : ''}${sw}</div>` : '';
     const df = diffHtml(w);
-    return `<div class="wdx-wear-head"><h3 class="wdx-wear-h">Wearing</h3><span class="wdx-wear-n">${o.pieces.length === 1 ? '1 piece' : `${o.pieces.length} pieces`}</span>
-        ${df.head}${moreB}<span class="wdx-wear-end">${slotPick(w)}<button type="button" class="btn small quiet" data-wdx-b="clear" ${o.pieces.length ? '' : 'disabled'}>${ic('trash')}<span>Clear all</span></button></span></div>
-      <ul class="wdx-chips" data-wdx-chips>${chips}</ul>
-      ${det}${df.panel}${more}`;
+    const start = `<div class="wdx-wear-head"><h3 class="wdx-wear-h">Wearing</h3><span class="wdx-wear-n">${o.pieces.length === 1 ? '1 piece' : `${o.pieces.length} pieces`}</span>
+        ${df.head}`;
+    const end = `<span class="wdx-wear-end">${slotPick(w)}<button type="button" class="btn small quiet" data-wdx-b="clear" ${o.pieces.length ? '' : 'disabled'}>${ic('trash')}<span>Clear all</span></button></span></div>`;
+    return {w, start, end, moreB, counts, chips, tail: det + df.panel + more};
   }
   function variants(id, w) {
     const piece = item(id, w);
@@ -921,7 +986,7 @@ export function create(ctx = {}) {
         const selected = ctx.viewer?.shape?.(w) || '';
         head.querySelector('.wdx-wear-n')?.insertAdjacentHTML('afterend',
           `<label class="wdx-z-shape"><span>${ic('user')}<span>Body shape</span></span>
-          <select data-wdx-b="shape" aria-describedby="wdx-z-purpose"><option value="">Story default</option>
+          <select data-wdx-b="shape" data-i18n-options aria-describedby="wdx-z-purpose"><option value="">Story default</option>
           ${poses.map(([k, l]) => `<option value="${esc(k)}" ${selected === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
           </label><span id="wdx-z-purpose">Preview only</span>`);
       }
@@ -979,7 +1044,8 @@ export function create(ctx = {}) {
         expand.dataset.wdxB = 'colours'; expand.dataset.wdxId = id;
         expand.setAttribute('aria-expanded', 'false');
         expand.textContent = '+' + (choices.length - shown.length);
-        expand.title = label;
+        expand.title = tt('Show all colours') + ' · ' + label;
+        expand.setAttribute('aria-label', tt('Colours') + ' · ' + label);
         group.append(expand);
       } else if (active.colour.name) {
         const name = document.createElement('span');
@@ -990,25 +1056,86 @@ export function create(ctx = {}) {
       li.append(group);
     }
   }
+  function showColours(button, open) {
+    const group = button.parentElement;
+    const extra = [...group.querySelectorAll('[data-wdx-b="colour"][aria-pressed=false]')].slice(4);
+    for (const x of extra) x.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    button.textContent = open ? '−' : '+' + extra.length;
+    button.title = tt(open ? 'Hide list' : 'Show all colours') + ' · ' + group.getAttribute('aria-label');
+    return open ? extra[0] : button;
+  }
+  function focusColour(choice) {
+    if (!choice) return;
+    choice.focus({preventScroll: true});
+    // Translated status lines and the delayed save check can change the
+    // row's height after focus moves. Only follow the still-focused swatch.
+    requestAnimationFrame(() => {
+      if (disposed || !choice.isConnected || choice.ownerDocument.activeElement !== choice) return;
+      choice.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+    });
+  }
+  // Validation can finish between pointer down and click or while a menu is
+  // open. In Zema keep the unchanged parts of Wearing in the document.
+  // Compare the source markup, since translation and image fallback edit the DOM.
+  let previous = null;
   function render() {
     if (!el || disposed || !store) return;
     const box = el.querySelector('[data-wdx-wear]');
     if (!box) return;
+    const zema = el.closest?.(':root[data-z-outfit]');
+    const next = html(zema), language = lang();
+    const old = zema && previous?.w === next.w && langWas === language ? previous : null;
+    previous = zema ? next : null;
+    langWas = language;
+    const list = old && box.querySelector('[data-wdx-chips]');
+    const sameTitle = list && old.start === next.start && old.end === next.end;
+    const sameHead = sameTitle && old.moreB === next.moreB;
+    const sameChips = list && old.chips === next.chips;
+    if (sameHead && sameChips && old.tail === next.tail) {
+      swatches(); // the catalogue can arrive after the draft
+      return;
+    }
     const a = typeof document !== 'undefined' ? document.activeElement : null;
-    const keep = a && box.contains(a) ? {b: a.dataset?.wdxB, id: a.dataset?.wdxId || '', s: a.dataset?.wdxState || ''} : null;
+    const keep = a && box.contains(a) ? {b: a.dataset?.wdxB, id: a.dataset?.wdxId || '', s: a.dataset?.wdxState || '', to: a.dataset?.wdxTo || ''} : null;
     langWas = lang();
     // the chips' pictures are kept across drawings (a new <img> can flash empty for a frame while it decodes)
     const all = sel => (typeof box.querySelectorAll === 'function' ? [...box.querySelectorAll(sel)] : []);
-    const pics = new Map(all('[data-wdx-piece]').map(li => [li.dataset.wdxPiece, li.querySelector('.wdx-chip-pic')]));
-    box.innerHTML = html();
-    for (const li of all('[data-wdx-piece]')) {
+    const expanded = new Set(all('[data-wdx-b="colours"][aria-expanded=true]').map(b => b.dataset.wdxId));
+    // Keep decoded chip pictures across an actual outfit change.
+    const pics = new Map(sameChips ? [] : all('[data-wdx-piece]').map(li => [li.dataset.wdxPiece, li.querySelector('.wdx-chip-pic')]));
+    if (!list) {
+      box.innerHTML = next.start + next.moreB + next.end + `<ul class="wdx-chips" data-wdx-chips>${next.chips}</ul>` + next.tail;
+    } else {
+      if (!sameHead && sameTitle && old.moreB && next.moreB) {
+        const button = box.querySelector('[data-wdx-b="more"]');
+        button.setAttribute('aria-expanded', String(!!moreOpen));
+        if (next.counts !== old.counts) button.querySelector('.wdx-counts').innerHTML = next.counts;
+      } else if (!sameHead) {
+        box.querySelector('.wdx-z-styles')?.remove();
+        box.querySelector('.wdx-wear-head').outerHTML = next.start + next.moreB + next.end;
+      }
+      if (!sameChips) list.innerHTML = next.chips;
+      if (old.tail !== next.tail) {
+        while (list.nextSibling) list.nextSibling.remove();
+        list.insertAdjacentHTML('afterend', next.tail);
+      }
+    }
+    if (pics.size) for (const li of all('[data-wdx-piece]')) {
       const o = pics.get(li.dataset.wdxPiece), n = li.querySelector('.wdx-chip-pic');
       if (o && n && typeof n.replaceWith === 'function' && o.outerHTML === n.outerHTML) n.replaceWith(o);
     }
     swatches();
+    if (!sameChips && expanded.size) for (const b of all('[data-wdx-b="colours"]')) {
+      if (expanded.has(b.dataset.wdxId)) showColours(b, true);
+    }
+    if (a && box.contains(a)) return;
     if (keep?.b) {
-      const q = `[data-wdx-b="${keep.b}"]${keep.id ? `[data-wdx-id="${keep.id}"]` : ''}${keep.s ? `[data-wdx-state="${keep.s}"]` : ''}`;
-      (box.querySelector(q) || (keep.id ? box.querySelector(`[data-wdx-b="select"][data-wdx-id="${keep.id}"]`) : null) || (keep.b === 'off' ? box.querySelector('[data-wdx-b="select"]') : null))?.focus({preventScroll: true});
+      const q = `[data-wdx-b="${keep.b}"]${keep.id ? `[data-wdx-id="${keep.id}"]` : ''}${keep.s ? `[data-wdx-state="${keep.s}"]` : ''}${keep.to ? `[data-wdx-to="${keep.to}"]` : ''}`;
+      const target = box.querySelector(q) || (keep.id ? box.querySelector(`[data-wdx-b="select"][data-wdx-id="${keep.id}"]`) : null)
+        || (keep.b === 'off' ? box.querySelector('[data-wdx-b="select"]') : null);
+      if (keep.b === 'colour' || keep.b === 'colours') focusColour(target);
+      else target?.focus({preventScroll: true});
     }
   }
   function select(id) {
@@ -1028,12 +1155,7 @@ export function create(ctx = {}) {
       return;
     }
     if (k === 'colours') {
-      const group = b.parentElement, opening = b.getAttribute('aria-expanded') !== 'true';
-      const extra = [...group.querySelectorAll('[data-wdx-b="colour"][aria-pressed=false]')].slice(4);
-      for (const x of extra) x.hidden = !opening;
-      b.setAttribute('aria-expanded', String(opening));
-      b.textContent = opening ? '−' : '+' + extra.length;
-      if (opening) extra[0]?.focus();
+      focusColour(showColours(b, b.getAttribute('aria-expanded') !== 'true'));
       return;
     }
     if (k === 'colour') {
@@ -1041,11 +1163,13 @@ export function create(ctx = {}) {
       if (apply({type: k, id, to})) {
         if (focusId === id) focusId = to;
         if (selected) { store.set({selected: to}); bus?.emit('item:select', {id: to}); }
-        el.querySelector(`[data-wdx-b="colour"][data-wdx-id="${to}"][aria-pressed=true]`)?.focus({preventScroll: true});
+        const chosen = el.querySelector(`[data-wdx-b="colour"][data-wdx-id="${to}"][aria-pressed=true]`);
+        focusColour(chosen);
       }
       return;
     }
     if (k === 'select') { focusId = id; select(id); }
+    else if (k === 'colour') recolour(id, b.dataset.wdxTo);
     else if (k === 'fav' || k === 'fav-sel') toggleFav(id);
     else if (k === 'off') apply({type: 'remove', id});
     else if (k === 'hide') apply({type: 'hide', id, hidden: !o.pieces.find(p => p.id === id)?.hidden});
@@ -1083,6 +1207,11 @@ export function create(ctx = {}) {
   }
   // the chips' keys: arrows go to the next or previous piece (mirrored right to left), Delete takes it off
   function onKey(e) {
+    const palette = e.target.closest?.('.wdx-z-colours');
+    if (e.key === 'Escape' && palette) {
+      const collapse = palette.querySelector('[data-wdx-b="colours"][aria-expanded=true]');
+      if (collapse) { e.preventDefault(); collapse.click(); return; }
+    }
     if (e.key === 'Escape' && store.get().selected && el?.contains(e.target) && !e.target.closest?.('select')) {
       e.preventDefault();                                   // Esc closes the details, focus back on its chip
       const id = store.get().selected;
@@ -1095,7 +1224,19 @@ export function create(ctx = {}) {
     if (swatch && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const buttons = [...swatch.parentElement.querySelectorAll('[data-wdx-b="colour"]:not([hidden])')];
       const index = buttons.indexOf(swatch), forward = getComputedStyle(swatch).direction === 'rtl' ? -1 : 1;
-      const next = {Home: 0, End: buttons.length - 1, ArrowLeft: index - forward, ArrowRight: index + forward}[e.key];
+      let next = {Home: 0, End: buttons.length - 1, ArrowLeft: index - forward, ArrowRight: index + forward}[e.key];
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        // The group wraps according to available space. Use the actual rows,
+        // including a partial last row and right-to-left layouts.
+        const step = e.key === 'ArrowUp' ? -1 : 1;
+        const row = swatch.offsetTop, x = swatch.offsetLeft;
+        for (let i = index + step; buttons[i]; i += step) {
+          if (buttons[i].offsetTop === row) continue;
+          if (next != null && buttons[i].offsetTop !== buttons[next].offsetTop) break;
+          if (next == null || Math.abs(buttons[i].offsetLeft - x) < Math.abs(buttons[next].offsetLeft - x)) next = i;
+        }
+        if (next == null) { e.preventDefault(); return; }
+      }
       if (Number.isInteger(next)) {
         e.preventDefault();
         buttons[(next + buttons.length) % buttons.length]?.focus();
@@ -1107,7 +1248,8 @@ export function create(ctx = {}) {
     const all = [...el.querySelectorAll('[data-wdx-b="select"]')], i = all.indexOf(b);
     const rtl = typeof getComputedStyle === 'function' && getComputedStyle(b).direction === 'rtl';
     let to = -1;
-    if (e.key === 'ArrowRight') to = rtl ? i - 1 : i + 1;
+    if (studio() && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) to = e.key === 'ArrowDown' ? i + 1 : i - 1;   // a list there
+    else if (e.key === 'ArrowRight') to = rtl ? i - 1 : i + 1;
     else if (e.key === 'ArrowLeft') to = rtl ? i + 1 : i - 1;
     else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') &&
       el.closest?.(':root[data-z-outfit=studio]:not([data-z-medium]) .wdx-shell:not([data-wdx-quick=true])')) to = i + (e.key === 'ArrowDown' ? 1 : -1);
@@ -1144,6 +1286,7 @@ export function create(ctx = {}) {
     el = region || null;
     if (el) {
       ctx.css?.('builder.css');
+      if (ctx.exports?.browse?.watchPieceImages) offs.push(ctx.exports.browse.watchPieceImages(el));
       el.insertAdjacentHTML('beforeend', '<div class="wdx-wear" data-wdx-wear></div>');
       el.addEventListener('click', onClick);
       el.addEventListener('change', onChange);
@@ -1170,7 +1313,7 @@ export function create(ctx = {}) {
         fillSaved(w); askNames(w); publish(w, null); lookups(w); schedule(w); render();
       }));
       offs.push(bus.on('item:fav', d => { if (d?.from !== NAME) Promise.resolve().then(render); }));   // a heart elsewhere (after looks.js kept it)
-      offs.push(bus.on('char:change', d => { const w = who_(d?.who); fillSaved(w); askNames(w); publish(w, ext().checks?.[w] || null); lookups(w); schedule(w); render(); }));
+      offs.push(bus.on('char:change', d => { const w = who_(d?.who); fillSaved(w); askNames(w); publish(w, ext().checks?.[w] || null); lookups(w); schedule(w); render(); demoNames(w); }));
       offs.push(bus.on('host:update', () => {
         const exp = experimental();
         ensure().then(() => { if (exp !== expWas) { expWas = exp; render(); } });
@@ -1190,5 +1333,5 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-wear]')?.remove?.();
     el = null;
   }
-  return {mount, apply, undo, redo, diff, target, status, check, stage, blockers, wearStates, refresh: render, dispose};
+  return {mount, apply, undo, redo, diff, asSaved, target, status, check, stage, blockers, wearStates, refresh: render, dispose};
 }

@@ -3,8 +3,8 @@
 the API the contract's machine-readable block names (checked by importing them in Node and creating each one), the
 shared bus and store work (undo and redo per character, the session draft), the modules keep to the page's rules (no
 imports between them, no workers, no WebAssembly, no eval, wdx- classes, no em dashes), and ui/app.js has the one hook:
-"Try the new Wardrobe (preview)", off by default, which mounts ui/wardrobe/index.js in the Outfit editor's place, with
-its words in all 14 languages."""
+a card at the top of the Outfit editor that opens ui/wardrobe/index.js as a studio, the classic editor under it until then
+(1.70.0; a switch before), with its words in all 15 languages."""
 import json
 import re
 import shutil
@@ -158,10 +158,11 @@ class PreviewSwitch(unittest.TestCase):
         self.assertEqual(CONTRACT['previewKey'], 'sg-wdx-preview')
         self.assertIn("import('./wardrobe/index.js' + m3dVer())", APP)
         self.assertIn('m.mount(root, nw3Host())', APP)
-        self.assertIn("${nw3Switch()}${nw3On() ? nw3Html() : oeMain(s, who)}", APP)
+        self.assertIn("const nw3Part = (s, who) => nw3Html() + (nw3On() && !NW3.failed ? '' : `<div class=\"wds-classic\">${oeMain(s, who)}</div>`);", APP)
         self.assertIn('    nw3Mount();', cut(APP, '  function renderMain() {', '\n  }\n'))
-        self.assertIn('if (el.dataset.wdxPreview !== undefined) {', APP)
-        self.assertIn('Try the new Wardrobe (preview)', APP)
+        self.assertIn("if (a === 'nw-open') { nw3Set(true); nw3Open(); return; }", APP)
+        self.assertNotIn('data-wdx-preview', APP, 'no switch any more: the card says it is the best choice')
+        self.assertIn('Best choice', cut(APP, '  const nw3Html = () => ', '</section>`;'))
         # One shell hook mounts the new Wardrobe: only index.js. Since 1.64.0 (slideranim-164) the editor's Body sliders
         # 3D preview also shares lane A's two pure animation leaves - the idle (viewer-idle.js) and the standing poses
         # (viewer-stances.js), both THREE-injected, no DOM, Node-tested - so the preview breathes like the Wardrobe over
@@ -182,7 +183,7 @@ class PreviewSwitch(unittest.TestCase):
 
     @unittest.skipUnless(NODE, 'Node.js is not installed')
     def test_off_by_default(self):
-        code = cut(APP, "  const NW3_KEY = 'sg-wdx-preview';", '  const nw3Switch = ')
+        code = cut(APP, "  const NW3_KEY = 'sg-wdx-preview';", '  const NW3_HAS = ')
         out = node('''
 const mem = new Map(); globalThis.localStorage = {getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v))};
 const make = () => new Function(%s + '; return {nw3On, nw3Set, NW3};')();
@@ -203,7 +204,7 @@ console.log(JSON.stringify({fresh, stored, later, off: c.nw3On(), junk: d.nw3On(
 
 class Translations(unittest.TestCase):
     def test_all_languages(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for text in CONTRACT['strings']:
             self.assertTrue(text in APP or any(text in f.read_text('utf-8') for f in WD.glob('*.js')), text)
             for code, d in LANGS.items():

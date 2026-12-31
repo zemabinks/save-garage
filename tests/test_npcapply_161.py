@@ -51,7 +51,7 @@ class Words(unittest.TestCase):
     def test_after_a_swap(self):
         """NPC swap and Character looks say the steps under the looks, and How it works (shared by both) too."""
         ns = between('  function panelNpcSwap(s) {', '\n  }\n')
-        self.assertIn('<div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p></div>', ns)
+        self.assertIn('<div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p><p class="cl-revert">${esc(CL_REVERT_NOTE)}</p>', ns)
         self.assertEqual(APP.count('${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p>'), 2)
         how = between('const clHowFold', '\n  //')
         self.assertIn('${clSteps(false)}', how)

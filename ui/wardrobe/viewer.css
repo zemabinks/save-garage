@@ -18,6 +18,9 @@
   animation: wdx-ghost 1.6s var(--sg-ease-in-out, ease-in-out) infinite alternate;
 }
 .wdx-ghost[hidden] { display: none; }
+/* 1.70.0: a character just made is shown once its clothes are on (viewer.js covered3d) */
+.wdx-view > .wdx-canvas > canvas { transition: opacity var(--sg-dur-base) var(--sg-ease-out); }
+.wdx-view.wdx-is-dressing > .wdx-canvas > canvas { opacity: 0; transition: none; }
 @keyframes wdx-ghost { from { opacity: .45; } to { opacity: .9; } }
 
 /* the Preview mark is the view's own .wdx-pill (a child of .wdx-view): Browse's tile pills share the class name, so
@@ -56,6 +59,40 @@
 }
 .wdx-msg p { margin: 0 0 .5rem; color: var(--sg-text-1); }
 .wdx-msg p:last-child { margin: 0; }
+
+/* Keep the explanation clear of the shoes and camera controls. Never intercept a drag on the stage. */
+.wdx-view > .wdx-partial:not([hidden]) {
+  position: absolute; inset-inline: .75rem; inset-block-end: 4.75rem; margin: 0 auto; max-inline-size: 30rem;
+  padding: .45rem .7rem; border-radius: var(--sg-radius-md); border: 1px solid var(--sg-line-2);
+  background: color-mix(in srgb, var(--sg-night-950) 90%, transparent); color: var(--sg-text-1);
+  font-size: var(--sg-text-small, .8rem); line-height: 1.35; overflow-wrap: anywhere; pointer-events: none;
+}
+.wdx-view > .wdx-partial > [data-no-i18n] {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600;
+}
+@container wdx-stage (min-width: 280px) and (min-height: 255px) {
+  .wdx-view > .wdx-partial:not([hidden]) { margin-inline: 0 auto; max-inline-size: clamp(6.5rem, 31cqi, 16rem); }
+}
+.wdx-view > .wdx-limit-open { display: none; }
+.wdx-limit-dlg p { white-space: pre-line; overflow-wrap: anywhere; }
+/* Keep the live description for assistive technology even when the full text would cover the model. */
+@container wdx-stage (max-height: 340px) or (max-width: 460px) {
+  .wdx-view > .wdx-partial:not([hidden]) {
+    margin: 0; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .wdx-view > .wdx-partial:not([hidden]) + .wdx-limit-open {
+    position: absolute; inset-inline-start: .6rem; inset-block-end: 4.25rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+    max-inline-size: min(40cqi, 12rem); min-inline-size: 44px; min-block-size: 44px; padding: .35rem .55rem;
+    background: rgb(18 15 28 / .94); color: #fff; border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-md);
+    font: 600 .84rem/1.2 var(--sg-font-text); cursor: pointer;
+  }
+  .wdx-limit-open .icon { flex: none; color: var(--sg-sun-gold); }
+  .wdx-limit-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@container wdx-stage (max-height: 210px) {
+  .wdx-view > .wdx-partial:not([hidden]) + .wdx-limit-open { inset-block: .4rem auto; inset-inline: auto .4rem; }
+}
 
 .wdx-perf {
   position: absolute; inset-block-start: var(--sg-space-3, .75rem); inset-inline-start: var(--sg-space-3, .75rem); margin: 0;

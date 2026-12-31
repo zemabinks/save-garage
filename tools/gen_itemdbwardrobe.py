@@ -49,6 +49,7 @@ import equip  # noqa: E402
 import garmentdrops  # noqa: E402
 import featurelib as fl  # noqa: E402
 import hairdata  # noqa: E402
+import hideoutwatches  # noqa: E402
 
 spec = importlib.util.spec_from_file_location('gen_gamenames', ROOT / 'tools' / 'gen_gamenames.py')
 GG = importlib.util.module_from_spec(spec)
@@ -65,6 +66,7 @@ VEST_SLOT = '9fd13851'                    # slotid_wardrobe_armor_torso: the ves
 ARMOUR = frozenset('%08x' % fl.joaat(n) for n in
                    ['garment_s01_armortorsomilitary_%s_000_%03d' % (b, v) for b in ('fr1', 'mr1') for v in (1, 2, 3, 4)]
                    + ['garment_s01_armortorsomotorcross_%s_000_001' % b for b in ('fr1', 'mr1')])
+WATCH_IDS = frozenset('%08x' % h for h in hideoutwatches.NOVAK)    # luxury watches: tag 'watch' too (gen_storyitems.py, #604)
 MARK = 'ITEM DATABASE ITEMS:'
 TAG_TEXT = 'in the game\'s item database but never seen in a save: the game may drop it; not tested on a PS5'
 
@@ -134,7 +136,8 @@ def plan(db, items):
             continue
         k, pc = best[0]
         lst = 4 if kind == 'garment' else lists[(who, own[0], k, pc)].most_common(1)[0][0]   # a garment is a wardrobe item
-        rows.append({'id': h, 'k': k, 'l': lst, 'c': who, 's': own[0], 'cat': pc, 'tg': ['itemdb']})
+        rows.append({'id': h, 'k': k, 'l': lst, 'c': who, 's': own[0], 'cat': pc,
+                     'tg': ['itemdb', 'watch'] if h in WATCH_IDS else ['itemdb']})
     return rows, skip
 
 

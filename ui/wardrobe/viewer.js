@@ -47,16 +47,18 @@ export const PREFETCH_MAX = 8;
 
 // 1.60.0 (wdxnext): what a dress() does, worked out from what is drawn, what is loading and what is wanted (pure, so
 // tests/test_wardrobe3d_viewer.py checks it): the hidden flags to change, the loads to stop, the pieces to take off when
-// the new ones are drawn, the pieces to load and the loads to wait for. drawn: [{id, hidden}], loading: [id], want:
-// [{id, hidden}], m3d: id -> whether it has a 3D file
+// the new ones are drawn, the pieces to load and the loads to wait for. A changed state can need a new model under
+// the same slot. A resolved binding lets equivalent states share a load. An old caller may give just the loading ids.
 export function dressPlan(drawn, loading, want, m3d = () => true) {
-  const wantIds = new Set(want.map(p => p.id)), drawnIds = new Set(drawn.map(d => d.id)), load = new Set(loading);
+  const index = pieces => new Map(pieces.map(p => [p.id, p]));
+  const next = index(want), current = index(drawn), pending = index(loading.map(p => typeof p === 'string' ? {id: p} : p));
+  const same = (a, b) => !!a && !!b && (a.binding ?? a.state ?? null) === (b.binding ?? b.state ?? null);
   return {
-    hide: drawn.filter(d => wantIds.has(d.id) && !!want.find(p => p.id === d.id).hidden !== !!d.hidden).map(d => [d.id, !!want.find(p => p.id === d.id).hidden]),
-    stop: loading.filter(id => !wantIds.has(id)),
-    gone: drawn.filter(d => !wantIds.has(d.id)).map(d => d.id),
-    add: want.filter(p => !drawnIds.has(p.id) && !load.has(p.id) && m3d(p.id)).map(p => p.id),
-    wait: want.filter(p => load.has(p.id)).map(p => p.id),
+    hide: drawn.filter(d => next.has(d.id) && !!next.get(d.id).hidden !== !!d.hidden).map(d => [d.id, !!next.get(d.id).hidden]),
+    stop: [...pending.keys()].filter(id => !same(pending.get(id), next.get(id))),
+    gone: drawn.filter(d => !next.has(d.id)).map(d => d.id),
+    add: want.filter(p => !same(current.get(p.id), p) && !same(pending.get(p.id), p) && m3d(p.id)).map(p => p.id),
+    wait: want.filter(p => same(pending.get(p.id), p)).map(p => p.id),
   };
 }
 // the pieces a take-off may still remove: an older dress() takes off only what nobody wants now (a fast undo, or a
@@ -75,12 +77,16 @@ export function create(ctx = {}) {
   // private parts and the page's viewer module, loaded once
   let M = null;                                  // {V, THREE, S, H, L, C}
   let el = null, dom = {};                       // the stage region and its elements
+  let faceU = null;                               // 1.70.0: the make-up over the face (viewer-look.js faceUniforms)
+  const mk = {id: '', job: 0, tex: null};         // the make-up asked for, and its picture
   let view = null, hairShared = null, hairLod = null, cache = null, queue = null, slicer = null;
   let who = '', shape = '', quality = 'web', framed = false, built = 0, stage = null, disposed = false;
   let C = null;                                  // the character's manifest entry
   const slots = new Map();                       // slot key -> {id, key (cache), tier, uniforms, hidden, item, part, src}
   let base = null, baseHair = [];                // {key, tier, uniforms, meshes}; [{slot, key, tier, uniforms}]
-  let want = [];                                 // the pieces dress() was last asked for: [{id, hidden}]
+  let want = [];                                 // the builder's last request, independent of the model on screen
+  let selected = new Map();                      // id -> resolved piece for this wearer and manifest
+  const veiled = new Set();                      // ids veil() keeps hidden
   let dressJob = 0, dressCtl = null;
   // (1.61.0) a character's model being made (setCharacter's own count): a dress() meanwhile only keeps the list, so it
   // neither aborts the new model nor dresses the old one (switching to Jason kept Lucia's body when the builder dressed
@@ -134,28 +140,75 @@ export function create(ctx = {}) {
   // an Item's 3D entry (data.js), else the page's parsed manifest entry
   function itemOf(id) {
     const it = ctx.data?.item?.(id, who), g = chars()?.items?.[who]?.[id];
-    if (it?.m3d) return {id, part: it.part || g?.slot || '', slot: it.slot || null, m3d: {...it.m3d, hdp: it.m3d.hdp || g?.src?.hdp || null}, name: it.name};
+    if (it?.m3d) return {id, part: it.part || g?.slot || '', slot: it.slot || null, m3d: {...it.m3d, hdp: it.m3d.hdp || g?.src?.hdp || null,
+      variants: g ? g.variants : it.m3d.variants}, name: it.name};
     return g ? {id, part: g.slot || '', slot: null, m3d: {web: g.src?.web || null, hd: g.src?.hd || null, hdp: g.src?.hdp || null, tint: g.tint ?? null,
-      layer: g.layer || '', hides: g.hides || [], hair: !!g.hair}, name: null} : null;
+      layer: g.layer || '', hides: g.hides || [], hair: !!g.hair, variants: g.variants}, name: null} : null;
+  }
+  // A state from the save or the outfit is a selection, not evidence that a particular 3D export represents it.
+  // Keep old, unlabelled models usable, but never silently pick a sibling from a state-specific library.
+  function resolvePieces(list) {
+    let defaults;
+    return new Map(list.map(p => {
+      const original = itemOf(p.id), variants = original?.m3d?.variants;
+      let state = p.state;
+      if (!state) {
+        defaults ||= new Map(ctx.builder?.target?.(who)?.kits || []);
+        state = defaults.get(p.id) || null;
+      }
+      const specific = !!(state && variants), match = specific && variants[state];
+      const item = !specific ? original : match?.web ? {...original, m3d: match} : null;
+      const m = item?.m3d;
+      // Include the other tiers: a web model shared by two styles can have different high-detail replacements.
+      // Tint belongs to the instance. It can change on a loaded or pending mesh without rebinding its bones.
+      const binding = m?.web ? JSON.stringify([m.web.url, m.hd?.url, m.hdp?.url, m.layer, m.hides, m.hair, m.drawable]) : '';
+      return [p.id, {...p, state, item, binding, name: original?.name, shown: specific && item ? state : null, unavailable: specific && !item}];
+    }));
+  }
+  function variantReport() {
+    return [...selected.values()].map(p => {
+      const s = slots.get(p.id);
+      const status = p.unavailable ? 'unavailable' : underSkin(p.id) ? 'covered' : !p.binding ? 'missing'
+        : loading.has(p.id) ? 'loading' : s?.binding !== p.binding ? 'failed' : s.shown ? 'exact' : 'unverified';
+      return {id: p.id, requested: p.state, shown: s?.shown || null, status};
+    });
   }
   const srcOf = m3d => (m3d ? {web: m3d.web, hd: m3d.hd, hdp: m3d.hdp} : null);
   // 1.61.0 (wdx3d): the NPC a character is dressed as (host.npcLook, NPC swap's look picked or in the save) is drawn
   // with that look's own body, head and hair when the assets have it (viewer-npc.js, <assets>/npc/index.json, read
   // once). npcWant: the look asked for at the last setCharacter (drawn or not); C.npc: the one drawn
   let npcIdx = null, npcWant = '';
-  const npcNow = w => { try { return M?.N ? M.N.lookId(host.npcLook?.(w)) : (host.npcLook?.(w)?.id || ''); } catch { return ''; } };
+  const MIXED = '#mixed';                          // distinct from both a real look id and the player's own model
+  // 1.70.0: and whose hair alone is on ('<look>|<look of the hair>'): the hair picked in NPC swap (Only the hair), or the
+  // one the Hairstyles panel shows (hairTry: a look id, '' for none, null when the panel shows nothing)
+  const hairTry = {lucia: null, jason: null};
+  const npcNow = w => {
+    let x = null;
+    try { x = host.npcLook?.(w) || null; } catch { x = null; }
+    const id = x?.mixed ? MIXED : M?.N ? M.N.lookId(x) : (x?.id || ''), hair = hairTry[w] ?? x?.hair ?? '';
+    return hair ? `${id}|${hair}` : id;
+  };
+  // the hair of an NPC look on the character as they are; answers false when the assets have no strands for it
+  async function tryHair(w, id) {
+    if (w !== 'lucia' && w !== 'jason') return false;
+    const x = id ? (await npcIndex())?.[w]?.[id] : null, ok = !id || !!(x?.hair && x.strands);
+    hairTry[w] = id && !ok ? '' : id || null;
+    if (who === w && base && !paused && npcNow(w) !== npcWant) await setCharacter(w, {shape});
+    return ok;
+  }
   function npcIndex() {
     const a = host.models3d?.()?.assets, b = typeof a?.base === 'string' ? a.base : '';
     if (!b || !M?.N) return Promise.resolve(null);
-    if (npcIdx?.base === b) return npcIdx.p;
     const path = typeof a.npc === 'string' && /^(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,200}\.json$/.test(a.npc) ? a.npc : M.N.INDEX;
+    if (npcIdx?.base === b && npcIdx.path === path && npcIdx.manifest === chars()) return npcIdx.p;
     const p = (async () => {
       try {
         const r = await fetch(new URL(path, b).href, {credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors', cache: 'no-cache', signal: AbortSignal.timeout?.(20000)});
         return r.ok ? M.N.readIndex(await r.json(), b) : null;                 // no index (an older copy of the assets): the player's model
       } catch { return null; }
     })();
-    npcIdx = {base: b, p};
+    npcIdx = {base: b, path, manifest: chars(), p};
+    p.then(index => { if (!index && npcIdx?.p === p) npcIdx = null; });
     return p;
   }
   // a piece the NPC's own body skin stands for (the player's skin of that part of the body): not drawn
@@ -175,7 +228,13 @@ export function create(ctx = {}) {
       <div class="wdx-canvas" data-wdx-canvas tabindex="0" role="group" aria-roledescription="3D view" aria-label="3D view. Drag or use the arrow keys to turn, plus and minus to zoom, 1 to 7 for camera presets, R to reset."></div>
       <div class="wdx-ghost" data-wdx-ghost aria-hidden="true"></div>
       <p class="wdx-pill" data-wdx-pill hidden>Preview</p>
-      <p class="wdx-partial" data-wdx-partial role="status" hidden><span></span> <span></span></p>
+      <p class="wdx-partial" data-wdx-partial id="wdx-limit-note" role="status" hidden><span></span>
+        <span></span></p>
+      <button type="button" class="wdx-limit-open" aria-haspopup="dialog" aria-labelledby="wdx-limit-title wdx-limit-label" aria-describedby="wdx-limit-note" title="3D preview">${svg('info')}<span id="wdx-limit-label" data-no-i18n></span></button>
+      <dialog class="wdx-dlg wdx-limit-dlg" aria-labelledby="wdx-limit-title">
+        <div class="wdx-dlg-box"><h2 id="wdx-limit-title">3D preview</h2><p data-no-i18n></p>
+          <div class="wdx-dlg-acts"><button type="button" class="btn" data-wdx-dlg-close>Close</button></div></div>
+      </dialog>
       <p class="wdx-busy" data-wdx-busy hidden><span class="wdx-busy-s" aria-hidden="true"></span><span class="vh">Loading</span></p>
       <p class="wdx-hd" data-wdx-hd hidden><span class="wdx-hd-dot" aria-hidden="true"></span><span data-wdx-hd-text></span></p>
       <div class="wdx-msg" data-wdx-msg hidden><p data-wdx-msg-text></p><button type="button" class="btn small" data-wdx-retry hidden>Show in 3D</button></div>
@@ -195,7 +254,12 @@ export function create(ctx = {}) {
     const $ = s => el.querySelector(s);
     dom = {view: $('[data-wdx-view]'), canvas: $('[data-wdx-canvas]'), ghost: $('[data-wdx-ghost]'), pill: $('[data-wdx-pill]'), hd: $('[data-wdx-hd]'), busy: $('[data-wdx-busy]'),
       partial: $('[data-wdx-partial]'), hdText: $('[data-wdx-hd-text]'), msg: $('[data-wdx-msg]'), msgText: $('[data-wdx-msg-text]'), retry: $('[data-wdx-retry]'), perf: $('[data-wdx-perf]'),
+      limitOpen: $('.wdx-limit-open'), limitDlg: $('.wdx-limit-dlg'), limitCopy: $('.wdx-limit-dlg p'),
       camMenu: $('[data-wdx-cam-menu]'), camPop: $('[data-wdx-cam-pop]'), camNow: $('[data-wdx-cam-now]')};
+    if (zemaStage()) {
+      dom.msgText.setAttribute('role', 'status');
+      dom.retry.innerHTML = svg('refresh') + '<span>Show in 3D</span>';
+    }
     const s0 = store?.get?.().camera;
     if (s0?.preset && CAMERAS.includes(s0.preset)) cam.preset = s0.preset;
     cam.turntable = !!s0?.turntable && !reduced();
@@ -216,7 +280,11 @@ export function create(ctx = {}) {
       else if ('wdxSpin' in b.dataset) setTurntable(!cam.turntable);
       else if ('wdxArms' in b.dataset) setArmsOut(!armsOut);
       else if ('wdxReset' in b.dataset) camera('reset');
-      else if ('wdxRetry' in b.dataset) { lostNote = ''; note(''); rebuild(); }
+      else if ('wdxRetry' in b.dataset) retryView();
+      else if (b === dom.limitOpen) {
+        dom.limitCopy.textContent = dom.partial.textContent;
+        dom.limitDlg.showModal();
+      }
     });
     on(dom.canvas, 'keydown', onKey);
     on(dom.canvas, 'sg-3d-lost', onLost);
@@ -326,10 +394,102 @@ export function create(ctx = {}) {
     dom.msg.hidden = !text;
     dom.msgText.textContent = text || '';
     dom.retry.hidden = !retry;
+    if (dom.retry.title) dom.retry.removeAttribute('title');
+  }
+  // A failed catalogue is cached by the page. Rebuilding the canvas
+  // against the same missing character would just repeat the error.
+  const zemaStage = () => dom.view?.ownerDocument?.documentElement?.hasAttribute('data-z-outfit');
+  function modelMissing() {
+    const text = t('Couldn’t get the model. Check your internet connection and try again.');
+    note(text, true);
+    if (!zemaStage()) return;
+    const detail = document.createElement('span'), brief = document.createElement('span');
+    detail.textContent = text;
+    brief.className = 'wdx-msg-brief';
+    brief.textContent = t('The 3D preview is unavailable.');
+    brief.title = text;
+    dom.msgText.replaceChildren(detail, brief);
+    dom.retry.title = text;
+  }
+  async function retryView() {
+    const button = dom.retry;
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    lostNote = '';
+    if (zemaStage() && !charOf(who) && host.retryModels3d) {
+      const doc = button.ownerDocument;
+      const restore = doc.activeElement === button;
+      button.setAttribute('aria-disabled', 'true');
+      button.setAttribute('aria-busy', 'true');
+      note(t('Loading the 3D model…'), true);
+      waitModels = null;
+      try { await host.retryModels3d(); }
+      catch { /* the page retains the reason when the request fails */ }
+      finally {
+        button.removeAttribute('aria-disabled');
+        button.removeAttribute('aria-busy');
+      }
+      if (disposed || paused) return;
+      if (!charOf(who)) {
+        modelMissing();
+        if (restore && doc.activeElement === doc.body) button.focus({preventScroll: true});
+        return;
+      }
+      if (restore && (doc.activeElement === doc.body || doc.activeElement === button)) dom.canvas.focus({preventScroll: true});
+    }
+    note('');
+    await rebuild();
   }
   function ghost(on) {
     if (dom.ghost) dom.ghost.hidden = !on;
-    if (on && dom.partial) dom.partial.hidden = true;
+    if (on) hideLimits();
+    if (!on) covered3d(false);
+  }
+  // 1.70.0: a character just made stays behind the silhouette until the clothes are on (never stood there undressed),
+  // DRESS_WAIT at the latest, when the pieces that made it are shown
+  const DRESS_WAIT = 20000;
+  let coverT = 0;
+  function covered3d(on) {
+    clearTimeout(coverT); coverT = 0;
+    dom.view?.classList.toggle('wdx-is-dressing', !!on);
+    if (on) coverT = setTimeout(() => ghost(false), DRESS_WAIT);
+  }
+  function hideLimits() {
+    if (dom.partial) dom.partial.hidden = true;
+    if (dom.limitDlg?.open) dom.limitDlg.close();
+  }
+  // A borrowed hairstyle after the separator does not change the body on display.
+  const requestedBody = () => npcWant.split('|', 1)[0];
+  function modelNote() {
+    if (!base || base.model || !requestedBody() || lk || paused) return '';
+    return t(requestedBody() === MIXED ? 'Mixed looks use {0} in 3D.' :
+      'This look isn’t available in 3D. Showing {0}.', base.who === 'jason' ? 'Jason' : 'Lucia');
+  }
+  // The chosen look and outfit stay editable even if the stage can only show part of them.
+  function previewLimits() {
+    const el = dom.partial;
+    if (!el) return;
+    if (!base || lk || paused) { hideLimits(); return; }
+    const model = modelNote(), notes = [model].filter(Boolean);
+    const visible = variantReport().filter(p => !selected.get(p.id).hidden);
+    const missing = visible.filter(p => p.status === 'unavailable' || p.status === 'missing' || p.status === 'failed');
+    const names = missing.map(p => selected.get(p.id).name).filter(Boolean);
+    if (base.hairMissing) names.unshift(t('Hair'));
+    if (missing.some(p => p.status === 'unavailable')) notes.push(t('No 3D preview for this style.'));
+    if (missing.some(p => p.status === 'missing')) notes.push(t('No 3D preview for this one'));
+    if (base.hairMissing || missing.some(p => p.status === 'failed')) notes.push(t('Some 3D models couldn’t load.'));
+    if (missing.some(p => slots.has(p.id))) notes.push(t('Showing the previous style.'));
+    if (!notes.length) { hideLimits(); return; }
+    el.hidden = false;
+    ctx.clearModelNote?.();
+    const main = notes.join('\n'), detail = names.length ? names.join(' · ') : notes.length === 1 && !npcWant ? t('You can still edit the outfit.') : '';
+    if (el.firstElementChild.textContent !== main) el.firstElementChild.textContent = main;
+    if (el.lastElementChild.textContent !== detail) el.lastElementChild.textContent = detail;
+    el.lastElementChild.toggleAttribute('data-no-i18n', !!names.length);
+    // On a short stage the complete explanation opens from a compact, keyboard-accessible control.
+    const label = model ? (base.who === 'jason' ? 'Jason' : 'Lucia') : names[0] || '3D';
+    const text = dom.limitOpen.lastElementChild;
+    if (text.textContent !== label) text.textContent = label;
+    if (dom.limitDlg.open && dom.limitCopy.textContent !== el.textContent) dom.limitCopy.textContent = el.textContent;
   }
 
   // ---- the view
@@ -344,7 +504,8 @@ export function create(ctx = {}) {
       v = new P.V.Viewer(dom.canvas, {view: [0.62, 0.1, 1], quality: quality === 'hdp' ? 'hd' : quality, floor: true, backdrop: 'wardrobe', backdropButton: false, backdropAuto: false, onDemand: true,
         hair: () => false, onTick: tick, onChange: drawn});
     } catch (e) {
-      note(t(e?.code === 'webgl' ? 'This browser can’t show 3D models (WebGL is off or not supported).' : 'The 3D viewer couldn’t start in this browser.'));
+      note(e?.code === 'webgl' ? t('This browser can’t show 3D models (WebGL is off or not supported). If it worked before, close Save Garage completely and start it again. If that doesn’t help, update the driver of your graphics card.')
+        : t('The 3D viewer couldn’t start in this browser.'));
       emit('error', {module: NAME, code: 'webgl', detail: String(e?.message || e)});
       return null;
     }
@@ -354,6 +515,8 @@ export function create(ctx = {}) {
     built++;
     const {THREE, S, H} = P;
     hairShared = H.sharedUniforms(THREE);
+    faceU = P.L.faceUniforms(THREE);
+    if (mk.id) makeup(mk.id, {url: mk.url});
     slicer = S.createSlicer({budget: 8});
     cache ||= new S.ByteLRU(S.CACHE_BYTES[quality === 'hdp' ? 'hd' : quality] || S.CACHE_BYTES.web, {onEvict: e => freeTemplate(e)});
     queue ||= S.createQueue({fetch: (src, o) => P.V.fetchModel(src, o)});
@@ -595,6 +758,17 @@ export function create(ctx = {}) {
 
   // ---- reading models: fetch (queue), parse (sliced), strand hair, normals, seams, pictures, then kept (cache)
   const inflight = new Map();
+  function hasSurface(root) {
+    let found = false;
+    root.traverseVisible(o => {
+      if (found || !o.isMesh || o.count === 0) return;
+      const g = o.geometry, n = g.getAttribute('position')?.count || 0;
+      if (n < 3 || g.instanceCount === 0) return;
+      const {start, count} = g.drawRange;
+      found = Math.min(count, (g.index?.count ?? n) - start) >= 3;
+    });
+    return found;
+  }
   function template(src, tier, {signal, priority = 0, kind = 'garment'} = {}) {
     const key = `${src.url}|${quality === 'simple' ? 's' : 'f'}`;
     const hit = cache.get(key);
@@ -607,11 +781,22 @@ export function create(ctx = {}) {
         const buf = await queue.get(src, {tier, priority, signal: ctl.signal});
         await slicer.yield();
         if (!view?.renderer) throw abortErr();
-        const v = view, obj = await v.parse(buf, {meshopt: !!src.meshopt});
-        const {THREE, S, H, L, V} = M;
+        const v = view, {THREE, S, H, L, V} = M;
+        let obj;
+        try { obj = await v.parse(buf, {meshopt: !!src.meshopt}); }
+        catch (e) {
+          if (e?.code === 'bad') v.discardModel(src, buf);
+          throw e;
+        }
         L.fixNormals(obj, S.greenUp(src.url));
         const segs = H.countSegments(obj);
         if (segs) await H.buildAll(THREE, obj, {shared: hairShared, msaa: v.quality !== 'simple', tier, phone: phone(), yieldFn: () => slicer.yield()});
+        // A skeleton can parse successfully. Check after strand conversion, before replacing a working model.
+        if (!hasSurface(obj)) {
+          freeTemplate({root: obj});
+          v.discardModel(src, buf);
+          throw new V.ModelError('bad', 'No drawable mesh');
+        }
         if (kind === 'base') { await slicer.yield(); L.weldSeams(THREE, obj); await slicer.yield(); L.markInset(THREE, obj); }
         V.shareTree(obj);
         await L.uploadTextures(v.renderer, obj, slicer);
@@ -654,7 +839,7 @@ export function create(ctx = {}) {
       for (const m of [].concat(o.material)) if (m.color) m.userData.sgBase = m.color.clone();
     });
     hairLod ||= H.hairLod(THREE, () => !!dom.view?.ownerDocument?.documentElement?.hasAttribute('data-z-outfit'));
-    L.patchTree(THREE, c, U, {base: isBase, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod});
+    L.patchTree(THREE, c, U, {base: isBase, face: faceU, shared: hairShared, raycast: H.hairRaycast(THREE), lod: hairLod});
     c.userData.sgU = U;
     cache.pin(entry.key);
     perf.bytesDirty = true;
@@ -667,30 +852,45 @@ export function create(ctx = {}) {
     const cj = ++charJob;
     try { return await makeCharacter(w, opts, cj); } finally { if (charBusy === cj) charBusy = 0; }
   }
-  async function makeCharacter(w, {shape: sh = ''} = {}, cj = charJob) {
+  async function makeCharacter(w, {shape: sh = '', deferDress = false} = {}, cj = charJob) {
     if (w !== 'lucia' && w !== 'jason') return;
-    const same = w === who && sh === shape && base && view?.renderer && npcNow(w) === npcWant;
+    const same = w === who && sh === shape && base?.who === w && base.player === charOf(w) && base.src === C?.base
+      && !charBusy && view?.renderer && npcNow(w) === npcWant && !base.retryNpc && !base.hairMissing;
+    // A code can exist on both wearers. The shell supplies the new wearer's own outfit after the switch.
+    if (who && who !== w) want = [];
     who = w; shape = sh;
     if (same) { emit('viewer:ready', {who}); return; }
     if (!el || paused) return;
     C = charOf(w);
     if (!C) {
+      // The new wearer has no base. Don't leave the other person's body or pending clothes behind.
+      if (view) teardown();
+      npcWant = npcNow(w);
+      waitModels = null;
+      ghost(false);
       if (!host.models3d?.() && host.loadModels3d) { waitModels = w; note(t('Loading the 3D model…')); try { host.loadModels3d(); } catch { /* the page says why */ } }
-      else if (host.models3d?.()?.failed) note(t('Couldn’t get the model. Check your internet connection and try again.'), true);
+      else if (host.models3d?.()?.failed || (zemaStage() && host.models3d?.()?.error)) modelMissing();
+      else if (zemaStage() && host.models3d?.()?.loading) { waitModels = w; note(t('Loading the 3D model…')); }
+      else if (chars()) modelMissing();
       return;
     }
     waitModels = null;
     charBusy = cj;
-    if (!(await ensureView())) return;
+    if (!(await ensureView()) || cj !== charJob || paused || disposed) return;
     // the NPC's own model in place of the player's, when the assets have it
-    const nid = npcWant = npcNow(w);
-    if (nid) {
-      const n = (await npcIndex())?.[w]?.[nid];
-      if (w !== who || cj !== charJob) return;                  // another character was asked for meanwhile
+    npcWant = npcNow(w);
+    const player = C;
+    let retryNpc = false;
+    if (npcWant && npcWant !== MIXED) {
+      const [nid, hid] = npcWant.split('|'), index = await npcIndex(), idx = index?.[w];
+      if (w !== who || cj !== charJob || paused || disposed) return;
+      const n = nid && nid !== MIXED ? idx?.[nid] : null, hair = hid ? idx?.[hid] : null;
       C = M.N.charFor(C, n) || C;
+      if (hair?.hair && hair.strands) C = {...C, hair: hair.hair};
+      retryNpc = !index;
     }
     const v = view;
-    const job = ++dressJob;
+    ++dressJob;
     dressCtl?.abort(); cancelHd();
     for (const l of loading.values()) l.ctl.abort();
     loading.clear();
@@ -701,32 +901,47 @@ export function create(ctx = {}) {
     try { done = (await host.guard?.('wardrobe')) || done; } catch { /* never in the way */ }
     try {
       const {THREE, S, L} = M;
-      const tiers = S.tiersFor(C.base, 'web');
-      const hairT = C.hair ? S.tiersFor(C.hair, 'web') : [];
-      const [eb, eh] = await Promise.all([template(tiers[0].src, 'web', {signal, priority: -10, kind: 'base'}),
-        hairT[0] ? template(hairT[0].src, 'web', {signal, priority: -5}).catch(e => { if (isAbort(e)) throw e; return null; }) : null]);
+      if (cj !== charJob || v !== view) throw abortErr();
+      const load = character => {
+        const tiers = S.tiersFor(character.base, 'web'), hair = S.tiersFor(character.hair, 'web')[0];
+        return Promise.all([template(tiers[0].src, 'web', {signal, priority: -10, kind: 'base'}),
+          hair ? template(hair.src, 'web', {signal, priority: -5}).catch(e => { if (isAbort(e)) throw e; return null; }) : null]);
+      };
+      // The index can name a file that failed to load. Revert the whole base, including its skin masks and hair.
+      const [eb, eh] = await load(C).catch(error => {
+        if (isAbort(error) || !C?.npc || cj !== charJob || v !== view) throw error;
+        C = player;
+        retryNpc = true;
+        return load(player);
+      });
       if (cj !== charJob || v !== view) throw abortErr();
       clearAll();
       const U = L.pieceUniforms(THREE);
       const obj = instance(eb, U, {base: true});
       v.useBase(obj, {meshLayers: C.layers || {}});
-      base = {key: eb.key, tier: 'web', uniforms: U, src: C.base};
+      base = {key: eb.key, tier: 'web', uniforms: U, src: C.base, model: C?.npc || '', who: w, player, retryNpc, hairMissing: !!C.hair && !eh};
+      if (dom.view?.dataset) dom.view.dataset.wdxModel = w;
+      syncFace();
       if (eh) putBaseHair([{slot: 'base-hair', entry: eh, tier: 'web'}], {fade: false});
       if (sh) await applyShape(sh);
+      if (cj !== charJob || v !== view) throw abortErr();
       stance.key = null; stance.feet = ''; stance.floor = v.ground ? v.ground.position.y : null; stance.y0 = v.base.root.position.y;
       pose(true);
       v.cull(false);
       framed = true;
       camera(cam.preset, {instant: true});
-      ghost(false);
+      if (want.length) covered3d(true); else ghost(false);
+      previewLimits();
       emit('viewer:ready', {who});
       charBusy = 0;
-      if (want.length) await dressNow(want, ++dressJob);         // the list as it is now
+      if (!deferDress && want.length) await dressNow(want, ++dressJob);
+      if (cj === charJob) ghost(false);
       requestAnimationFrame(() => requestAnimationFrame(() => done()));
-      startHd();
+      if (cj === charJob && v === view) startHd();
     } catch (e) {
       done();
-      if (isAbort(e)) return;
+      if (isAbort(e) || cj !== charJob || v !== view) return;
+      if (base && (base.who !== w || base.src !== C?.base)) { clearAll(); v.render(); }
       ghost(false);
       note(t(e?.code === 'offline' || e?.code === 'none' ? 'Couldn’t get the model. Check your internet connection and try again.' : 'The 3D viewer couldn’t start in this browser.'), true);
       emit('error', {module: NAME, code: e?.code || 'base', detail: String(e?.message || e)});
@@ -739,7 +954,7 @@ export function create(ctx = {}) {
     for (const h of baseHair) unpin(h.key);
     if (base) unpin(base.key);
     lookCtl?.abort(); lk = null;
-    slots.clear(); baseHair = []; base = null; lit = null;
+    slots.clear(); selected.clear(); baseHair = []; base = null; lit = null;
     view?.clear();
     perf.bytesDirty = true;
   }
@@ -786,6 +1001,7 @@ export function create(ctx = {}) {
       return {slot, key: entry.key, slotKey: key, tier, uniforms: U};
     });
     baseHair = next;
+    if (base?.hairMissing && next.length) { base.hairMissing = false; previewLimits(); }
     hairCover();
     if (!fade) { for (const h of olds) { if (!next.some(n => n.slotKey === h.slotKey)) view.removeSlot(h.slotKey, false); unpin(h.key); } view.render(); return Promise.resolve(); }
     return crossFade(ins, olds.map(h => h.uniforms)).then(() => {
@@ -818,8 +1034,9 @@ export function create(ctx = {}) {
   // is drawn (so nothing flashes bare), HD after. Answers when the web tier is on screen
   async function dress(pieces = [], {reframe = false} = {}) {
     const seen = new Set();
-    want = (Array.isArray(pieces) ? pieces : []).filter(p => p && HEX8.test(p.id || '') && !seen.has(p.id) && seen.add(p.id)).map(p => ({id: p.id, hidden: !!p.hidden}));
-    if (!base || !view?.renderer || charBusy) return;           // a model being made dresses itself when drawn
+    want = (Array.isArray(pieces) ? pieces : []).filter(p => p && HEX8.test(p.id || '') && !seen.has(p.id) && seen.add(p.id))
+      .map(p => ({id: p.id, state: HEX8.test(p.state || '') ? p.state : null, hidden: !!p.hidden || veiled.has(p.id)}));
+    if (!base || base.who !== who || !view?.renderer || charBusy) return; // a model being made dresses itself when drawn
     lookCtl?.abort(); hideLook();
     const job = ++dressJob;
     await dressNow(want, job);
@@ -828,44 +1045,82 @@ export function create(ctx = {}) {
     if (reframe && job === dressJob && base && !cam.moved && !cam.tween &&
         dom.view?.closest?.(':root[data-z-outfit]')) moveTo(viewOf(cam.preset), true);
   }
-  const loading = new Map();                     // id -> {ctl, promise}: web loads of pieces being put on
+  const TAKE_OFF_WAIT = 9000, TAKE_OFF_LAST = 45000;
+  const loading = new Map();                     // id -> {id, binding, ctl, promise}: pending web pieces
   async function dressNow(list, job) {
     const v = view;
-    const drawnList = [...slots.values()].map(x => ({id: x.id, hidden: !!x.hidden}));
-    const plan = dressPlan(drawnList, [...loading.keys()], list, id => !!itemOf(id)?.m3d?.web && !underSkin(id));
-    // Show only missing, visible models in the current outfit. An Undo with no loads clears it too.
-    if (!plan.add.length && !plan.wait.length && dom.partial) dom.partial.hidden = true;
-    let changed = false;
-    for (const [id, hidden] of plan.hide) { const sl = slots.get(id); if (sl) { sl.hidden = hidden; v.setHidden(id, hidden, false); changed = true; } }
+    const prior = selected;
+    selected = resolvePieces(list);
+    const plan = dressPlan([...slots.values()], [...loading.values()], [...selected.values()], id => !!selected.get(id).binding && !underSkin(id));
+    let changed = false, tinted = false, reconcileHd = false;
+    for (const [id, s] of slots) {
+      const p = selected.get(id);
+      if (p?.binding !== s.binding) continue;
+      if (prior.get(id)?.binding !== p.binding) reconcileHd = true;
+      const tint = p.item.m3d.tint ?? null;
+      if (String(s.item.m3d.tint ?? null) !== String(tint)) {
+        for (const k of [id, id + '#hd']) {
+          if (v.setTint(k, tint, false)) ctx.paint?.(id, v.slots.get(k).root, M.THREE);
+        }
+        tinted = true;
+      }
+      s.item = p.item;
+      s.shown = p.shown;
+    }
+    if (tinted) v.render();
+    // An earlier style may already be queued for a high-detail swap under this same id.
+    for (const [key, j] of hdJobs) if (j.piece && selected.get(j.id)?.binding !== slots.get(j.id)?.binding) {
+      j.ctl.abort();
+      hdJobs.delete(key);
+      reconcileHd = true;
+    }
+    for (const [id, hidden] of plan.hide) { const sl = slots.get(id); if (sl) { sl.hidden = hidden; hidePiece(id, hidden); changed = true; } }
     // a piece taken off before it arrived: its load stops (the fetch too, when nothing else wants the file)
     for (const id of plan.stop) { loading.get(id)?.ctl.abort(); loading.delete(id); changed = true; }
     const gone = plan.gone.map(id => [id, slots.get(id)]);
-    const adds = plan.add.map(id => ({...list.find(p => p.id === id), item: itemOf(id)}));
+    const adds = plan.add.map(id => selected.get(id));
     const waits = plan.wait.map(id => loading.get(id).promise);
     // a previewed piece being put on: the preview stays until the piece itself is drawn (no frame of the old piece)
-    if (pv && adds.some(p => p.id === pv.id)) { pv.handoff = true; clearTimeout(pv.endTimer); }
-    if (!gone.length && !adds.length && !waits.length) { if (changed) afterChange(); handoffDone(); busy(); return; }
+    if (pv && !pv.worn && selected.has(pv.id)) { pv.handoff = true; clearTimeout(pv.endTimer); }
+    if (!gone.length && !adds.length && !waits.length) {
+      if (changed) afterChange();
+      handoffDone(); previewLimits(); busy();
+      if (progress.loaded < progress.total) { progress = {loaded: 0, total: 0}; emitProgress(); }
+      if (reconcileHd || plan.hide.length) startHd();
+      return;
+    }
     adds.sort((a, b) => partRank(a.item.part) - partRank(b.item.part));
     const prog = progress = {loaded: 0, total: adds.length + waits.length};
     emitProgress();
     busy();
-    const takeOff = () => {
+    const takeOff = (which = null) => {
       // only what nobody wants now: a newer dress() may want a piece this one was replacing (stillGone)
       const off = new Set(stillGone(gone.map(([id]) => id), want));
-      for (const [k, sl] of gone) { if (!off.has(k) || slots.get(k) !== sl) continue; v.removeSlot(k, false); slots.delete(k); unpin(sl.key); if (lit === sl.id) lit = null; }
-      gone.length = 0;
+      const now = which ? gone.filter(([id]) => which(id)) : gone.slice();
+      if (which && !now.length) return;
+      for (const [k, sl] of now) { if (!off.has(k) || slots.get(k) !== sl) continue; v.removeSlot(k, false); slots.delete(k); unpin(sl.key); if (lit === sl.id) lit = null; }
+      for (const x of now) gone.splice(gone.indexOf(x), 1);
+      // skin hidden under what went comes back at once (coverAll() then hides what the new clothes cover)
+      if (now.length) v.base?.root.traverse(o => { if (o.isMesh && o.userData.sgCover && !v.isSlotMesh(o)) o.userData.sgCover = null; });
       handoffDone();
       afterChange();
     };
-    if (!adds.length && !waits.length) { takeOff(); if (job === dressJob) startHd(); busy(); return; }
-    // what comes off goes when the new pieces are drawn, or after a moment at the latest
-    const late = setTimeout(takeOff, 1200);
+    if (!adds.length && !waits.length) { takeOff(); previewLimits(); if (job === dressJob) startHd(); busy(); return; }
+    // what comes off goes when the new pieces are drawn; on a slow line after a while at the latest (1.70.0: 1.2 s before,
+    // which left the character undressed when a whole outfit was changed)
+    // and only what has its replacement drawn, the rest TAKE_OFF_LAST at the latest: old clothes are better than none
+    const since = Date.now(), partOf = id => itemOf(id)?.part || '';
+    const instead = id => adds.some(a => slots.has(a.id) && a.item.part === partOf(id));
+    let late = 0;
+    const lateOff = () => { const last = Date.now() - since >= TAKE_OFF_LAST; takeOff(last ? null : instead); if (!last && gone.length) late = setTimeout(lateOff, 2000); };
+    late = setTimeout(lateOff, TAKE_OFF_WAIT);
     let done = () => {};
     try { done = (await host.guard?.('wardrobe')) || done; } catch { /* never in the way */ }
+    if (job !== dressJob || v !== view) { clearTimeout(late); done(); return; }
     const fresh = adds.map((p, i) => {
       const ctl = new AbortController();
       const promise = putOn(p, i, ctl.signal).finally(() => { if (loading.get(p.id)?.ctl === ctl) loading.delete(p.id); });
-      loading.set(p.id, {ctl, promise});
+      loading.set(p.id, {id: p.id, binding: p.binding, ctl, promise});
       return promise;
     });
     // this dress()'s own count: a newer one starts its own, and an older one's loads never move it
@@ -875,22 +1130,14 @@ export function create(ctx = {}) {
     if (v !== view) { done(); return; }
     if (job === dressJob) {
       takeOff();
-      if (dom.partial && dom.view?.closest?.(':root[data-z-outfit]')) {
-        const missing = id => !slots.has(id) && list.some(p => p.id === id && !p.hidden);
-        dom.partial.hidden = !(plan.add.some(missing) || plan.wait.some(missing));
-        if (!dom.partial.hidden) {
-          ctx.clearModelNote?.(); // an HD request can have failed while the outfit was loading
-          dom.partial.firstElementChild.textContent = t('Some 3D models couldn’t load.');
-          dom.partial.lastElementChild.textContent = t('You can still edit the outfit.');
-        }
-      }
+      previewLimits();
     }
     requestAnimationFrame(() => requestAnimationFrame(() => done()));
     if (job === dressJob) startHd();
     busy();
   }
-  // the preview handed over to the piece now drawn: it goes (quietly, the piece is there)
-  function handoffDone() { if (pv?.handoff && [...slots.values()].some(x => x.id === pv.id)) endPreview(true); }
+  // A hover model must also go when the chosen style fails or has no file.
+  function handoffDone() { if (pv?.handoff && !loading.has(pv.id)) endPreview(true); }
   // the stage's small spinner while pieces load (after BUSY_DELAY, so a quick change never flashes it); the view keeps
   // the outfit as it was until the new pieces are drawn
   function busy() {
@@ -943,12 +1190,27 @@ export function create(ctx = {}) {
     const v = view, {THREE, S, L} = M;
     try {
       const e = await template(S.tiersFor(srcOf(p.item.m3d), 'web')[0].src, 'web', {signal, priority: i});
-        if (signal.aborted || v !== view || !want.some(x => x.id === p.id) || slots.has(p.id)) return;   // a stale load never lands
+      const current = selected.get(p.id), old = slots.get(p.id);
+      if (signal.aborted || v !== view || !want.some(x => x.id === p.id) || current?.binding !== p.binding || old?.binding === p.binding) return;
+      p = current;                                          // a newer colour may share this load
       const U = L.pieceUniforms(THREE), obj = instance(e, U);
-      v.putSlot(p.id, obj, {tint: p.item.m3d.tint ?? null, layer: p.item.m3d.layer || '', hides: p.item.m3d.hides || [], defer: true});
-      ctx.paint?.(p.id, obj, THREE);                       // the Fursuit part's own colours (ui/fursuit.js)
+      // Bind the incoming model before retiring the previous one. A failed replacement leaves the old slot intact.
+      const key = old ? p.id + '#next' : p.id;
+      try {
+        v.putSlot(key, obj, {tint: p.item.m3d.tint ?? null, layer: p.item.m3d.layer || '', hides: p.item.m3d.hides || [], defer: true});
+        ctx.paint?.(p.id, obj, THREE);                       // the Fursuit part's own colours (ui/fursuit.js)
+        if (old) {
+          if (!v.renameSlot(key, p.id)) { unpin(e.key); return; }
+          v.removeSlot(p.id + '#hd', false);            // fadePiece releases the superseded copy's cache pin
+          unpin(old.key);
+        }
+      } catch (error) {
+        v.removeSlot(key, false);
+        unpin(e.key);
+        throw error;
+      }
       const hidden = !!want.find(x => x.id === p.id)?.hidden;
-      slots.set(p.id, {id: p.id, key: e.key, tier: 'web', uniforms: U, hidden, item: p.item, part: p.item.part});
+      slots.set(p.id, {id: p.id, key: e.key, tier: 'web', uniforms: U, hidden, item: p.item, part: p.item.part, binding: p.binding, shown: current.shown});
       if (hidden) v.setHidden(p.id, true, false);
       if (lit === p.id) setRim(U, ACCENT);
       afterChange();
@@ -1013,27 +1275,51 @@ export function create(ctx = {}) {
     }
     const open = new Uint8Array(weld.size);
     for (const [k, c] of edges) if (c === 1) { open[Math.floor(k / 4194304)] = 1; open[k % 4194304] = 1; }
+    // a wide triangle (a plain sleeve) has no vertex near its middle: points inside it stand in, so skin under it is found
+    const eP = [], eN = [], eO = [];
+    for (let t = 0; t < all.length; t += 3) {
+      const a = all[t] * 3, b = all[t + 1] * 3, c = all[t + 2] * 3, len = (i, j) => Math.hypot(P[i] - P[j], P[i + 1] - P[j + 1], P[i + 2] - P[j + 2]);
+      const k = Math.min(6, Math.ceil(Math.max(len(a, b), len(b, c), len(c, a)) / COVER.side));
+      if (k < 2) continue;
+      const rim = open[id[all[t]]] || open[id[all[t + 1]]] || open[id[all[t + 2]]] ? 1 : 0;       // beside a hem or an open front
+      for (let i = 0; i < k; i++) for (let j = 0; i + j < k; j++) {
+        const u = (i + 1 / 3) / k, v = (j + 1 / 3) / k, w = 1 - u - v, mix = (A, x) => A[a + x] * u + A[b + x] * v + A[c + x] * w;
+        const q0 = mix(N, 0), q1 = mix(N, 1), q2 = mix(N, 2), l = Math.hypot(q0, q1, q2) || 1;
+        eP.push(mix(P, 0), mix(P, 1), mix(P, 2)); eN.push(q0 / l, q1 / l, q2 / l); eO.push(rim);
+      }
+    }
+    const nAll = n + eP.length / 3, PA = new Float32Array(nAll * 3), NA = new Float32Array(nAll * 3);
+    PA.set(P); PA.set(eP, n * 3); NA.set(N); NA.set(eN, n * 3);
     const cells = new Map(), C = COVER.cell;
-    for (let i = 0; i < n; i++) {
-      const h = hk(Math.floor(P[i * 3] / C), Math.floor(P[i * 3 + 1] / C), Math.floor(P[i * 3 + 2] / C));
+    for (let i = 0; i < nAll; i++) {
+      const h = hk(Math.floor(PA[i * 3] / C), Math.floor(PA[i * 3 + 1] / C), Math.floor(PA[i * 3 + 2] / C));
       let l = cells.get(h); if (!l) cells.set(h, l = []); l.push(i);
     }
-    const edge = new Uint8Array(n);
+    const edge = new Uint8Array(nAll);
     for (let i = 0; i < n; i++) edge[i] = open[id[i]];
-    return (pa.sgShell = {key, P, N, edge, cells, normals: !!nor});
+    edge.set(eO, n);
+    return (pa.sgShell = {key, P: PA, N: NA, edge, cells, normals: !!nor});
   }
+  // 0: nothing of that garment over this point; 1: under it; 2: poking out of it
   function covered(S, x, y, z, nx, ny, nz) {
     const C = COVER.cell, cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
     let best = -1, d2 = COVER.near * COVER.near;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
       const l = S.cells.get(hk(cx + i, cy + j, cz + k));
-      if (l) for (const v of l) { const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2; if (e < d2) { d2 = e; best = v; } }
+      // the nearest that faces the same way: a folded hem or a lining in between doesn't count (it let skin through)
+      if (l) for (const v of l) { const e = (S.P[v * 3] - x) ** 2 + (S.P[v * 3 + 1] - y) ** 2 + (S.P[v * 3 + 2] - z) ** 2; if (e < d2 && nx * S.N[v * 3] + ny * S.N[v * 3 + 1] + nz * S.N[v * 3 + 2] >= COVER.facing) { d2 = e; best = v; } }
     }
-    if (best < 0 || S.edge[best] || !S.normals) return false;
+    if (best < 0 || S.edge[best] || !S.normals) return 0;
     const dx = x - S.P[best * 3], dy = y - S.P[best * 3 + 1], dz = z - S.P[best * 3 + 2];
     const d = dx * S.N[best * 3] + dy * S.N[best * 3 + 1] + dz * S.N[best * 3 + 2];
-    if (nx * S.N[best * 3] + ny * S.N[best * 3 + 1] + nz * S.N[best * 3 + 2] < COVER.facing) return false;
-    return d > -COVER.under && d2 - d * d < COVER.side * COVER.side;
+    return d > -COVER.under && d2 - d * d < COVER.side * COVER.side ? d > 0 ? 2 : 1 : 0;
+  }
+  // what the game's masks never hide (no regions of its own: badges, some gear). Lying mostly outside the clothes, it is
+  // worn on them, not poking through (1.70.0, police badges gone on a shirt)
+  function noRegions(g) {
+    const a = g.getAttribute('color_1');
+    if (a) for (let i = 0; i < a.count; i++) if (a.getX(i) > 0.002) return false;
+    return true;
   }
   async function coverAll() {
     const v = view, run = ++coverRun;
@@ -1042,38 +1328,48 @@ export function create(ctx = {}) {
     const {THREE} = M, roots = new Set([...v.slots.values()].map(x => x.root));
     v.base.root.updateMatrixWorld(true);
     const Rinv = v.base.root.matrixWorld.clone().invert();
-    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({layer: x.layer, hides: (x.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), meshes: meshesUnder(x.root, roots)}));
+    const pieces = [...v.slots.values()].filter(x => !x.hidden && x.layer).map(x => ({layer: x.layer, hides: (x.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), root: x.root, meshes: meshesUnder(x.root, roots)}));
     const inner = [...pieces.flatMap(pc => pc.meshes.map(m => ({m, layer: pc.layer, self: pc}))), ...meshesUnder(v.base.root, roots).map(m => ({m, layer: m.userData.sgLayer, self: null, body: true}))];
     const p = new THREE.Vector3(), mm = new THREE.Matrix4();
     let changed = false;
+    const onTop = new Set();
     const put = (m, c) => { if (m.userData.sgCover !== c) { m.userData.sgCover = c; changed = true; } };
+    const there = m => !!m.geometry.getAttribute('position');      // a piece taken off while this ran has no geometry left
     for (const it of inner) {
-      const outers = it.layer ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer)).flatMap(pc => pc.meshes).filter(m => m.visible !== false && !seeThrough(m)) : [];
+      if (!there(it.m)) continue;
+      const outers = it.layer ? pieces.filter(pc => pc !== it.self && pc.hides.includes(it.layer)).flatMap(pc => pc.meshes).filter(m => m.visible !== false && there(m) && !seeThrough(m)) : [];
       if (!outers.length) { put(it.m, null); continue; }
       const g = it.m.geometry, key = `${aid(g.getAttribute('position'))}|${it.body ? 'b' : ''}|${outers.map(m => aid(m.geometry.getAttribute('position'))).sort().join(',')}`;
       let cov = coverCache.get(key);
       if (!cov) {
         const shells = [];
-        for (const m of outers) { shells.push(shellOf(m, Rinv)); await slicer.yield(); if (run !== coverRun || v !== view) return; }
+        for (const m of outers) { if (there(m)) shells.push(shellOf(m, Rinv)); await slicer.yield(); if (run !== coverRun || v !== view) return; }
+        if (!there(it.m)) continue;
         const pos = g.getAttribute('position'), nor = g.getAttribute('normal'), ins = it.body ? g.getAttribute('sginset') : null;
         cov = new Uint8Array(pos.count);
         if (!nor) { put(it.m, null); continue; }
         mm.multiplyMatrices(Rinv, it.m.matrixWorld);
         const nm = new THREE.Matrix3().getNormalMatrix(mm), nv = new THREE.Vector3();
+        let under = 0, out = 0;
         for (let i = 0; i < pos.count; i++) {
           if (ins && ins.getX(i) < 0.5) continue;
           p.fromBufferAttribute(pos, i).applyMatrix4(mm);
           nv.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-          for (const S of shells) if (covered(S, p.x, p.y, p.z, nv.x, nv.y, nv.z)) { cov[i] = 1; break; }
+          for (const S of shells) { const c = covered(S, p.x, p.y, p.z, nv.x, nv.y, nv.z); if (c) { cov[i] = 1; if (c === 2) out++; else under++; break; } }
           if ((i & 2047) === 2047) { await slicer.yield(); if (run !== coverRun || v !== view) return; }
         }
+        if (!it.body && out > under && noRegions(g)) { cov.fill(0); cov.onTop = true; }
         if (coverCache.size > 64) coverCache.delete(coverCache.keys().next().value);
         coverCache.set(key, cov);
       }
       put(it.m, cov);
+      if (cov.onTop) onTop.add(it.self.root);
     }
     if (run !== coverRun || v !== view) return;
     coverBusy = false;
+    let moved = false;
+    for (const pc of pieces) if ((pc.root.userData.sgOnTop === true) !== onTop.has(pc.root)) { pc.root.userData.sgOnTop = onTop.has(pc.root); moved = true; }
+    if (moved) { layering(); changed = true; }
     // drawn again only when what is covered changed (nothing moves otherwise)
     if (changed) { v.cull(false); v.render(); }
   }
@@ -1085,11 +1381,11 @@ export function create(ctx = {}) {
     const v = view;
     if (!v?.base) return;
     const list = [];
-    for (const s of v.slots.values()) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, up: 0});
+    for (const s of v.slots.values()) if (!s.hidden && s.layer && s.root.userData.sgU) list.push({layer: s.layer, hides: (s.hides || []).filter(h => Array.isArray(h) && /[1-9a-f]/i.test(h[1] || '')).map(h => h[0]), U: s.root.userData.sgU, top: s.root.userData.sgOnTop === true, up: 0});
     const covers = (a, layer) => a.hides.includes(layer);
     for (let n = 0; n < list.length; n++) {
       let moved = false;
-      for (const a of list) for (const b of list) if (a !== b && covers(a, b.layer) && b.up < a.up + 1) { b.up = Math.min(a.up + 1, 3); moved = true; }
+      for (const a of list) for (const b of list) if (a !== b && !b.top && covers(a, b.layer) && b.up < a.up + 1) { b.up = Math.min(a.up + 1, 3); moved = true; }
       if (!moved) break;
     }
     for (const x of list) x.U.sgInset.value = Math.min(INSET_MAX, x.up * INSET);
@@ -1114,7 +1410,7 @@ export function create(ctx = {}) {
       const it = k === 'preview' ? (pv?.id ? itemOf(pv.id) : null) : slots.get(k.replace(/#hd$/, ''))?.item;
       if (it?.part === 'feet') {
         const m = it.m3d, g = chars()?.items?.[who]?.[it.id];
-        const drawable = String(g?.drawable || m?.drawable || '').toLowerCase();
+        const drawable = String(m?.drawable ?? g?.drawable ?? '').toLowerCase();
         out.push(/^[0-9a-f]{8,16}$/.test(drawable) ? drawable : guidOf(m?.web?.url || m?.hd?.url || m?.hdp?.url));
         if (s.bound) shoes.push(s.root);
       }
@@ -1373,7 +1669,7 @@ export function create(ctx = {}) {
     // phone: the HD+ tier's bakes have the stitch repair (no orange bands along jeans' seams, no ticks across leather)
     const fmt = M.S.hdplusOk(chars()), repaired = m => !plus && fmt && !phone() && !m.hair && m.hdp?.size > 0 && m.hd?.size > 0 && m.hdp.size <= m.hd.size * 1.25;
     for (const [k, s] of slots) {
-      if (s.hidden) continue;
+      if (s.hidden || selected.get(k)?.binding !== s.binding) continue;
       const tt = best(srcOf(s.item.m3d), repaired(s.item.m3d) ? {hdplus: true} : {});
       // worn strand hair comes with the default hair, after the garments (brows and lashes before a hairstyle)
       const kind = s.item.m3d.hair ? (s.part === 'hair' ? 'hair' : 'face') : 'garment';
@@ -1436,7 +1732,7 @@ export function create(ctx = {}) {
       const r = v.replaceBase(obj, {meshLayers: C.layers || {}});
       if (!r) { unpin(e.key); return; }
       const old = base;
-      base = {key: e.key, tier: j.tier, uniforms: U, src: C.base};
+      base = {...old, key: e.key, tier: j.tier, uniforms: U};
       afterChange();
       await crossFade([U], [old.uniforms]);
       v.dropMeshes(r.old);
@@ -1468,6 +1764,7 @@ export function create(ctx = {}) {
     const U = L.pieceUniforms(THREE);
     U.sgFade.value = 0;
     const piece = v.putSlot(tmp, instance(e, U), {tint: m3d.tint ?? null, layer: m3d.layer || '', hides: m3d.hides || [], defer: true});
+    if (v.slots.get(s.id)?.hidden) v.setHidden(tmp, true, false);
     ctx.paint?.(s.id, piece, THREE);
     if (lit === s.id) setRim(U, ACCENT);
     afterChange();
@@ -1560,9 +1857,11 @@ export function create(ctx = {}) {
       if (h) { v.putSlot('look-hair', instance(h, U), {defer: true}); keys.push('look-hair'); }
       const hiddenBase = [];
       v.base.root.traverse(o => { if (o.isMesh && !v.isSlotMesh(o)) { hiddenBase.push([o, o.userData.sgHidden]); o.userData.sgHidden = true; } });
-      for (const k of [...slots.keys(), ...baseHair.map(x => x.slotKey)]) v.setHidden(k, true, false);
       endPreview(true);
+      for (const k of slots.keys()) hidePiece(k, true);
+      for (const h of baseHair) v.setHidden(h.slotKey, true, false);
       lk = {slots: keys, base: hiddenBase, cacheKeys: [e.key, h?.key].filter(Boolean)};
+      previewLimits();
       afterChange();
       await crossFade([U], []);
       return true;
@@ -1579,8 +1878,9 @@ export function create(ctx = {}) {
     for (const k of l.slots) view.removeSlot(k, false);
     for (const k of l.cacheKeys) unpin(k);
     for (const [o, was] of l.base) o.userData.sgHidden = was;
-    for (const [k, s] of slots) view.setHidden(k, !!s.hidden, false);
+    for (const [k, s] of slots) hidePiece(k, !!s.hidden);
     for (const x of baseHair) view.setHidden(x.slotKey, false, false);
+    previewLimits();
     afterChange();
   }
 
@@ -1597,7 +1897,7 @@ export function create(ctx = {}) {
     v.putSlot('preview', instance(e, U), {tint: it.m3d.tint ?? null, layer: it.m3d.layer || '', hides: it.m3d.hides || [], defer: true});
     const parts = M.S.covers(it.part);
     const hide = [...slots.entries()].filter(([, s]) => !s.hidden && parts.includes(s.part)).map(([k]) => k);
-    for (const k of hide) v.setHidden(k, true, false);
+    for (const k of hide) hidePiece(k, true);
     Object.assign(pv, {key: 'preview', cacheKey: e.key, hidden: hide});
     pill(true);
     afterChange();
@@ -1611,6 +1911,7 @@ export function create(ctx = {}) {
     const ctl = new AbortController();
     pv = {id, ctl, hidden: []};
     return new Promise(res => {
+      ctl.signal.addEventListener('abort', () => res(), {once: true});
       pv.timer = setTimeout(() => { previewNow(id, ctl).catch(e => { if (!isAbort(e)) emit('error', {module: NAME, code: 'preview', detail: String(e?.message || e)}); }).finally(res); }, Math.max(0, delay));
     });
   }
@@ -1623,7 +1924,7 @@ export function create(ctx = {}) {
     if (view) {
       if (p.worn) { const s = slots.get(p.id); if (s) setRim(s.uniforms, lit === p.id ? ACCENT : null); }
       if (p.key === 'preview') { view.removeSlot('preview', false); unpin(p.cacheKey); }
-      for (const k of p.hidden || []) { const s = slots.get(k); if (s) view.setHidden(k, !!s.hidden, false); }
+      for (const k of p.hidden || []) { const s = slots.get(k); if (s) hidePiece(k, !!s.hidden); }
       afterChange();
     }
     pill(false);
@@ -1640,11 +1941,24 @@ export function create(ctx = {}) {
     view?.render();
     return !!next;
   }
+  // 1.70.0: out of the picture while the Make-up or Hairstyles panel is open, also when the outfit is dressed again meanwhile
+  // (opened while the clothes still loaded, a bandana came back over the face)
+  function veil(id, on) {
+    if (on) veiled.add(id); else veiled.delete(id);
+    setHidden(id, on);
+  }
+  // Both tiers can be visible during the dissolve. They are still one piece.
+  function hidePiece(id, hidden) {
+    view?.setHidden(id, hidden, false);
+    view?.setHidden(id + '#hd', hidden, false);
+  }
   function setHidden(id, hidden) {
     const s = slots.get(id);
-    if (s) { s.hidden = !!hidden; if (!lk) view?.setHidden(id, s.hidden, false); afterChange(); }
+    if (s) { s.hidden = !!hidden; if (!lk) hidePiece(id, s.hidden); afterChange(); }
     const p = want.find(x => x.id === id);
     if (p) p.hidden = !!hidden;
+    if (selected.has(id)) selected.get(id).hidden = !!hidden;
+    previewLimits();
   }
 
   // ---- camera
@@ -1665,7 +1979,7 @@ export function create(ctx = {}) {
       return {bottom: .045, top: .035};
     }
     const bar = controls?.offsetHeight || 0;
-    return {bottom: Math.min(0.3, bar / H), top: Math.min(0.08, (H < 440 ? 24 : 40) / H)};
+    return {bottom: Math.min(0.3, bar / H), top: Math.min(ctx.host?.studio && dom.canvas.clientWidth >= 1024 ? 0.14 : 0.08, (H < 440 ? 24 : ctx.host?.studio ? 76 : 40) / H)};
   }
   function viewOf(name) {
     const {THREE, C: Cm} = M;
@@ -1678,10 +1992,27 @@ export function create(ctx = {}) {
       offset.applyAxisAngle(new THREE.Vector3(1, 0, 0), -.13);
       offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), .025);
       offset.multiplyScalar(1.075);
-      frame.target.y -= .061;
+      frame.target.y -= .018;
       frame.position.add(frame.target);
     }
-    return frame;
+    const to = frame;
+    // 1.70.0: beside a panel over the stage (makeRoom): the picture moves by that many pixels, the camera the other way
+    const H = dom.canvas?.clientHeight || 0;
+    if (H && (cam.room?.x || cam.room?.y)) {
+      to.position.sub(to.target).multiplyScalar(cam.room.far || 1).add(to.target);
+      const dir = to.target.clone().sub(to.position), px = 2 * dir.length() * Math.tan(view.camera.fov * Math.PI / 360) / H;
+      const right = dir.normalize().clone().cross(view.camera.up).normalize(), up = right.clone().cross(dir);
+      const by = right.multiplyScalar(-cam.room.x * px).add(up.multiplyScalar(cam.room.y * px));
+      to.target.add(by); to.position.add(by);
+    }
+    return to;
+  }
+  // x, y: how far right and down the character stands from the stage's middle, in CSS pixels (0, 0: in the middle); far:
+  // how many times further the camera is
+  function makeRoom(x = 0, y = 0, far = 1) {
+    if (Math.abs((cam.room?.x || 0) - x) < 2 && Math.abs((cam.room?.y || 0) - y) < 2) return;
+    cam.room = {x, y, far};
+    if (!cam.moved) camera(cam.preset);
   }
   function camera(name, {instant = false} = {}) {
     if (name === 'reset') name = 'three-quarter';
@@ -1816,7 +2147,7 @@ export function create(ctx = {}) {
       if (e && current()) {
         const U = L.pieceUniforms(THREE); U.sgFade.value = 0;
         const r = v.replaceBase(instance(e, U, {base: true}), {meshLayers: C.layers || {}});
-        const old = base; base = {key: e.key, tier: 'web', uniforms: U, src: C.base};
+        const old = base; base = {...old, key: e.key, tier: 'web', uniforms: U};
         afterChange();
         await crossFade([U], [old.uniforms]);
         v.dropMeshes(r?.old || []);
@@ -1855,8 +2186,8 @@ export function create(ctx = {}) {
     if (contact) { for (const m of [contact.body, ...contact.feet]) { m.geometry.dispose(); m.material.dispose(); } contact.tex.dispose(); contact = null; }
     if (view) { try { view.dispose(); } catch { /* gone already */ } }
     lookCtl?.abort(); lk = null;
-    view = null; base = null; baseHair = []; slots.clear(); lit = null;
-    if (dom.partial) dom.partial.hidden = true;
+    view = null; base = null; baseHair = []; slots.clear(); selected.clear(); lit = null;
+    hideLimits();
     cache?.clear(); cache = null;
     perf.bytesDirty = true;
   }
@@ -1874,11 +2205,16 @@ export function create(ctx = {}) {
     else note(t('The 3D view ran out of memory. Close other programs or browser tabs, then load it again.'), true);
   }
   function onHostUpdate() {
-    if (waitModels && host.models3d?.()?.manifest) { const w = waitModels; waitModels = null; setCharacter(w, {shape}); return; }
+    if (waitModels) {
+      const current = host.models3d?.();
+      if (current?.manifest || (zemaStage() && (current?.failed || current?.error))) {
+        const w = waitModels; waitModels = null; setCharacter(w, {shape}); return;
+      }
+    }
     const hq = normQ(host.quality?.() || quality);
     if (hq !== quality && !(quality === 'hdp' && hq === 'hd')) setQuality(hq);
     // another model picked (NPC swap's look, or the own look back): the stage draws it (1.61.0)
-    else if (who && base && !paused && npcNow(who) !== npcWant) setCharacter(who, {shape});
+    else if (who && (base || charBusy) && !paused && npcNow(who) !== npcWant) setCharacter(who, {shape});
   }
 
   // ---- stage (lane B), pictures, counters
@@ -1978,10 +2314,44 @@ export function create(ctx = {}) {
         wanted: !!M && idleWanted(), seen: idle.seen, shown: idle.shown, clock: Math.round(idle.clock * 10) / 10,
         rig: idle.rig?.stats?.() || null},
       // 1.61.0: the NPC look drawn ('' for the player's own model)
-      model: C?.npc || '', char: base ? who : '', making: !!charBusy,
+      model: base?.model || '', requestedModel: requestedBody() === MIXED ? 'mixed' : requestedBody(), modelNote: modelNote(), char: base?.who || '', making: !!charBusy,
       // 1.60.0: what is drawn and loading, and the camera (the QA probe checks a piece change never moves it)
-      pieces: [...slots.values()].map(x => ({id: x.id, hidden: !!x.hidden})), loading: [...loading.keys()], paused,
+      pieces: [...slots.values()].map(x => ({id: x.id, hidden: !!x.hidden})), loading: [...loading.keys()], paused, variants: variantReport(),
       camera: view?.camera ? {preset: cam.preset, moved: !!cam.moved, at: view.camera.position.toArray().map(x => Math.round(x * 1000) / 1000)} : null};
+  }
+
+  // ---- a make-up on the face (1.70.0): id a kit ('' none), url its picture. View only, the outfit untouched. The
+  // game's women share one face layout, so it fits another character's face on Lucia too. Answers whether it shows
+  const faceOk = () => who === 'lucia' && !!base;
+  function syncFace() { if (faceU) faceU.sgMakeupOn.value = mk.tex && mk.id && faceOk() ? 1 : 0; }
+  async function makeup(id, {url = ''} = {}) {
+    const job = ++mk.job;
+    mk.id = id || ''; mk.url = url;
+    let tex = null;
+    if (id && url && M && faceU) {
+      const {THREE} = M;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`makeup ${res.status}`);
+        const bmp = await createImageBitmap(await res.blob(), {premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
+        if (job !== mk.job || disposed) { bmp.close?.(); return false; }
+        tex = new THREE.Texture(bmp);
+        tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4;
+        tex.needsUpdate = true;
+      } catch (e) {
+        if (job !== mk.job) return false;
+        mk.id = '';
+        emit('error', {module: 'viewer', code: 'makeup', detail: String(e?.message || e)});
+      }
+    }
+    if (id && !tex && mk.id) return false;                       // no view yet: ensureView asks again
+    const old = mk.tex;
+    mk.tex = tex;
+    if (faceU) faceU.sgMakeup.value = tex || faceU.none;
+    if (old) { old.dispose(); old.image?.close?.(); }
+    syncFace();
+    redraw();
+    return !!tex && faceOk();
   }
 
   // ---- extras around the contract: view events by name, and one piece shown (view only, the outfit untouched)
@@ -2000,7 +2370,7 @@ export function create(ctx = {}) {
     el?.querySelector?.('[data-wdx-view]')?.remove?.();
     el = null; dom = {}; stage = null;
   }
-  const readyFor = person => !!base && !charBusy && who === person && base.src === C?.base;
-  return {mount, setCharacter, dress, readyFor, preview, endPreview, camera, highlight, setHidden, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, repaint, redraw, dispose,
+  const readyFor = person => !!base && !charBusy && who === person && base.who === person && base.src === C?.base;
+  return {mount, setCharacter, dress, readyFor, preview, endPreview, camera, highlight, setHidden, veil, setQuality, setStage, renderTo, stats, three, showLook, on, wear, prefetch, pause, holdPose, idle: setIdle, repaint, redraw, makeup, tryHair, makeRoom, dispose,
     previewShape, shape: w => who === w ? shape : ''};
 }

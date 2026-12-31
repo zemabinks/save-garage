@@ -89,7 +89,7 @@ class Look(unittest.TestCase):
             self.assertEqual(slots(out), (muscle, 80 if lvl < 4 else 40))
         for lvl, muscle in enumerate(L.MUSCLE_LOOK['jason']):
             out, _ = L.apply(b, {'jason': {'muscle': lvl}})
-            self.assertEqual(slots(out, 'jason'), (muscle, 60 if lvl < 3 else 40))
+            self.assertEqual(slots(out, 'jason'), (muscle, 60))   # Jason keeps his weight at the top (#816)
 
     def test_cardio_leaves_the_look(self):
         b = save(strength=(2, 1), weight=(3, 2), slots={'lucia': (40, 40), 'jason': (60, 80)})
@@ -149,7 +149,7 @@ class Page(unittest.TestCase):
     def test_the_page_says_it_in_12_languages(self):
         js = (self.ROOT / 'ui' / 'app.js').read_text('utf-8')
         langs = {f.stem: json.loads(f.read_text('utf-8')) for f in sorted((self.ROOT / 'ui' / 'i18n').glob('*.json'))}
-        self.assertEqual(len(langs), 15)
+        self.assertEqual(len(langs), 16)
         for t in self.NEW:
             self.assertIn(t, js)
             self.assertNotIn('—', t)

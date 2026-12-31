@@ -1,7 +1,8 @@
 # Save Garage - GNU GPL v3 with the additional terms in NOTICE. See LICENSE.
 """BODY ARMOUR GRADES (garage.py; RH-J3 on PR #395, 13 Dec, Xbox Series X). Body armour _01 and _02 let bullets
 through (an untouched Windsor Drop's factory _01), and so did _04 alone; _03 stopped them. Make Bulletproof puts _03
-in place of _01 or _02, adds _03 next to an _04, and Turn off puts the model's factory grade back."""
+in place of _01, _02 or _04 (one slot, the game keeps one part: GitHub #827, PS5), and Turn off puts the model's
+factory grade back."""
 import pathlib
 import shutil
 import sys
@@ -69,12 +70,28 @@ class BodyGrades(unittest.TestCase):
         self.assertTrue(v['protectionWeak'] and v['protectionEdit'])
         self.assertFalse(v['protectionStacked'])
         on, _ = change(src, True)
-        self.assertEqual(g.record_words(record(on)), OTHER + (GLASS, TYRES, HIGH04, BODY))   # _03 added next to _04
+        self.assertEqual(g.record_words(record(on)), OTHER + (GLASS, TYRES, BODY))   # _03 where _04 stood
         got, = g.read(on)['vehicles']
         self.assertEqual(got['protection'], ['glass', 'tyres', 'body'])
         self.assertTrue(got['protectionEdit'] and not got['protectionWeak'])
         self.assertEqual(change(on, True), (on, []))
         self.assertEqual(record(change(on, False)[0]), record(car('furia')))
+
+    def test_92_patriot_factory_04(self):
+        # GitHub #827 (zondazar, PS5): the '92 Patriot's own _04 stayed and the _03 written next to it was gone
+        patriot = g.J('patriot3')
+        self.assertEqual(g._factory_body(patriot), HIGH04)
+        src = car('patriot3', GLASS, TYRES, HIGH04)
+        on, _ = change(src, True)
+        self.assertEqual(g.record_words(record(on)), OTHER + (GLASS, TYRES, BODY))
+        self.assertEqual(g.record_words(record(change(on, False)[0])), OTHER + (HIGH04,))
+        stacked, _ = change(src, 'stack')
+        self.assertTrue(g.read(stacked)['vehicles'][0]['protectionStacked'])
+        self.assertEqual(record(change(stacked, True)[0]), record(on))
+        self.assertEqual(g.record_words(record(change(stacked, False)[0])), OTHER + (HIGH04,))
+        # a save 1.69.1 wrote, not played yet: both grades stand there, and it stays as it is
+        both = car('patriot3', GLASS, TYRES, HIGH04, BODY)
+        self.assertEqual(change(both, True), (both, []))
 
     def test_add_of_a_factory_01_build(self):
         add = dict(model=fl.hexid(g.J('windsor2')), spot='72254fb4:0', record='donor', plate='LAB 123')

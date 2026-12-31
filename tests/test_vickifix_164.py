@@ -148,7 +148,8 @@ class VickiFix(unittest.TestCase):
         for p in own:
             fresh, _ = go(p.read_bytes())
             u = rec_kits(fresh)
-            self.assertIn('18661102', u, (p.name, 'Light Blonde kit stays in the records, as SARC0007 holds it'))
+            self.assertNotIn('18661102', u, (p.name, '1.70.0: her own colour in place of Light Blonde'))
+            self.assertIn('2ad6cf0d', u, p.name)
             self.assertIn('49ac91c5', u, (p.name, 'bun must be written'))
             self.assertNotIn('c4a50ff5', u, (p.name, "Lucia's own upper-body skin must be dropped for Vicki"))
             self.assertEqual(bun_tints(fresh), (0, 0, 0), (p.name, 'bun must be written at its confirmed tint 0'))

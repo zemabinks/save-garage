@@ -56,7 +56,7 @@ const gaDraft = () => draft;
 const slotOf = () => ({file: 'f'});
 const gaExpOn = () => EXP;
 const gaTidy = () => {};
-const gaRender = () => { renders++; };
+const gaRender = () => { renders++; }; let unsaved = false, toasts = []; const dirty = () => unsaved, toast = (...x) => { toasts.push(x); };
 const geRefresh = () => { refreshes++; };
 const gaIndex = () => ({byId: new Map([['aabbccdd', {label: 'Banshee', class: 'Sports'}], ['11223344', {label: 'Tank', class: 'Military'}]])});
 const SLOTS = [{slot: 'bumper_f', label: 'Front bumper', options: ['0000000a', '0000000b'], stock: ['0000000a'], nullable: true},
@@ -171,6 +171,9 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   assert.equal(focused, 'ga-tab-trunks');
   S.ga.sub = 'mine'; stAct({dataset: {act: 'st-enter'}}); stAct({dataset: {act: 'st-exit', to: 'trunks'}}); assert.equal(S.ga.sub, 'trunks');
   S.ga.sub = 'merge'; stAct({dataset: {act: 'st-enter'}}); assert.equal(ST.from, 'merge');
+  assert.deepEqual(toasts, []);                                                      // nothing unsaved: Done says nothing
+  unsaved = true; stAct({dataset: {act: 'st-enter'}}); stAct({dataset: {act: 'st-exit'}});
+  assert.equal(toasts.length, 1); assert.match(toasts[0][0], /^Changes not saved yet\. Save edits/); assert.equal(toasts[0][2].act, 'save'); unsaved = false;   // 1.70.0
   stAct({dataset: {act: 'st-exit', to: 'merge'}}); assert.equal(S.ga.sub, 'merge'); assert.equal(MMT.tab, 'donor');
   console.log('ok');
 `);

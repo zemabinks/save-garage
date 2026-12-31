@@ -1923,27 +1923,39 @@ def remove_garments(inv_txt, want):
 # list) under it and the kits' parts under them (guns.py, items.py WHAT IT CHANGES). One it doesn't carry has Locations
 # 0 and sits in the car's trunk (guns.py WHERE ADDED GUNS GO); one it carries has the character's InventoryId there.
 # _gun_plan takes a stored gun out whole: its row, every row under it, and the ParentGuids entries of the gun and its
-# kits, which then have nothing under them. A carried gun is never taken (left in 'carried'). OwnedWeaponsHistory, the
+# kits, which then have nothing under them. A carried gun is only taken when it is asked for as a loose one (1.70.0,
+# GitHub #858), else left in 'carried'. LOOSE: not in the hand or on the body (AttachPoints none), not a thrown weapon, and
+# Locations the character's own InventoryId (melee weapons and the Coil Shocker, which no locker takes) or one of
+# LOOSE_AT (guns picked up but not owned: 661 of the 718 such rows in 60 saves). No other section of those 60 saves names
+# the GUID of any weapon row. OwnedWeaponsHistory, the
 # compendium and the unlock lists aren't touched: the history keeps every weapon ever owned in a game-written save too.
-def _gun_plan(inv, who, weapons):
+LOOSE_AT = {0xC0000102, 0xC0000103}
+
+
+def _gun_plan(inv, who, weapons, loose=()):
     """({list: positions}, ParentGuids indices freed, [gun rows taken], [weapon hashes carried, kept]) for the guns in
-    `weapons` (item hashes) one character holds. Raises items_layout when a row under a gun isn't in the main list, or
+    `weapons` (item hashes) one character holds, and the loose ones in `loose` (LOOSE above). Raises items_layout when a row under a gun isn't in the main list, or
     a freed ParentGuids entry would still have a row under it."""
     v = guns._view(inv, who)
     wl = inv[K_WEAPONS]
-    locs = _column(wl[guns.LOCATIONS])
+    locs, held = _column(wl[guns.LOCATIONS]), _column(wl[guns.ATTACH])
     kids = defaultdict(list)
     for r in v['rows']:
         if r['parent_guid'] != r['guid']:
             kids[r['parent_guid']].append(r)
     take, carried, gone = [], [], []
     for r in v['rows']:
-        if r['list'] != 3 or r['item'] not in weapons:
+        if r['list'] != 3 or (r['item'] not in weapons and r['item'] not in loose):
             continue
         if r['pos'] >= len(locs) or not isinstance(locs[r['pos']], int):
             raise fl.FeatureError('items_layout')
         if locs[r['pos']] != 0:
-            carried.append(r['item'])
+            own = locs[r['pos']] == guns.INVENTORY_ID[who]
+            if (r['item'] not in loose or r['pos'] >= len(held) or held[r['pos']] != guns.M32 or not (own or locs[r['pos']] in LOOSE_AT)
+                    or (own and r['slot'] != guns.OWNED_SLOT)):
+                carried.append(r['item'])
+                continue
+        elif r['item'] not in weapons:
             continue
         take.append(r)
         stack = [r]
@@ -1968,18 +1980,19 @@ def _gun_plan(inv, who, weapons):
     return dict(drop), freed, take, carried
 
 
-def remove_guns(inv_txt, want):
-    """Take the stored guns in want ({who: set of weapon hashes}) out of those characters' inventories, each with every
+def remove_guns(inv_txt, want, loose=None):
+    """Take the stored guns in want ({who: set of weapon hashes}) and the loose ones in loose (the same shape; _gun_plan) out of those characters' inventories, each with every
     row under it, in the Inventory section's text -> (new text, {who: {'removed': [weapon hashes], 'carried': [weapon
     hashes kept, being carried]}}). A gun the character doesn't hold is skipped, so a second run changes nothing. Cut
     out of the text the game wrote (_drop_edit), checked value by value (_drop_verify), the text outside the edited
     inventories unchanged. Refused (FeatureError, nothing changed): items_layout, inventory_damaged, verify_failed."""
     top, invs = guns._inventories(inv_txt)
-    plans, out = {}, {}
-    for who, weapons in want.items():
-        if not weapons:
+    plans, out, loose = {}, {}, loose or {}
+    for who in sorted(set(want) | set(loose)):
+        weapons, off = set(want.get(who, ())), set(loose.get(who, ()))
+        if not weapons and not off:
             continue
-        drop, freed, take, carried = _gun_plan(invs[NTH[who]], who, set(weapons))
+        drop, freed, take, carried = _gun_plan(invs[NTH[who]], who, weapons, off)
         if take:
             plans[who] = (drop, freed, take)
         if take or carried:
@@ -2003,7 +2016,7 @@ def remove_guns(inv_txt, want):
             continue
         drop, freed, _ = plans[who]
         _drop_verify(a, z, who, drop, freed)
-        if _gun_plan(z, who, set(want[who]))[2]:                 # no stored gun of them is left
+        if _gun_plan(z, who, set(want.get(who, ())), set(loose.get(who, ())))[2]:   # none of them is left
             raise fl.FeatureError('verify_failed')
     return t2, out
 

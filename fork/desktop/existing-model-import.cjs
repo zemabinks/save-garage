@@ -190,7 +190,11 @@ async function run() {
     preview.on('request', request => {
       if (request.isNavigationRequest() && new URL(request.url()).searchParams.get('editor-example')==='1') previewLoads++;
     });
-    await preview.addInitScript(() => localStorage.setItem('sg-wardrobe-experimental','1'));
+    // Exercise the original tab rail and overview shortcuts explicitly.
+    await preview.addInitScript(() => {
+      localStorage.setItem('save-garage-design','default');
+      localStorage.setItem('sg-wardrobe-experimental','1');
+    });
     await preview.goto(base);
     for (const opener of ['.step[data-view="edit"]','[data-editor-preview]']) {
       await preview.locator(opener).click();

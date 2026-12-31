@@ -92,7 +92,7 @@ def _config_lines(text):
     return pairs
 
 
-TAKES_VALUE = {'-m', '--max-time', '-D', '--dump-header', '-w', '--write-out', '-K', '--config', '-A', '--user-agent',
+TAKES_VALUE = {'--url', '--upload-file', '-m', '--max-time', '-D', '--dump-header', '-w', '--write-out', '-K', '--config', '-A', '--user-agent',
                '--connect-timeout', '--speed-limit', '-Y', '--speed-time', '-y', '-x', '--proxy', '-X', '--request', '-H',
                '--header', '-F', '--form', '--form-string', '-o', '--output', '--max-redirs', '--proto', '--proto-redir',
                '--max-filesize', '--data-raw', '-d', '--data', '--data-binary'}
@@ -143,7 +143,11 @@ def parse(argv, stdin_bytes=b''):
 
 
 def _set(o, name, value):
-    if name == '--max-time':
+    if name == '--url':
+        o['url'] = value
+    elif name == '--upload-file':
+        o['upload_file'] = value
+    elif name == '--max-time':
         o['max_time'] = float(value)
     elif name == '--connect-timeout':
         o['connect_timeout'] = float(value)
@@ -348,7 +352,12 @@ def perform(o, out, err, stop=None):
             headers.setdefault('User-Agent', 'curl/8.0.0')
         headers.setdefault('Accept', '*/*')
         data, method = None, o['method']
-        if o['form']:
+        if o.get('upload_file'):
+            body_file = open(o['upload_file'], 'rb')
+            data = body_file
+            headers['Content-Length'] = str(os.fstat(body_file.fileno()).st_size)
+            method = method or 'PUT'
+        elif o['form']:
             path, size, ctype = _multipart(o['form'], tmpdir)
             body_file = open(path, 'rb')
             data = body_file

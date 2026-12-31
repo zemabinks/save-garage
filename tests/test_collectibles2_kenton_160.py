@@ -94,7 +94,7 @@ class Undo(unittest.TestCase):
     def test_read_offers_it_while_the_missions_wait(self):
         r = K.read(self.swept())['repairs']['kentonBack']
         self.assertEqual((r['treasures'], len(r['swept']), r['waitingFor']), (30, 31, ['rival', 'plane']))
-        self.assertEqual(K.read(self.swept(records=base.KENTON_DONE))['repairs']['kentonBack']['swept'], [])
+        self.assertFalse(r['afterMissions'])
 
     def test_puts_back_the_sweep_and_the_counter(self):
         out, log = K.apply(self.swept(), BACK)
@@ -130,12 +130,24 @@ class Undo(unittest.TestCase):
         self.assertEqual(entries(out, 'U', K.KENTON_TREASURES), list(dives.values()))
         self.assertEqual(synth.stats_of(out).value(*K.KENTON_SETS), 6)
 
-    def test_nothing_once_the_missions_are_done(self):
-        b = self.swept(records=base.KENTON_DONE)
+    def test_after_the_missions_the_treasures_alone(self):
+        """GitHub #878: wrecks left on the map for good. The bulk-marked treasures go back, and nothing else moves."""
+        own = {k: (1795900000 + 40 * n, K.RETURNED) for n, k in enumerate(K.KENTON_TREASURES[:6])}
+        b = base.save(sets=8, kenton_pct=100.0, unique={**SWEPT, **own}, infinite={**OCIO_PLAYED, **OCIO_SWEPT}, records=base.KENTON_DONE)
+        r = K.read(b)['repairs']['kentonBack']
+        self.assertEqual((r['treasures'], len(r['swept']), r['afterMissions'], r['waitingFor']), (24, 24, True, []))
         out, log = K.apply(b, BACK)
-        self.assertEqual(entries(out, 'U', K.KENTON_TREASURES), entries(b, 'U', K.KENTON_TREASURES))
-        self.assertEqual((synth.stats_of(out).value(*K.KENTON_SETS), kenton_pct(out)), (6, 100.0))
-        self.assertEqual(next(x for x in log if x.get('what') == 'kenton_back')['reset'], [])
+        self.assertEqual(entries(out, 'U', K.KENTON_TREASURES), list(own.values()) + [(0, 0)] * 24)
+        self.assertEqual(entries(out, 'I', K.DOUBLOONS_OCIO), entries(b, 'I', K.DOUBLOONS_OCIO))
+        self.assertEqual((synth.stats_of(out).value(*K.KENTON_SETS), kenton_pct(out)), (8, 100.0))
+        self.assertEqual(next(x for x in log if x.get('what') == 'kenton_back')['counter'], [8, 8])
+        self.assertEqual(K.read(out)['repairs']['kentonBack']['swept'], [])
+
+    def test_after_the_missions_played_treasures_stay(self):
+        dives = {k: (1795601973 + 431 * n, K.RETURNED) for n, k in enumerate(K.KENTON_TREASURES)}
+        b = base.save(sets=6, unique=dives, infinite=OCIO_PLAYED, records=base.KENTON_DONE)
+        self.assertEqual(K.read(b)['repairs']['kentonBack']['swept'], [])
+        self.assertEqual(entries(K.apply(b, BACK)[0], 'U', K.KENTON_TREASURES), list(dives.values()))
 
     def test_needs_its_opt_in_and_not_with_the_pick(self):
         with self.assertRaises(fl.FeatureError) as e:
@@ -183,7 +195,7 @@ class Page(unittest.TestCase):
                 '{0} of the game’s {1} aren’t identified yet (books or comics), so they can’t be marked here. The line still '
                 'reaches {2} with the book swaps under Experimental, or with ones you found in the game.')
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for f in files:
             d = json.loads(f.read_text(encoding='utf-8'))
             for k in keys:

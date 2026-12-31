@@ -184,9 +184,9 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   h = stEditor(s, {});
   assert.match(h, /data-ga-plate="00000001"[^>]*><p class="st-note">A GTA VI plate has 8 places with the state emblem in the middle\\./);
 
-  // EXPERIMENTAL OFF: every section but Car says where the switch is; Car has the switch itself
+  // EXPERIMENTAL OFF: every section has the switch itself (1.70.0; until then all but Car only said where it is)
   EXP = false; ST.cat = 'body'; h = stEditor(s, {});
-  assert.match(h, /<div class="st-nudge" role="note">[\\s\\S]*?Experimental is off[\\s\\S]*?data-act="st-cat" data-cat="car">Turn it on under Car/);
+  assert.match(h, /<div class="st-nudge" role="note">[\\s\\S]*?greyed out until you turn on Experimental[\\s\\S]*?<input type="checkbox" role="switch" data-ga-exp>/);
   ST.cat = 'car'; assert.doesNotMatch(stEditor(s, {}), /st-nudge/);
   stAct({dataset: {act: 'st-car', car: 'm:aabbccdd'}}); ST.cat = 'body'; assert.doesNotMatch(stEditor(s, {}), /st-nudge/);   // only tried on
   EXP = true; stAct({dataset: {act: 'st-car', car: 'v:00000001'}}); ST.cat = 'body'; assert.doesNotMatch(stEditor(s, {}), /st-nudge/);
@@ -201,12 +201,12 @@ const take = (a, b) => { const i = js.indexOf(a), j = js.indexOf(b, i); assert.o
 const esc = x => String(x ?? ''), sign = k => `<svg data-sign="${k}"></svg>`, foldOpen = new Set();
 // a callout as the page draws it: its classes, role and data- attributes, and whether a tick box is in it
 class El {
-  constructor(cls, {role = '', data = [], box = false, text = ''} = {}) { Object.assign(this, {cls: cls.split(' '), role, data, box, text, folded: false}); }
+  constructor(cls, {role = '', data = [], box = false, btn = false, text = ''} = {}) { Object.assign(this, {cls: cls.split(' '), role, data, box, btn, text, folded: false}); }
   matches(sel) {
     return sel.split(',').map(x => x.trim()).some(t => t.startsWith('.') ? t.slice(1).split('.').every(c => this.cls.includes(c))
       : t.startsWith('[role=') ? t === `[role="${this.role}"]` : t.startsWith('[data-') ? this.data.includes(t.slice(1, -1)) : false);
   }
-  querySelector(sel) { return this.box && /input\[type="checkbox"\]/.test(sel) ? {} : null; }
+  querySelector(sel) { return (this.box && /input\[type="checkbox"\]/.test(sel)) || (this.btn && /\bbutton\b/.test(sel)) ? {} : null; }
   closest() { return null; }
   getClientRects() { return [1]; }
   get innerText() { return this.text; }
@@ -232,6 +232,10 @@ eval(take('  function foldWarnings() {', '  let declutterQueued') + `
   const other = new El('callout', {box: true, text: 'Tick this.'}), w2 = new El('callout danger', {text: 'First.'}), w3 = new El('callout', {text: 'Third.'});
   LIST = [w2, other, w3]; foldWarnings();
   assert.equal(other.folded, false); assert.equal(w3.folded, true);
+  // 1.70.0: nor does one with a button (NPC swap's ways back to the own look, under the page's danger callout)
+  const ways = new El('callout warn cl-lookback', {btn: true, text: 'The kept copy doesn’t match. Ways back.'}), d = new El('callout danger', {text: 'First.'});
+  LIST = [d, ways]; foldWarnings();
+  assert.equal(ways.folded, false);
   console.log('ok');
 `);
 """
@@ -279,7 +283,7 @@ class StudioFixWiring(unittest.TestCase):
         tips = re.findall(r"'([A-Z][^'$<>]{20,})'", self.app[self.app.index('<ul>${[', i):self.app.index('</ul></section>`;', i)])
         return [consts['ST_NO3D'], consts['ST_PLATE_GAP'], 'How the Car Editor Studio works', 'Got it', 'Trunk', 'Shown in 3D',
                 'Plate designs aren’t drawn in 3D: the picture next to each one shows it.',
-                'Experimental is off, so this car’s own parts can only be tried on in 3D.', 'Turn it on under Car',
+                'This car’s own parts are greyed out until you turn on Experimental.',
                 'Add this car to give it a trunk. The Trunks tab edits the trunks of the cars in your save and of the ones being added.',
                 'This car has no trunk Save Garage can edit.', 'Trunk slots used', 'No trunk yet', 'Trunk changes wait for Save edits.',
                 'Edit this car’s trunk', 'Give this car a trunk', 'Opens the Trunks tab',

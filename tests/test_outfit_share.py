@@ -466,7 +466,7 @@ class Page_(unittest.TestCase):
         self.assertIn("api('/api/outfit-editor/check', {file, edit})", APP)
 
     def test_translated(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for lang, d in LANGS.items():
             for k in self.NEW:
                 with self.subTest(lang=lang, key=k):

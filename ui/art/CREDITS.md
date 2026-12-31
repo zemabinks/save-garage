@@ -398,6 +398,11 @@ links to its file page and names its uploader.
 - Zombie Bobber (`zombieb-320.webp`, zombieb): [File:Zombie-GTAVI-OfficialScreenshot-EdgeMagazine07.png](https://gta.wiki/w/File:Zombie-GTAVI-OfficialScreenshot-EdgeMagazine07.png), uploaded by Monkeypolice188
 - Zorrusso (`zorrusso-320.webp`, zorrusso): [File:Zorrusso-GTAVI-FrontQuarter.png](https://gta.wiki/w/File:Zorrusso-GTAVI-FrontQuarter.png), uploaded by Monkeypolice188
 
+## Make-up pictures
+
+The pictures in `makeup/` show the game's own make-ups on Lucia's face, made for the Make-up panel. The make-up designs
+belong to Rockstar Games.
+
 ## Our own drawings
 
 The Save Garage wordmark (`wordmark.svg`) and app icon (`icon.svg`) were drawn for Save Garage and are part of it

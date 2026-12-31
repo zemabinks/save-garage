@@ -173,6 +173,26 @@ class OpenTheFolder(Data):
         self.assertEqual(self.opened({'id': key})[2], [self.b_raw])
         self.assertEqual(self.opened({'id': '20261208-210000'})[2], [self.a_raw])
 
+    def test_newest_opens_the_last_download_made(self):
+        # 1.70.0 (burydabarbie): the folder of every download starts with the oldest one
+        kept = app.offline_backups()
+        newest = kept[max(kept, key=lambda key: key.split('/')[1])]
+        self.assertEqual(self.opened({'id': 'newest'})[2], [newest])
+        app.STATE['console'] = dict(PS5_B)                                  # whichever PS5 is chosen
+        self.assertEqual(self.opened({'id': 'newest'})[2], [newest])
+        (newest / 'cloud-restore').write_text('', 'utf-8')                  # a restored copy's date is no download's
+        again = self.opened({'id': 'newest'})[2]
+        self.assertNotEqual(again, [newest])
+        self.assertEqual(again, [kept[max((k for k in kept if kept[k] != newest), key=lambda key: key.split('/')[1])]])
+
+    def test_newest_without_a_download_opens_the_folder_of_them_all(self):
+        with patch.object(app, 'offline_backups', return_value={}):
+            self.assertEqual(self.opened({'id': 'newest'})[2], [self.data / 'consoles'])
+
+    def test_the_page_offers_the_newest_download_next_to_the_folder(self):
+        self.assertIn('data-act="open-folder" data-id="newest"', UI)
+        self.assertIn("${st.savesHere ? newestButton() : ''}${folderButton('')}", UI)
+
     def test_opens_the_download_open_now(self):
         app.STATE.update(console=dict(PS5_A), session=str(self.a_ok))
         self.assertEqual(self.opened({'id': 'open'})[2], [self.a_ok])
@@ -311,7 +331,7 @@ class SendBackNotice(unittest.TestCase):
         self.assertIn("if (st.console && !offlineId(id)) {", UI)            # another PS5's download opens as files
 
     def test_new_strings_in_all_thirteen_languages_without_em_dash(self):
-        self.assertEqual(len(sorted(I18N.glob('*.json'))), 15)
+        self.assertEqual(len(sorted(I18N.glob('*.json'))), 16)
         for code in LANGS:
             d = json.loads((I18N / (code + '.json')).read_text(encoding='utf-8'))
             for text in self.NOTICE + self.AFTER_FAIL + self.OTHER:

@@ -10,6 +10,7 @@ import os
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import synth  # noqa: F401,E402  (puts engine on sys.path)
@@ -38,7 +39,7 @@ def _load(p):
 
 def _watch_names(b):
     owned, _ = HW._owned(b)
-    return {w: sorted(items.ITEMS[h]['n'] for h in hs) for w, hs in owned.items()}
+    return {w: sorted(HW._name(h) for h in hs) for w, hs in owned.items()}
 
 
 def _rows(b):
@@ -63,9 +64,9 @@ class Repair(unittest.TestCase):
                          [('lucia', 'garment_s01_watchcrowex_fr1_000_001')])
         self.assertEqual([(g['who'], g['name']) for g in loc['Saber Shipping Facility']['garments']],
                          [('jason', 'garment_s01_watchblancgiroux_mr1_000_003')])
-        w = loc['Watson Bay Safehouse']                       # its garment isn't known: every bulk-added Blanc & Giroux
-        self.assertEqual((w['basis'], w['item'], len(w['garments'])), ('bulk', 'Blanc & Giroux Watch', 10))
-        self.assertTrue(all('blancgiroux' in g['name'] for g in w['garments']))
+        w = loc['Watson Bay Safehouse']                       # mapped since 1.70.0
+        self.assertEqual((w['basis'], w['item']), ('known', 'Blanc & Giroux Watch'))
+        self.assertEqual([(g['who'], g['name']) for g in w['garments']], [('jason', 'garment_s01_watchblancgiroux_mr1_002_002')])
         kept = {(k['who'], k['name']) for k in r['keep']}
         for k in (('jason', 'garment_s01_watchcrowex_mr1_002_001'),          # Halifax
                   ('jason', 'garment_s01_watchcrowex_mr1_002_002'),          # Kingpin Bowling, taken
@@ -76,13 +77,12 @@ class Repair(unittest.TestCase):
         for x in r['locations']:
             self.assertFalse({(g['who'], g['name']) for g in x['garments']} & kept)
 
-    def test_sarc0002_offers_the_known_three_and_not_the_novak(self):
+    def test_sarc0002_offers_the_four(self):
         loc = {x['label']: x for x in HW.read(_load(SARC2))['locations']}
-        self.assertEqual((loc['Kamar Devon Community Center']['canRepair'], loc['Kamar Devon Community Center']['why']),
-                         (False, 'no_garment'))
         self.assertEqual({k: [g['name'][17:] for g in v['garments']] for k, v in loc.items() if v['canRepair']},
                          {'Casa Guardia': ['crowex_fr1_000_001'], 'Saber Shipping Facility': ['blancgiroux_mr1_000_003'],
-                          'Leonida Carrier Warehouse': ['crowex_fr1_002_003']})
+                          'Leonida Carrier Warehouse': ['crowex_fr1_002_003'],
+                          'Kamar Devon Community Center': ['novak_mr1_000_003']})              # 1.70.0, #604
 
     def test_only_the_watch_rows_go(self):
         for p in (ISSUE, SARC2):
@@ -108,11 +108,16 @@ class Repair(unittest.TestCase):
                         left = [x for x in left if x[0] != fl.joaat(name)]
                     self.assertEqual(left, r2[w])                       # every other row, in order
                 left = [x['label'] for x in HW.read(out)['locations'] if x['canRepair']]
-                self.assertEqual(left, ['Watson Bay Safehouse'] if p == ISSUE else [])   # 'all' never takes the unmapped one
+                self.assertEqual(left, [])
                 self.assertEqual(HW.apply(out, {'locations': 'all'})[1], [])    # a second run changes nothing
 
     def test_an_unmapped_hideout_removes_only_the_watches_ticked(self):
+        p = mock.patch.object(HW, 'LOCATION_GARMENT', {k: v for k, v in HW.LOCATION_GARMENT.items()
+                                                       if k != 'compoundlapolillanegrasafehouse'})   # as before 1.70.0
+        p.start()
+        self.addCleanup(p.stop)
         b = _load(ISSUE)
+        self.assertNotIn('Watson Bay Safehouse', [h for x in HW.apply(b, {'locations': 'all'})[1] for h in x['hideouts']])
         w = next(x for x in HW.read(b)['locations'] if x['label'] == 'Watson Bay Safehouse')
         self.assertEqual(HW.apply(b, {'locations': [w['owner']]})[1], [])          # listing it alone removes nothing
         two = [w['garments'][0]['id'], w['garments'][1]['id']]          # two of Lucia's
@@ -135,7 +140,7 @@ class Repair(unittest.TestCase):
     def test_through_savedit_as_a_completion_key(self):
         b = _load(SARC2)
         out, log = savedit.apply(b, {'completion': {'hideoutWatches': {'locations': 'all'}}})
-        self.assertEqual(sum(x['to'] for x in log if x['label'].startswith('Hideout watches removed')), 3)
+        self.assertEqual(sum(x['to'] for x in log if x['label'].startswith('Hideout watches removed')), 4)
         self.assertIn('hideoutWatches', savedit.COMPLETION_KEYS)
         self.assertNotIn('hideoutWatches', savedit.COMPLETION_PARTS)
 
@@ -144,7 +149,6 @@ class Repair(unittest.TestCase):
         for c in (None, {'locations': 'some'}, {'locations': [1]}, {'other': 1}, {'locations': ['nowhere']}):
             with self.subTest(c=c), self.assertRaises(fl.FeatureError):
                 HW.apply(b, c)
-        self.assertEqual(HW.apply(b, {'locations': ['compoundpttyabandonedcommunitycenter']})[1], [])   # Novak: nothing
 
 
 @unittest.skipUnless(all(os.path.exists(p) for p in CLEAN), 'the game-written saves are not on this computer')

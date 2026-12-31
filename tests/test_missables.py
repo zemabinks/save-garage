@@ -216,7 +216,7 @@ class RealSaves(unittest.TestCase):
     def test_playthrough_a_across_the_chapter_3_boundary(self):
         a0, a1, a2, a5 = (real(A % (i, i)) for i in (0, 1, 2, 5))
         self.assertEqual([a0[k]['state'] for k in ('collab1010', 'noPawsClause', 'badDriver')], ['not_reached'] * 3)
-        self.assertEqual((a1['collab1010']['state'], a1['noPawsClause']['state']), ('unopened', 'open'))
+        self.assertEqual((a1['collab1010']['state'], a1['noPawsClause']['state']), ('unopened', 'missed'))
         self.assertEqual((a2['collab1010']['state'], a2['noPawsClause']['state'], a2['badDriver']['state']), ('missed', 'missed', 'done'))
         self.assertEqual((a5['collab1010']['state'], a5['collab1010']['canReoffer']), ('missed', True))
 
@@ -237,8 +237,8 @@ class RealSaves(unittest.TestCase):
     @unittest.skipUnless(os.path.exists(HUNDRED), 'no 100% save from another player')
     def test_hundred_percent_save(self):
         ev = real(HUNDRED)
-        # met Chase (222ce3c0) with no sign he was killed: done (he survived), and not offered again
-        self.assertEqual((ev['noPawsClause']['state'], ev['badDriver']['state']), ('done', 'missed'))
+        # 222ce3c0 has nothing to do with Chase (GitHub #862), and nothing else says this save met him
+        self.assertEqual((ev['noPawsClause']['state'], ev['badDriver']['state']), ('open', 'missed'))
         self.assertFalse(ev['noPawsClause']['canReoffer'])
 
 

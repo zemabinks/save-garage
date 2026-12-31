@@ -68,8 +68,9 @@ THE GAME'S OTHER PEOPLE (1.58.0, npcall; tools/gen_charlooksnpc.py, engine/charl
   Every ped model of a PS5 mod menu's ped list (1,664) resolved to the game's ped data; those on Lucia's body (fr1) or
   Jason's (mr1) with a whole look are offered beside the hand-made looks above ('gen': generated, never tried on a
   console; the page says "Not tested yet"). 'cast' looks (one face: the story cast and cameos) are whole looks like
-  Andrea's; 'people' looks (a model of many people: the game's ambient peds) are one face of it, face and hair only
-  (nothing in the data says which of its skin sets goes with which face, so the player's own body stays). A brow or
+  Andrea's; 'people' looks (a model of many people: the game's ambient peds) are one person of it: the face and hair, and
+  since 1.70.0 the skin and body shape an outfit with that face has (npcbodydata.py; until then the player's own body
+  stayed, and it still does for the few the data has nothing for). A brow or
   lash kit a character's data lacks is the player's own, so a face write never leaves them without. They are written
   like every other look (below).
   1.62.0 (gangpeds; Discord: "can you add more ptt youngins and sanfo variants (i need them for they hair)"): a 'people'
@@ -249,6 +250,29 @@ VICKI'S HAIR COLOUR (1.62.0, vickihair-162; Discord thread 1581871338828603516, 
   the hair-colour entry 103632d5 in the first render-cache zone, which only the off-by-default first-zone redraw does
   (EXPERIMENTAL FIRST-ZONE REDRAW); the tint-0 bun restores her tattoos regardless. Not re-tested on a console after
   this change yet; the look's row says so (LOOK_NOTES).
+  1.70.0: both explanations above were wrong about the colour (A CHARACTER'S OWN HAIR COLOUR below). The tint isn't it
+  and neither is 103632d5, the strand colour of her brows: the bun has no colour of its own, and black is what the game
+  gives hair without one.
+
+A CHARACTER'S OWN HAIR COLOUR (1.70.0, npchair; dari.anis on Discord: "Please add Vicki's hair streak, and Roxy's hair
+  streak", man.icure and _bobby_23145 before)
+  A hair colour is a kit of its own (331 for the hair on the head, npchaircolours.HEAD), and what it colours with is a
+  set of four colour ramps, one for each kind of strand: that is what streaks are. Vicki's (2ad6cf0d) has three black
+  ramps and a magenta one, Roxy's (44cdc064) black ones and a blonde one, and both were made for that character alone.
+  Players' saves (24 to 26 December 2026) show what one needs to be seen:
+   * the kit in every look record with hair, and in the outfit worn too when that holds a hairstyle. adam.blaze's save
+     of 25 December, magenta in his picture, has the salon colour 5a9576b6 in all four; ours left it out of the outfit
+     worn, where Vicki's hair is drawn from, and she came out black. None of 327 untouched saves has a hair colour in
+     the outfit worn, and none has a hairstyle there either;
+   * an entry of its own in the render cache, inside the 23 the game keeps, unless a shop sells it. adam.blaze's save of
+     26 December, black with magenta streaks in his picture, has the entry of 2ad6cf0d (his outfit worn holds no hair,
+     so no colour), and so do zpd3's and jeff_mike's. The one built here is the same byte for byte. Until 1.70.0 two of
+     the 331 had one. Others found the same for the rest of these colours (boyley, about Raina's).
+  So a look's hair colour goes right behind its hairstyle, in the outfit worn and in the cache (_rank), and the
+  four characters with a colour to themselves have theirs (OWN_COLOUR). Roxy's look had the straight bob of 4 of her 23 outfits
+  in plain black; it now has the curly braid of 18, with her colour. The looks of working saves (Mandy, Sexyy Red,
+  Valentina, Nicole) are left as those saves hold them. Vicki's colour is seen on a PS5; the others are written the
+  same way and not tested.
 
 A LOOK WRITTEN WITHOUT ITS RENDER-CACHE ENTRIES (1.59.0; GitHub #328)
   1.58.0's looksfix writes the look without its cache entries where the cache can't be changed safely (CACHE_SKIP),
@@ -468,6 +492,7 @@ WHERE IT WRITES (PlayerAppearance 9653b39d, the character's entry, like storyhai
   other ways back (an earlier download, the Barber, the body sliders).
 
 WHAT IT CHANGES ({'experimental': True, 'lucia': {'preset': id, 'parts': ['face', 'hair', 'body', 'outfit'],
+                  'omitMarks': True (1.70.0: the look without its skin overlays, skin_marks),
                   'ownSkin': True (any look that brings another character's skin, own_skin_strips: 1.60.0 for an
                   unsure look, 1.63.0 for a confirmed look too as an opt-in), 'addPieces': True (a recipe look with
                   RECIPE_PIECES only, 1.62.0), 'redraw': True (EXPERIMENTAL FIRST-ZONE REDRAW, vickiredraw2-164: a
@@ -516,17 +541,21 @@ import charlookscache as CC
 import charlookscachex as CCX                              # Boyley1996 (local change): extra Custom-hash drawing data
 import charlooksdata as C
 import charlooksnpc as NPC
+import npchaircolours as NHC                              # 1.70.0 (npchair): hair colours only NPCs wear
+import npcbodydata as NPCB                               # 1.70.0 (npcbody): the crowd people's own body and skin
 import charlooksworn as CW
 import forcelooksdata as FLD
 import featurelib as fl
 import garmentdata
 import guns
 import hairdata
+import hairkits
 import items
 import money
 import nikolookdata as NK
 import outfitdata as D
 import player as P
+import skintones
 import storyhair as SH
 
 FEATURE = 'charlooks'
@@ -596,7 +625,9 @@ OWN_BARBER = {'lucia': (), 'jason': ('colour', 'beardColour', 'shade')}
 # alone does NOT keep c4a50ff5: her own skin and its tattoos carry, as the working save holds them. Her strand colours
 # (776b20b8, 72c83830) are still kept, and every other look (Mandy, Sexyy Red, Valentina, the generated looks) is
 # unchanged. {(who, id): kits of the player's own this look does not keep though KEEP_KITS/KEEP_ROLES would}.
-DROP_OWN_KEEP = {('lucia', 'vicki'): frozenset({'c4a50ff5'})}
+# 1.70.0 (vicki23, GitHub #488): nor Lucia's own strand colour 776b20b8, beside Vicki's 103632d5. No working Vicki save
+# holds both, and the game took Lucia's out of the outfit she wears when it saved.
+DROP_OWN_KEEP = {('lucia', 'vicki'): frozenset({'c4a50ff5', '776b20b8'})}
 # 1.63.1 (vickibody; Discord thread 1581871338828603516, dari.anis and "a lot of us", GitHub #400/#424): dari reported
 # the Vicki look still loads with the wrong body shape (the previous, fuller body) and a stray arm mark. The confirmed
 # full-body save (saves/SARC0007) holds three body kits in Lucia's base look record that charlooksworn lacks, because
@@ -621,6 +652,7 @@ OWN_ONE = ('eyecaps', 'teeth')                             # one per look: the l
 # again, byte-identical to SARC0007. This is a pure correction back to the confirmed save, not a new unconfirmed output.
 # 18661102 stays in the look records exactly as SARC0007 holds it - it has NO render-cache entry, so it is never the
 # drawn colour; the lever was the tint, not the kit list. tinted()/hair_tints() stay as the (now inert) machinery.
+# 1.70.0: the tint 0 is right, the reason above isn't (module docstring, A CHARACTER'S OWN HAIR COLOUR).
 HAIR_TINT = frozenset()                                    # was {'49ac91c5'}; see the 1.64.0 note above
 _TINT0 = b'"$0xc4d75d79":0,"$0xf4fb3dec":0,"$0xab5d2a85":0,'
 _TINT255 = b'"$0xc4d75d79":255,"$0xf4fb3dec":255,"$0xab5d2a85":255,'
@@ -697,11 +729,16 @@ def _players(entry, p):
 # 1.58.0 (npcall): the game's other people on the players' bodies, generated from the game's ped data for every ped
 # model of a PS5 mod menu's ped list (tools/gen_charlooksnpc.py, engine/charlooksnpc.py; the hand-made looks of
 # charlooksdata stay as they are and come first). Never tried on a console: 'gen' tells the page so. A 'people' look is
-# one face of a model of many people (the game's ambient peds), face and hair only: the player's own body stays.
+# one face of a model of many people (the game's ambient peds). Until 1.69 it was face and hair only, and the player's own
+# body stayed: the most common complaint about these looks was a face lighter or darker than the body (GitHub #539).
+# 1.70.0 (npcbody): the game's wardrobe files do say which skin and body shape goes with a face (tools/gen_npcbodydata.py),
+# so nearly all bring their own now (npcbodydata.py). It is the look's body part, so it can be left out like any other's,
+# and a save with the face and hair alone is still read as that look. Not tested on a console.
 # 1.59.0 (jasonlook): two kits of Farm Monster Man's (cs_kyle_monster) listed outfit that the game-written Hulk save
 # holds in Jason's look records and the generated look lacked (SAVE_LOOKS): a body decal (layer dca820f7, decorations
 # only), worn and cached; and a skin set kit (tag 179c8d5c), held only
-SAVE_ROLES = {'17438c7f': 'bodydecal', '3ad03430': 'skinset'}
+SAVE_ROLES = {'17438c7f': 'bodydecal', '3ad03430': 'skinset', 'b2d1cedf': 'hair',    # 1.70.0 (npchair): ROXY_BRAID
+              '2ad6cf0d': 'haircolour', '44cdc064': 'haircolour'}                       # and OWN_COLOUR
 GROUP.update({'bodydecal': 'body', 'skinset': 'body'})
 # 1.63.1 (vickibody; Discord thread 1581871338828603516, dari.anis and "a lot of us", GitHub #400/#424): two body-shape
 # control kits the confirmed full-body Vicki save (saves/SARC0007) holds in Lucia's base look record. They carry no
@@ -710,7 +747,9 @@ GROUP.update({'bodydecal': 'body', 'skinset': 'body'})
 # 'shape' puts them in the body group so a body apply replaces the record's copy with the look's once, with no
 # duplicate on a reapply (reskin). Vicki's own shape control 4f23a9d1 is already 'shape' (a bodysliders layer kit).
 VICKI_BODY_ROLES = {'dd500b66': 'shape', '1da907af': 'shape'}
-ROLES = {**{k: r for r, ks in NPC.ROLES.items() for k in ks.split()}, **C.ROLES, **SAVE_ROLES, **VICKI_BODY_ROLES}
+ROLES = {**{k: 'complexion' for k in skintones.TONES}, **{k: r for r, ks in NPCB.ROLES.items() for k in ks.split()},
+         **{k: r for r, ks in NPC.ROLES.items() for k in ks.split()},
+         **C.ROLES, **SAVE_ROLES, **VICKI_BODY_ROLES}
 # 1.58.0 (playaswrite): every look is written the way the working saves hold one (see "EVERY LOOK THE WORKING SAVES'
 # WAY" above): the drawn pieces of the other character, in this order, also go into the outfit the character wears,
 # each with the render-cache entry built from the game's data for it (charlookscache.py, tools/gen_charlookscache.py).
@@ -727,6 +766,26 @@ JASON_ZONE_ROLES = ('hair', 'brows', 'head', 'eyes', 'feet', 'hands', 'bodydecal
 
 def worn_roles(who):
     return JASON_WORN_ROLES if who == 'jason' else WORN_ROLES
+
+
+# 1.70.0 (npchair; module docstring, A CHARACTER'S OWN HAIR COLOUR): the head hair colour of a look goes into the outfit
+# the character wears too, right behind the hairstyle, and its render-cache entry behind the hairstyle's.
+def head_colour(kit):
+    """Whether a kit is a head hair colour (npchaircolours.HEAD); the strand colours of brows and lashes are not."""
+    return kit in NHC.HEAD
+
+
+def drawn_colour(kit):
+    """Whether a head hair colour shows only with a render-cache entry: every one but the shops' and the players' own."""
+    return head_colour(kit) and kit in ALL_CACHE
+
+
+def _rank(roles, kit):
+    """A kit's place in WORN_ROLES or ZONE_ROLES (either character's), None when it has none."""
+    if head_colour(kit):
+        return roles.index('hair') + 0.5
+    r = ROLES.get(kit)
+    return roles.index(r) if r in roles else None
 
 
 def zone_roles(who):
@@ -893,11 +952,15 @@ LOOK_NOTES[('jason', 'drequan')] = {
 # so the row names it alongside the hand mark. Still display only; the look writes the same bytes.
 LOOK_NOTES[('lucia', 'vicki')] = {
     'tattoos': frozenset(),
-    'note': 'Vicki is written with her own skin and her own magenta and black two-tone hair, the way her confirmed save '
-            'holds it, so her tattoos carry over instead of her loading blonde. This is experimental and console '
-            'dependent: it is not tested on every console, and on some you may still see her blonde with no tattoos. To '
-            'take everything off again, put Lucia’s own look back. Thanks to dari.anis for testing this with us and '
-            'sticking with it.'}
+    'note': 'Vicki is written with her own skin and tattoos and her black hair with the magenta streaks. The streaks are '
+            'written the way players’ saves hold them that show them on a PS5. It is not tested on every console. To take '
+            'everything off again, put Lucia’s own look back. Thanks to dari.anis for testing this with us and sticking '
+            'with it.'}
+LOOK_NOTES[('lucia', 'nastydimez_roxyrashad')] = {             # 1.70.0 (npchair)
+    'tattoos': frozenset(),
+    'note': 'Roxy comes with her curly braid and its blonde streaks. The streaks are written the way Vicki’s are, but '
+            'nobody has tried Roxy’s in the game yet. The straight black bob she had here before is a look of its own, '
+            'right beside this one.'}
 # 1.63.0 (mandydecal; GitHub #424, EstVsq): the two skin decals Mandy's make-up carries (bdee046e and a28df068, a mark
 # on the right hand among them). The community Mandy save and the Lucia looks built on it (Mandy, Sexyy Red, Valentina,
 # Vicki and Nicole) draw them in the Face and make-up part, in the look records' face group, not as tattoo kits (their
@@ -915,6 +978,11 @@ MAKEUP_DECALS = frozenset({'bdee046e', 'a28df068'})
 # takes it off with the rest of the body group. The looks still write it unchanged, as the working saves confirmed
 # them; nothing else about the written look changes. (Valentina and Nicole do not carry it.)
 BODY_DECALS = frozenset({'d7ecebfc'})
+# 1.70.0 (Discord: jeejeee., armadillojohn, darkknighttazze, m7girlie: "I replaced Lucia with Nicole and she's full of
+# bruises"): the scars on Nicole's body are one kit of her look. mirai0 took it off by hand together with Mandy's two
+# marks, which her look carries too, and the skin was clean. 'omitScars' leaves the three out; off, the look is written
+# as before. The two other skin kits beside it (814ac328, 862b6327) stay: nobody has shown what they draw.
+SCAR_DECALS = frozenset({'0eddee95'})
 LOOK_TATTOOS = frozenset(k for d in LOOK_NOTES.values() for k in d['tattoos']) | MAKEUP_DECALS | BODY_DECALS
 GEN_CACHE ={k: v.encode() for k, v in CC.entries().items()}
 # 1.59.0 (jasonlook): the game's own entries of a SAVE_LOOKS look's worn pieces, from its working save (charlooksworn
@@ -982,7 +1050,7 @@ def _npc():
     for pid, model, who, kind, name, n, face, hair, body, outfit in NPC.LOOKS:
         yield {'id': pid, 'model': model, 'who': who, 'fit': 'fr1' if who == 'lucia' else 'mr1', 'name': name, 'about': '',
                'src': 'gen', 'gen': True, 'kind': kind, 'outfits': n, 'face': _unpack(face), 'hair': _unpack(hair),
-               'body': _unpack(body), 'outfit': _unpack(outfit)}
+               'body': _unpack(body or (NPCB.BODY.get(pid, '') if kind == 'people' else '')), 'outfit': _unpack(outfit)}
 
 
 def worn_candidates(p):
@@ -993,23 +1061,29 @@ def worn_candidates(p):
     if p.get('cw') or p['id'] == 'own' or p.get('src') == 'story':
         return []
     own, order = C.OWN[p['who']], worn_roles(p['who'])
-    kits = [(k, s) for g in GROUPS for k, s in p.get(g) or [] if k not in own and ROLES.get(k) in order]
-    return [list(x) for x in sorted(kits, key=lambda x: order.index(ROLES[x[0]]))]
+    # 1.70.0 (npchair): the look's hair colour goes with another character's hair, also when it is one of the player's own
+    # (Darianna's 2a47de63): without a colour there the game gives that hair the one it was made with. Where no such
+    # hair is worn (a hat, the player's own hair) the look records and the cache have it, as in the players' saves.
+    hair = any(ROLES.get(k) == 'hair' and k not in own for k, _ in p.get('hair') or [])
+    kits = [(k, s) for g in GROUPS for k, s in p.get(g) or []
+            if (hair if head_colour(k) else k not in own) and _rank(order, k) is not None]
+    return [list(x) for x in sorted(kits, key=lambda x: _rank(order, x[0]))]
 
 
 def face_only(p):
     """A story character whose skin in the game's data is the player's own (no hands and feet of its own: Andrea and 8
     generated looks on Lucia): like a 'people' look, only the head, face and hair change (1.58.0; players' reports say
     a swap without a body of its own gives just the head)."""
-    if p.get('kind') == 'people':
+    if p.get('kind') == 'people':                       # (one with the player's own hands and feet has its own shape)
         return False
     own = C.OWN[p['who']]
     return not any(ROLES.get(k) in ('hands', 'feet') and k not in own for k, _ in p.get('body') or [])
 
 
 def worn_of(p):
-    """worn_candidates() that have a render-cache entry (charlookscache.SKIPPED: the rest stay in the look only)."""
-    return [x for x in worn_candidates(p) if x[0] in ALL_CACHE]
+    """worn_candidates() that have a render-cache entry (charlookscache.SKIPPED: the rest stay in the look only), and the
+    hair colours (1.70.0: the ones the shops sell show without an entry, as in the players' saves)."""
+    return [x for x in worn_candidates(p) if x[0] in ALL_CACHE or head_colour(x[0])]
 
 
 # 1.65.0 (cachecover): the cache-coverage preview (CACHE-COVERAGE PREVIEW, module docstring). A spawned ped draws a
@@ -1097,6 +1171,25 @@ def skin_unsure(p):
     return own_skin_strips(p)
 
 
+def skin_marks(p):
+    """The skin overlays a look's face brings (freckles, shading, scars of that character's own skin). 1.70.0: on the
+    player's skin they can turn it red. Bailey's did on a PS5 (SKIN_FIX), a face with two of them did for
+    sir_galahad172, and Raul, who has two, comes up burnt for ridiona and seven5178 (Discord). 'omitMarks' with a preset
+    leaves them out, off by default: which of the other looks need it nobody has shown."""
+    return [k for k, _ in p.get('face') or [] if ROLES.get(k) == 'overlay']
+
+
+def without_marks(p):
+    off = set(skin_marks(p))
+    return {**p, 'omitMarks': True, **{g: [list(x) for x in p.get(g) or [] if x[0] not in off] for g in ('face', 'worn')}}
+
+
+def marks_entry(p):
+    """read()'s 'marks': how many skin marks the box would leave out; none for a look proven on a console or written whole."""
+    n = 0 if proven(p) or p.get('whole') or p.get('rawworn') else len(skin_marks(p))
+    return {'marks': n} if n else {}
+
+
 def own_skin(p):
     """The look with the player's own skin ('ownSkin'): its kits of SKIN_ROLES out of every group and of the worn
     pieces. The player's own skin kits stay where the records hold them (keeps_own), and reskin() puts the game's own
@@ -1174,7 +1267,7 @@ EXPERIMENTAL = (
     # where charlooksdata.ROLES knows its role (the upload grouped some garment kits, e.g. bella's afbd04f3 and
     # 3a1dc245, as face; those are dropped, never guessed). bella_npc15 came as a raw hash line
     # (npc.15=0x08DF843E0D78A193|look:11,=KIT:CAT,...); its face kits are a whole head set, its hair a style with a
-    # colour. Like every model of many people, these are face and hair only: no body kit, no skin kit
+    # colour. These are face and hair only: no body kit, no skin kit
     # (complexion, overlay) so the player keeps their own body and skin (skin_unsure stays off), and no outfit (an
     # outfit here would also perturb the npcpieces catalogue). EXPERIMENTAL, never tested on a console; the page says so.
     # SHARED HEAD + EYES, considered and safe (nowshare-160): bella_npc15 shares head 0729c39e AND eyes 3cd8ba84 with
@@ -1242,6 +1335,48 @@ for _fid in ('alien_npc15', 'mangrove_npc15'):
     LOOK_NOTES[('lucia', _fid)] = {'tattoos': frozenset(), 'note': _FORCE_NOTE}
 
 
+# 1.70.0 (npchair): the hair colours the game made for one character (their colour sets carry the character's name) and
+# the looks that wear them. Raina's look already lists hers (33b76c1a).
+OWN_COLOUR = {('lucia', 'vicki'): '2ad6cf0d', ('lucia', 'nastydimez_roxyrashad'): '44cdc064',
+              ('lucia', 'nastydimez_baelux'): '7d779edb', ('lucia', 'raina_koleva'): '33b76c1a'}
+OWN_COLOUR_NAMES = {'2ad6cf0d': 'Vicki', '44cdc064': 'Roxy', '7d779edb': 'Baelux', '33b76c1a': 'Raina'}
+CW_COLOURED = {'2ad6cf0d': '49ac91c5'}                     # a working save's look: its colour, and the hair it goes behind
+# Roxy's curly French braid (18 of her 23 outfits, and the one with her colour). Until 1.70.0 her look had the straight
+# bob of 4 outfits in plain black; it stays on offer as a look of its own, as it was.
+ROXY, ROXY_BRAID, ROXY_BOB = ('lucia', 'nastydimez_roxyrashad'), 'b2d1cedf', ('14544470', 'ab69479f')
+ROXY_BOB_ID = 'nastydimez_roxyrashad_hair2'
+
+
+# Andrés had two hair colours; this one belongs to the long hair of his cowboy outfits, not to his own short hair. Two in
+# one record make the Barber refuse it, and which one the game takes nobody knows.
+ONE_COLOUR = {('jason', 'andres_deleon'): 'c658913f'}
+# 1.70.0 (baileyskin; GitHub #550, kwanLeeFrmVi, on a PS5): Bailey's four face overlays made her sunburnt, and her
+# complexion wasn't the tone of the arms and legs she shares with Mandy. Without the overlays and with Mandy's complexion
+# face and body had one tone. {look: (kits left out, {complexion: the one written instead})}
+SKIN_FIX = {('lucia', 'bailey'): (('85de0416', 'c8446963', 'e04dc647', '6419d411'), {'55a08b23': '14e0819e'})}
+
+
+def _skin_fix(p):
+    out, swap = SKIN_FIX.get((p['who'], p['id']), ((), {}))
+    return {**p, 'face': [[swap.get(k, k), s] for k, s in p['face'] if k not in out]} if out else p
+
+
+def _own_colour(p):
+    """A look with its character's own hair colour (OWN_COLOUR) in place of the head hair colour it had."""
+    colour = OWN_COLOUR.get((p['who'], p['id']))
+    if not colour:
+        return p
+    hair = [[k, s] for k, s in p['hair'] if not head_colour(k)]
+    if (p['who'], p['id']) == ROXY:
+        hair = [[ROXY_BRAID if k == ROXY_BOB[0] else k, s] for k, s in hair]
+    p = {**p, 'hair': hair + [[colour, BASE]]}
+    style = CW_COLOURED.get(colour)
+    if p.get('cw') and style:                              # a working save's look keeps its own order
+        at = next(i for i, (k, _) in enumerate(p['worn']) if k == style)
+        p['worn'] = p['worn'][:at + 1] + [[colour, BASE]] + p['worn'][at + 1:]
+    return p
+
+
 def _presets():
     out = {}
     for p in C.PRESETS:
@@ -1253,7 +1388,11 @@ def _presets():
             if extra:
                 have = {k for k, _ in p['body']}
                 p['body'] = p['body'] + [[k, BASE] for k in extra if k not in have]
+            p = _own_colour(p)
         elif p['src'] != 'story':                          # the story disguises are her own pieces: look records only
+            if (p['who'], p['id']) in ONE_COLOUR:          # 1.70.0 (npchair)
+                p = {**p, 'hair': [x for x in p['hair'] if x[0] != ONE_COLOUR[p['who'], p['id']]]}
+            p = _skin_fix(p)
             p = {**p, 'worn': worn_of(p), 'faceOnly': face_only(p)}
         out[(p['who'], p['id'])] = p
     gen = {(p['who'], p['id']): p for p in _npc()}
@@ -1278,6 +1417,11 @@ def _presets():
         fix = SAVE_LOOKS.get((p['who'], p['id']))
         if fix:                                            # as a working community save holds it (1.59.0)
             p.update({g: [[k, BASE] for k in fix[g]] for g in GROUPS}, save=True)
+        if (p['who'], p['id']) == ROXY:
+            bob = {**p, 'id': ROXY_BOB_ID, 'name': p['name'] + ', Straight bob', 'outfits': 4}
+            bob['worn'], bob['faceOnly'] = worn_of(bob), face_only(bob)
+            out.setdefault((p['who'], ROXY_BOB_ID), bob)
+        p = _own_colour(p)
         p['worn'], p['faceOnly'] = worn_of(p), face_only(p)
         pc = LOOK_PIECES.get((p['who'], p['id']))
         if pc:                                             # pieces of its outfit its 'outfit' part wears (1.60.0)
@@ -1306,11 +1450,17 @@ for _p in PRESETS.values():
     for _g in GROUPS:
         for _k, _s in _p[_g]:
             _PRESET_KITS.setdefault(_k, _g)
+SKIN_OUT = {k for ks, _ in SKIN_FIX.values() for k in ks}    # an earlier version wrote them: still taken out again
+for _k in SKIN_OUT:
+    _PRESET_KITS.setdefault(_k, 'face')
 # every kit a look puts into the worn record that isn't the character's own: what a restore without the kept copy
 # takes back out of it, and what tells the page the worn record isn't her own any more
 WORN_KITS = CW_LOOK | {k for p in PRESETS.values() if not p.get('cw') for k, _ in p.get('worn') or []} | {
     k for p in PRESETS.values() if p.get('community') for g in GROUPS for k, _ in p[g] if k not in C.OWN[p['who']]} | (
-    PIECE_KITS) | {k for ks in LEGACY.values() for k in ks}   # 1.60.0: Kodak's chain; the 1.59.1 Niko Bellic's kits
+    PIECE_KITS) | SKIN_OUT | {k for ks in LEGACY.values() for k in ks} | (   # 1.60.0: Kodak's chain; the 1.59.1 Niko Bellic's kits
+    NHC.HEAD - {k for w in WHO for k in OWN_LOOK[w]['hair']})
+# 1.70.0 (npchair): any hair colour, the Barber's too, but the two of the story (a few saves hold her whole face in the
+# outfit worn, b9691420 with it): no other is there in 327 untouched saves
 # 1.69.0: the order a working save's game holds a look's entries in, worn or not, outside entries 12-21 (SARC0007, the
 # only game-drawn Vicki save on hand). 'after' and 'looked' (charlooksworn.py) lost it: the skin (3f39c350) and body
 # b6eb5ca8, which that save has before the decals 9349b1d7 and 56c8472f, were written after them. Players (Discord,
@@ -1325,7 +1475,7 @@ for _d in CW.LOOKS.values():
         _ZRANK.setdefault(_k, _i)
     for _i, _k in enumerate(_d['after']):
         _ARANK.setdefault(_k, _i)
-_HAIR = (SH.STORY_STYLE_IDS | hairdata.STYLES | hairdata.COLOURS | {SH.STORY_COLOUR}
+_HAIR = (SH.STORY_STYLE_IDS | hairdata.STYLES | hairkits.STYLES | hairdata.COLOURS | {SH.STORY_COLOUR}
          | {int(x, 16) for x in BD.ALL_STYLES} | {int(x, 16) for x in BD.ALL_COLOURS})
 _FACE = BB.BROW_IDS | BB.LASH_IDS
 _BEARD = BB.BEARD_KITS | set(BB.BC_ITEMS) | set(BB.BC_SUBS) | {int(x, 16) for x in BD.ALL_BEARD_COLOURS}
@@ -1435,7 +1585,7 @@ _BRINGS = {}
 
 def _brings(who, p):
     """(kits, roles, barber kinds) a look puts into the look records, for look_group."""
-    key = (who, p.get('id'), bool(p.get('ownSkin')))
+    key = (who, p.get('id'), bool(p.get('ownSkin')), bool(p.get('omitScars')), bool(p.get('omitMarks')))
     if key not in _BRINGS:
         kits = {k for g in GROUPS for k, _ in p.get(g) or []}
         kinds = {_bkind(who, k) for k in kits} - {None}
@@ -1475,6 +1625,8 @@ def keeps_own(who, kit, preset):
         return r not in roles
     if (r in KEEP_ROLES or kit in OWN_KEEP[who]) and kit not in dropped_keep(who, preset):
         return True
+    if drawn_colour(kit) and kit not in C.OWN[who]:      # 1.70.0 (npchair): the colour of a look worn before goes with it
+        return False
     k = _bkind(who, kit)
     return k in OWN_BARBER[who] and k not in kinds
 
@@ -1550,6 +1702,37 @@ def records(t, who):
     return out
 
 
+LOOK_SLOTS = frozenset((0x13cbed55, 0x2750d0b2, 0x3db5f65a, 0xa714bf1a))      # the only look records in 206 saves
+FACELESS_OWN = 6
+
+
+def faceless(t, who):
+    """(1.70.0, GitHub #574) The look records of a character whose face the game took out, in records()' form; [] when a
+    record still holds a head, or when these can't be told from a save before the Prologue's end. The game takes a kit it
+    has no drawing entry for and doesn't know out of the look when it saves (THE GAME KEEPS 23 ENTRIES), and after some
+    hours with another character's look that was the head too: no record holds one, and she is hair, teeth and clothes.
+    Her own look can go back in, as it is the same 25 (Jason: his) kits in every save on hand. A record counts when it
+    still holds at least FACELESS_OWN of those: the teeth, eye caps and overlays the game always keeps."""
+    if records(t, who):
+        return []
+    own = {k for g in GROUPS for k, _ in _preset(who, 'own')[g]}
+    return [(slot, span, kits) for slot, (span, kits) in _slots(t, who).items()
+            if slot in LOOK_SLOTS and kits and len(own & {k for k, _ in kits}) >= FACELESS_OWN]
+
+
+def _whole_groups(who, kits, preset, parts):
+    """(1.70.0, GitHub #574) The kits with each group of the own look in: reskin puts a group where the record holds a kit
+    of it, and a record the game emptied can hold none (no hands and no feet). Before the hair, as the game has them.
+    In 206 saves no record with a head lacks one of the groups, so an own look written anywhere else is as it was."""
+    have = {k for k, _ in kits}
+    out = list(kits)
+    for g in parts:
+        if not any(group_of(who, k) == g for k in have):
+            at = next((i for i, (k, _) in enumerate(out) if group_of(who, k) == 'hair'), len(out))
+            out[at:at] = [(k, s) for k, s in preset[g]]
+    return out
+
+
 def shop_piercing(kit):
     """(1.61.0, GitHub #400) A face piercing the shop sells: a catalogue piercing of the main list (items 'l' 1, the 28
     of Lucia's that items.py's Remove takes), worn as a kit in the look records. The game's ear piercings (list 4) are
@@ -1582,8 +1765,11 @@ def kept(who, kits, drop=()):
     """The kits a look never changes, in their order: a kept copy must still match the save in these (restore). The shop
     face piercings aren't among them since 1.61.0: a look with a face takes them out and the copy puts them back.
     drop: the custom hashes the page wrote (1.62.0, anyhash-162; charlookshash.py THE WAY BACK), which may be kits the
-    repo doesn't know (no group) and are in no copy."""
-    return [(k, s) for k, s in kits if group_of(who, k) is None and not look_piercing(k) and k not in drop]
+    repo doesn't know (no group) and are in no copy. Nails among them went in the place of the character's own (1.70.0,
+    customnails.py), so those don't count on either side: the copy puts them back."""
+    nails = {AH().NA.part_of(k) for k in drop} - {None}
+    return [(k, s) for k, s in kits if group_of(who, k) is None and not look_piercing(k) and k not in drop
+            and not (nails and AH().NA.part_of(k) in nails)]
 
 
 def reskin(who, kits, preset, parts):
@@ -1786,7 +1972,7 @@ def _text(kits):
 
 
 def _choice(who, c):
-    if not isinstance(c, dict) or set(c) - {'preset', 'parts', 'restore', 'shape', 'size', 'ownSkin', 'omitMandyDecals', 'addPieces', 'redraw', 'custom', 'bare', 'hashes', 'resetShape'} or ('preset' in c and 'restore' in c):
+    if not isinstance(c, dict) or set(c) - {'preset', 'parts', 'restore', 'shape', 'size', 'ownSkin', 'omitMandyDecals', 'omitScars', 'omitMarks', 'addPieces', 'redraw', 'custom', 'bare', 'hashes', 'resetShape'} or ('preset' in c and 'restore' in c):
         raise fl.FeatureError('bad_request', who)
     if 'resetShape' in c:                          # BODY SLIDERS reset (resetsliders-164): take every slider kit out, alone
         if c['resetShape'] is not True or set(c) - {'resetShape'}:
@@ -1806,6 +1992,10 @@ def _choice(who, c):
         raise fl.FeatureError('bad_request', who)
     if 'omitMandyDecals' in c and (not isinstance(c['omitMandyDecals'], bool)
                                     or (who, c.get('preset')) != ('lucia', 'mandy')):
+        raise fl.FeatureError('bad_request', who)
+    if 'omitScars' in c and (not isinstance(c['omitScars'], bool) or (who, c.get('preset')) != ('lucia', 'nicole')):
+        raise fl.FeatureError('bad_request', who)
+    if 'omitMarks' in c and (not isinstance(c['omitMarks'], bool) or 'preset' not in c):   # 1.70.0 (skin_marks)
         raise fl.FeatureError('bad_request', who)
     if 'ownSkin' in c and (not isinstance(c['ownSkin'], bool) or 'preset' not in c):     # 1.60.0 (npcskin)
         raise fl.FeatureError('bad_request', who)
@@ -1882,6 +2072,13 @@ def _choice(who, c):
         if 'face' not in parts:
             raise fl.FeatureError('bad_request', who)
         p = {**p, 'omitMandyDecals': True, 'face': [x for x in p['face'] if x[0] not in MAKEUP_DECALS]}
+    if c.get('omitScars'):            # 1.70.0: Nicole without her scars (SCAR_DECALS), an opt-in like Mandy's marks
+        if 'body' not in parts:
+            raise fl.FeatureError('bad_request', who)
+        off = SCAR_DECALS | MAKEUP_DECALS
+        p = {**p, 'omitScars': True, **{g: [list(x) for x in p[g] if x[0] not in off] for g in ('face', 'body', 'worn')}}
+    if c.get('omitMarks') and 'face' in parts and skin_marks(p) and not p.get('whole'):   # 1.70.0: nothing to leave out, nothing done
+        p = without_marks(p)
     if c.get('addPieces'):            # 1.62.0 (nikoraid): a recipe look's other pieces too, for a look with them only
         if not recipe_of(p) or (who, pid) not in RECIPE_PIECES:
             raise fl.FeatureError('bad_request', who)
@@ -2377,23 +2574,28 @@ def cache_for(entries, worn, who='lucia', look=None, gone=(), cache=None):
     # the places of the working save these kits come from (looks share kits: Valentina wears Mandy's hands and lashes)
     d = max(CW.LOOKS.values(), key=lambda d: len(set(d['zone'] + d['after']) & set(ours)), default=None)
     order = next((CW_ORDER[i] for i, x in CW.LOOKS.items() if x is d and i in CW_ORDER and d['zone'][0] in ours), ())
-    if d and set(ours) <= set(CW_CACHE):                  # a working save's look: as before (1.57.0)
+    if d and set(ours) <= set(CW_CACHE) | set(OWN_COLOUR.values()):   # a working save's look: as before (1.57.0)
         zr = {k: i for i, k in enumerate(d['zone'])}
+        style = next((i for i, k in enumerate(d['zone']) if ROLES.get(k) == 'hair'), 0)
         ar = {k: i for i, k in enumerate(order or d['after'])}
+        # 1.70.0 (npchair): behind her hair, but where the working save has it (Valentina's 1a3985c4)
+        zr.update({k: style + 0.5 for k in ours if head_colour(k) and k not in d.get('looked', []) and k not in ar})
         inzone = lambda k: k in zr if k in zr or k in ar else k in _ZRANK  # noqa: E731
         zone = sorted((k for k in ours if inzone(k)), key=lambda k: (zr.get(k, 99), _ZRANK.get(k, 99)))
         after = sorted((k for k in ours if not inzone(k)), key=lambda k: (ar.get(k, 99), _ARANK.get(k, 99)))
     else:                                                  # any other look: by the role of each piece (1.59.0: Jason's
         wr, zr = worn_roles(who), zone_roles(who)          # in the Hulk save's order)
-        rank = lambda k: wr.index(ROLES[k]) if ROLES.get(k) in wr else 99  # noqa: E731
-        zone = sorted((k for k in ours if ROLES.get(k) in zr), key=lambda k: zr.index(ROLES[k]))
+        rank = lambda k: 99 if _rank(wr, k) is None else _rank(wr, k)  # noqa: E731
+        zone = sorted((k for k in ours if _rank(zr, k) is not None), key=lambda k: _rank(zr, k))
         # 1.69.0 (GitHub #636): the clothes of a custom hash come before the look's decals and tattoos, the order a write
         # of the clothes and then of the look gives. On a PS5 what came past entry 22 wasn't drawn: a look keeps showing
         # without a decal there, but not a pair of trousers.
         # with a custom hash on a working save's look, the look's own pieces keep their order and the rest comes behind
         ar = {k: i for i, k in enumerate(order)}
-        after = sorted((k for k in ours if ROLES.get(k) not in zr),
+        after = sorted((k for k in ours if _rank(zr, k) is None),
                        key=lambda k: (not _garment(k), ar.get(k, len(ar)), rank(k)))
+    if look and look.get('id') != 'own':
+        zone, after = _garments_kept(entries, zone, after, gone, cache)
     return _cache_seq(entries, zone, after, src, gone, cache)
 
 
@@ -2422,6 +2624,24 @@ def closed(entries, cache=None):
     return _cache_seq(entries, [], [], cache, cache=cache)
 
 
+def _garments_kept(entries, zone, after, gone, cache):
+    """(zone, after) of a look that leave the clothes of an earlier custom hash inside the 23 entries (1.70.0, npchair: a
+    look has one entry more now, its hair colour): the last piece of the look's zone goes to `after` instead, when the
+    first zone has the free entries for it and the rest of `after` (_fit puts them there). One piece for the colour, no
+    more: the other pieces keep the places they had before. Only when that brings every one of the clothes in: with some
+    of them left out, the same write again would count others and give another order (Andrés on Jason's own clothes)."""
+    second = entries[CACHE_A:CACHE_A + CACHE_B]
+    user = [_kitid(e) for e in second if _kitid(e) != '00000000' and _kitid(e) not in cache and _kitid(e) not in gone]
+    last = max((i for i, k in enumerate(user) if _garment(k)), default=-1)
+    over = len(zone) + last + 1 - CACHE_B
+    free = 0
+    while free < CACHE_A and entries[CACHE_A - 1 - free] == EMPTY_ENTRY:
+        free += 1
+    if last < 0 or not 1 <= over <= sum(1 for k in zone if head_colour(k)) or over + len(after) > free:
+        return zone, after
+    return zone[:-over], zone[-over:] + after
+
+
 def _cache_seq(entries, zone, after, src, gone=(), cache=None):
     """The cache with these look entries (src: kit -> entry) in the second zone first, then the entries that were there
     that no look holds (but those of gone), then the rest past entry 22. cache: the built-set for telling a save's own
@@ -2436,6 +2656,7 @@ def _cache_seq(entries, zone, after, src, gone=(), cache=None):
 
 
 # ---------------------------------------------------------------- EXPERIMENTAL first-zone redraw (vickiredraw2-164)
+# 1.70.0: no longer offered on the page. What the game drops is known now, and _fit below gives it a place.
 # THE FIRST-ZONE REDRAW (OFF BY DEFAULT; module docstring, EXPERIMENTAL FIRST-ZONE REDRAW)
 # The game reads a look's hair colour and body shape from the FIRST render-cache zone (entries 0..11). Save Garage's
 # normal write never touches that zone: entries 0..11 are save-specific and partly game-owned (the leading entries a
@@ -2515,6 +2736,107 @@ def _redraw_zone1(got, who, look):
     return new_fz + got[CACHE_A:] if new_fz != fz else got
 
 
+# ---------------------------------------------------------------- the game keeps 23 entries (1.70.0, vicki23; GitHub #488)
+# A player's two saves of one game (GitHub #488, XAgarthaX: Lucia as she is, and with the Vicki look written by Save
+# Garage, loaded and saved again on a PS5) show what the game does with the cache. Save Garage had written 40 entries;
+# the game kept entries 0-22 as they were, byte for byte, and dropped the 17 past them. Out of the look records it then
+# took every kit it had no entry for and doesn't know from the player's own wardrobe: Vicki's tattoo, body decals, skin
+# overlays, make-up and face decals, ten of her 42 kits. It kept the ones it knows (the body shape controls, the hair
+# colour, the complexion), entry or not. The other game-written saves with a look agree: each has 23 entries (hulk.jsav
+# holds just the two Vicki face decals whose entries it has, 9349b1d7 and 56c8472f), and some hold look entries in the
+# first zone too (0-11), so the game reads them there. What a look needs an entry for therefore goes inside the 23:
+#   1. into the empty entries of the first zone, which the game leaves empty after its own;
+#   2. when those run out, in place of a body shape control in the second zone, which the game knows without an entry;
+#   3. and then in place of the shape controls at the end of the first zone. A save the game wrote with a look on holds
+#      them there (9 of 212 saves on hand), and Vicki written over it found no room for her tattoos, overlays and
+#      make-up. A player's three saves on Discord (25 Dec, PS5, with pictures) hold no shape control in the cache at
+#      all, have her tattoo entries inside the 23, byte for byte ours, and show her body, tattoos and skin.
+# The entries past 22 stay as they were as well: nothing reads them, and the way back doesn't depend on them.
+# No entry of the game's own is moved or overwritten. The way back clears what this placed: entries from ALL_CACHE,
+# byte for byte, that stand together after the game's own in the order FIT_ROLES gives. A first zone the game drew has
+# its look entries behind another look entry (SARC0007, the Hulk & Andy save) and is left alone; none of the 206 other
+# saves on hand holds a first zone this would take for its own.
+FIT_SHAPES = ('shape', 'build')                                             # the game knows these without an entry
+# What counts most first: the tattoo, overlay and decal entries the working saves on Discord hold (4ddc4266 85de0416
+# c05b9e31 9349b1d7 56c8472f), then the body marks and make-up (None) those saves do without, and the marks of Mandy's
+# that Vicki's look brings along, or players take off (MAKEUP_DECALS, BODY_DECALS). The colours, which the game keeps
+# without an entry, come last (the colours of the hair on the head first: only the shops' are known to it).
+FIT_ROLES = ('tattoo', 'overlay', 'decal', None, 'bodydecal', 'haircolour', 'complexion')     # None: a body mark
+
+
+def _fit_key(kit):
+    role = ROLES.get(kit)
+    if kit in MAKEUP_DECALS or kit in BODY_DECALS:
+        return FIT_ROLES.index('haircolour') - 0.5, kit
+    if head_colour(kit):                                   # 1.70.0 (npchair): the game knows only the shops' colours
+        return -1, kit
+    return (FIT_ROLES.index(role) if role in FIT_ROLES and kit in ALL_CACHE else -1, kit)      # a custom hash's first
+
+
+def _clothes(kit):
+    import outfitdrawing
+    return outfitdrawing.garment(kit)
+
+
+def _placed(fz, ids, a):
+    return bool(a and ids[a - 1] in ALL_CACHE and fz[a - 1] == ALL_CACHE[ids[a - 1]] and ROLES.get(ids[a - 1]) not in FIT_SHAPES)
+
+
+def _fit_clear(got, cache):
+    """The cache without the entries _fit placed in its first zone (the list itself when there are none). cache: the
+    built set the write uses (ALL_CACHE, or custom_cache)."""
+    fz = got[:CACHE_A]
+    ids = [_kitid(e) for e in fz]
+    n = len(fz)
+    while n and fz[n - 1] == EMPTY_ENTRY:
+        n -= 1
+    a = n
+    # clothes behind a look's pieces (outfitdrawing.py's, and a custom hash's): out too, that step puts them in again
+    while a and _clothes(ids[a - 1]) and fz[a - 1] == CUSTOM_CACHE.get(ids[a - 1]):
+        a -= 1
+    if a == n or not _placed(fz, ids, a):
+        a = n
+    else:
+        n = a
+    while a and ids[a - 1] in cache and fz[a - 1] == cache[ids[a - 1]] and ROLES.get(ids[a - 1]) not in FIT_SHAPES \
+            and (a == n or _fit_key(ids[a - 1]) < _fit_key(ids[a])):
+        a -= 1
+    if a == n or (a and ids[a - 1] in cache):          # none, or a look the game drew there itself
+        return got
+    return fz[:a] + [EMPTY_ENTRY] * (len(fz) - a) + got[CACHE_A:]
+
+
+def _fit(got, look, was, cache):
+    """The cache with what the look needs an entry for inside the 23 entries the game keeps (see above). look: the
+    preset being written, None for any other write; a hairstyle or Put back places the entries again only when an
+    earlier write had placed some (was), custom hashes always. A community save's look keeps that save's own order."""
+    if len(got) < CACHE_N or (not was if not look else look.get('community') or look.get('id') == 'own'):
+        return got
+    got = list(got)
+    ids = [_kitid(e) for e in got]
+    inside = set(ids[:CACHE_N])
+    late = sorted((k for k in dict.fromkeys(ids[CACHE_N:])
+                   if k in cache and k not in inside and ROLES.get(k) not in FIT_SHAPES), key=_fit_key)
+    if not late:
+        return got
+    free = 0                                                   # the empty entries after the game's own last one
+    while free < CACHE_A and got[CACHE_A - 1 - free] == EMPTY_ENTRY:
+        free += 1
+    swap = [i for i in range(CACHE_A + CACHE_B - 1, CACHE_A - 1, -1) if ids[i] in ALL_CACHE and ROLES.get(ids[i]) == 'shape']
+    zone2 = [i for i in range(CACHE_A, CACHE_A + CACHE_B) if got[i] == EMPTY_ENTRY] + swap
+    need = len(late) - free - len(zone2)
+    while not (look and look.get('redraw')) and need > 0 and free < CACHE_A and ROLES.get(ids[CACHE_A - 1 - free]) in FIT_SHAPES \
+            and got[CACHE_A - 1 - free] == ALL_CACHE.get(ids[CACHE_A - 1 - free]):        # 3. of the note above (_redraw_zone1 puts such controls there itself)
+        free, need = free + 1, need - 1
+    first, rest = sorted(late[:free], key=lambda k: (_clothes(k), _fit_key(k))), late[free:]      # the clothes last
+    for n, k in enumerate(first):
+        got[CACHE_A - free + n] = cache[k]
+    for i, k in zip(zone2, rest):
+        j = ids.index(k, CACHE_N)
+        got[i], got[j] = got[j], got[i]
+    return got
+
+
 def look_pieces(p, parts):
     """The pieces of a look's own outfit (LOOK_PIECES, 1.60.0 kodakchain) this write wears: with its 'outfit' part."""
     return [tuple(x) for x in p.get('pieces') or []] if 'outfit' in parts else []
@@ -2567,6 +2889,11 @@ def worn_styles_out(who, kits, p):
     return [(k, s) for k, s in kits if k in mine or not is_style_kit(who, k)]
 
 
+def _worn_group(kit):
+    """The group of a look's kit in the worn record: any head hair colour there goes with the hair (1.70.0, npchair)."""
+    return 'hair' if head_colour(kit) else _PRESET_KITS.get(kit)
+
+
 def worn_for(who, kits, choice):
     """The worn record's new kits for a choice (module docstring), or None when it doesn't change."""
     kind, arg, _size = choice[:3]
@@ -2598,7 +2925,7 @@ def worn_for(who, kits, choice):
         # this look's own pieces held that way stay where they are, its drawn pieces go to the end in the worn order
         ks = {k for k, _ in worn}
         new = [(k, s) for k, s in kits if not ((k in WORN_KITS or (k in _PRESET_KITS and k not in C.OWN[who]))
-                                              and _PRESET_KITS.get(k) in groups and (k in ks or k not in mine))]
+                                              and _worn_group(k) in groups and (k in ks or k not in mine))]
         if 'face' in groups and p['id'] != 'own':   # the player's own facial hair goes with the face (GitHub #312)
             new = own_grooming_out(who, new, p)
         if takes_piercings(p, groups):              # 1.61.0 (GitHub #400): her shop face piercings go with the face
@@ -2741,10 +3068,12 @@ def extras(t, who, choice):
     # 1.69.0 (npcoutfits): the entries of those hashes only (custom_cache)
     takes_custom = (kind == 'restore' and len(choice) > 6 and choice[6]) or (kind == 'preset' and arg[0].get('hashes'))
     cache = custom_cache(_unsaved(t, who, takes_custom, new)) if takes_custom else LOOK_CACHE
-    if not whole:
-        have = {k for k, _ in looked}
-        looked += [x for x in unworn(t, who, st, drawn, gone, cache, choice) if x[0] not in have]
+    have = {k for k, _ in looked}
+    looked += [x for x in unworn(t, who, st, drawn, gone, cache, choice) if x[0] not in have
+               and (not whole or drawn_colour(x[0]))]
     _cache_extras(t, who, st, new, drawn, looked, arg[0] if kind == 'preset' else None, whole, out, info, gone, cache)
+    if kind == 'preset' and arg[0].get('id') == 'own' and 'face' in arg[1]:
+        _own_eyes_drawn(who, st, out, info)
     want = None
     if kind == 'preset' and (arg[0].get('cw') or any(k in ALL_CACHE for k, _ in drawn)):
         want = {K_ACTIVE: '%08x' % WORN, K_LAST: '%08x' % WORN}      # she wears the record the look's pieces are in
@@ -2760,7 +3089,7 @@ def extras(t, who, choice):
     return out, info
 
 
-def _cache_extras(t, who, st, new, drawn, looked, look, whole, out, info, gone=(), cache=None):
+def _cache_extras(t, who, st, new, drawn, looked, look, whole, out, info, gone=(), cache=None, custom=False):
     """The render cache's part of extras() (and of worn_hair()): its new text into out and info, or why it is left as
     the game wrote it (info 'cacheSkipped'). new: the worn record's kits after the write; drawn: those of them that take
     an entry; looked: a working save's look kits it has an entry for but doesn't wear; look: the preset (a community
@@ -2778,14 +3107,18 @@ def _cache_extras(t, who, st, new, drawn, looked, look, whole, out, info, gone=(
     elif st['cache'] is not None:
         cspan, entries = st['cache']
         blank = [EMPTY_ENTRY if e in NK_ENTRIES else e for e in entries]
+        fitted = False
         try:
             ours = [_kitid(e) for e in entries]
+            if len(blank) >= CACHE_N:                                # 1.70.0 (vicki23): planned without what _fit placed
+                bare = _fit_clear(blank, cache)
+                fitted, blank = bare is not blank, bare
         except fl.FeatureError:
             ours = None
         if ours is None:
             if any(k in cache for k, _ in drawn):
                 info['cacheSkipped'] = 'entry'
-        elif any(k in cache for k, _ in drawn) or any(k in cache for k in ours) or blank != entries:
+        elif any(k in cache for k, _ in drawn + looked) or any(k in cache for k in ours) or blank != entries:
             why = None
             if len(entries) < CACHE_N:
                 why = 'short'
@@ -2802,14 +3135,14 @@ def _cache_extras(t, who, st, new, drawn, looked, look, whole, out, info, gone=(
                     if cache_for(got, back, who, cache=cache) not in ok:
                         why = 'layout'
             if why:
-                if any(k in cache for k, _ in drawn):
+                if any(k in cache for k, _ in drawn) or any(drawn_colour(k) for k, _ in looked):
                     info['cacheSkipped'] = why
             else:
                 # EXPERIMENTAL first-zone redraw (vickiredraw2-164): place a confirmed look's hair-colour and body/shape
                 # entries into the first zone's holes (flag on), or take back the ones a redraw placed (any other write).
                 # Only the first zone changes, and only its EMPTY_ENTRY holes; the way back above (checked on the normal
                 # layout) is unaffected. Off / nothing to reverse: a no-op, so the cache stays byte-identical.
-                got = _redraw_zone1(got, who, look)
+                got = _fit(_redraw_zone1(got, who, look), look, fitted or custom, cache)
                 if got != entries:
                     out.append((cspan[0], cspan[1], b'[' + b','.join(got) + b']'))
                     info['cache'] = got
@@ -2817,7 +3150,7 @@ def _cache_extras(t, who, st, new, drawn, looked, look, whole, out, info, gone=(
         info['cacheSkipped'] = 'missing'
 
 
-def unworn(t, who, st, drawn, gone=(), cache=None, choice=None):
+def unworn(t, who, st, drawn, gone=(), cache=None, choice=None, coloured=False):
     """[(kit, state)]: the kits the character's look records hold without wearing them whose entry the render cache has
     now, for cache_for beside the worn ones. A working save's look has such entries (its 'looked': Vicki's body and
     hair colour, Valentina's hands). 1.69.0: a custom hash, a hairstyle of Character glitches or the hair of another
@@ -2830,18 +3163,34 @@ def unworn(t, who, st, drawn, gone=(), cache=None, choice=None):
     if st['cache'] is None:
         return []
     try:
-        have = [_kitid(e) for e in st['cache'][1]]
+        have = [_kitid(e) for e in _fit_clear(st['cache'][1], cache)]        # (1.70.0) in the order they were planned
     except fl.FeatureError:
         return []
     recs = {slot: kits for slot, _, kits in records(t, who)}
+    before = set() if coloured else {k for kits in recs.values() for k, _ in kits or []}
     if choice is not None:
         recs.update({slot: new for slot, _, _, new in plan(t, who, choice)})
     held = {k for kits in recs.values() for k, _ in kits or []} - {k for k, _ in drawn} - set(gone) - set(C.OWN[who])
+    # 1.70.0 (npchair): a hair colour no shop sells needs its entry wherever it is held, also when the outfit worn has no
+    # hair of its own (the player's own hairstyle, coloured in the Barber). One this write didn't bring (coloured: the
+    # Barber's just did) and that has no entry yet is left alone: a working save shows without it
+    colour = [k for k in dict.fromkeys(k for kits in recs.values() for k, _ in kits or [])
+              if k in held and drawn_colour(k) and (k in have or k not in before)]
     if choice is not None and choice[0] == 'preset':
-        held -= {k for g in choice[1][1] for k, _ in choice[1][0].get(g) or []}
+        mine = {k for g in choice[1][1] for k, _ in choice[1][0].get(g) or []}
+        held -= mine
+        if choice[1][0].get('cw'):                         # the working saves show theirs as they are (Valentina)
+            colour = [k for k in colour if k not in mine]
     if choice is not None and choice[0] in ('preset', 'restore'):
-        held &= {k for d in CW.LOOKS.values() for k in d['looked']}
-    return [(k, BASE) for k in dict.fromkeys(have) if k in held and k in cache and not grooming(who, k)]
+        looked = {k for d in CW.LOOKS.values() for k in d['looked']}
+        # 1.70.0 (Discord, 26 December 2026): once the game has saved over a look, its worn record can hold the clothes
+        # only, with the look in the look records. Picking just the hair of another look then took the drawing data of
+        # the head, eyes, hands and feet that stay, and the game showed the character's own face again.
+        if choice[0] == 'preset' and set(choice[1][1]) < set(GROUPS):
+            looked |= {k for k in held if ROLES.get(k)}
+        held &= looked
+    return [(k, BASE) for k in dict.fromkeys(have) if (k in held and k in cache and not grooming(who, k)) or k in colour
+            ] + [(k, BASE) for k in colour if k not in have]
 
 
 def _ptr_extras(st, want, out, info):
@@ -2852,6 +3201,27 @@ def _ptr_extras(st, want, out, info):
             sp = st['ptr'][k][0]
             out.append((sp[0], sp[1], b'{"$data":"0x%s"}' % v.encode()))
             info.setdefault('ptr', {})[k] = v
+
+
+def colour_drawn(t, who):
+    """(1.70.0, npchair) The render cache after the Barber changed a hair colour in the look records and the outfit worn:
+    [(start, end, new bytes)] and info as extras() gives them, ([], {}) when neither the looks nor the cache hold a colour
+    that needs an entry. The new colour's entry goes in, one no look holds any more comes out."""
+    st = worn_state(t, who)
+    try:
+        had = {_kitid(e) for e in st['cache'][1]} if st['cache'] is not None else set()
+    except fl.FeatureError:
+        had = set()
+    held = {k for _, _, kits in records(t, who) for k, _ in kits or []}
+    if not any(drawn_colour(k) for k in (had | held) - set(C.OWN[who])) or st['kits'] is None or st['kits'][1] is None:
+        return [], {}
+    out, info = [], {}
+    new = st['kits'][1]
+    drawn = [x for x in new if x[0] in had or not grooming(who, x[0])]
+    cache = custom_cache(npc_worn(st, new))
+    _cache_extras(t, who, st, new, drawn, unworn(t, who, st, drawn, (), cache, coloured=True), None, None, out, info,
+                  cache=cache, custom=True)
+    return out, info
 
 
 def worn_hair(t, who, hair):
@@ -2911,6 +3281,28 @@ def _unsaved(t, who, before, new):
     return {k for k in before if k in worn or k not in saved}
 
 
+def npc_worn(st, new):
+    """The clothes only NPCs wear that the worn record holds (new) and whose drawing data is gone from the save, or is
+    Save Garage's own. 1.70.0: the game keeps the drawing data of about 23 pieces when it saves, and builds none for these.
+    Up to 1.68.0 the next custom hash gave the clothes of the ones before it their drawing data back; since 1.69.0 it was
+    given to that write's own hashes only, so the rest of an outfit made in several steps no longer showed (Discord,
+    26 December 2026). The wardrobe's own clothes stay the game's (custom_cache)."""
+    import npcpiecedata
+    if st['cache'] is None:
+        return set()
+    try:
+        have = {_kitid(e): bytes(e) for e in st['cache'][1]}
+    except fl.FeatureError:
+        return set()
+    out = set()
+    for k, _ in new:
+        if k not in CUSTOM_CACHE or k in ALL_CACHE or k not in npcpiecedata.PIECES or items.ITEMS.get(int(k, 16), {}).get('k') == 'clothing':
+            continue
+        if k not in have or have[k] == CUSTOM_CACHE[k]:
+            out.add(k)
+    return out
+
+
 def custom_extras(t, who, choice, st):
     """extras() of custom hashes (1.62.0, anyhash-162; charlookshash.py): the worn record with the parts drawn from it,
     the render cache as for a look (each worn hash's entry where the repo has one, an entry of hair no longer worn out),
@@ -2933,7 +3325,8 @@ def custom_extras(t, who, choice, st):
         info['worn'] = new
     mine = {e['kit'] for e in ents}
     # 1.69.0: these and the ones written before, never the clothes beside them
-    cache = custom_cache(mine | _unsaved(t, who, choice[5], new))
+    # 1.70.0: and the NPC clothes still worn from an earlier write
+    cache = custom_cache(mine | _unsaved(t, who, choice[5], new) | npc_worn(st, new))
     drawn = [x for x in new if x[0] in mine or not grooming(who, x[0])]
     gone = set()
     if any(e['part'] == 'hair' for e in ents):
@@ -2942,7 +3335,7 @@ def custom_extras(t, who, choice, st):
     # the game draws (a body piercing in the picked version, an NPC tattoo) gets its render-cache entry. Scoped to this
     # write only (like a community look's look['cache']); presets, looks, recipes and restore stay on ALL_CACHE.
     _cache_extras(t, who, st, new, drawn, unworn(t, who, st, drawn, gone, cache, choice), None, None, out, info, gone,
-                  cache=cache)
+                  cache=cache, custom=True)
     if any(k in cache for k, _ in drawn):
         _ptr_extras(st, {K_ACTIVE: '%08x' % WORN, K_LAST: '%08x' % WORN}, out, info)
     return out, info
@@ -3029,6 +3422,8 @@ def plan(t, who, choice):
         return recipe_plan(t, who, arg[0], pick)
     if kind == 'preset' and arg[0].get('rawworn'):  # 1.65.0 (forcelooks-165): no head kit of its own; the worn record
         return []                                   # and render cache carry it (extras), the look records are left as is
+    if not recs and kind == 'preset' and arg[0].get('id') == 'own' and set(GROUPS) <= set(arg[1]):
+        recs = faceless(t, who)                    # 1.70.0 (GitHub #574): her face back into the records that lost it
     if not recs:
         raise fl.FeatureError('no_look')
     if kind == 'custom':                           # 1.62.0 (anyhash-162): custom hashes (charlookshash.py)
@@ -3055,11 +3450,76 @@ def plan(t, who, choice):
             new = body_shape(who, reskin(who, kits, pp, parts if slot in by else [g for g in parts if preset[g]]), pick)
         else:
             new = look_shape(who, kits, preset, parts, pick) if kind == 'preset' else body_shape(who, kits, pick)
+            if kind == 'preset' and preset.get('id') == 'own':
+                new = _whole_groups(who, new, preset, parts)
         if kind == 'preset' and preset.get('hashes'):  # 1.62.0 (anyhash-162): the custom hashes of these parts come out
             new = hashes_out(who, new, preset, parts)
         if new != kits:
             out.append((slot, span, kits, new))
     return out
+
+
+# 1.70.0 (Discord, horizon.7: Lucia's eyes changed with another tool stayed blue after "the look the game gives her"):
+# what the drawing data says a kit is, for the kits of other characters no list here has (1,438 eyes alone).
+STRAY_KINDS = {'378ad10c': 'head', 'ea24b45e': 'head', 'f87ba513': 'head', '96edae5c': 'head',     # heads, eyes, eye caps, teeth
+               '864b03ae': 'hair', '83bc550a': 'haircolour'}                     # hair, hair colour
+_KIND = re.compile(rb'"\$0xb53667be":\{"\$data":"0x([0-9a-f]{8})"')
+
+
+def strays(t, who):
+    """{kit: (part, None)}, hashes_out's shape: the heads, eyes, teeth, eye caps, hair and hair colours in this character's
+    look records and worn record that no list knows, by the category their drawing data names (the save's own entry, or the
+    built one). None in 98 saves on hand, whose unlisted lashes and brows (Jason's own among them) are left alone."""
+    try:
+        st = worn_state(t, who)
+        mine = {_kitid(e): bytes(e) for e in st['cache'][1]} if st['cache'] else {}
+    except fl.FeatureError:
+        st, mine = {'kits': None}, {}
+    lists = [k for _, _, k in records(t, who)] + ([st['kits'][1]] if st['kits'] else [])
+    out = {}
+    for k in {k for kits in lists for k, _ in kits or []}:
+        if _role(who, k) or group_of(who, k) or int(k, 16) in items.ITEMS:
+            continue
+        m = _KIND.search(mine.get(k) or CUSTOM_CACHE.get(k) or b'')
+        part = STRAY_KINDS.get(m.group(1).decode()) if m else None
+        if part:
+            out[k] = (part, None)
+    return out
+
+
+def _with_strays(t, who, ch):
+    """The choice of the own look with strays() among the hashes it takes out; every other choice as it is."""
+    if ch[0] != 'preset' or ch[1][0].get('id') != 'own':
+        return ch
+    more = strays(t, who)
+    if not more:
+        return ch
+    p, parts = ch[1]
+    return (ch[0], ({**p, 'hashes': {**more, **(p.get('hashes') or {})}}, parts)) + tuple(ch[2:])
+
+
+def _own_eyes_drawn(who, st, out, info):
+    """1.70.0: her own eyes drawn as the game has them. Another tool can recolour them by changing their drawing data, not the
+    kit, and the own look kept such an entry in the first zone. The game writes no entry for them (98 saves on hand)."""
+    if st['cache'] is None:
+        return
+    span, entries = st['cache']
+    now = info.get('cache', entries)
+    try:
+        ids = [_kitid(e) for e in now]
+        got = [ALL_CACHE[k] if C.OWN[who].get(k) == 'eyes' and k in ALL_CACHE else e for e, k in zip(now, ids)]
+        if got == now:
+            return
+        n = CACHE_A                                        # behind the game's own last entry: empty, as the game leaves it
+        while n and (got[n - 1] == EMPTY_ENTRY or got[n - 1] != now[n - 1]):
+            n -= 1
+            got[n] = EMPTY_ENTRY
+        if _fit_clear(got, ALL_CACHE) is not got:          # the next write would take more out: as it was before 1.70.0
+            return
+    except (fl.FeatureError, IndexError):
+        return
+    out[:] = [c for c in out if tuple(c[:2]) != tuple(span)] + [(span[0], span[1], b'[' + b','.join(got) + b']')]
+    info['cache'] = got
 
 
 def hashes_out(who, kits, p, groups, worn=False):
@@ -3073,7 +3533,12 @@ def hashes_out(who, kits, p, groups, worn=False):
     for k, (part, _slot) in p['hashes'].items():
         if k in mine:
             continue
-        if part == 'piece':
+        if part in AH().NA.PARTS:                      # 1.70.0: nails come off with the own look, natural ones back
+            if own and k != AH().NA.NATURAL_TOENAIL:
+                out.add(k)
+                if part == 'toenails' and not worn and not any(x[0] == AH().NA.NATURAL_TOENAIL for x in kits):
+                    kits = [(AH().NA.NATURAL_TOENAIL, BASE) if x[0] == k else x for x in kits]
+        elif part == 'piece':
             if worn and own:
                 out.add(k)
         elif AH().PART_GROUP.get(part) in groups:
@@ -3110,7 +3575,7 @@ def _short(p):
     kits = [k for k in p['outfit'] if k[1] in OUTFIT_STATES]
     return {'id': p['id'], 'name': p['name'], 'model': p['model'], 'src': 'gen', 'gen': True, 'kind': p['kind'],
             'faceOnly': bool(p.get('faceOnly')), 'tested': proven(p), **({'skinUnsure': True} if skin_unsure(p) else {}),
-            **({'ownSkin': True} if own_skin_strips(p) else {}),       # 1.63.0 (lucskintoggle): the box is offered
+            **({'ownSkin': True} if own_skin_strips(p) else {}), **marks_entry(p),       # 1.63.0 (lucskintoggle): the box is offered
             'kits': {g: len(p[g]) for g in GROUPS}, 'parts': [g for g in GROUPS if p.get(g)],
             'outfit': {'kits': ' '.join(k if s == BASE else '%s.%s' % (k, s) for k, s in kits), 'label': 'cbe62f7c',
                        'flag': 0, 'allowUnwritten': True} if kits else None,
@@ -3128,7 +3593,8 @@ def wears_entry(p):
 
 
 # 1.69.0 (Discord #feature-requests): names players search for, of looks with no note of their own
-ALSO_NAMED = {('lucia', 's_f_x_pg_stripclubdancers_00_face8'): 'Cleo', ('lucia', 'jacki'): 'Jackie'}
+ALSO_NAMED = {('lucia', 's_f_x_pg_stripclubdancers_00_face8'): 'Cleo', ('lucia', 'jacki'): 'Jackie',
+              ('jason', 'dwnply'): 'Downplay'}
 
 
 def look_note(p):
@@ -3141,7 +3607,7 @@ def look_note(p):
         return {'lookNote': d['note'], **({'aka': d['aka']} if d.get('aka') else {})}
     aka = ALSO_NAMED.get((p['who'], p['id']))
     aka = {'aka': aka} if aka else {}
-    if p.get('kind') == 'people' or p.get('faceOnly'):
+    if p.get('faceOnly') or (p.get('kind') == 'people' and not p.get('body')):
         return {'lookNote': FACE_LOOK_NOTE, **aka}
     return aka
 
@@ -3231,7 +3697,7 @@ def read(b, lazy=False):
     'lookPiercings': how many piercing kits lookrepair.take_piercings would take out (1.62.0; absent for none)}}}
     A generated look ('gen') is shorter (_short()). lazy (GET /api/items): the generated looks are left out and 'more':
     {who: how many} says to ask generated() for them (they are the same for every save)."""
-    out = {'presets': {w: [] for w in WHO}, 'characters': {}, 'sliders': SLIDERS}
+    out = {'presets': {w: [] for w in WHO}, 'characters': {}, 'sliders': SLIDERS, 'tones': skintones.rows(), 'nails': AH().NA.choices()}
     if lazy:                              # the generated looks come from generated() (GET /api/charlooks/presets), once
         out['more'] = {w: len(g) for w, g in generated().items()}
     for (who, pid), p in PRESETS.items():
@@ -3252,7 +3718,10 @@ def read(b, lazy=False):
                                     'faceOnly': bool(p.get('faceOnly')), 'coverage': coverage_brief(p),
                                     **({'skinUnsure': True} if skin_unsure(p) else {}),
                                     **({'ownSkin': True} if own_skin_strips(p) else {}),    # 1.63.0 (lucskintoggle)
-                                    **({'redraw': True} if (who, pid) in REDRAW_ZONE1 else {}),   # vickiredraw2-164
+                                    **marks_entry(p),                                       # 1.70.0 (omitMarks)
+                                    # 1.70.0 (vicki23): the first-zone redraw (vickiredraw2-164) is no longer offered;
+                                    # _fit puts what the game drops there, and the redraw's body controls would take
+                                    # its room. A pick saved with it still goes through.
                                     **({'rawworn': True} if p.get('rawworn') else {}),     # 1.69.0: not with another's hair
                                     **({'fromSave': True} if p.get('community') else {}), **pieces_entry(p),
                                     **add_pieces_entry(p), **look_note(p)}, p))
@@ -3276,13 +3745,14 @@ def read(b, lazy=False):
                 c['problem'], c['detail'] = 'looks_layout', odd
             elif not recs:
                 c['problem'] = 'no_look'
+                c['faceBack'] = bool(faceless(t, who))           # 1.70.0 (GitHub #574): the own look can go back in
             else:
                 c['shape'] = shape_now(who, recs)
                 # resetsliders-164: any body-slider control kit present (the opt kits shape_now names and the body-shape
                 # kits a slider layer holds that the sliders don't offer), so the page can offer Reset to default
                 c['shapeAny'] = any(SHAPE_LAYER.get(k) in SLIDER_LAYERS for _, _, kits in recs if kits for k, _ in kits)
                 c['lookTattoos'] = look_tattoos(who, recs)
-                c['now'] = now(who, recs) or ('own' if not any(_PRESET_KITS.get(k) and k not in C.OWN[who]
+                c['now'] = now(who, recs) or ('own' if not any(_PRESET_KITS.get(k) and k not in C.OWN[who] and not head_colour(k)
                                                                for _, _, kits in recs for k, _ in kits) else 'mixed')
                 if c['now'] not in (None, 'own'):
                     c['cacheMissing'] = cache_missing(t, who)
@@ -3333,8 +3803,11 @@ def look_tattoos(who, recs):
     tattoos that are body decals of its outfit (LOOK_TATTOOS: Bones', and Freddie's, Big Mike's, Dardan's and
     Jermaine Dukes's skin decals; 1.63.0 mandydecal, GitHub #424: Mandy's make-up decals MAKEUP_DECALS; 1.63.0
     vickidecal, GitHub #400/#424: Mandy's base body decal BODY_DECALS). Read only."""
-    return sorted({k for _, _, kits in recs for k, _ in kits or ()
-                   if (ROLES.get(k) == 'tattoo' or k in LOOK_TATTOOS) and k not in C.OWN[who]})
+    # The generated Tourguard look lists its torso armour under 'tattoo'. Exclude only that state
+    # from the warning. Keep its body kit and the roles used to write and restore the look intact.
+    return sorted({k for _, _, kits in recs for k, state in kits or ()
+                   if k not in C.OWN[who] and (k in LOOK_TATTOOS or
+                      (ROLES.get(k) == 'tattoo' and (k, state) != ('9a99d035', BASE)))})
 
 
 # 1.60.0 (piercings): the shop's face piercings the character owns (barber.py PIERCINGS_MAX has why the page counts them)
@@ -3385,8 +3858,15 @@ def _apply_from(b, choice):
                 q = _preset(w, x)
                 if q.get('whole') or q.get('rawworn'):     # a look written whole keeps the parts it was confirmed with
                     raise fl.FeatureError('bad_request', w)
-            more[g][w] = {'preset': pid, 'parts': [g], **({'hashes': c['hashes']} if 'hashes' in c else {})}
+            # 1.70.0 (GitHub #771: a line at the neck): with the player's own skin kept, the other look's face leaves its
+            # skin tone out too. Before, it still came with the face, over the body the box had kept the own skin on.
+            skin = {'ownSkin': True} if c.get('ownSkin') is True and own_skin_strips(q) else {}
+            marks = {'omitMarks': True} if g == 'face' and c.get('omitMarks') is True else {}
+            more[g][w] = {'preset': pid, 'parts': [g], **skin, **marks, **({'hashes': c['hashes']} if 'hashes' in c else {})}
         first[w] = {k: v for k, v in c.items() if k not in (*FROM.values(), 'custom', 'bare')}
+        # the box for the second look's skin alone: the first look has none to leave out, so nothing is asked of it
+        if any('ownSkin' in more[g].get(w, {}) for g in FROM) and not own_skin_strips(_preset(w, preset)):
+            first[w].pop('ownSkin')
         if 'custom' in c:
             last[w] = {k: v for k, v in c.items() if k in ('custom', 'hashes', 'bare')}
     log = []
@@ -3437,7 +3917,7 @@ def apply(b, choice):
     for who in WHO:
         if who not in choice:
             continue
-        ch = _choice(who, choice[who])
+        ch = _with_strays(t2, who, _choice(who, choice[who]))
         found = plan(t2, who, ch)
         more, info = extras(t2, who, ch)
         row_kept = row_why = row_done = None
@@ -3592,6 +4072,10 @@ def apply(b, choice):
                                        'it' if len(bare) == 1 else 'them'))
         if kind == 'preset' and arg[0].get('omitMandyDecals'):
             log[-1]['omitMandyDecals'] = True
+        if kind == 'preset' and arg[0].get('omitScars'):
+            log[-1]['omitScars'] = True
+        if kind == 'preset' and arg[0].get('omitMarks'):
+            log[-1]['omitMarks'] = True
         if kind == 'preset' and arg[0].get('ownSkin'):     # 1.60.0 (npcskin): the player's own skin kept
             log[-1]['ownSkin'] = True
         if kind == 'preset' and look_pieces(arg[0], arg[1]):   # 1.60.0 (kodakchain): a look's own pieces worn too

@@ -157,7 +157,7 @@ class ShareWhatThePageShows(unittest.TestCase):
         js = UI.read_text('utf-8')
         i = js.index('async function onVsh(')
         body = js[i:js.index("if (a === 'vsh-read')", i)]
-        for action in ('vsh-copy', 'vsh-file', 'vsh-all', 'vsh-library'):
+        for action in ('vsh-copy', 'vsh-file', 'vsh-all', 'vsh-library', 'vsh-dup'):
             self.assertIn("a === '%s'" % action, body)
         self.assertIn("api('/api/garage/share'", body)
         self.assertIn('gaEdit(g)', body)

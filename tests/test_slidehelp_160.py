@@ -175,7 +175,7 @@ class Languages(unittest.TestCase):
         return [AUDIT.template_of(t) for t in list(HELP.values()) + [CONTROL, SCALE]]
 
     def test_every_language(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         keys = self.keys()
         self.assertEqual(len(set(keys)), 37)
         self.assertIn('Makes the stomach slimmer (−{0}) or rounder ({1}).', keys)

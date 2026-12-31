@@ -43,9 +43,20 @@ WORN BUT NOT MARKED WORN (1.58.0, 'wornFix'; items.py WORN NOW: olireed's T-shir
   row worn), but never one a saved outfit holds (that outfit would lose a piece) and never one with a row marked worn.
   Unlock all clothing gives it again once the character wears something else. Experimental, not tested on a PS5.
 
+WEAPONS (1.70.0, GitHub #858: Add everything on the clothing page had put every melee weapon in; 'guns')
+  status lists per character 'guns': {'stored': {<8 hex>: rows}, 'loose': {<8 hex>: rows}, 'carried': [<8 hex>]}: the
+  catalogue's weapons it keeps
+  in the car's trunk and the lockers (Locations 0), each with the rows it takes with its kits and parts, and the ones it
+  carries. {'guns': [{'owner', 'item'}]} takes stored ones out (items.remove_guns: the gun, its kits and their parts).
+  'loose': carried or picked up ones that aren't in the hand or on the body (items.py LOOSE: the Coil Shocker, melee
+  weapons and guns no locker takes), taken out with {'owner', 'item', 'loose': true}; the stored ones of the same weapon
+  stay then. Any other being carried stays, and the log says so ('carried'). A gun's row is named nowhere else in a save (59 saves read).
+  Not offered: anything the catalogue doesn't call a weapon (fists, binoculars, the balls and tools). The compendium, the
+  history of owned weapons and the unlock lists stay as they are. Experimental, not tested on a PS5.
+
 choice: {'remove': [{'owner': 'lucia' | 'jason', 'item': '<8 hex>'}, ...]} or {'all': ['lucia', 'jason']} (every
 garment status offers for those characters, the Mud Club merch among them), or both; 'wornFix': ['lucia', 'jason']
-too.
+too; 'guns' as above.
 REFUSED (FeatureError, nothing written): bad_request, not_offered, items_layout, garment_worn, inventory_damaged,
 verify_failed.
 RISK: experimental (not tested on a PS5).
@@ -146,7 +157,59 @@ def status(b):
     """{who: {'items': [<8 hex>], 'count', 'kept': {story, worn, outfit, other}, 'shop': {group: [<8 hex>]},
     'wornUnmarked': [<8 hex>]} | {'problem': code}}. Read only. 'shop': the offered story garments a mission's shop
     sells, by group ('mudstall'), only the groups with some. 'wornUnmarked': WORN BUT NOT MARKED WORN."""
-    return {w: {k: v for k, v in p.items() if k != 'keptItems'} for w, p in _status(b).items()}
+    out = {w: {k: v for k, v in p.items() if k != 'keptItems'} for w, p in _status(b).items()}
+    for who, g in gun_status(b).items():
+        out[who]['guns'] = g
+    return out
+
+
+def gun_status(b):
+    """{who: {'stored': {<8 hex>: rows}, 'loose': {<8 hex>: rows}, 'carried': [<8 hex>]}} (WEAPONS); a character whose guns can't be read is left out."""
+    try:
+        _, invs = guns._inventories(fl.Save(b).text(money.SEC_INV))
+    except (fl.FeatureError, money.SaveError, ValueError, KeyError, TypeError, IndexError):
+        return {}
+    weapons = {h for h, e in items.ITEMS.items() if e['k'] == 'weapon'}
+    out = {}
+    for who, _, nth in items.CHARACTERS:
+        try:
+            stored, loose, carried = {}, {}, set()
+            for h in {x['item'] for x in guns._view(invs[nth], who)['rows'] if x['list'] == 3 and x['item'] in weapons}:
+                drop, _, take, _ = items._gun_plan(invs[nth], who, {h})
+                if take:
+                    stored['%08x' % h] = sum(len(v) for v in drop.values())
+                drop, _, take, kept = items._gun_plan(invs[nth], who, set(), {h})
+                carried.update(kept)
+                if take:
+                    loose['%08x' % h] = sum(len(v) for v in drop.values())
+        except (fl.FeatureError, money.SaveError, ValueError, KeyError, TypeError, IndexError):
+            continue
+        out[who] = {'stored': stored, 'loose': loose, 'carried': sorted('%08x' % h for h in carried)}
+    return out
+
+
+def _guns(b, picks):
+    """The 'guns' part of apply -> (new bytes, log)."""
+    want, loose = {}, {}
+    for e in picks:
+        if (not isinstance(e, dict) or set(e) - {'loose'} != {'owner', 'item'} or e['owner'] not in items.NTH
+                or not isinstance(e.get('loose', False), bool)):
+            raise fl.FeatureError('bad_request')
+        h = items._hex(e['item'])
+        if items.ITEMS.get(h, {}).get('k') != 'weapon':
+            raise fl.FeatureError('not_offered', '%s is not a weapon Save Garage can take out' % items._what(h))
+        (loose if e.get('loose') else want).setdefault(e['owner'], set()).add(h)
+    if not want and not loose:
+        return b, []
+    s = fl.Save(b)
+    t, res = items.remove_guns(s.text(money.SEC_INV), want, loose)
+    if not any(x['removed'] for x in res.values()):
+        return b, []
+    s.set_text(money.SEC_INV, t)
+    return s.build(), [{'what': 'items', 'label': 'Weapons removed (%s)' % items.NAME[w], 'from': '', 'to': len(x['removed']), 'character': w,
+                        'removed': {'weapon': len(x['removed'])}, 'guns': sorted('%08x' % h for h in x['removed']),
+                        'carried': sorted('%08x' % h for h in set(x['carried'])), 'experimental': True}
+                       for w, x in sorted(res.items()) if x['removed']]
 
 
 def _status(b):
@@ -183,9 +246,12 @@ def _status(b):
 
 
 def apply(b, choice):
-    """Take the picked garments out (see the module docstring) -> (new bytes, log)."""
-    if not isinstance(choice, dict) or not choice or set(choice) - {'remove', 'all', 'wornFix'}:
+    """Take the picked garments and weapons out (see the module docstring) -> (new bytes, log)."""
+    if not isinstance(choice, dict) or not choice or set(choice) - {'remove', 'all', 'wornFix', 'guns'} or not isinstance(choice.get('guns', []), list):
         raise fl.FeatureError('bad_request')
+    glog = []
+    if choice.get('guns'):
+        b, glog = _guns(b, choice['guns'])
     picks, every, fix = choice.get('remove', []), choice.get('all', []), choice.get('wornFix', [])
     if (not isinstance(picks, list) or not isinstance(every, list) or not isinstance(fix, list)
             or any(w not in items.NTH for w in every + fix)):
@@ -196,7 +262,7 @@ def apply(b, choice):
             raise fl.FeatureError('bad_request')
         want.setdefault(e['owner'], set()).add(items._hex(e['item']))
     if not want and not every and not fix:
-        return b, []
+        return b, glog
     st = _status(b)
     targets = {}
     for who in set(want) | set(every) | set(fix):
@@ -221,11 +287,11 @@ def apply(b, choice):
         targets[who] = (offered if who in every else set()) | (want.get(who, set()) & offered) | unmarked
     targets = {w: hs for w, hs in targets.items() if hs}
     if not targets:
-        return b, []
+        return b, glog
     s = fl.Save(b)
     t2, removed = items.remove_garments(s.text(money.SEC_INV), targets)
     if not removed:
-        return b, []
+        return b, glog
     s.set_text(money.SEC_INV, t2)
     out = s.build()
     fixed = {w: sorted('%08x' % h for h in set(hs) if '%08x' % h in st[w].get('wornUnmarked', ()) and w in fix)
@@ -235,4 +301,4 @@ def apply(b, choice):
             **({'step': 'wornFix', 'wornFix': fixed[w], 'experimental': True} if fixed[w] else {})}
            for w, hs in sorted(removed.items())]
     log[0]['bytes'] = len(out) - len(b)
-    return out, log
+    return out, glog + log

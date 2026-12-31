@@ -76,14 +76,20 @@ class Data(unittest.TestCase):
             if any(L.ROLES.get(k) == 'hair' and k not in C.OWN[who] for k, _ in p['hair']):   # 80 wear her own style
                 self.assertIn('hair', roles, p['id'])
             # the worn record's order (1.59.0: Jason's in the Hulk save's order, brows among them: L.worn_roles)
+            # 1.70.0 (npchair): the hair colour right behind the hair, a shop's without an entry
+            colour = [k for k in worn if L.head_colour(k)]
+            if colour:
+                self.assertEqual((len(colour), L.ROLES[worn[worn.index(colour[0]) - 1]]), (1, 'hair'), p['id'])
+            worn, wornall = [k for k in worn if k not in colour], worn
+            roles = [L.ROLES[k] for k in worn]
             self.assertEqual(roles, sorted(roles, key=L.worn_roles(who).index), p['id'])
             look = {k for g in L.GROUPS for k, _ in p[g]}
             for k in worn:
                 self.assertIn(k, look)
                 self.assertNotIn(k, C.OWN[who], (p['id'], k))
                 self.assertIn(k, L.ALL_CACHE, (p['id'], k))
-            self.assertEqual(worn, [k for k, _ in L.worn_candidates(p)], p['id'])
-            if p.get('faceOnly') or p.get('kind') == 'people':
+            self.assertEqual(wornall, [k for k, _ in L.worn_candidates(p)], p['id'])
+            if p.get('faceOnly') or p.get('kind') == 'people' and not p['body']:
                 self.assertFalse({'hands', 'feet'} & set(roles), p['id'])
             n[who] += 1
         self.assertGreater(n['lucia'], 500)
@@ -148,15 +154,19 @@ class Write(unittest.TestCase):
             e = MS.ent(out, who)
             self.assertEqual((e[L.K_ACTIVE]['$data'], e[L.K_LAST]['$data']), ('0x9d26590d', '0x9d26590d'))
             ids = [x[P.K_KIT]['$data'][2:] for x in e[L.K_CACHE]]
+            whole, ids = ids, MS.unfitted(out, who)             # 1.70.0: without the pieces in the first zone's free places
+            # 1.70.0 (npchair): and the entry of a hair colour the look wears no hair of another character with
+            colour = {k for k, _ in p['hair'] if L.drawn_colour(k)} - set(worn)
+            self.assertEqual({k for k in whole if k in L.ALL_CACHE} - set(worn), colour, p['id'])
             self.assertEqual(ids[:L.CACHE_A], [x[P.K_KIT]['$data'][2:] for x in MS.ent(b, who)[L.K_CACHE]][:L.CACHE_A])
             zr = L.zone_roles(who)                              # 1.59.0: Jason's in the Hulk save's order
-            zone = sorted((k for k in worn if L.ROLES[k] in zr), key=lambda k: zr.index(L.ROLES[k]))[:L.CACHE_B]
+            zone = sorted((k for k in worn if L._rank(zr, k) is not None), key=lambda k: L._rank(zr, k))[:L.CACHE_B]
             self.assertEqual(ids[L.CACHE_A:L.CACHE_A + len(zone)], zone)   # what doesn't fit follows entry 22
             for x in e[L.K_CACHE]:
                 k = x[P.K_KIT]['$data'][2:]
                 if k in worn:
                     self.assertEqual(x, json.loads(L.ALL_CACHE[k]))
-            self.assertEqual(sorted(k for k in ids if k in L.ALL_CACHE), sorted(worn), p['id'])
+            self.assertEqual(sorted(k for k in ids if k in L.ALL_CACHE), sorted(colour | {k for k in worn if k in L.ALL_CACHE}), p['id'])
             self.assertEqual(L.apply(out, {'experimental': True, who: {'preset': p['id']}}), (out, []))
             back, _ = L.apply(out, {'experimental': True, who: {'restore': r['characters'][who]['own']}})
             self.assertEqual(back, b, p['id'])
@@ -169,11 +179,16 @@ class Write(unittest.TestCase):
         """Hair alone wears the hair only; a look over another takes the first one's pieces and entries out."""
         b = MS.save()
         out, _ = L.apply(b, {'experimental': True, 'jason': {'preset': 'drequan', 'parts': ['hair']}})
-        hair = [k for k, _ in L.PRESETS[('jason', 'drequan')]['worn'] if L.ROLES[k] == 'hair']
+        hair = [k for k, _ in L.PRESETS[('jason', 'drequan')]['worn'] if L.ROLES[k] in ('hair', 'haircolour')]   # 1.70.0: its colour too
         self.assertEqual(MS.kits(out, MS.WORN, 'jason'), MS.kits(b, MS.WORN, 'jason') + hair)
         out, _ = L.apply(out, {'experimental': True, 'jason': {'preset': 'tal_kb'}})
         direct, _ = L.apply(b, {'experimental': True, 'jason': {'preset': 'tal_kb'}})
-        self.assertEqual(MS.ent(out, 'jason'), MS.ent(direct, 'jason'))
+        # 1.70.0 (npchair): but for his own hair colour, which Drequan's took the place of and Kodak's look has none for
+        plain = lambda b: [(s, [x for x in kits if x[0] != 'ca00e972']) for s, _, kits in  # noqa: E731
+                           L.records(L.fl.Save(b).text(L.LOOKS), 'jason')]
+        self.assertEqual(plain(out), plain(direct))
+        self.assertEqual(MS.kits(out, MS.WORN, 'jason'), MS.kits(direct, MS.WORN, 'jason'))
+        self.assertEqual(MS.ent(out, 'jason')[L.K_CACHE], MS.ent(direct, 'jason')[L.K_CACHE])
 
     def test_round_trip_through_looks(self):
         """A generated look, a confirmed one over it, a Jason look, then both kept copies: the original save."""
@@ -241,7 +256,8 @@ class Community(unittest.TestCase):
                 want = {k for k in rt[slot] if k in look and k not in C.OWN['lucia'] and L.group_of('lucia', k)}
                 self.assertEqual(mine & want, want, (pid, slot))
             # the worn record: the working save's, less the creator's own kits (Lucia's pendant, watch, tattoo, overlays)
-            self.assertEqual([k for k in ro['9d26590d'] if k not in C.OWN['lucia']],
+            # (1.70.0, npchair: Vicki's hair colour, which this save of hers lacks there and shows black without)
+            self.assertEqual([k for k in ro['9d26590d'] if k not in C.OWN['lucia'] and k != '2ad6cf0d'],
                              [k for k in rt['9d26590d'] if k not in C.OWN['lucia'] and k not in ('4c8626cc', 'cb5ba5db')], pid)
             self.assertEqual((ours[L.K_ACTIVE], ours[L.K_LAST]), (theirs[L.K_ACTIVE], theirs[L.K_LAST]))
             # the cache: every entry the working save has for a kit of the look, byte for byte

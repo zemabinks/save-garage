@@ -101,12 +101,12 @@ class Data(unittest.TestCase):
 
     def test_complexion(self):
         """Kat and Cassie write Mandy's complexion 14e0819e, as the confirmed Mandy (and Sexyy Red) look does, with no
-        cache entry in either; Bailey writes 55a08b23 (one of Jason's own kits)."""
+        cache entry in either; so does Bailey since 1.70.0 (GitHub #550; her own is 55a08b23, one of Jason's kits)."""
         cx = lambda pid: [k for k, _ in L.PRESETS[('lucia', pid)]['face'] if L.ROLES.get(k) == 'complexion']   # noqa: E731
         self.assertEqual(cx('mandy'), ['14e0819e'])
         self.assertEqual(cx('kat'), ['14e0819e'])
         self.assertEqual(cx('cellerica_cassie'), ['14e0819e'])
-        self.assertEqual(cx('bailey'), ['55a08b23'])
+        self.assertEqual(cx('bailey'), ['14e0819e'])
         self.assertEqual(C.OWN['jason'].get('55a08b23'), 'complexion')
         self.assertNotIn('14e0819e', CW.LOOKS['mandy']['cache'])
         for pid in REPORTED:
@@ -187,8 +187,8 @@ class GameData(unittest.TestCase):
 class Unsure(unittest.TestCase):
     def test_which_looks(self):
         """skin_unsure: a look of another character made from the game's data with skin kits of its own; never a
-        confirmed or community save's look, the own look, a story disguise, or a look with no skin of its own (the
-        game's other people: face and hair only)."""
+        confirmed or community save's look, the own look, a story disguise, or a look with no skin of its own
+        (1.70.0: the game's other people bring one, npcbodydata, so they say it too)."""
         P = L.PRESETS
         for pid in REPORTED + ('andy',):
             self.assertTrue(L.skin_unsure(P[('lucia', pid)]), pid)
@@ -197,7 +197,7 @@ class Unsure(unittest.TestCase):
             self.assertFalse(L.skin_unsure(P[('lucia', pid)]), pid)
         self.assertFalse(L.skin_unsure(P[('jason', 'hitman')]))
         for (w, pid), p in P.items():
-            if p.get('src') == 'story' or p.get('kind') == 'people' or p.get('cw'):
+            if p.get('src') == 'story' or p.get('cw') or not p.get('body') and p.get('kind') == 'people':
                 self.assertFalse(L.skin_unsure(p), (w, pid))
             if L.skin_unsure(p):
                 self.assertTrue(skin_of(p), (w, pid))
@@ -344,7 +344,9 @@ const row = (html, id) => { const i = html.indexOf(`data-clid="${id}"`); return 
   out.sent = A.clEdit(ctx.D.charLooks).lucia;
   let html = A.wdCharLooksStage({file: 'f'}, 'lucia');
   out.box = box(html); out.katRow = row(html, 'kat'); out.mandyRow = row(html, 'mandy');
+  out.faceNote = html.includes('Some faces bring a skin colour of their own');   // 1.70.0 (ridiona)
   A.onCharLooksOwnSkin({dataset: {who: 'lucia'}, checked: false});
+  out.faceNoteOff = A.wdCharLooksStage({file: 'f'}, 'lucia').includes('Some faces bring');
   out.unticked = ctx.D.charLooks.lucia;
   // ticked first, then a look picked: it goes with the pick of a look whose skin is unsure, not with Mandy
   ctx.D = {}; ctx.S.wd = {};
@@ -386,6 +388,7 @@ class PageRun(unittest.TestCase):
         self.assertNotIn('ownSkin', o['plain'])
         self.assertTrue(o['ticked']['ownSkin'])
         self.assertEqual(o['sent'], {'preset': 'kat', 'parts': ['face', 'hair', 'body'], 'ownSkin': True})
+        self.assertEqual((o['faceNote'], o['faceNoteOff']), (True, False))
         self.assertIn(BOX['lucia'], o['box'])
         self.assertIn('checked', o['box'])
         self.assertNotIn('disabled', o['box'])

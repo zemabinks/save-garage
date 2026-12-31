@@ -145,6 +145,8 @@ const pick = id => ({lucia: {preset: id, parts: ['face', 'hair', 'body']}});
   out.plain = view({file: 'f', applied: null});                           // nothing picked
   ctx.D = {charLooks: pick('mandy')};
   out.staged = view({file: 'f', applied: null});                          // Mandy picked, not saved
+  for (const g of ['hair', 'face']) { ctx.D = {charLooks: {lucia: {preset: 'mandy', parts: [g]}}}; out['only_' + g] = view({file: 'f', applied: null}); }
+  ctx.D = {charLooks: pick('mandy')};
   const saved = {file: 'f', modified: true, revision: 'r1', editedAt: '2026-12-12T10:00:00Z', applied: {charLooks: pick('mandy')}};
   out.reading = view(saved);                                              // Save edits pressed: the written save is read
   await tick();
@@ -205,6 +207,12 @@ class PageRun(unittest.TestCase):
         self.assertIn('Lucia’s look now: her own.', o['cl'])
         self.assertIn(WAIT, o['cl'])
 
+    def test_one_part_alone_says_so(self):
+        """1.70.0 (Discord, 28 December 2026: xmighty420): Debora's hair alone read as "In the save: Debora", the whole look."""
+        self.assertIn('<b data-no-i18n>Mandy</b> <span class="ns-who-only">(Only the hair)</span></span>', self.o['only_hair']['lucia'])
+        self.assertIn('<b data-no-i18n>Mandy</b> <span class="ns-who-only">(Only the face)</span></span>', self.o['only_face']['lucia'])
+        self.assertNotIn('ns-who-only', self.o['staged']['lucia'])
+
     def test_after_save_edits(self):
         """Save edits pressed: "Reading this save…" while the written save is read (one request), then "Lucia now:
         Mandy", "In the save: Mandy", no pending line, the Look now badge on Mandy's card; Character looks the same."""
@@ -252,7 +260,7 @@ class Page(unittest.TestCase):
         self.assertIn('nsList(s, who, list, pick, cw?.now, on)', APP)
         self.assertIn('cw?.cacheMissing && CL_SKIP[who]', APP)
         self.assertIn('c = (s && clNowOf(s, R, who)) || c0', APP)
-        self.assertIn("const back = clBackHtml(s, who, c, pick, on || !!pick, 'ns');", APP)
+        self.assertIn("const back = clBackHtml(s, who, c, pick, 'ns');", APP)
         self.assertEqual(APP.count(f"const CL_WAIT = '{WAIT}';"), 1)
 
     def test_i18n(self):

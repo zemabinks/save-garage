@@ -5843,7 +5843,11 @@ _NPC_ONLY_NAMES = (
         ("8dd3af92", "Braided locs"),
         ("9d5af8a6", "Box braids 2"),
         ("0c6e6288", "Box braids 3"),
-        ("c2ac4dc2", "Straight cornrows"))
+        ("c2ac4dc2", "Straight cornrows"),
+        # 1.70.0: a necklace the game saved into an outfit (poblabs, GitHub #757), and two masks from other tools
+        ("20f0b828", "The Hunt Necklace"),
+        ("b1b4c74d", "Black Surgical Mask"),
+        ("fb2eb321", "Scuba Mask"))
 for _h, _w in _NPC_ONLY_NAMES:
     LABELS.setdefault(_h, [_w, None, None, None, "described"])
 # The hand-added NPC-only display names above are kept in English (not translated), like the try-on pieces

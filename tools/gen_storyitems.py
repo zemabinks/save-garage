@@ -105,7 +105,7 @@ Only garments the catalogue offers that character (list 4, its letter in 'c') ar
 them already, so leaving them out of the bulk adds costs nothing; a player before it gets them from the story.
 
 LUXURY WATCHES (1.50.0, issue #116): every garment_s01_watch* garment (Crowex and Blanc & Giroux, 14 for Lucia, 12 for
-Jason) gets the tag 'watch' too, and the bulk adds leave them out unless "Include luxury watches" is on. Gang hideouts
+Jason; 1.70.0 also the nine Novak watches of WATCH_IDS, 3 and 6) gets the tag 'watch' too, and the bulk adds leave them out unless "Include luxury watches" is on. Gang hideouts
 hold them as loot (gangs.py ITEM_LABELS: Crowex, Blanc & Giroux and Novak watches), and in game-written saves the
 watches a character owns come with the hideout watches taken. In the issue's save every watch had been added and the
 Guardia Brothers' Casa Guardia watch (stats slot 76fb5767, "Crowex Watch" b0f0574a) was still not taken, its Task
@@ -127,7 +127,7 @@ PARA = [MARK + ' 191 garments the story gives (tag story, with sn: when the game
         '  player\'s report); the 44 garments of the Mud Club merch stall in Thrillbillies (1.52.0, issue #129, from the',
         '  game\'s shop catalogue) (tools/gen_storyitems.py says how they were found). The stall\'s garments also carry',
         '  shop: mudstall (1.53.0): the story sells them and never gives them, so Remove owned clothing may take them out.',
-        '  The 26 luxury watches (garment_s01_watch*, 14 for Lucia, 12 for Jason) are tagged watch (1.50.0, issue #116): gang',
+        '  The 35 luxury watches (17 for Lucia, 18 for Jason; the nine Novak ones since 1.70.0) are tagged watch (issue #116): gang',
         '  hideouts hand them out, so the bulk adds leave them out unless they are included.']
 
 STORY = {
@@ -190,6 +190,9 @@ STORY = {
 }
 CODE = {'lucia': 'L', 'jason': 'J'}
 WATCH_PREFIX = 'garment_s01_watch'
+# 1.70.0 (#604): the nine Novak watches, which the catalogue knows by hash only (engine/hideoutwatches.py NOVAK). Without the
+# tag the bulk adds gave Jason the watch of Kamar Devon Community Center, and its pickup never registered
+WATCH_IDS = {'4314ca46', 'c1bec798', '6f88a32d', '2d4cf867', '1faa9401', '2dabd563', '3c90732c', 'b0319c82', 'e04d3aa7'}
 TAGS_LINE = 'TAGS = '
 TAGS = {'game': 'seen in a game-written save', 'edited': 'only seen in edited saves: the game may drop it',
         'edition': 'edition or bonus item', 'story': 'story item: adding it before its mission may clash',
@@ -237,7 +240,7 @@ def build(text):
                 e.pop('shop', None)
                 e['tg'] = [t for t in e['tg'] if t != 'story']
             e['tg'] = [t for t in e['tg'] if t != 'watch']
-            if e['l'] == 4 and e.get('n', '').startswith(WATCH_PREFIX):
+            if e['l'] == 4 and (e.get('n', '').startswith(WATCH_PREFIX) or e['id'] in WATCH_IDS):
                 e['tg'] = e['tg'] + ['watch']
                 watches.add(e['id'])
             if e['id'] in want:

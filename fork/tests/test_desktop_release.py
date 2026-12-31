@@ -15,6 +15,45 @@ spec=importlib.util.spec_from_file_location('desktop_build',ROOT/'fork/desktop/b
 build=importlib.util.module_from_spec(spec); spec.loader.exec_module(build)
 
 
+class LinuxPackageSize(unittest.TestCase):
+    def test_strip_only_debug_data_in_the_staged_python_library(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            internal = folder / '_internal'
+            internal.mkdir()
+            lib = internal / 'libpython3.12.so.1.0'
+            lib.write_bytes(b'code and debug symbols')
+            alias = internal / 'libpython3.12.so'
+            alias.write_bytes(b'other file')
+            other = internal / 'libcrypto.so.3'
+            other.write_bytes(b'dependency')
+
+            def strip(tool, flag, output, dest, source):
+                self.assertEqual((tool, flag, output), ('strip', '--strip-debug', '-o'))
+                self.assertEqual(source, lib)
+                self.assertNotEqual(dest, source)
+                dest.write_bytes(b'code')
+
+            with mock.patch.object(build, 'run', side_effect=strip) as runner:
+                build.trim_linux_debug(folder)
+            runner.assert_called_once()
+            self.assertEqual(lib.read_bytes(), b'code')
+            self.assertEqual(alias.read_bytes(), b'other file')
+            self.assertEqual(other.read_bytes(), b'dependency')
+            self.assertEqual(set(internal.iterdir()), {lib, alias, other})
+
+    def test_strip_failure_keeps_staged_library_and_stops_build(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            lib = folder / '_internal/libpython3.12.so.1.0'
+            lib.parent.mkdir()
+            lib.write_bytes(b'code')
+            with mock.patch.object(build, 'run', side_effect=subprocess.CalledProcessError(1, 'strip')):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    build.trim_linux_debug(folder)
+            self.assertEqual(lib.read_bytes(), b'code')
+
+
 class MacPackageArchitecture(unittest.TestCase):
     def test_launcher_engine_and_native_dependencies_must_match_the_download(self):
         with tempfile.TemporaryDirectory() as work:

@@ -217,6 +217,18 @@ class OnDemand(unittest.TestCase):
         self.assertEqual(e['code'], 'garlic_rate_limited')
         self.assertAlmostEqual(e['until'], time.time() + 600, delta=5)
 
+    def test_a_request_garlicsaves_calls_invalid_has_a_card_of_its_own(self):
+        # 1.70.0: it ended as 'internal', "a problem it has no name for yet" (five players, HTTP 400)
+        self.download()
+        app.decrypts_idle(10)
+        name = 'sdimg_SAVEDATASARC0004'
+        self.fake.fail[name] = garlic.BadRequest(400)
+        app.request_decrypt(name)
+        app.decrypts_idle(10)
+        self.assertEqual(app.any_slot(name)['decryptError']['code'], 'garlic_bad_request')
+        page = (Path(__file__).resolve().parent.parent / 'ui/app.js').read_text(encoding='utf-8')
+        self.assertIn("garlic_bad_request: {title: 'GarlicSaves didn’t accept this request', why: ERR.garlic_bad_request", page)
+
     def test_at_most_two_at_a_time_and_an_opened_one_goes_first(self):
         self.download()
         app.decrypts_idle(10)

@@ -232,6 +232,28 @@ class Code(unittest.TestCase):
         self.assertTrue(out[2])
         self.assertEqual(out[2], out[3])
 
+    def test_a_code_with_words_around_it(self):
+        """1.70.0 (veryportal): a name, quotes or a sentence around the code; a damaged code is still refused."""
+        cv, wb = kit('Chest: volume', 1.0), kit('Weight: butt', -0.5)
+        code = 'SGBODY1-%s.%s' % (cv, wb)
+        good = ['Jeremy ' + code, '"%s"' % code, '`%s`' % code, 'Slider / ' + code + ' for Lucia', code + '\nbig body', 'SGBODY1 - %s.%s' % (cv, wb), '**%s**' % code, code + ' or ' + code, code + ' . Waiting Staff', 'words ' * 300 + code]
+        bad = ['Jeremy ' + code + '.', code + 'a', code + ' a good one ' + wb, code + '\n' + wb, 'my ' + code[:-1], code[:-1] + ' nice', code + '\n.12', code + ' .', code + ',' + cv, 'body code']
+        with tempfile.TemporaryDirectory() as d:
+            files = {n: os.path.join(d, n) for n in ('sl.json', 'cases.json')}
+            for n, v in (('sl.json', {'sliders': L.SLIDERS}), ('cases.json', good + bad)):
+                with open(files[n], 'w') as fh:
+                    json.dump(v, fh)
+            r = nodescript.run(['node', '-e', CODE_JS, str(ROOT / 'ui' / 'app.js'), files['sl.json'], files['cases.json']], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)['out']
+        want = {BY['Chest: volume']['id']: cv, BY['Weight: butt']['id']: wb}
+        for text, got in zip(good, out):
+            self.assertEqual(got, want, text)
+        for text, got in zip(bad, out[len(good):]):
+            self.assertIsNone(got, text)
+        paste = APP[APP.index("else if (a === 'cl-sl-paste')"):][:900]
+        self.assertIn('Part of this body code is missing or was changed.', paste)
+
     def test_reader(self):
         cv, wb = kit('Chest: volume', 1.0), kit('Weight: butt', -0.5)
         other = kit('Chest: volume', 0.5)
@@ -351,7 +373,7 @@ class Page(unittest.TestCase):
         # GitHub #754 (1.69.0): the Review list said "Lucia: NaN custom hashes" and left the look out
         labels = [x['label'] for x in self.r['reviewHashes']]
         self.assertEqual(len(labels), 1)
-        self.assertTrue(labels[0].startswith('Lucia will look like '), labels)
+        self.assertTrue(labels[0].startswith('Lucia gets the face of '), labels)
 
     def test_in_their_section_and_linked(self):
         for k in ('ns', 'cl'):                                                    # 1.62.0: the old places link there

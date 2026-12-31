@@ -178,6 +178,7 @@ assert.deepEqual(names({slot:'respray_ext_bonnet',options:['a2d740c5']}),[['a2d7
     def test_paint_promotes_a_row_once_and_keeps_mixed_lists_on_their_own_route(self):
         start = APP.index("      const first = k === 'paint' && CH")
         groups = APP[start:APP.index('      const allSw =', start)]
+        route = APP[APP.index('    const routed = x => {'):APP.index('    const chShort = x => {')]
         names = APP[APP.index('  const joaat ='):APP.index('  function geModsOk(')]
         subprocess.run(['node'], input=names + r"""
 const assert = require('node:assert/strict');
@@ -189,8 +190,8 @@ const trunk={...hood,id:0x8de64860,label:'Trunk'}, other={...hood,id:10,label:'O
 const sl={slot:'respray_ext_boot'}, covered=new Map([[trunk.id,{sl,combined:true}]]);
 const row=x=>'combined-'+x.slot, chRow=x=>'native-'+x.label, displayed=x=>x.sec;
 function draw(cats,shop) {
-  const CH={cats},k='paint',shopIn=()=>shop;
-""" + groups + r"""
+  const CH={cats},k='paint',shopIn=()=>shop,car={model:'00000000'};
+""" + route + groups + r"""
   return [partRows,groups];
 }
 const [top,rest]=draw([other,trunk,hood],[sl]);
@@ -200,6 +201,8 @@ assert.match(rest,/native-Other/);
 assert.doesNotMatch(rest,/Hood|Trunk|respray_ext_boot/);
 assert.equal(draw([other],[])[0],'');
 assert.doesNotMatch(draw([hood],[])[0],/Trunk|respray_ext_boot/);
+covered.set(hood.id,{sl:{slot:'respray_ext_bonnet'}});
+assert.match(draw([hood],[])[0],/native-respray_ext_bonnet/);
 """, text=True, check=True)
 
     def test_generic_painted_fallback_obeys_both_slot_and_word(self):
@@ -207,7 +210,7 @@ assert.doesNotMatch(draw([hood],[])[0],/Trunk|respray_ext_boot/);
         view = APP[APP.index('  function mmHqLook('):APP.index("  // EXPCODES' FORK: PLATES IN BOTH SIZES")]
         subprocess.run(['node'], input=labels + view + r"""
 const assert = require('node:assert/strict');
-const MMHQ={game:{paint:{}}}, MM_RIMR=42, MM_TYRE_DECAL=43;
+const MMHQ={game:{paint:{}}}, stPt=()=>MMHQ.game.paint, MM_RIMR=42, MM_TYRE_DECAL=43;
 const mmHqWheelFx=()=>[], mmHqSurf=()=>{}, mmHqFit=()=>{}, mmHqFin=()=>null;
 const mmHqDoors=()=>null, mmHqTints=()=>null, mmHqPaint=()=>null;
 const strut=0x433cc704, secondary=0x4595b0dc;

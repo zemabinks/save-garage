@@ -21,20 +21,20 @@ import charlooksdata as C
 import test_charlooks_157 as TC
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'vi', 'zh-CN', 'zh-TW')
+LANGS = ('ar', 'de', 'es', 'fr', 'hu', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'vi', 'zh-CN', 'zh-TW')
 # the new strings the card shows (ui/app.js CL_COV_FULL and CL_COV_MISS)
 EN = [
     'The whole look will show in the game.',
     'The face loads the game’s default.',
     'Part of the face loads the game’s default.',
-    'The hair loads the game’s default.',
+    'Save Garage has no drawing data for this hair, so the head may be bald in the game.',
     'The hair colour may load the game’s default.',
     'The body loads the game’s default.',
     'Part of the body loads the game’s default.',
 ]
 
 REDNECK = 'redneck17b'
-REDNECK_HAIR_MISSING = ['2610cc2d', 'b729b424']   # her two hair-colour kits, neither in ALL_CACHE
+REDNECK_HAIR_MISSING = ['b729b424']   # not in ALL_CACHE (her hair colour 2610cc2d is since 1.70.0, npchair)
 
 
 def coverage_of(who, pid):

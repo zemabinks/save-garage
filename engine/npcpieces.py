@@ -47,7 +47,7 @@ NOT_SHOWN = {
     'b709688d': ('PS5', 'GitHub #312'),         # Finalchapter - guard (M)
     '42450fce': ('PS5', 'GitHub #312'),         # Finalchapter - boss (M)
     '2ed148d2': ('PS5', 'GitHub #312'),         # Tattoo Patron AB (M)
-    '3da3521c': ('PS5', 'GitHub #312'),         # Tattoo Par Lour Casual OB (M)
+    '3da3521c': ('PS5', 'GitHub #312'),         # Tattoo Artist OB (M)
     'e22a2f81': ('PS5', 'GitHub #312'),         # Genpop Patriots Casual (M)
 }
 MAX_BY = 12

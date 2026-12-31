@@ -101,7 +101,7 @@ class Redraw(unittest.TestCase):
                 continue
             pres = L.read(p.read_bytes())['presets']['lucia']
             vicki = next(x for x in pres if x['id'] == 'vicki')
-            self.assertTrue(vicki.get('redraw'), 'Vicki must be offered the redraw toggle')
+            self.assertNotIn('redraw', vicki)              # 1.70.0: no longer offered (charlooks._fit)
             # an untested generated look is not eligible
             self.assertFalse(any(x.get('redraw') for x in pres if x['id'] != 'vicki'),
                              'only confirmed REDRAW_ZONE1 looks are eligible')
@@ -116,8 +116,10 @@ class Redraw(unittest.TestCase):
             a, _ = apply_look(b, redraw=False)
             a2, _ = apply_look(b, redraw=False)
             self.assertEqual(a, a2, (p.name, 'a normal apply is deterministic'))
-            # with the flag off the first zone is exactly the base save's (never touched)
-            self.assertEqual(first_zone(a)[1], first_zone(b)[1], (p.name, 'flag off must not touch the first zone'))
+            # with the flag off the first zone's own entries are exactly the base save's; 1.70.0 (charlooks._fit) puts the
+            # look's pieces the game would drop into its empty ones
+            _, z = first_zone(a)
+            self.assertEqual(L._fit_clear(z, L.ALL_CACHE), first_zone(b)[1], (p.name, 'the game\'s own entries stay'))
 
     def test_flag_on_places_entries_in_holes_only(self):
         own = self._own_saves()

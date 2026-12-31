@@ -87,13 +87,13 @@ class Tints(unittest.TestCase):
             self.assertEqual(v, next(d['cache'][k] for d in CW.LOOKS.values() if k in d['cache']).encode(), k)
 
     def test_vicki_write(self):
-        """The Vicki look's write: the bun worn, its entry at tint 0 (the magenta/black two-tone); Light Blonde stays
-        in the look records (as SARC0007 holds it) but has no render-cache entry, so it is never the drawn colour."""
+        """The Vicki look's write: the bun worn, its entry at tint 0 (as SARC0007 has it); 1.70.0: her own colour in
+        place of the Light Blonde of that save, in the look and with an entry of its own (test_npchair_170.py)."""
         out, log = TC.go(TC.save(), preset='vicki')
         self.assertTrue(log[0]['cache'])
         self.assertEqual(tints(entries(out)[BUN]), (0, 0, 0))
-        self.assertIn(LIGHT_BLONDE, [k for k, _ in TC.kits(out, 'lucia', TC.LOOK)])
-        self.assertNotIn(LIGHT_BLONDE, entries(out))           # Light Blonde is not a render-cache entry
+        self.assertNotIn(LIGHT_BLONDE, [k for k, _ in TC.kits(out, 'lucia', TC.LOOK)])
+        self.assertIn('2ad6cf0d', entries(out))
 
     def test_corrects_an_old_255_write(self):
         """A save written the 1.62-1.63 way (bun tint 255): writing Vicki again brings the bun back to tint 0 (the one
@@ -103,7 +103,8 @@ class Tints(unittest.TestCase):
         self.assertEqual(tints(entries(old)[BUN]), (255, 255, 255))
         out, log = TC.go(old, preset='vicki')
         self.assertEqual(tints(entries(out)[BUN]), (0, 0, 0))
-        self.assertEqual(out, b)                               # corrected back to the confirmed (fresh) write
+        # corrected back to the confirmed (fresh) write; the file keeps the zeros the longer 255s made it grow by
+        self.assertEqual(out.rstrip(b'\0'), b.rstrip(b'\0'))
         self.assertTrue(log[0]['cache'])
         own, _ = TC.go(old, preset='own')
         self.assertNotIn(BUN, entries(own))
@@ -116,7 +117,8 @@ class Tints(unittest.TestCase):
         out, log = B.apply(b, {'lucia': {'colour': COLOUR}})
         self.assertEqual(B.read(out)['characters'][0]['current']['colour']['id'], COLOUR)
         self.assertNotIn('hairTint', log[0])
-        self.assertEqual(entries(out), entries(b))             # the bun's two-tone (and every entry) is left as it is
+        gone = {k: e for k, e in entries(b).items() if k != '2ad6cf0d'}
+        self.assertEqual(entries(out), gone)                   # every entry but the one of the colour that went out
         self.assertEqual(tints(entries(out)[BUN]), (0, 0, 0))
         self.assertEqual(B.apply(out, {'lucia': {'colour': COLOUR}}), (out, []))
 
@@ -178,7 +180,7 @@ class Skin(unittest.TestCase):
     Vicki look now matches the save: it drops the c4a50ff5 keep so Vicki's skin and its tattoos carry. The Mandy save
     keeps c4a50ff5, so Mandy and every other look are unchanged."""
     def test_dropped_keep_is_vicki_only(self):
-        self.assertEqual(L.dropped_keep('lucia', {'id': 'vicki'}), frozenset({'c4a50ff5'}))
+        self.assertEqual(L.dropped_keep('lucia', {'id': 'vicki'}), frozenset({'c4a50ff5', '776b20b8'}))
         self.assertEqual(L.dropped_keep('lucia', {'id': 'mandy'}), frozenset())
         self.assertEqual(L.dropped_keep('lucia', {'id': 'andrea'}), frozenset())
         self.assertIn('c4a50ff5', L.KEEP_KITS)                       # Lucia's own upper-body skin, kept by other looks
@@ -188,8 +190,9 @@ class Skin(unittest.TestCase):
         self.assertTrue(pv['confirmed'] and pm['confirmed'])
         self.assertEqual(L.look_group('lucia', 'c4a50ff5', pv), 'body')   # Vicki: written over by her own 0e906361
         self.assertIsNone(L.look_group('lucia', 'c4a50ff5', pm))          # Mandy: kept, as its working save keeps it
-        for p in (pv, pm):                                                # the two strand colours stay for both
-            self.assertIsNone(L.look_group('lucia', '776b20b8', p))
+        self.assertEqual(L.look_group('lucia', '776b20b8', pv), 'hair')   # 1.70.0 (GitHub #488): her strand colour goes,
+        self.assertIsNone(L.look_group('lucia', '776b20b8', pm))          # Vicki's 103632d5 is there instead
+        for p in (pv, pm):
             self.assertIsNone(L.look_group('lucia', '72c83830', p))
 
     def test_vicki_write_carries_her_skin_and_tattoo(self):

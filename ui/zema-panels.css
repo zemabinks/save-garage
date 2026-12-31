@@ -125,9 +125,12 @@
 :root[data-z-mode="world"] #panel .pp3-ctl :is(.row,.link) { margin-block: .6rem; }
 /* Ammo. Each paired label is still available to assistive technology. */
 :root[data-z-mode="ammo"] #panel .mg3-who .section-head { margin: .2rem 0 1.2rem; }
-:root[data-z-mode="ammo"] #panel .mg3-who .mg3-cards { display: grid; gap: 1.52rem; }
+:root[data-z-mode="ammo"] #panel .mg3-who .mg3-cards {
+  display: grid; gap: 0; container: z-rounds / inline-size;
+}
 :root[data-z-mode="ammo"] #panel .mg3-who .mg3-ammo {
   display: grid; align-items: center; column-gap: .5rem; row-gap: .13rem;
+  padding-block: .72rem; border-block-end: 1px solid var(--z-line);
   grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head input" "now input";
 }
 :root[data-z-mode="ammo"] #panel .mg3-ammo .mg3-card-head { grid-area: head; margin: 0; }
@@ -142,7 +145,35 @@
   flex: 0 0 6rem; width: 6rem; min-width: 0; font-size: 1.1rem; min-height: 2.82rem;
 }
 :root[data-z-mode="ammo"] #panel .mg3-ammo > :is(.help,.mg3-wait,.note) { grid-column: 1 / -1; }
-:root[data-z-mode="ammo"] #panel .mg3-ammo .btn { min-width: 3.65rem; }
+:root[data-z-mode="ammo"] #panel .mg3-ammo .btn.small::after { inset: 0; }
+/* Size the pair by available space, including larger text and zoom. */
+@container z-rounds (width < 27rem) {
+  :root[data-z-mode="ammo"] #panel .mg3-who .mg3-ammo {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
+    & .mg3-name { font-size: 1.25rem; }
+    & .inputs .with-unit { flex-wrap: wrap; justify-content: flex-end; gap: .35rem; }
+    & .with-unit input { flex-basis: 4.65rem; width: 4.65rem; }
+    & .btn.small { padding-inline: .5rem; }
+  }
+}
+@container z-rounds (width < 20rem) {
+  :root[data-z-mode="ammo"] #panel .mg3-who .mg3-ammo {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "now" "input";
+    & .inputs { margin-block-start: .45rem; }
+    & .inputs .with-unit { justify-content: flex-start; }
+  }
+}
+:root[data-z-mode="ammo"] #panel .mg3-ammo .btn,
+:root[data-z-mode="consumables"] #panel .cons-ctl .btn {
+  min-width: 3.65rem; min-height: var(--z-action-h); font-size: var(--z-action-type);
+}
+:root:is([data-z-mode="ammo"], [data-z-mode="consumables"]) #panel .mg3-who .section-head .btn {
+  min-height: var(--z-action-h); font-size: var(--z-action-type);
+}
+:root[data-z-mode="ammo"] #panel .mg3-ammo .inputs,
+:root[data-z-mode="consumables"] #panel .cons-ctl {
+  background: linear-gradient(var(--z-menu-axis), transparent, rgb(29 20 38 / 50%));
+}
 :root[data-z-mode="ammo"] .z-stage:is([data-art="lucia"], [data-art="jason"]) { --z-size: auto 130%; --z-pos: right 15%; }
 :root[data-z-mode="ammo"] .z-backdrop {
   -webkit-mask-image: linear-gradient(90deg, transparent 51%, #0001 60%, #0004 66%, #000 74%);
@@ -172,11 +203,71 @@
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-media > * { position: static; }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-media::after { display: none; }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-pic {
-  width: 5.5rem; height: auto; aspect-ratio: 16 / 9; border-radius: 0; flex: none;
+  width: 7rem; max-width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; flex: none;
+  background: transparent;
+  & img { mask-image: radial-gradient(ellipse 66% 63% at center, #000 55%, transparent 100%); }
+}
+:root[data-z-mode="garage"][data-z-medium] #panel[data-z-narrow] .ga3-car:not(.is-open) {
+  /* The selected car replaces the wide stage. Keep the paint unobstructed
+     and put the spot and pending changes in a caption below it. */
+  & .ga-vcard-top {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: .75rem 1rem; align-items: start;
+  }
+  & .ga-vcard-media {
+    min-width: 0; gap: .24rem .6rem; margin: 0; padding-block-end: .25rem;
+    background: linear-gradient(var(--z-menu-axis), var(--z-panel), transparent);
+  }
+  & .ga-vcard-pic {
+    width: 100%; max-height: none; overflow: clip;
+    & img { mask-image: linear-gradient(var(--z-menu-axis), #000 78%, transparent); }
+  }
+  & :is(.ga-spot-badge, .ga-vcard-badges) {
+    max-width: 100%; padding: .2rem .55rem; background: none; backdrop-filter: none;
+    border: 0; white-space: normal; overflow-wrap: anywhere;
+    font: 645 1rem/1.2 var(--sg-font-display); font-stretch: 68%; text-transform: uppercase;
+  }
+  & .ga-vcard-badges { padding-inline: 0; }
+  & .ga-vcard-badges .ga-flag {
+    border: 0; background: none; backdrop-filter: none; border-radius: 0; white-space: normal; font: inherit;
+  }
+  & .ga-vcard-body { min-width: 0; }
+  & .ga-vcard-title > .wd-3d-link { min-width: 44px; min-height: 44px; margin-inline-start: auto; }
+  & .ga3-acts .ga-cust-btn {
+    flex: 1 1 12rem; min-height: 44px; text-align: start; justify-content: flex-start;
+    background: var(--z-panel); border: 0; border-radius: 0; padding-inline: .8rem;
+    font: 660 1.12rem/1.2 var(--sg-font-display); font-stretch: 68%;
+    &:is(:hover, :focus-visible) { color: var(--z-ink); background: var(--z-menu-hilite); }
+  }
+}
+:root[data-z-mode=garage]:not([data-z-medium]) #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-pic[data-z-photo] {
+  display: inline-flex; align-items: center; gap: .55rem;
+  width: auto; height: auto; min-height: 2.45rem; aspect-ratio: auto;
+  padding: .3rem .8rem; color: var(--sg-text-1); background: var(--z-panel);
+  font: 680 1.12rem/1.1 var(--sg-font-display); font-stretch: 66%; text-transform: uppercase;
+  & img { display: none; }
+  &::before {
+    content: ""; display: block; width: 1rem; height: 1rem;
+    background:
+      radial-gradient(circle at 38% 38%, transparent 25%, currentColor 28% 36%, transparent 39%),
+      linear-gradient(45deg, transparent 37%, currentColor 40% 60%, transparent 63%) right bottom / 39% 39% no-repeat;
+  }
+  &::after { content: attr(data-z-photo); position: static; background: none; opacity: 1; }
+  &:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
 }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-spot-badge { border-radius: .12rem; }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car .ga-vcard-title > .nm { font-size: 2.4rem; line-height: 1.06; }
-:root[data-z-mode="garage"] #panel .ga-vcard-sub { color: var(--sg-text-2); font-size: .85rem; }
+:root[data-z-mode="garage"] #panel .ga-vcard-sub { color: var(--sg-text-2); font-size: .96rem; }
+:root[data-z-mode=garage] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga-vcard-title {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .32rem .8rem;
+  & > .nm { flex-basis: 100%; }
+  & > .wd-3d-link {
+    min-width: 2.6rem; min-height: 2rem; margin: 0; justify-content: center;
+    font: 670 1rem/1 var(--sg-font-display); font-stretch: 66%;
+    background: var(--z-panel); color: var(--sg-text-1); border-radius: 0; border-color: var(--z-line);
+    &:is(:hover, :focus-visible) { background: var(--z-menu-hilite); color: var(--z-ink); }
+  }
+}
 :root[data-z-mode="garage"] #panel .ga-car-meta { width: auto; margin-top: .5rem; }
 :root[data-z-mode="garage"] #panel[data-z-narrow] .ga3-car:not(.is-open) .ga3-acts {
   justify-content: flex-start; display: flex; flex-wrap: wrap; padding: 0; margin-block: .58rem .55rem;
@@ -189,17 +280,34 @@
 .z-workshop .ga-mod-sec-head .btn.quiet:not(:hover, :focus-visible) {
   color: var(--sg-text-1); background: color-mix(in srgb, var(--sg-bg) 82%, transparent);
 }
-.z-workshop .ga-mod-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; }
-.z-workshop .ga-mod-tile { padding: .56rem; background: var(--sg-input-bg); border-radius: 0; }
-.z-workshop .ga-mod-tile.is-on { background: var(--sg-surface-3); box-shadow: inset 0 0 0 1px var(--sg-text-accent); }
-.z-workshop .ga-mod-tile-top { gap: .35rem; }
+/* The same actions appear in the guided view, expanded cars and impound. */
+:root[data-z-view="garage"] #panel :is(.z-workshop, .ga-vcard .ga-mod-panel) .ga-mod-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0;
+  border-block-start: 1px solid var(--z-line);
+  & .ga-mod-tile {
+    display: grid; gap: .12rem; min-height: 2.85rem; padding: .44rem .75rem;
+    background: linear-gradient(var(--z-menu-axis), var(--z-panel), var(--z-rail-bg));
+    border: 0; border-block-end: 1px solid var(--z-line); border-radius: 0;
+    transform: none; box-shadow: none;
+  }
+  & .ga-mod-tile-top { gap: .35rem; align-items: baseline; flex-wrap: wrap; }
+  & .ga-mod-name { font: 520 1.06rem/1.18 var(--sg-font-text); }
+  & .ga-mod-desc { font-size: .86rem; line-height: 1.3; color: var(--sg-text-2); }
+  & .ga-mod-st { color: var(--sg-text-accent); font-size: .92rem; }
+  & .ga-mod-tile.is-have .ga-mod-st { color: var(--sg-sign-green-text); }
+  & .ga-mod-tile.is-on { border-inline-start: .2rem solid var(--sg-text-accent); }
+  & .ga-mod-tile.is-on .ga-mod-st { color: var(--sg-text-projected); }
+  & .ga-mod-tile:not(.is-have,.is-blocked):is(:hover, :focus-within) {
+    background: var(--z-menu-hilite); color: var(--z-ink);
+    & :is(.ga-mod-name, .ga-mod-st, .ga-mod-desc) { background: none; color: inherit; }
+  }
+}
 .z-workshop .ga-mod-note { color: var(--sg-text-2); font-size: .86rem; line-height: 1.46; }
-.z-workshop .vs-card { margin-block-start: .5rem; }
-.z-workshop .vs-bar { background-color: var(--sg-input-bg); }
-.z-workshop .vs-bar i { background: var(--z-dim); }
-.z-workshop .vs-r { gap: .8rem; min-height: 1.24rem; }
-:root[data-z-mode="garage"] .z-vehicle img { filter: contrast(1.13); }
-:root[data-z-mode="garage"] .z-vehicle img[src="art/vehicles/sandking_4dr-320.webp"] { filter: brightness(.81) contrast(1.06); }
+.z-workshop .vs-card { margin-block-start: .5rem; background: var(--z-panel); padding: .72rem .85rem; }
+.z-workshop .vs-bar { background-color: var(--sg-input-bg); border-radius: 0; height: .58rem; }
+.z-workshop .vs-bar i { background: var(--sg-text-1); border-radius: 0; }
+.z-workshop .vs-bar b { background: var(--sg-text-accent); }
+.z-workshop .vs-r { gap: .8rem; min-height: 1.58rem; font-size: .94rem; }
 :root[data-z-mode="garage"] .z-stage[data-art="car"]::after {
   background: linear-gradient(0deg, var(--sg-bg) -2%, transparent 22%, transparent 83%, var(--sg-bg) 105%);
 }
@@ -233,10 +341,13 @@
   gap: 1.4rem .8rem;
 }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile {
-  position: relative; background: none; border: 0; border-radius: 0; padding: 0; gap: .48rem;
+  position: relative; background: none; border: 0; border-radius: 0; padding: 0 0 .65rem; gap: .48rem;
+  border-bottom: 1px solid var(--z-line);
+  &:is(:hover, :focus-within, .has-picks) { border-color: var(--sg-text-accent); }
 }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile .gg3-pic {
-  border-radius: 0; border: 0; background: var(--sg-input-bg); display: grid; place-items: center;
+  border-radius: 0; border: 0; display: grid; place-items: center;
+  background: radial-gradient(ellipse at 50% 63%, var(--sg-surface-3), transparent 76%);
 }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-pic .gg3-img { width: 100%; height: auto; aspect-ratio: 1; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-img.is-ic { display: grid; place-items: center; }
@@ -246,25 +357,31 @@
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-img.is-ic:has(.z-illustration) {
   background: radial-gradient(ellipse at 50% 56%, #46405563, transparent 71%);
 }
-:root[data-z-view="wardrobe"] #panel #wd-items .gg3-nm { font-weight: 580; font-size: .92rem; line-height: 1.3; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-nm { font-weight: 550; font-size: var(--z-action-type); line-height: 1.3; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-body { gap: .15rem; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-sw { min-height: 2rem; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-chip { border-radius: 50%; }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-wsws { gap: .42rem; }
+:root[data-z-view="wardrobe"] #panel #wd-items .gg3-acts > .wd-3d-link {
+  min-width: 44px; min-height: 44px; justify-content: center; border-radius: 0;
+  font: 690 1rem/1.1 var(--sg-font-display); font-stretch: 67%;
+  color: var(--sg-text-1); background: var(--z-panel); border: 1px solid var(--z-line);
+  &:is(:hover, :focus-visible) { color: var(--sg-text-accent); border-color: currentColor; }
+}
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-wtile:is(:focus-within, :has(.gg3-sw:hover)) .gg3-cur:not(:empty) {
   position: absolute; inset: .15rem .15rem auto; display: block; padding: .18rem .3rem;
   background-color: #110c1eeb; color: white; font: 520 .81rem/1.26 var(--sg-font-text);
   overflow-wrap: anywhere; pointer-events: none; z-index: 1;
 }
 :root[data-z-view="wardrobe"] #panel #wd-items .gg3-foot { margin: 0; }
-/* Missions. A decorative place image sits behind completed chapters when
-   optional thumbnails are unavailable. Unplayed mission art stays hidden. */
-:root[data-z-view="missions"] #panel :is(.ms-card, .ms-chip, .ms-pill, .ms-seg, .ms-seg-b) { border-radius: .1rem; }
+/* Missions. Use the same aligned caption for a landscape picture and
+   the shorter numbered fallback when no optional picture is available. */
+:root[data-z-view="missions"] #panel :is(.ms-chip, .ms-seg, .ms-seg-b) { border-radius: 0; }
 :root[data-z-view="missions"] #panel .ms-ch-head h3 { font-size: 1.72rem; }
 :root[data-z-view="missions"] #panel .ms-ch-head { align-items: baseline; margin: .4rem 0 1.05rem; }
 :root[data-z-view="missions"] #panel .ms-ch-c { font-size: .94rem; }
-:root[data-z-view="missions"] #panel :is(.ms-chip, .ms-seg-b)[aria-pressed=true],
-:root[data-z-view="missions"] #panel .ms-chip[aria-pressed=true] .ms-chip-n { color: var(--z-ink); background: var(--z-selected); }
+:root[data-z-view="missions"] #panel .ms-chip[aria-pressed=true] { color: var(--z-ink); background: var(--z-selected); }
+:root[data-z-view="missions"] #panel .ms-chip[aria-pressed=true] .ms-chip-n { color: inherit; }
 :root[data-z-view="missions"] #panel .ms-chip-n { font-weight: 630; }
 :root[data-z-view="missions"] #panel .ms-chip { padding: .4rem .82rem; }
 :root[data-z-view="missions"] #panel .ms-find { flex: 1 1 12rem; }
@@ -277,20 +394,92 @@
 :root[data-z-view="missions"] #panel .ms-stop:focus-visible {
   outline: 3px solid var(--sg-focus); outline-offset: -3px;
 }
-:root[data-z-view="missions"] #panel .ms-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18.5rem), 1fr)); }
-:root[data-z-view="missions"] #panel .ms-card-b { padding: .75rem 1rem; gap: .6rem; }
-:root[data-z-view="missions"] #panel .ms-card-t { font-size: 1.28rem; text-transform: uppercase; }
-:root[data-z-view="missions"] #panel .ms-band { height: 3.5rem; aspect-ratio: auto; }
-:root[data-z-view="missions"] #panel .ms-band-n { font-size: 2.55rem; bottom: -.115em; }
-:root[data-z-view="missions"] #panel .ms-card.is-done .ms-band:not(.has-pic) {
-  background: linear-gradient(0deg, #1d142bc2, #25163326), var(--z-scene, url("art/place-port-gellhorn-1600.webp")) center 56% / cover;
+:root[data-z-view="missions"] #panel {
+  & .ms-tools { gap: .55rem .85rem; margin-block-end: 1rem; }
+  & .ms-chips, & .ms-seg { gap: .3rem; padding: 0; border: 0; }
+  & .ms-find { max-width: none; min-width: 0; }
+  & .ms-find input { min-height: var(--z-action-h); min-width: 0; }
+  & .ms-spoil { min-height: 2rem; }
+  & .ms-spoil input { flex-shrink: 0; }
+  & .ms-seg-b { padding-inline: .5rem; border: 0; border-block-end: 2px solid var(--z-line); }
+  & .ms-seg-b[aria-pressed=true] {
+    background: transparent; color: var(--sg-text-accent);
+    border-block-end-color: currentColor; box-shadow: none;
+  }
+  & :is(.ms-chip, .ms-seg-b):hover:not([aria-pressed=true]) {
+    background: var(--sg-surface-3); color: var(--sg-text-1);
+  }
+  & .ms-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18.5rem), 1fr));
+    gap: 1.12rem .85rem;
+  }
+  & .ms-card {
+    --ms-caption: 2.95rem;
+    min-width: 0; border: 0; border-radius: 0; box-shadow: none;
+    background: var(--z-panel); overflow-wrap: anywhere;
+  }
+  & .ms-band {
+    /* Reserve the picture before the optional art loads, even if it fails. */
+    width: 100%; aspect-ratio: 16 / 9; height: auto;
+    min-height: calc(var(--ms-caption) + 2.5rem);
+    background: linear-gradient(110deg, var(--sg-surface-2), var(--sg-surface-3));
+  }
+  & .ms-card.is-done .ms-band:not(.has-pic) {
+    background: var(--z-scene, url("art/place-port-gellhorn-1600.webp")) center 56% / cover;
+  }
+  & .ms-card .ms-band .ms-band-n {
+    z-index: 1; bottom: 0; inset-inline-end: .88rem; line-height: var(--ms-caption);
+    font-size: 1.5rem; color: var(--sg-text-2); -webkit-text-stroke: 0; filter: none;
+  }
+  & .ms-card-b {
+    display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center;
+    gap: .45rem .95rem; margin-block-start: calc(-1 * var(--ms-caption));
+    padding: 0 .88rem .75rem; min-width: 0;
+  }
+  & .ms-card-t {
+    position: relative; display: grid; align-items: center; flex: 1 0 100%; min-width: 0;
+    margin: 0 -.88rem .2rem; padding: .5rem .88rem; padding-inline-end: 3.35rem;
+    min-height: var(--ms-caption); font-size: 1.38rem; text-transform: uppercase;
+    color: var(--sg-text-1); background: var(--sg-surface-1);
+  }
+  & .ms-pill {
+    border: 0; border-radius: 0; padding: 0; gap: .34rem; min-width: 0;
+    line-height: 1.35; font-size: .9rem;
+  }
+  & .ms-pill.is-next { padding: .15rem .52rem; }
+  & .ms-meta, & .ms-time { min-width: 0; flex-wrap: wrap; }
+  & .ms-bio { flex-basis: 100%; font-size: .94rem; line-height: 1.48; }
+  & .ms-card-b .ms-more { min-height: max(44px, var(--z-action-h)); min-width: 44px; scroll-margin-block: .4rem; }
+  & .ms-empty {
+    text-align: start; border: 0; border-radius: 0;
+    border-block-start: 1px solid var(--z-line); padding: 1.35rem 0;
+  }
+}
+/* If only one image fails, keep captions aligned with its neighbours. */
+@supports (grid-template-rows: subgrid) {
+  :root[data-z-view="missions"] #panel .ms-card {
+    grid-row: span 2; grid-template-rows: subgrid; row-gap: 0;
+  }
+}
+:root[data-z-view="missions"]:not([data-cv], [data-palette], [data-theme="light"]) #panel {
+  & .ms-card { background: rgb(25 20 38 / 44%); }
+  & .ms-card-t { background: rgb(24 22 38 / 88%); }
+  & .ms-card.is-left .ms-band:not(.has-pic) {
+    background: var(--z-settings-palms, none) right bottom / auto 100% no-repeat,
+      linear-gradient(110deg, #332440, #614365);
+  }
+  & .ms-card.is-next .ms-band {
+    background: var(--z-settings-palms, none) right bottom / auto 100% no-repeat,
+      linear-gradient(115deg, #bc6488, #572d50);
+  }
+  & .ms-card.is-next .ms-band-n { color: #ffaccb; }
 }
 :root[data-z-view="missions"] .ms-card:nth-child(6n+1) { --z-scene: url("art/place-leonida-keys-1600.webp"); }
 :root[data-z-view="missions"] .ms-card:nth-child(6n+2) { --z-scene: url("art/texture-sunset-palms-1600.webp"); }
 :root[data-z-view="missions"] .ms-card:nth-child(6n+3) { --z-scene: url("art/place-mount-kalaga-1600.webp"); }
 :root[data-z-view="missions"] .ms-card:nth-child(6n+4) { --z-scene: url("art/extra-vice-city-sign-1600.webp"); }
 :root[data-z-view="missions"] .ms-card:nth-child(6n+6) { --z-scene: url("art/texture-night-city-1600.webp"); }
-:root[data-z-view="missions"]:not([data-cv]) #panel .ms-card.is-next { border-color: var(--sg-text-accent); }
+:root[data-z-view="missions"] #panel .ms-card.is-next { border-block-start: 2px solid var(--sg-text-accent); }
 :root[data-z-view="missions"]:not([data-cv]) #panel .ms-pill.is-next { background: #ffaccb; color: #28182d; }
 
 
@@ -430,11 +619,15 @@
   -webkit-mask-image: linear-gradient(90deg, transparent 47%, #0001 57%, #0004 65%, #000 76%);
   mask-image: linear-gradient(90deg, transparent 47%, #0001 57%, #0004 65%, #000 76%);
 }
-/* The catalogue's first page stays fully laid out. Skip painting distant
-   cards after expansion, retaining their measured sizes for return scroll. */
-:root[data-z-view="garage"] #ga-models .ga-grid > .ga-card:nth-child(n+61) {
-  content-visibility: auto; contain-intrinsic-block-size: auto 16.5rem;
-}
-:root[data-z-view="garage"] #ga-models .ga-list > li:nth-child(n+61) {
-  content-visibility: auto; contain-intrinsic-block-size: auto 5.3rem;
+/* Let the browser skip distant rows on the first page too. Leave items
+   in the accessibility tree and tab sequence, with a retained scroll size. */
+:root[data-z-view="garage"] #ga-stage {
+  & .ga-grid > .ga-card:nth-child(n+9) {
+    content-visibility: auto; contain-intrinsic-block-size: auto 16rem;
+  }
+  & .ga-standouts .so-grid > .ga-card { contain-intrinsic-block-size: auto 19rem; }
+  & .gp-grid > .gp-card { content-visibility: auto; contain-intrinsic-block-size: auto 20rem; }
+  & #ga-models .ga-list > li:nth-child(n+12) {
+    content-visibility: auto; contain-intrinsic-block-size: auto 5.3rem;
+  }
 }

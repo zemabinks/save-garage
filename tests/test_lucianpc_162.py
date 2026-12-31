@@ -119,7 +119,7 @@ class HoledCache(unittest.TestCase):
                     self.assertTrue(log[0]['cache'])
                     after = cache(out)
                     self.assertEqual(theirs(after), theirs(before))      # her cap and her other entry stay, in order
-                    self.assertEqual(after[:L.CACHE_A], before[:L.CACHE_A])
+                    self.assertEqual(L._fit_clear(after, L.ALL_CACHE)[:L.CACHE_A], before[:L.CACHE_A])     # (1.70.0: _fit)
                     self.assertFalse(L.read(out)['characters']['lucia'].get('cacheMissing'))
                     self.assertEqual(go(out, 'lucia', preset=pid, parts=parts), (out, []))   # the same edit again
 

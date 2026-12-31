@@ -14,6 +14,7 @@ import struct
 import sys
 import tempfile
 import time
+import re
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -268,8 +269,38 @@ class Page(unittest.TestCase):
         for t in texts:
             self.assertNotIn('—', t)
 
+    def test_170_the_card_names_the_empty_saves_and_the_way_back(self):
+        """krovix_vr (Discord, 27 Dec 2026): the card said "Something went wrong" and "Try again", and he asked where his
+        progress had gone."""
+        pb = self.JS[self.JS.index("    story_slots_empty: {tone: 'warn'"):self.JS.index('    no_pending_download: {tone')]
+        for t in ('The story saves in this download are empty', 'In the game, make a manual save, then close the game fully.',
+                  'Did you have progress in these saves before?', 'Every download stays on this computer. Choose Open a save on '
+                  'this computer, pick the newest download that still has your progress, and send it back.'):
+            self.assertIn("'%s'" % t, pb)
+            for code, d in self.LANGS.items():
+                self.assertTrue(d.get(t), (code, t))
+
+    def test_170_help_answers_ce_107189(self):
+        at = self.JS.index("      ['ce-107189', ")
+        ans = self.JS[at:self.JS.index("      ['cloud-copy',", at)]
+        self.assertIn('(CE-107189-6)', ans)
+        self.assertIn('We don’t know the cause yet.', ans)
+        self.assertIn('PAIR_NETWORK', ans)
+
+    def test_170_help_says_how_to_change_the_account(self):
+        """waje0558 (Discord, 27 Dec 2026) asked three times how to change the PSN account."""
+        at = self.JS.index("      ['other-account', ")
+        ans = self.JS[at:self.JS.index("      ['empty', 'A save is empty'", at)]
+        self.assertIn("{help: ['download', 'other-account']}", self.JS)
+        texts = [t for t in re.findall(r"'([^']{20,})'", ans)]
+        self.assertEqual(len(texts), 6)
+        for code, d in self.LANGS.items():
+            for t in texts:
+                self.assertTrue(d.get(t), (code, t))
+            self.assertIn(d['Send to another account on this PS5'], d[texts[-1]])
+
     def test_translated_in_all_14(self):
-        self.assertEqual(len(self.LANGS), 15)
+        self.assertEqual(len(self.LANGS), 16)
         for code, d in self.LANGS.items():
             for t in self.texts() + ['A save is empty']:
                 self.assertTrue(d.get(t), (code, t))

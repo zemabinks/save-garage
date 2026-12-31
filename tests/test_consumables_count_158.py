@@ -319,6 +319,8 @@ const eyeCount = () => 0, eyeEdit = () => ({});   // eye colour (1.67.0, eyecolo
 const fsEdit = () => null;   // the fursuit (fursuit.py), not staged here
 const ndCount = () => 0, ndEdit = () => ({}), nwCount = () => 0, nwEdit = () => ({});   // clothes worn over an NPC look (1.60.0, npcdress.py), not staged here
 const scCount = c => (Array.isArray(c?.bankRows) ? c.bankRows.length : 0);
+const toCount = c => (Array.isArray(c?.clear) ? c.clear.length : 0);   // Outfits in a car trunk (1.70.0, trunkoutfits.py)
+const odCount = c => (Array.isArray(c?.characters) ? c.characters.length : 0);   // drawing data for the outfits (1.70.0, outfitdrawing.py)
 const S = {drafts: {}, comp: {}};
 eval(app.slice(start, end) + `
 const d = draftOf('F');
@@ -416,7 +418,7 @@ class Wiring(unittest.TestCase):
         self.assertIn(whole, js)
         keys.append(whole)
         files = {c: json.loads((ROOT / 'ui' / 'i18n' / (c + '.json')).read_text(encoding='utf-8')) for c in LANGS}
-        self.assertEqual(len(list((ROOT / 'ui' / 'i18n').glob('*.json'))), 15)
+        self.assertEqual(len(list((ROOT / 'ui' / 'i18n').glob('*.json'))), 16)
         for c, d in files.items():
             for k in keys + ['How many', 'Remove', 'Max', 'Undo', 'Maxed out']:
                 self.assertTrue(d.get(k) and (d[k] != k or k == 'Max'), (c, k))

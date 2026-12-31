@@ -136,7 +136,7 @@ async function body() {
     assert.equal(new Set(h.p.items.filter(x => x[2] !== '8ef5e388').map(x => x[2])).size, 9);
     assert.deepEqual(h.p.items.filter(x => !x[1]).map(x => x[0]), [0x5e915549, 0x805d8f10]);
   }
-  assert.ok(ST_PRE_ERR.hq.includes('Import 3D models') && ST_PRE_ERR.hq.includes('Use high-quality models'));
+  assert.ok(ST_PRE_ERR.hq.includes('Import 3D models') && ST_PRE_ERR.hq.includes('SGV2'));
   // the high-quality studio's refusals, said by name now (it said "not a Save Garage share code" to every one)
   assert.deepEqual(await stPreReadHq(''), {err: 'empty'});
   assert.deepEqual(await stPreReadHq('SGV2-2buRU0Wja061V0lX7BGBNFG1O2nKXakRuLdCA098Csgr4F2Tnji'), {err: 'vehicle'});
@@ -191,10 +191,13 @@ class PresetCodes(unittest.TestCase):
 
 class Strings(unittest.TestCase):
     def test_in_all_14_languages(self):
-        keys = ('That is a code of the high-quality studio. Import it on a car with high-quality 3D models: Import 3D '
-                'models, at the top, then turn on Use high-quality models.',
+        keys = ('That code only works with high-quality 3D car models, and Save Garage doesn’t come with those. Ask for the car’s vehic'
+                'le code instead (it starts with SGV2): it works for everyone. If you have the models, use Import 3D models at the top.',
+                'That is a preset code made with high-quality 3D car models, and Save Garage doesn’t come with those. Ask for the car’s vehicle code instead (it starts with SGV2): it works here for everyone.',
                 'That isn’t a preset code. Preset codes start with SGP or SGT.',
-                'not in this car’s lists', 'in lists this car can’t leave empty')
+                'not in this car’s lists', 'in lists this car can’t leave empty',
+                # 1.70.0 (blazru, Discord): what a preset leaves on the car
+                'A preset adds to what is on the car: parts it doesn’t name, such as a part of another car, stay on. To get as close as possible to the car it was made on, choose Back to factory first.')
         app = UI.read_text('utf-8')
         for k in keys:
             self.assertIn("'%s'" % k, app)
@@ -204,6 +207,20 @@ class Strings(unittest.TestCase):
             for k in keys:
                 self.assertTrue(d.get(k), (lang, k[:40]))
                 self.assertNotIn('\u2014', d[k])
+
+
+class WrongBox(unittest.TestCase):
+    """1.70.0 (Discord, 26 Dec 2026: logan_16963, bohdolla, havnsaks): an SGT code pasted where a vehicle code goes was sent
+    to the studio's Presets, which most players' studio then refused. Now it says what to ask for instead."""
+    def test_the_garage_tells_the_two_kinds_apart(self):
+        app = UI.read_text('utf-8')
+        self.assertIn("(/^SGT/i.test(stPreClean(text)) ? 'share_hq_code' : 'share_preset_code')", app)
+        self.assertIn("share_hq_code: 'That is a preset code made with high-quality 3D car models", app)
+
+    def test_who_shares_one_is_told(self):
+        app = UI.read_text('utf-8')
+        i = app.index('function stPreUiHq(')
+        self.assertIn('This code only works for players who have the high-quality models.', app[i:app.index('\n  }\n', i)])
 
 
 if __name__ == '__main__':

@@ -23,7 +23,7 @@ OBJECT = re.compile(r'[a-f0-9]{40}')
 # conditional server responses and controls constructed by the native shells.
 SURFACES = ('ui/', 'desktop/', 'fork/desktop/', 'engine/', 'vendor/')
 SECTIONS = frozenset('world body npcswap wardrobe garage ammo consumables money completion missions '
-                     'trophies stats teleport fix all data'.split())
+                     'trophies stats teleport builder fix all data'.split())
 MEDIA = ('.webp', '.png', '.jpg', '.jpeg', '.woff', '.woff2', '.ico', '.icns', '.gif')
 SIGNALS = re.compile(
     r'''data-[\w-]+\s*=\s*['"][\w.:/-]+|(?:\.dataset\.|data-)[\w-]+'''
@@ -156,6 +156,8 @@ def paired(data, candidate):
         return False
     expected_plate = {'invalid': True, 'edited': True, 'reset': True}
     if data.get('plate') != {'Default': expected_plate, 'Zema': expected_plate}:
+        return False
+    if data.get('builder') != {name: dict(placed=1, undone=True, focused=True) for name in ('Default', 'Zema')}:
         return False
     expected_subtabs = dict(
         garage=['share', 'props', 'special', 'police', 'add', 'trunks', 'mine', 'merge'],

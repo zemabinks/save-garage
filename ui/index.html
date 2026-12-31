@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="redesign/world.css">
   <link rel="stylesheet" href="redesign/stats.css">
   <link rel="stylesheet" href="redesign/teleport.css">
+  <link rel="stylesheet" href="redesign/builder.css">
   <link rel="stylesheet" href="redesign/misc.css">
   <link rel="stylesheet" href="redesign/wardrobe.css">
   <link rel="stylesheet" href="redesign/send.css">
@@ -70,6 +71,7 @@
   <script defer src="garmentsearch.js"></script>
   <script defer src="favpieces.js"></script>
   <script defer src="sharecode2-data.js"></script>
+  <script defer src="paint-words.js"></script>
   <script defer src="sharecode2.js"></script>
   <script defer src="outfitshare.js"></script>
   <script defer src="character-presets.js"></script>
@@ -79,6 +81,7 @@
   <script defer src="car-editor-models.js"></script>
   <script defer src="plate-preview.js"></script>
   <script defer src="npcfaces.js"></script>
+  <script defer src="npcplaces.js"></script>
   <script defer src="history.js"></script>
   <script defer src="fork-feedback.js"></script>
   <script defer src="qr.js"></script>
@@ -238,7 +241,7 @@
       <p class="development-notice" data-no-i18n>Based on Save Garage by NotHGM (<a href="https://github.com/NotHGM/save-garage" target="_blank" rel="noopener">https://github.com/NotHGM/save-garage</a>). Modified, unofficial development version; not made, checked or supported by NotHGM. <a href="https://savegarage.dev/support" target="_blank" rel="noopener">Support the original project</a> · <a href="https://github.com/zemabinks/save-garage" target="_blank" rel="noopener">zema’s fork on GitHub</a></p>
       <p class="credit">GTA VI artwork © Rockstar Games. Save Garage is a fan-made tool, not made, approved or endorsed by Rockstar Games or Take-Two Interactive. <button class="link" type="button" data-act="go" data-view="credits">Credits</button> <button type="button" class="link" data-act="fork-feedback" aria-haspopup="dialog" data-no-i18n>Feedback</button></p>
       <div class="foot-row">
-        <span><span id="connection-note">Runs on your own computer. Your PS5 talks to it over your home network.</span><br><span class="legal"><span data-no-i18n>Save Garage © 2026 NotHGM.</span> Free software under the GNU GPL v3, with no warranty. <a href="https://github.com/NotHGM/save-garage" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>Source and official releases</a> <button class="link support-link" type="button" data-act="support" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>Support the project</button> <a class="support-link vip-link" href="https://savegarage.dev/vip" target="_blank" rel="noopener noreferrer" data-act="vip"><svg class="icon" aria-hidden="true"><use href="#i-gem"/></svg>Get VIP</a></span></span>
+        <span><span id="connection-note">Runs on your own computer. Your PS5 talks to it over your home network.</span><br><span class="legal"><span data-no-i18n>Save Garage © 2026 NotHGM.</span> Free software under the GNU GPL v3, with no warranty. <a href="https://github.com/NotHGM/save-garage" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>Source and official releases</a> <button class="link support-link" id="safe-link" type="button" data-act="go" data-view="safety"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Is it safe?</button> <button class="link support-link" type="button" data-act="support" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>Support the project</button> <a class="support-link vip-link" href="https://savegarage.dev/vip" target="_blank" rel="noopener noreferrer" data-act="vip"><svg class="icon" aria-hidden="true"><use href="#i-gem"/></svg>Get VIP</a></span></span>
       </div>
     </footer>
   </div>

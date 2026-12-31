@@ -230,8 +230,14 @@ def advertise_setting(value):
     return 'pin', packed_address(value)
 
 
+ACCEPTING = threading.local()       # .listener: where this thread takes the console's connections, one at a time
+
+
 def derive_session(sock, oracle_host, oracle_port, client_value, server_value):
-    return derive_with_oracle(oracle_host, oracle_port, client_value, server_value)
+    """The session's keys. Save Garage (GitHub #595): while DT_ORACLE_WAIT lets the wait go past 30 s, it ends as soon as
+    the console closes this connection, or has opened its next one: the connections are served one after the other."""
+    return derive_with_oracle(oracle_host, oracle_port, client_value, server_value, peer=sock,
+                              listener=getattr(ACCEPTING, "listener", None))
 
 
 LAST_SEARCH = [None, 0.0]           # (address, monotonic time) of the console's latest SRCH
@@ -1248,6 +1254,7 @@ def refuse_console_settings(channel, cmd, sub, body, files=0):
 
 
 def data_server(listener, oracle_host, oracle_port):
+    ACCEPTING.listener = listener
     while True:
         try:
             client, address = listener.accept()
@@ -1471,6 +1478,7 @@ def main():
     threading.Thread(target=discovery_server, args=(args.discovery_port, args.ipv6), daemon=True).start()
     print(f"[tcp] source listening on {args.port}; select {HOST_NAME.decode()} on the PS5", flush=True)
     address_attempts = {}
+    ACCEPTING.listener = listener
     while True:
         client, address = listener.accept()
         print(f"[tcp] connection from {address}", flush=True)

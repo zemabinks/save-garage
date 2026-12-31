@@ -83,6 +83,7 @@ class Controller:
         self.restored = False
         self.sent = False                       # this download is the cloud read back after a send (adopt)
         self._pending = None                    # pending()'s answer, kept while the editable files stay as they are
+        self._hashes = {}                       # _hash()'s answers, by path, while a file's size and time stay the same
         self._kept = {}                         # read_kept()'s answers, by folder, while its backup.json stays the same
         atexit.register(self.close)
         try:
@@ -114,6 +115,30 @@ class Controller:
                     'keys': self.app.xbox_keys() is not None,
                     'transfer': copy.deepcopy(self.transfer), 'canRestore': self.restore_point is not None,
                     'pending': len(self.pending()), 'sent': bool(self.batch and self.sent)}
+
+    def _read(self, path):
+        """A file's bytes, with their hash remembered for _hash()."""
+        st = path.stat()                        # before the read: a file written in between is hashed again
+        raw = path.read_bytes()
+        self._hashes[path] = (st.st_size, st.st_mtime_ns, sha(raw))
+        return raw
+
+    def _write(self, path, raw):
+        """Writes a file and remembers its hash, so pending() needn't open it again right after."""
+        self._hashes.pop(path, None)
+        path.write_bytes(raw)
+        st = path.stat()
+        if st.st_size == len(raw):
+            self._hashes[path] = (st.st_size, st.st_mtime_ns, sha(raw))
+
+    def _hash(self, path):
+        """The sha256 of a file, read only when its size or time changed since the last time."""
+        st = path.stat()
+        known = self._hashes.get(path)
+        if not known or known[:2] != (st.st_size, st.st_mtime_ns):
+            self._read(path)
+            known = self._hashes[path]
+        return known[2]
 
     def broker_for(self, target=None):
         from . import native_bridge
@@ -219,7 +244,7 @@ class Controller:
             atoms = {a['name']: a for a in c['atoms']}
             if X.BLOB_DATA not in atoms or X.BLOB_HEADER not in atoms:
                 continue
-            raw = safe_file(folder, atoms[X.BLOB_DATA]['path']).read_bytes()
+            raw = self._read(safe_file(folder, atoms[X.BLOB_DATA]['path']))
             try:
                 h = X.parse_header(raw)
                 X.check_story_header(h, len(raw))
@@ -251,7 +276,7 @@ class Controller:
                     'cloudAt': cloud_time(c['container'].get('clientFileTime')), 'replaced': None}
             shown = h
             try:
-                edited = safe_file(folder, save['dataPath']).read_bytes()
+                edited = self._read(safe_file(folder, save['dataPath']))
                 if edited != raw:
                     eh = X.parse_header(edited)
                     X.check_story_header(eh, len(edited))
@@ -261,7 +286,38 @@ class Controller:
                 pass
             self.show(save, shown)
             saves.append(save)
+        self.own_slots(saves)
         return saves
+
+    def own_slots(self, saves):
+        """1.70.0: a save another tool copied from one slot's container into another's still names its old slot, so the
+        download held that slot twice and none of its saves opened (xbox_slot_mismatch, six players on Discord, 9 to 26
+        Dec 2026). Such a save takes the slot its container is named after (SARC0003,savedGame), unless a save of the
+        download has that one already. What a send writes for it is fitted to that slot (prepare_edits)."""
+        taken = [s['slot'] for s in saves]
+        for s in saves:
+            m = re.match(r'(SARC[0-9]{4})(?![0-9])', s['container'])
+            if m and taken.count(s['slot']) > 1 and m.group(1) not in taken:
+                self.app.log('Xbox download: the story save in %s names slot %s, as another one does: shown as slot %s'
+                             % (s['container'], s['slot'], m.group(1)))
+                taken.remove(s['slot'])
+                taken.append(m.group(1))
+                s['slot'] = m.group(1)
+
+    @staticmethod
+    def own_slots(saves):
+        """An Xbox tool may have copied a slot, header and all (NotHGM 7f46ce2a).
+        Only disambiguate when the source has its own container and the copy has an
+        unclaimed, exact slot name. An ambiguous pair still fails closed in open_editor.
+        Reading the download never changes the backup or prepares a write."""
+        taken = {s['slot'] for s in saves}
+        owners = {s['slot'] for s in saves if s['container'] == s['slot'] + ',savedGame'}
+        for save in saves:
+            match = re.fullmatch(r'(SARC[0-9]{4}),savedGame', save['container'])
+            if match and save['slot'] in owners and match[1] not in taken:
+                save['copiedFrom'] = save['slot']
+                save['slot'] = match[1]
+                taken.add(save['slot'])
 
     @staticmethod
     def show(save, h):
@@ -357,6 +413,8 @@ class Controller:
                         # 1.58.0 (#306): its own name and note follow the Xbox account's slot (slotnotes.py)
                         noteKey=self.app.slotnotes.key_for('xbox', xuid, save['slot']) if xuid else
                         self.app.slotnotes.key_for('file', 'xbox/' + self.batch.name, save['slot']))
+            if save.get('copiedFrom'):
+                slot['xboxCopiedFrom'] = save['copiedFrom']
             slots.append(slot)
             base = session / BASE_DIR
             base.mkdir(exist_ok=True)
@@ -400,8 +458,14 @@ class Controller:
                     raw = base.read_bytes()             # the edits were undone: the save it opened with
                 else:
                     continue
+                # An edited copy belongs to its own container. Undo before the first send
+                # restores the exact original bytes. After a send, the saved base may still
+                # have the source's old header. Never retarget an arbitrary prepared file.
+                copied = slot.get('xboxCopiedFrom')
+                if copied and (slot['modified'] or not save.get('copiedFrom')) and X.parse_header(raw).slot == copied:
+                    raw = self.app.platforms.fit_slot(raw, keys, save['slot'])
                 if data.read_bytes() != raw:
-                    data.write_bytes(raw)
+                    self._write(data, raw)
                     safe_file(self.batch, save['headerPath']).write_bytes(X.save_game_header(raw))
                 if base.parent.is_dir():
                     if slot['modified']:
@@ -418,10 +482,15 @@ class Controller:
             s = allowed[c['name']]
             raw = safe_file(self.batch, s['dataPath']).read_bytes()
             h = X.parse_header(raw)
-            if h.slot != s['slot'] or h.version != X.XBOX:
-                raise ToolError('xbox_slot_mismatch')
             if keys is None:
                 raise ToolError('xbox_keys_missing')
+            if h.slot != s['slot'] or h.version != X.XBOX:
+                # 1.70.0: another slot's save (a friend's, usually) copied over this one's file in the editable folder.
+                # It is moved into this slot, as import_prepared does: before, every save in the editor and every send
+                # stopped here with xbox_slot_mismatch, for the other slots' edits too.
+                raw = self.app.platforms.fit_slot(raw, keys, s['slot'])
+                self.app.log('Xbox: the save put into %s by hand was made for slot %s; it now fits slot %s' % (s['container'], h.slot, s['slot']))
+                self._write(safe_file(self.batch, s['dataPath']), raw)
             decoded, _ = X.decode(raw, keys)     # authenticates the complete ASAV before any network write
             self.app.validate_recovery(decoded)
             safe_file(self.batch, s['headerPath']).write_bytes(X.save_game_header(raw))
@@ -490,7 +559,7 @@ class Controller:
         self.prepare_edits()                    # keep edits already saved in the other slots
         self.leave_editor()
         self.editor = None
-        safe_file(self.batch, save['dataPath']).write_bytes(raw)
+        self._write(safe_file(self.batch, save['dataPath']), raw)
         safe_file(self.batch, save['headerPath']).write_bytes(X.save_game_header(raw))
         placed = read_json(self.batch / 'placed.json') if (self.batch / 'placed.json').is_file() else {}
         placed[save['container']] = save['replaced'] = dict(source, replacing=save['title'])
@@ -639,7 +708,27 @@ class Controller:
         self.transfer = {'id': operation, 'status': 'running', 'restore': restore}
         if point:
             self.transfer['putBack'] = point[2]
+        # Journal events describe completed work. Show what is happening next, without
+        # exposing a filename, an account or a cloud URL. A second save can start a new upload.
+        stages = {'Preflight': 'xbox_connecting', 'AcquireLock': 'xbox_backing_up',
+                  'IndependentBackupVerified': 'xbox_uploading', 'GetBlobUri': 'xbox_uploading',
+                  'BeforeUpdateSavedGame': 'xbox_uploading', 'UpdateSavedGame': 'xbox_verifying',
+                  'CloudReadbackVerified': 'xbox_finishing'}
+        current = 'xbox_preparing'
+
+        def progress(event):
+            nonlocal current, remaining
+            if event == 'CloudReadbackVerified':
+                remaining -= 1
+                if remaining:
+                    return  # the next save still has to be uploaded and checked
+            stage = stages.get(event)
+            if stage and stage != current:
+                current = stage
+                self.app.stage(stage)
+
         try:
+            self.app.stage(current)
             if restore:
                 if not (point or self.restore_point):
                     raise ToolError('xbox_no_restore')
@@ -653,26 +742,32 @@ class Controller:
                     raise ToolError('xbox_sent_already' if self.sent else 'xbox_no_changes')
                 root = self.batch
             directory = self.root / 'transfers' / operation
-            uploads.prepare(root, selected, 'restore' if restore else 'edited', directory)
+            plan = uploads.prepare(root, selected, 'restore' if restore else 'edited', directory)
+            remaining = len(plan['containers'])
             journal = uploads.execute(self.storage, directory, directory / 'after-upload',
-                                      progress=lambda s: self.app.stage('xbox_uploading'), wait=self.lock_wait)
+                                      progress=progress, wait=self.lock_wait)
             if not journal['cloud_verified']:
                 raise ToolError('xbox_readback_failed')
             if not restore or point:                # a put-back is undone by Restore backup, as a send is
                 self.restore_point = (Path(journal['before']), selected)
+            refreshed = False
             try:
-                self.adopt(journal, restore)
+                refreshed = self.adopt(journal, restore)
             except Exception as e:                  # the send itself is done and checked: only the next one needs a download
                 self.app.log('The download could not be updated to the saves just sent (%s). Download saves again before '
                              'you send more edits.' % (getattr(e, 'detail', None) or str(e) or type(e).__name__))
-            # Never permit a stale local snapshot to overwrite a newer cloud revision on the next send.
+            # The cloud write is already verified. Don't offer the stale local edits as another send.
+            if not refreshed and self.batch:
+                self.transfer['refreshFailed'] = True
             self.transfer.update(status='verified')
             self.app.stage('xbox_restored' if restore else 'xbox_uploaded')
         except Exception:
             self.transfer.update(status='error')
-            if (not restore or point) and 'directory' in locals() and (directory / 'journal.json').exists():
+            if 'directory' in locals() and (directory / 'journal.json').exists():
                 journal = read_json(directory / 'journal.json')
                 if journal.get('containers'):
+                    self.transfer['uncertain'] = True
+                if journal.get('containers') and (not restore or point):
                     before = Path(journal['before'])
                     backup.verify(before)
                     self.restore_point = (before, selected)
@@ -719,7 +814,10 @@ class Controller:
         """The containers Send to Xbox would write now: those whose story save in the editable files isn't the one
         downloaded, and those with edits the editor saved that aren't written there yet (sync failed, BASE_DIR's
         .written isn't what the file holds). Kept while the files' sizes and times and the edited saves stay the same
-        (state.xboxCloud is read every poll)."""
+        (state.xboxCloud is read every poll). 1.70.0: only a save whose own file changed is read again (_hash). Each
+        saved edit had every save and its original read again, up to 20 files with the app's lock held; with an
+        antivirus checking each one on open, nothing answered for 40 seconds and the window said Save Garage isn't
+        answering (steve_cannon, Discord, 28 Dec 2026)."""
         if not self.batch:
             return []
         context = self.app.STATE if self.app.STATE.get('xboxCloudSession') else self.editor
@@ -731,10 +829,10 @@ class Controller:
             if not self._pending or self._pending[0] != key:
                 out = []
                 for s in self.saves:
-                    raw = safe_file(self.batch, s['dataPath']).read_bytes()
+                    now = self._hash(safe_file(self.batch, s['dataPath']))
                     written = Path(context['session']) / BASE_DIR / (edited[s['container']] + '.written') if s['container'] in edited else None
-                    if raw != safe_file(self.batch, s['original']).read_bytes() or \
-                            (written and not (written.is_file() and written.read_text('utf-8').strip() == sha(raw))):
+                    if now != self._hash(safe_file(self.batch, s['original'])) or \
+                            (written and not (written.is_file() and written.read_text('utf-8').strip() == now)):
                         out.append(s['container'])
                 self._pending = (key, out)
             return list(self._pending[1])
@@ -849,6 +947,14 @@ class Controller:
             try:
                 if os.name != 'nt':
                     raise ToolError('xbox_windows_required')
+                # Check inside the serial job, after the editor's patch. A second window
+                # could have opened a different download since the user confirmed.
+                if action in ('upload', 'restore'):
+                    if 'batch' in body and body['batch'] != (self.batch.name if self.batch else None):
+                        raise self.app.Fail('selection_changed')
+                    if 'selectionId' in body and (body['selectionId'] != self.app.STATE.get('selectionId')
+                                                  or self.app.STATE.get('xboxCloudSession') != body.get('batch')):
+                        raise self.app.Fail('selection_changed')
                 operations[action]()
             except ToolError as e:
                 # The broker's and the service's common failures get their own codes and messages (errors.py);
@@ -863,4 +969,11 @@ class Controller:
                 raise self.app.Fail(*errors.classify(e)) from None
             except self.app.xboxsave.XboxSaveError as e:
                 raise self.app.Fail(e.code, e.detail) from None
+        # If the page lost the POST response it can identify its own transfer in /api/state.
+        # This is only a local correlation ID, never a confirmation, credential or cloud field.
+        if action in ('upload', 'restore', 'putback') and 'requestId' in body:
+            request_id = body['requestId']
+            if not isinstance(request_id, str) or not re.fullmatch(r'[0-9a-f]{32}', request_id):
+                raise self.app.Fail('bad_request')
+            return {'job': self.app.start_job('xbox-' + action, run, target={'xboxRequest': request_id})}
         return {'job': self.app.start_job('xbox-' + action, run)}

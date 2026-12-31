@@ -18,6 +18,11 @@ WHICH TASKS (sidemissionsdata.py, built by tools/gen_sidemissions_manifest.py fr
     its map entry is there without the done bit (the pin the game shows); with none it is not offered yet. A record,
     objective or map entry already marked done without the rest is a shape the game doesn't write: refused.
 
+  * Never the Kitty Litter labs and their mission (PLAY_ONLY; issue #832): the 20 labs, the task that opens them and
+    'Spin on This'. The story flow counts the labs the player destroys (the steps e44b5bc1 and e7e99060 hold that
+    number in every game-written save with 1 to 12 labs done) and offers the mission from it. A lab recorded here is
+    gone from the map without being counted, so a save with most of them recorded can't get the mission any more.
+
 WHAT IS WRITTEN PER TASK (the shape a finished task has in the game-written saves; tasks.py, WHAT THE GAME WRITES)
   * ScriptGameCompletion: the record {id, CompletionType}, inserted in signed-int32 order. Nothing else there changes.
   * ScriptAmbientObjective: the objective's State 3 and Flags | 0x41 (every finished objective in those saves has
@@ -73,6 +78,11 @@ K_ACTIVE = '$0x94a3467d'             # the active objectives' list: {Id, 0xbf79d
 DONE_STATE, DONE_FLAGS, MAP_DONE = 3, 0x41, 0x80
 OFFERED_STATES = (1, 2)
 OPTIONAL_TYPES = (2, 3)
+# the 20 Kitty Litter labs, the task that opens them (0ff67528) and Spin on This: the mission counts the player's own
+PLAY_ONLY = frozenset((
+    0x03254783, 0x091ae05f, 0x097c1c6b, 0x0ad0eaab, 0x0fec2270, 0x2e23d67a, 0x3ab5a176, 0x40253df7, 0x480b310b, 0x56b7e1ba,
+    0x6fd436c1, 0x7e622a74, 0x8565561c, 0x9f66e473, 0xc2343101, 0xc8ba9f48, 0xcd211559, 0xe3a0dd4c, 0xe6f825a6, 0xf71397dc,
+    0x0ff67528, 0x11609837))
 MAX_PICK = 400
 STATUS = 'experimental'
 TESTED = 'NexusRisen, PS5, Dec 2026: the save loads and plays. Not tested: rewards, re-offers, side-mission strands.'
@@ -111,6 +121,8 @@ def _state(h, info, recs, objectives, pins):
         return 'done', None
     if h in recs:
         return 'refused', 'story_record'
+    if h in PLAY_ONLY:
+        return 'play_only', None              # its mission counts what the player does
     ao = objectives.get(h)
     if ao is not None:
         if ao in OFFERED_STATES:
@@ -146,7 +158,7 @@ def _scan(b):
 
 def read(b):
     """The catalog's tasks with their state in this save: done, offered (can be recorded), withdrawn, not_offered,
-    not_reached or refused; and the optional-tasks counter."""
+    play_only (never recorded here, see the top) or refused; and the optional-tasks counter."""
     s, recs, chapter, states = _scan(b)
     st = fl.Stats(s.text(fl.STATS))
     rows = []

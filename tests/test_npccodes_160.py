@@ -45,7 +45,7 @@ KITS = '/home/helm/projects/gta-6-save/GTA6-Wardrobe-Research-Developer-Handoff/
 VARS = ('/home/helm/sandbox/gamefiles/work/npcall158/batches', '/home/helm/sandbox/gamefiles/work/npcreskin157_vars',
         '/home/helm/sandbox/gamefiles/work/gangpeds162/vars')     # 1.62.0: PTT Youngin$ (gen_charlooksnpc EXTRA)
 KEYS = (
-    'NPC piece: a player got one to show in the game by mixing it into an outfit with the character’s own clothes. An outfit made only of NPC pieces comes out empty.',
+    'NPC piece: the game shows it only with drawing data, which Save Garage adds when you save, as long as there is room for it.',
     'Experimental: only a few NPC pieces are confirmed on a PS5.',
     'Only a few NPC pieces are confirmed on a PS5.',
     'Confirmed by a player on a {0} ({1}).',
@@ -58,12 +58,13 @@ KEYS = (
     'Made for another body, not Lucia’s or Jason’s, so it won’t fit either of them.',
     'It isn’t a wardrobe item, so it can’t go into the wardrobe. The Outfit editor can put it in an outfit by its code: saving it needs “Allow pieces the game hasn’t given” under Advanced options.',
     'NPC piece',
-    'Codes of other characters’ outfit pieces are named too, with who wears them and whose body they suit. A player got one to show in the game by mixing it into an outfit with the character’s own clothes, but an outfit made only of NPC pieces comes out empty. The Outfit editor adds one by its code when you turn on its experimental “Allow pieces the game hasn’t given”.',
+    'Codes of other characters’ outfit pieces are named too, with who wears them and whose body they suit. The game shows such a piece only with drawing data, which Save Garage adds when you save, as long as there is room for it. The Outfit editor adds one by its code when you turn on its experimental “Allow pieces the game hasn’t given”.',
     'Turn on “Allow pieces the game hasn’t given” under Advanced options to add it to this slot.',
     'Turn on Experimental options at the top of Wardrobe and gear, then “Allow pieces the game hasn’t given” under Advanced options, to add it to this slot.',
 )
 # npccodes' words npcword replaced: gone from the page and from every language
 OLD_KEYS = (
+    'NPC piece: a player got one to show in the game by mixing it into an outfit with the character’s own clothes. An outfit made only of NPC pieces comes out empty.',        # 1.70.0: its drawing data is written now
     'NPC piece: works when worn; won’t stay in a saved outfit slot.',
     'It isn’t a wardrobe item, so it can’t go into the wardrobe, and Save Garage doesn’t offer it for a saved outfit.',
     'Codes of other characters’ outfit pieces are named too, with who wears them and whose body they suit. An NPC piece works when worn but won’t stay in a saved outfit slot, so Save Garage doesn’t offer it for one.',

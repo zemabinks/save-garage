@@ -1,27 +1,27 @@
 // Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 // The new Wardrobe's Looks rail (lane F; ui/wardrobe/CONTRACT.md, "looks.js"): the game's story looks, the save's outfit
-// slots, My looks (this browser's library, with our own style tags), Favourites, Recent (the last 30 tried), Randomise
+// slots, My outfits (the library the page has too, engine/myoutfits.py, here with pictures and our own style tags), Favourites, Recent (the last 30 tried), Randomise
 // with pinned pieces kept and constraints, and Compare (two looks side by side or under a wipe, plus a text diff).
 // Wearing a look emits look:wear (the builder loads it as one undo step). It reads data.storyLooks() and
 // data.saveOutfits(); while those answer nothing (lane C's stubs), it reads the same engine data itself through host.api
-// (FALLBACKS below), so the rail is real from day one. Pictures of looks are made with viewer.renderTo(): My looks when
+// (FALLBACKS below), so the rail is real from day one. Pictures of looks are made with viewer.renderTo(): My outfits when
 // saved, any look right after it is worn, and a section's looks on "Make pictures". Nothing here writes to the save.
 // No DOM, window or storage is touched at import time (Node imports this file).
 export const NAME = 'looks';
 export const LANE = 'F';
-// our own style tags for My looks (CONTRACT.md, clean room): [key, English label]
+// our own style tags for My outfits (CONTRACT.md, clean room): [key, English label]
 export const STYLE_TAGS = Object.freeze([['everyday', 'Everyday'], ['street', 'Street'], ['smart', 'Smart'], ['night', 'Night out'],
   ['beach', 'Beach'], ['sport', 'Sport'], ['work', 'Work'], ['heist', 'Heist'], ['biker', 'Biker'], ['retro', 'Retro'],
   ['dark', 'Dark'], ['bright', 'Bright'], ['story', 'Story']]);
 // the rail's sections: [key, English label]
-export const SOURCES = Object.freeze([['story', 'Story looks'], ['save', 'In this save'], ['mine', 'My looks'], ['favs', 'Favourites'], ['recent', 'Recent']]);
+export const SOURCES = Object.freeze([['mine', 'My outfits'], ['save', 'In this save'], ['story', 'Story looks'], ['favs', 'Favourites'], ['recent', 'Recent']]);
 // lane F's own: each section's icon, its title in the icons rail (looks.css, under 120 px)
 const SOURCE_ICONS = Object.freeze({story: 'flag', save: 'save', mine: 'hanger', favs: 'heart', recent: 'time'});
 export const RECENT_MAX = 30;
 export const FAVS_MAX = 500;                       // favourite pieces kept in this browser (ui/favpieces.js MAX)
 export const KEYS = Object.freeze({looks: 'sg-wdx-looks', favs: 'sg-wdx-favs', recent: 'sg-wdx-recent'});   // localStorage
 // lane F's own (not in the contract's block, read by nobody else)
-export const LOOKS_MAX = 200;                       // My looks kept in this browser
+export const LOOKS_MAX = 300;                       // My outfits kept, as many as the page keeps (engine/myoutfits.py MAX)
 export const THUMB = Object.freeze({w: 120, h: 160});   // a look's picture (3:4), rendered at twice this
 export const PAGE = 40;                             // looks drawn at once in a section ("Show more" adds as many)
 export const PICTURES_AT_ONCE = 12;                 // "Make pictures" dresses and renders at most this many in one go
@@ -35,7 +35,8 @@ const PART_GROUP = Object.freeze({top: 'tops', outer: 'tops', bottom: 'bottoms',
 const ODDS = Object.freeze({hats: 0.35, glasses: 0.3, jewellery: 0.45});
 const NEUTRAL = ['black', 'white', 'grey'];         // colour families that go with any (sameColour's second choice)
 const ONE_PIECE = 0.15;                             // how often a full roll picks a one-piece instead of top and bottoms
-const HEX8 = /^[0-9a-f]{8}$/;
+const HEX8 = /^[0-9a-f]{8}$/, APP_ID = /^[0-9a-f]{12}$/;
+const BASE_STATE = '44e21c90';                      // the usual way of wearing, for a piece with none picked (share.js)
 const WHO = ['lucia', 'jason'];
 const TAG_KEYS = new Set(STYLE_TAGS.map(t => t[0]));
 const SOURCE_KEYS = new Set([...SOURCES.map(s => s[0]), 'shared']);
@@ -57,7 +58,7 @@ export function toOutfit(x, who) {
   }
   const hex = v => (HEX8.test(String(v || '').toLowerCase()) ? String(v).toLowerCase() : null);
   const flag = Number.isInteger(x?.flag) && x.flag >= 0 && x.flag <= 999 ? x.flag : 0;
-  return {who: WHO.includes(who) ? who : 'lucia', slot: hex(x?.slot), label: hex(x?.label), flag, allowUnwritten: !!x?.allowUnwritten, pieces};
+  return {who: WHO.includes(who) ? who : 'lucia', slot: hex(x?.slot), label: hex(x?.label), flag, allowUnwritten: !!x?.allowUnwritten, ...(x?.untested === true ? {untested: true} : {}), pieces};
 }
 
 // a Look (CONTRACT.md "Data shapes") from what a source gave, or null when it has no garments
@@ -73,6 +74,7 @@ export function toLook(x, source, who) {
     hd: Number.isFinite(bytes) && bytes > 0 ? {bytes} : null, thumb: url ? {url} : null,
     // a story look's game outfit id (the key of the 3D manifest's whole looks, for viewer.showLook), else null
     gameOutfit: HEX8.test(String(x.gameOutfit || '').toLowerCase()) ? String(x.gameOutfit).toLowerCase() : null,
+    ...(APP_ID.test(x.app || '') ? {app: x.app} : {}),        // its id in the page's My outfits
     ...(Number.isFinite(x.at) ? {at: x.at} : {})};
 }
 
@@ -167,8 +169,14 @@ export function create(ctx = {}) {
   // Only the local shelf combines characters. Keep the public list API,
   // save slots, story outfits and the comparison picker character-specific.
   const sharedShelf = () => !!body?.closest?.(':root[data-z-outfit]');
-  // My looks, kept; when the browser is out of room the oldest pictures go first, then it gives up (false)
+  // My outfits, kept; when the browser is out of room the oldest pictures go first, then it gives up (false)
   function keepMine(list) {
+    // The preview has temporary browser storage. A successful write there would
+    // falsely promise that this outfit can be used after leaving the example.
+    if (host.editorPreview) {
+      toast(t('Preview is read-only. Leave preview to work with a save.'));
+      return false;
+    }
     let looks = list.slice(0, LOOKS_MAX);
     if (write(KEYS.looks, {looks})) return true;
     const order = looks.map((l, i) => [l.at || 0, i]).filter(([, i]) => looks[i].thumb).sort((a, b) => a[0] - b[0]);
@@ -224,16 +232,90 @@ export function create(ctx = {}) {
     if (!l.thumb && !thumbs.has(thumbKey(l))) afterDress(l);
   }
 
-  // ---- My looks
+  // ---- My outfits, with the page (1.70.0; host.myOutfits): the same library as My outfits on the page, so an outfit saved
+  // here is there, in Save Garage's own folder, and the other way round. This browser keeps the pictures, the tags and the
+  // order; l.app is the outfit's id there. One change at a time, in the order they were made
+  const newId = () => 'mine:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  // "Lucia 3": the name an outfit gets when none is typed, as on the page (app.js myoName)
+  const freeName = (w, all) => { const used = new Set(all.map(l => l.name)), n = w === 'jason' ? 'Jason' : 'Lucia'; let i = 1; while (used.has(`${n} ${i}`)) i++; return `${n} ${i}`; };
+  let pageRun = Promise.resolve();
+  function onPage(f) {
+    if (!host.myOutfits) return Promise.resolve(null);
+    const p = pageRun.then(() => f(host.myOutfits)).catch(e => { emit('error', {module: NAME, code: 'my_outfits', detail: String(e?.message || e)}); return null; });
+    pageRun = p;
+    return p;
+  }
+  const forPage = l => ({character: l.who, label: l.outfit.label || 'cbe62f7c', flag: l.outfit.flag || 0, name: l.name, kits: l.outfit.pieces.map(p => [p.id, p.state || BASE_STATE])});
+  const sameKey = (w, kits) => w + kits.map(k => k.join('.')).sort().join(' ');
+  // these looks into the page's library; one it couldn't take stays here, and goes again when the editor opens next
+  function toPage(ids) {
+    return onPage(async m => {
+      const looks = mine().filter(l => ids.includes(l.id) && !l.app);
+      if (!looks.length) return;
+      const got = await m.add(looks.map(forPage));
+      if (!Array.isArray(got)) return;
+      keepMine(mine().map(l => { const i = looks.findIndex(x => x.id === l.id); return i >= 0 && got[i] ? {...l, app: got[i]} : l; }));
+    });
+  }
+  // both lists as one, when the editor opens. An outfit deleted on the page goes here too; when the page has none at all
+  // (its file was lost), the ones kept here go back into it instead
+  function sync() {
+    return onPage(async m => {
+      const got = await m.list();
+      if (!Array.isArray(got) || !alive) return;
+      const byId = new Map(got.map(o => [o.id, o])), was = JSON.stringify(mine());
+      let looks = mine().map(l => (l.app && !byId.has(l.app) ? (got.length ? null : {...l, app: undefined}) : l)).filter(Boolean);
+      const has = new Set(looks.map(l => l.app).filter(Boolean)), keyOf = new Map(got.map(o => [sameKey(o.character, o.kits), o.id]));
+      looks = looks.map(l => { if (l.app) return l; const o = forPage(l), id = keyOf.get(sameKey(o.character, o.kits)); if (!id) return l; has.add(id); return {...l, app: id}; });
+      looks = looks.map(l => (l.app && byId.get(l.app).name !== l.name && looks.filter(x => x.app === l.app).length === 1 ? {...l, name: byId.get(l.app).name} : l));
+      const more = got.filter(o => !has.has(o.id)).map(o => toLook({id: 'mine:' + o.id, name: o.name, app: o.id, at: (o.at || 0) * 1000, outfit: {label: o.label, flag: o.flag, kits: o.kits}}, 'mine', o.character)).filter(Boolean);
+      looks = [...more, ...looks];
+      if (JSON.stringify(looks) !== was) { keepMine(looks); draw(); }
+      const left = looks.filter(l => !l.app).map(l => l.id);
+      if (left.length) toPage(left);
+    });
+  }
+  // the outfits of a file with several (share.js), all kept at once; how many went in
+  function keepAll(list) {
+    const all = mine(), had = new Set(all.map(l => { const o = forPage(l); return sameKey(o.character, o.kits); })), add = [];
+    for (const o of list || []) {
+      const l = toLook({id: newId(), name: o.name || freeName(o.character, [...all, ...add]), at: Date.now(), outfit: {label: o.label, flag: o.flag, kits: o.kits}}, 'mine', o.character);
+      if (!l) continue;
+      const f = forPage(l), k = sameKey(f.character, f.kits);
+      if (!had.has(k)) { had.add(k); add.push(l); }
+    }
+    if (all.length + add.length > LOOKS_MAX) { toast(`You have ${LOOKS_MAX} looks saved. Remove one to save another.`, 'error'); return 0; }
+    if (!add.length) { toast('These outfits are in My outfits already.'); return list?.length || 0; }
+    if (!keepMine([...add, ...all])) return 0;
+    toast(add.length === 1 ? 'Saved to My outfits.' : `${add.length} outfits saved to My outfits.`, 'ok');
+    toPage(add.map(l => l.id));
+    view.open = 'mine';
+    draw();
+    return add.length;
+  }
+  // the name box, opened from the footer's Save outfit
+  async function openSave() {
+    view.panel = 'save';
+    await draw();
+    const x = body?.querySelector('[data-wdx-lk-name]');
+    x?.focus({preventScroll: true}); x?.select?.();
+    x?.scrollIntoView?.({block: 'nearest'});
+  }
+
+  // ---- My outfits
   function saveLook(name, {tags = [], outfit = null} = {}) {
     const w = outfit?.who || who(), o = toOutfit(outfit || store?.outfit(w) || {}, w);
     if (!o.pieces.length) return '';
     const all = mine();
     if (all.length >= LOOKS_MAX) { toast(`You have ${LOOKS_MAX} looks saved. Remove one to save another.`, 'error'); return ''; }
-    const id = 'mine:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || t('Look {0}', all.filter(l => l.who === w).length + 1);
+    // the draft's pieces with the states the page would share them with, so the same outfit is known again
+    if (!outfit) { const st = new Map(ctx.share?.kits?.(w) || []); for (const p of o.pieces) p.state = st.get(p.id) || p.state; }
+    const id = newId();
+    const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || freeName(w, all);
     const look = {id, who: w, source: 'mine', name: clean, game: false, tags: [...new Set(tags)].filter(x => TAG_KEYS.has(x)), outfit: o, hd: null, thumb: null, at: Date.now()};
     if (!keepMine([look, ...all])) return '';
+    toast(host.myOutfits ? 'Saved to My outfits. You can use it in every save now.' : 'Saved to My outfits.', 'ok');
+    toPage([id]);
     // the picture: what the stage shows now, when it is this outfit
     if (w === who() && (!outfit || sameAsDraft(o, w))) {
       snap(null).then(url => {
@@ -248,6 +330,7 @@ export function create(ctx = {}) {
     if (i < 0 || !clean) return false;
     all[i] = {...all[i], name: clean};
     const ok = keepMine(all);
+    if (all[i].app) onPage(m => m.rename(all[i].app, clean));
     syncFav(all[i]);
     draw();
     return ok;
@@ -256,8 +339,9 @@ export function create(ctx = {}) {
     const all = mine(), i = all.findIndex(l => l.id === id);
     if (i < 0) return false;
     view.removed = {look: all[i], at: i};
-    all.splice(i, 1);
+    const [gone] = all.splice(i, 1);
     const ok = keepMine(all);
+    if (gone.app && !all.some(l => l.app === gone.app)) onPage(m => m.remove(gone.app));   // a copy of it may be kept too
     draw();
     return ok;
   }
@@ -265,9 +349,10 @@ export function create(ctx = {}) {
     const r = view.removed;
     if (!r) return false;
     const all = mine();
-    all.splice(Math.min(r.at, all.length), 0, r.look);
+    all.splice(Math.min(r.at, all.length), 0, {...r.look, app: undefined});
     view.removed = null;
     keepMine(all);
+    toPage([r.look.id]);
     draw();
     return true;
   }
@@ -611,6 +696,7 @@ export function create(ctx = {}) {
       <span class="wdx-lk-tools">
         <button type="button" class="wdx-lk-tool" data-wdx-lk-act="fav" aria-pressed="${fav}" title="${fav ? 'Remove from favourites' : 'Add to favourites'}">${ICON('heart')}<span class="vh">Favourite</span></button>
         <button type="button" class="wdx-lk-tool" data-wdx-lk-act="compare" title="Compare with what you’re wearing">${ICON('pair')}<span class="vh">Compare</span></button>
+        <button type="button" class="wdx-lk-tool" data-wdx-lk-act="code" title="Copy code">${ICON('copy')}<span class="vh">Copy code</span></button>
         ${canHd(l, sec) ? `<button type="button" class="wdx-lk-tool" data-wdx-lk-act="hd" aria-pressed="${view.hdLook === l.id}" title="${view.hdLook === l.id ? 'Back to your outfit' : 'Show the whole look in high detail'}">${ICON('cube')}<span class="vh">${view.hdLook === l.id ? 'Back to your outfit' : 'Show the whole look in high detail'}</span></button>` : ''}
         ${isMine ? `<button type="button" class="wdx-lk-tool" data-wdx-lk-act="more-tools" aria-expanded="${view.more === l.id}" title="More actions">${ICON('sliders')}<span class="vh">More actions</span></button>` : ''}
       </span>
@@ -634,14 +720,11 @@ export function create(ctx = {}) {
   }
   function itemHtml(id) {
     const fav = isFavourite('item', id), th = ctx.data?.thumb?.(id, who());
-    const pic = th?.url && SAFE_URL.test(th.url) ? `<img src="${esc(th.url)}" alt="" decoding="async" loading="lazy">`
-      : th?.sheet && SAFE_URL.test(th.sheet) && th.sw > 0 && th.sh > 0 && th.w > 0 && th.h > 0
-        ? `<span class="wdx-lk-sprite" style="background-image:url('${esc(th.sheet)}');background-size:${(th.sw / th.w) * 100}% ${(th.sh / th.h) * 100}%;background-position:${th.sw > th.w ? (th.x / (th.sw - th.w)) * 100 : 0}% ${th.sh > th.h ? (th.y / (th.sh - th.h)) * 100 : 0}%"></span>`
-        : ICON('hanger');
+    const pic = (SAFE_URL.test(th?.url || th?.sheet || '') && ctx.exports?.browse?.pieceImage?.(th, 'hanger')) || ICON('hanger');
     return `<li class="wdx-lk-item" data-wdx-lk-item="${esc(id)}"><button type="button" class="wdx-lk-try" data-wdx-lk-act="try" title="Put it on"><span class="wdx-lk-ipic">${pic}</span><span class="wdx-lk-iname" data-no-i18n dir="auto">${pieceName(id)}</span></button>
       <button type="button" class="wdx-lk-tool" data-wdx-lk-act="ifav" aria-pressed="${fav}" title="${fav ? 'Remove from favourites' : 'Add to favourites'}">${ICON('heart')}<span class="vh">Favourite</span></button></li>`;
   }
-  const empty = {story: 'No story looks for this character yet.', save: 'Open a save to see its outfits here.', mine: 'Nothing saved yet. Dress up, then press Save this look.',
+  const empty = {story: 'No story looks for this character yet.', save: 'Open a save to see its outfits here.', mine: 'No outfits saved yet. Dress up, then press Save outfit.',
     favs: 'Press the heart on a look or a piece to keep it here.', recent: 'Looks and pieces you try show up here.'};
 
   // ---- the favourites file (ui/favpieces.js): favourites stay in this browser, so they are carried as a file or text
@@ -742,7 +825,8 @@ export function create(ctx = {}) {
   function actionsHtml() {
     const draftEmpty = !(store?.outfit(who()).pieces.length);
     return `<div class="wdx-lk-acts" role="toolbar" aria-label="Looks" data-wdx-rove="lk-acts">
-      <button type="button" class="btn small" data-wdx-lk-act="save-open" aria-expanded="${view.panel === 'save'}"${view.panel === 'save' ? ' aria-controls="wdx-lk-panel"' : ''} ${draftEmpty ? 'disabled title="Put something on first."' : ''}>${ICON('plus')}<span>Save this look</span></button>
+      <button type="button" class="btn small" data-wdx-lk-act="save-open" aria-expanded="${view.panel === 'save'}"${view.panel === 'save' ? ' aria-controls="wdx-lk-panel"' : ''} ${draftEmpty ? 'disabled title="Put something on first."' : ''}>${ICON('plus')}<span>Save outfit</span></button>
+      <button type="button" class="btn small" data-wdx-lk-act="import">${ICON('upload')}<span>Import code</span></button>
       <span class="wdx-lk-split">
         <button type="button" class="btn small" data-wdx-lk-act="roll">${ICON('sparkles')}<span>Randomise</span></button><button type="button" class="btn small wdx-lk-caret" data-wdx-lk-act="roll-open" aria-expanded="${view.panel === 'roll'}"${view.panel === 'roll' ? ' aria-controls="wdx-lk-panel"' : ''} title="Randomise options">${ICON('chevron-down')}<span class="vh">Randomise options</span></button>
       </span>
@@ -752,9 +836,9 @@ export function create(ctx = {}) {
   function panelHtml() {
     if (view.panel === 'save') {
       return `<form class="wdx-lk-panel" id="wdx-lk-panel" data-wdx-lk-form>
-        <label class="wdx-lk-field"><span>Name</span><input type="text" maxlength="60" required data-wdx-lk-name data-no-i18n value="${esc(t('Look {0}', mine().filter(l => l.who === who()).length + 1))}"></label>
+        <label class="wdx-lk-field"><span>Name</span><input type="text" maxlength="60" required data-wdx-lk-name data-no-i18n value="${esc(freeName(who(), mine()))}"></label>
         <fieldset class="wdx-lk-set"><legend>Style tags</legend><div class="wdx-lk-chips">${STYLE_TAGS.map(([k, lb]) => `<label class="wdx-lk-chip"><input type="checkbox" value="${k}" data-wdx-lk-newtag><span>${esc(lb)}</span></label>`).join('')}</div></fieldset>
-        <span class="wdx-lk-row"><button type="submit" class="btn small primary">Save look</button><button type="button" class="btn small quiet" data-wdx-lk-act="panel-close">Cancel</button></span>
+        <span class="wdx-lk-row"><button type="submit" class="btn small primary">Save outfit</button><button type="button" class="btn small quiet" data-wdx-lk-act="panel-close">Cancel</button></span>
       </form>`;
     }
     if (view.panel === 'roll') {
@@ -780,8 +864,10 @@ export function create(ctx = {}) {
     const counts = {};
     const sec = view.open;
     const section = sec && await sectionHtml(sec);
+    if (sec !== 'mine') counts.mine = (await list('mine', who())).length;      // how many are saved, with the section closed too
     if (n !== drawing || !body) return;
     if (sec) counts[sec] = section.count;
+    const previousCount = visibleLooks.length;
     visibleLooks = section?.shown || [];
     const inner = section?.html || '';
     // A picture, a catalogue update or a design switch may finish while
@@ -826,7 +912,12 @@ export function create(ctx = {}) {
       }
       // A completed or cancelled action can remove its own button. Follow
       // the same card or its Undo action only while it still owns focus.
-      const next = !x && zema && lookFocusAfterRedraw(act, saved);
+      // Show more moves below the new rows, or disappears on the final
+      // page. Continue from the first new look if the button kept focus.
+      const appended = zema && keep && act.dataset.wdxLkAct === 'more' &&
+        act.closest('[data-wdx-lk-sec]')?.dataset.wdxLkSec === sec && previousCount < visibleLooks.length &&
+        body.querySelector(`[data-wdx-lk-list] > :nth-child(${previousCount + 1}) [data-wdx-lk-act="wear"]`);
+      const next = appended || (!x && zema && lookFocusAfterRedraw(act, saved));
       const target = next || x;
       target?.focus({preventScroll: true});
       if (x && typed) x.setSelectionRange?.(...typed);
@@ -839,7 +930,7 @@ export function create(ctx = {}) {
           const actions = body.querySelector('.wdx-lk-acts');
           const inset = actions && getComputedStyle(actions).position === 'sticky' ? actions.offsetHeight : 0;
           const room = rail.clientHeight - inset;
-          const caption = saved && target.querySelector('.wdx-lk-name');
+          const caption = (saved || appended) && target.querySelector('.wdx-lk-name');
           const rect = (caption && target.offsetHeight > room ? caption : target).getBoundingClientRect();
           rail.scrollTop += rect.top - rail.getBoundingClientRect().top - inset + (rect.height - room) / 2;
         }
@@ -913,6 +1004,8 @@ export function create(ctx = {}) {
       draw();
     } else if (a === 'wear' || a === 'compare' || a === 'pictures') await activate(b, a);
     else if (a === 'fav') { const l = await lookOf(b); if (l) favourite('look', l, !isFavourite('look', l.id, l.who)); }
+    else if (a === 'code') { const l = await lookOf(b); if (l) ctx.share?.copyCode?.(l.outfit); }
+    else if (a === 'import') ctx.share?.open?.({tab: 'import'});
     else if (a === 'hd') showHd(await lookOf(b));
     else if (a === 'more-tools') { const id = b.closest('[data-wdx-lk-id]').dataset.wdxLkId; view.more = view.more === id ? null : id; draw(); }
     else if (a === 'rename') { view.more = null; view.rename = b.closest('[data-wdx-lk-id]').dataset.wdxLkId; await draw(); body.querySelector('[data-wdx-lk-newname]')?.select(); }
@@ -963,7 +1056,7 @@ export function create(ctx = {}) {
         // Only follow the submitted form while it still owns focus at redraw.
         if (body.closest?.(':root[data-z-outfit]')) f.dataset.wdxLkSaved = id;
         view.panel = null; view.open = 'mine'; ctx.prefs?.set('looks.open', 'mine');
-        emit('announce', {text: 'Saved to My looks.'}); draw();
+        emit('announce', {text: 'Saved to My outfits.'}); draw();
       }
     } else if (f.dataset?.wdxLkRename) {
       e.preventDefault();
@@ -972,7 +1065,7 @@ export function create(ctx = {}) {
       if (!renameLook(id, f.querySelector('[data-wdx-lk-newname]')?.value)) draw();
     }
   }
-  // Alt+Up/Down moves one of My looks; Escape closes a panel
+  // Alt+Up/Down moves one of My outfits; Escape closes a panel
   function onKey(e) {
     if (e.key === 'Escape' && view.panel) {
       e.preventDefault();
@@ -1141,8 +1234,14 @@ export function create(ctx = {}) {
     ctx.css?.('looks.css');
     el.insertAdjacentHTML('beforeend', '<div class="wdx-looks-body" data-wdx-looks></div>');
     body = el.querySelector('[data-wdx-looks]');
+    if (ctx.exports?.browse?.watchPieceImages) offs.push(ctx.exports.browse.watchPieceImages(body));
+    const failedCover = e => {
+      if (e.target.matches?.('.wdx-lk-pic > img')) e.target.parentNode.innerHTML = SILHOUETTE;
+    };
+    body.addEventListener('error', failedCover, true);
+    offs.push(() => body?.removeEventListener('error', failedCover, true));
     const saved = ctx.prefs?.get('looks.open', null);
-    view.open = saved === '' ? null : SOURCES.some(s => s[0] === saved) ? saved : (host.file?.() ? 'save' : 'story');
+    view.open = saved === '' ? null : SOURCES.some(s => s[0] === saved) ? saved : (mine().length ? 'mine' : host.file?.() ? 'save' : 'story');
     const opt = {signal: ctx.signal};
     body.addEventListener('click', onClick, opt);
     body.addEventListener('change', onChange, opt);
@@ -1163,6 +1262,7 @@ export function create(ctx = {}) {
     }
     if (typeof window !== 'undefined') window.addEventListener('storage', e => { if (Object.values(KEYS).includes(e.key)) draw(); }, opt);
     draw();
+    sync();
   }
   let lastFile = host.file?.() || '';
   function dispose() {
@@ -1177,5 +1277,5 @@ export function create(ctx = {}) {
   }
   return {mount, list, wear, saveLook, renameLook, removeLook, favourite, isFavourite, favourites, recent, randomise, surprise, compare, dispose,
     // lane F's own (tests and the rail): not in the contract's block
-    duplicateLook, moveLook, restoreRemoved, diffOf, makePictures, favImport};
+    openSave, keepAll, sync, settled: () => pageRun, duplicateLook, moveLook, restoreRemoved, diffOf, makePictures, favImport};
 }

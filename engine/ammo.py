@@ -13,8 +13,8 @@ WHAT IS OFFERED (STANDARD and SPECIAL below)
   Flash Grenades are added together with their weapons by guns.py (adding their ammo alone leaves an ammo-only state no
   game save shows).
   1.55.0 (dev_scratch/findings/vehicles-weapons.md item 2): five special types, SPECIAL, each at the most rounds a
-  game-written row holds of it, or where none does, the most other consoles' saves hold. Their full loads aren't
-  known, so the Ammo tab still edits them up to savedit.AMMO_MAX. Game-written rows: RPG ammo 5 (8 rows), speargun ammo
+  game-written row holds of it, or where none does, the most other consoles' saves hold. 1.70.0 (GitHub #617): a PS5
+  cut 9,999 of each back to exactly these amounts (savedit.AMMO_CAP). Game-written rows: RPG ammo 5 (8 rows), speargun ammo
   10 (11 rows), flare gun ammo 5 (1 row; other saves hold up to 6); no game-written save holds grenade launcher ammo or
   a Coil Shocker charge, and other consoles' saves hold up to 12 of each (20 and 18 rows at 12). Every such row in every
   save on this machine is one main-list row under the character's root at slotid_ammo, not equipped, as the ordinary
@@ -61,7 +61,7 @@ ITEM_LIMIT, ITEM_MAX, ITEM_HEADROOM = money.ITEM_LIMIT, money.ITEM_MAX, money.IT
 STANDARD = tuple(t for t in savedit.AMMO_TYPES if t in savedit.AMMO_FULL)
 # 1.55.0: special types and the rounds each is added with (WHAT IS OFFERED); 1.69.0 (GitHub #617): the most the
 # game keeps of each, read back after it lowered 9,999 on a PS5 (the flare gun's is 6, not 5)
-SPECIAL = {'launched_grenade': 12, 'special_flare': 6, 'special_stun': 12, 'launched_rpg': 5, 'speargun': 10}
+SPECIAL = {t: savedit.AMMO_CAP[t] for t in ('launched_grenade', 'special_flare', 'special_stun', 'launched_rpg', 'speargun')}
 # 1.57.0: non-lethal ammo at its full load (WHAT IS OFFERED); never part of 'all'
 NONLETHAL = dict(savedit.AMMO_NONLETHAL)
 AMOUNT = dict({t: savedit.AMMO_FULL[t] for t in STANDARD}, **SPECIAL, **NONLETHAL)

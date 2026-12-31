@@ -60,7 +60,7 @@ const spot = (id, garage, free) => { const [property, a, b] = id.split(':'); ret
 eval(line('  const GA_PRIO =') + line('  const gaCap =') + line('  const gaSpotOrder =') + line('  const gaStandoutGarage =')
   + line('  const gaKey =') + line('  const gaPut =') + grab('gaPropName') + line('  const gaPropText =')
   + take('  const gaParkPlace =', '  // the Experimental switch stays')
-  + grab('gaPlan') + line('  const gaSpotFor =') + grab('gaTarget') + grab('gaAddBlock') + grab('gaOffSpot') + grab('gaBlockNote')
+  + grab('gaPlan') + line('  const gaSpotFor =') + grab('gaTarget') + grab('gaAddBlock') + grab('gaOffSpot') + line('  const GA_MANY_TEXT =') + grab('gaBlockNote')
   + grab('gpResolveSpot') + grab('gaAdd') + grab('gaSpotSelect') + line('  function gaLooseId(') + `
 const fresh = () => ({add: {}, remove: {}, give: {}, replace: {}, shared: {}, exp: true, seq: 0});
 const out = {};

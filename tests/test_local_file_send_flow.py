@@ -15,15 +15,15 @@ const js = fs.readFileSync(process.argv[1], 'utf8');
 const cut = (a, b) => js.slice(js.indexOf(a), js.indexOf(b, js.indexOf(a)));
 const buttons = cut('  const canExportSave =', '  const stillSelected =');
 const bar = cut('  function renderPendingBar() {', '\n  // the bar leaves when');
-function render(local, modified, platform = 'ps5') {
-  const slot = {file:'sdimg_SAVEDATASARC0013', inner:'SARC0013', modified};
+function render(local, modified, platform = 'ps5', sentEdits = false, xbox = false) {
+  const slot = {file:'sdimg_SAVEDATASARC0013', inner:'SARC0013', modified, sentEdits};
   const draft = Object.fromEntries(['money','ammo','stats','world','raw','completion','guns','items',
     'removeItems','consumables','missingAmmo','outfits','equip','outfitEditor'].map(k => [k, {}]));
   const pending = {hidden:true, dataset:{}, innerHTML:'', querySelector:()=>null,
     classList:{contains:()=>false, remove(){}, add(){}}};
   const ctx = {noteOf:()=>null,onThisComputer:()=>true,pendingDec:()=>false,ic:()=>'',S:{state:{hasSession:true,selectionId:'active',localEdit:local, platform:{source:platform}, job:{}}, world:{},comp:{},detail:{},outfits:{},preview:{},consumables:{},guns:{},items:{}},
     slotOf:()=>slot, draftOf:()=>draft, editCount:()=>0, dirty:()=>false,
-    keepLogs:()=>()=>{}, xboxUI:()=>false, viewFor:()=> 'edit', running:()=>false,
+    keepLogs:()=>()=>{}, window:{SGXboxFlow:{getStep:()=> 'edit'}}, xboxUI:()=>xbox, viewFor:()=> 'edit', running:()=>false,
     main:{querySelector:()=>null}, pendingEl:pending, hideBar:()=>{pending.hidden=true;},
     otherPlatform:x=>x && x!=='ps5', esc:String, slotLine:()=>'', localErrLine:()=>'',
     nf:new Intl.NumberFormat('en'), nf2:new Intl.NumberFormat('en'),
@@ -50,6 +50,17 @@ assert(!render(true,false,'xbox').actions.includes('data-act="local-return"'));
 const saved = render(false,true);
 assert(!saved.hidden && saved.innerHTML.includes('data-view="send"'));
 assert(!saved.innerHTML.includes('data-act="local-export"'));
+
+assert(saved.innerHTML.includes('Edits waiting to be sent'));
+const received = render(false,true,'ps5',true);
+assert(received.innerHTML.includes('Edits sent to the PS5'));
+assert(!received.innerHTML.includes('Edits waiting to be sent'));
+const xbox = render(false,true,'xbox',true,true);
+assert(!xbox.innerHTML.includes('PS5') && xbox.innerHTML.includes('Xbox'));
+const pc = render(true,true,'pc');
+assert(pc.innerHTML.includes('data-act="local-goto-export"') && !pc.hidden);
+assert(!pc.innerHTML.includes('data-act="local-return"'));
+assert(render(true,true).hidden);
 
 const local = cut('  async function localFileAction(action) {','\n  // the Edit step for a file open');
 const auto = cut('  function autoPackReturn(st) {','\n  // a decrypted file open');

@@ -50,8 +50,8 @@ These results cover the earlier 1.44.0 and 1.45.0 writers. The dates are when th
 The photo-round saves were made with the 1.45.0 writer. The final file, `05_FOTOS_PENDIENTES`, held 13 cars in
 Test Lab's offline read-back. The Firebug Dominator worked and persisted with the other variants. It keeps the
 vehicle icon: both captures show a grey car with a closed hood, while the reference shows a red livery and an
-exposed supercharger. Its recipe matches the shared community build word for word, so it stays unchanged pending a
-native record from the scene. DKSus17 also observed an orange tracker indicator for Rocket Slamvan. The Rocket
+exposed supercharger. That native record came with GitHub #831: from 1.70.0 the car is built from a player's own,
+unchanged Firebug Dominator (`engine/standoutplayers.py`), whose import he compared with the original in the game. DKSus17 also observed an orange tracker indicator for Rocket Slamvan. The Rocket
 Slamvan worked and persisted with the others; its pre-transfer record has no known tracker entries and the cause is
 open.
 

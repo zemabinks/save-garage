@@ -261,7 +261,7 @@ console.log(JSON.stringify({a, cams, back, after, events: [...new Set(events)]})
 
     def test_emits_only_contract_events(self):
         emitted = set(re.findall(r"emit\('([a-z:-]+)'", SRC))
-        self.assertEqual(emitted, {'item:try', 'item:preview', 'item:preview-end', 'item:fav', 'announce', 'error'})
+        self.assertEqual(emitted, {'item:try', 'item:preview', 'item:preview-end', 'item:fav', 'hairs:open', 'announce', 'error'})
         self.assertIn("emit('item:try', {id, who: who()})", SRC)
         self.assertIn("emit('item:preview', {id, who: who()})", SRC)
         self.assertIn("emit('item:preview-end', {id})", SRC)

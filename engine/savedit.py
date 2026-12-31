@@ -311,7 +311,7 @@ AMMO_LABELS = {t: _AMMO_TEXT.get(t) or _sentence(itemnames.ITEM_LABELS.get(h, t.
 SLOT_AMMO = joaat('slotid_ammo')
 # A full load of each ammo type: the game won't sell or refill past these, and nothing in it raises them. Pistol,
 # shotgun, tactical rifle, assault rifle and sniper are published figures; the rest are what a full refill of every
-# standard type leaves in a real save. The full amount of grenades, sticky bombs, RPG and speargun ammo isn't known.
+# standard type leaves in a real save. Launcher and throwable ammo: AMMO_CAP below.
 AMMO_FULL = {'pistol': 100, 'shotgun': 100, 'marksman': 120, 'rifle': 300, 'sniper': 80,
              'revolver': 100, 'smg': 300, 'mg': 200, 'minigun': 300, 'sporting': 200}
 # 1.57.0: non-lethal ammo (ammo_pistol_rubber, ammo_rifle_rubber, ammo_sniper_non_lethal; the game's text names them
@@ -322,8 +322,12 @@ AMMO_FULL = {'pistol': 100, 'shotgun': 100, 'marksman': 120, 'rifle': 300, 'snip
 # which that save also holds (100) but the game's text never names. Kept apart from AMMO_FULL, so ammo.py's standard
 # types stay as they are.
 AMMO_NONLETHAL = {'pistol_rubber': 100, 'rifle_rubber': 300, 'sniper_non_lethal': 80}
-# The most Save Garage writes where the full load isn't known. Where it is, the full load is the limit: tested on a PS5,
-# the game cut 9,999 rounds back to a full load when it loaded the save.
+# GitHub #617 (1.70.0): StackTheFennec wrote 9,999 of each of these, loaded the save on a PS5 and saved again: the game had
+# cut every row back to these amounts. The 300 game-written saves here hold up to exactly the same and never more.
+AMMO_CAP = {'launched_grenade': 12, 'launched_rpg': 5, 'special_flare': 6, 'special_stun': 12, 'speargun': 10,
+            'thrown_grenade': 5, 'thrown_bomb': 5, 'molotov': 5, 'thrown_flashbang': 5}
+# For a type without a known full load (none now). Where it is known, the full load is the limit: tested on a PS5, the
+# game cut 9,999 rounds back to a full load when it loaded the save.
 AMMO_MAX = 9999
 
 
@@ -336,13 +340,15 @@ def ammo(sec_txt):
         for r, item in enumerate(v['item']):
             if item & M32 in AMMO_ITEMS and v['slot'][r] & M32 == SLOT_AMMO:
                 t = AMMO_ITEMS[item & M32]
-                full = AMMO_FULL.get(t) or AMMO_NONLETHAL.get(t)
+                full = AMMO_FULL.get(t) or AMMO_NONLETHAL.get(t) or AMMO_CAP.get(t)
                 out.append({'inv': n, 'idx': r, 'type': t, 'label': AMMO_LABELS[t], 'value': v['qty'][r],
                             'full': full, 'max': full or AMMO_MAX})
     return out
 
 
 def _apply_ammo(txt, changes):
+    """A new amount of 0 takes the ammo type away: the game keeps no row at 0. Its row still has its old amount here, and
+    _drop_ammo takes it out after the money edits, which name their rows by index too."""
     current = {(a['inv'], a['idx']): a for a in ammo(txt)}
     log = []
     for ch in changes:
@@ -353,13 +359,21 @@ def _apply_ammo(txt, changes):
         if isinstance(nv, bool) or not isinstance(nv, (int, float)) or (isinstance(nv, float) and not nv.is_integer()):
             raise SaveError('bad_value')
         nv = int(nv)
-        if not 1 <= nv <= a['max']:
+        if not 0 <= nv <= a['max']:
             raise SaveError('out_of_range')
         if nv == a['value']:
             continue
-        txt = money._set(txt, money._qty_span(txt, a['inv']), a['idx'], a['value'], nv)
+        if nv:
+            txt = money._set(txt, money._qty_span(txt, a['inv']), a['idx'], a['value'], nv)
         log.append({'what': 'ammo', 'inv': a['inv'], 'type': a['type'], 'label': a['label'], 'from': a['value'], 'to': nv})
     return txt, log
+
+
+def _drop_ammo(txt, gone):
+    """gone: [(inventory, ammo type)] whose rows go, found again by type (GitHub #617)."""
+    for n in {n for n, _ in gone}:
+        txt = money._remove_rows(txt, n, [a['idx'] for a in ammo(txt) if a['inv'] == n and (n, a['type']) in gone])
+    return txt, []
 
 
 # ---------------------------------------------------------------- whole-file
@@ -446,6 +460,30 @@ def _look_defer(part, fn, b, edit, deferred):
         raise
 
 
+def _draws(edits, who):
+    """None when these edits don't write this character's outfits or look, else the saved-outfit slots the Outfit editor
+    changes (they come first in outfitdrawing.py). Put back counts too: it clears what stands behind the look's entries."""
+    hit, slots = False, []
+    for k in ('outfitEditor', 'outfits', 'equip', 'npcWear', 'npcDress'):
+        v = edits.get(k)
+        mine = v.get(who) if isinstance(v, dict) else v
+        if mine:
+            hit = True
+            if k == 'outfitEditor' and isinstance(mine, dict) and isinstance(mine.get('slots'), dict):
+                slots = [str(x) for x in mine['slots']]
+    looks, ask = edits.get('charLooks'), edits.get('outfitDraw')      # outfitDraw: only this step ('Add the drawing data')
+    hit = hit or (isinstance(ask, dict) and who in (ask.get('characters') or []))
+    return slots if hit or (isinstance(looks, dict) and looks.get(who)) else None
+
+
+def _picked(edits, who):
+    """The hashes this edit writes for the character as custom hashes: they get Save Garage's drawing data as it is."""
+    looks = edits.get('charLooks')
+    mine = looks.get(who) if isinstance(looks, dict) else None
+    cu = mine.get('custom') if isinstance(mine, dict) else None
+    return {str(e.get('hash', '')).lower().removeprefix('0x').zfill(8) for e in cu or [] if isinstance(e, dict)}
+
+
 # ---------------------------------------------------------------- whole-file
 def apply(b, edits):
     """edits: {'money': [...], 'ammo': [...], 'stats': [...], 'guns': {...}, 'items': {...}, 'consumables': {...},
@@ -468,7 +506,7 @@ def apply(b, edits):
     {'parts': {part: {'rows': [tints]}}, 'slot': hex}}, Jason's fursuit in any colours, experimental); 'restoreSafehouse' is safehouse.py's ({'experimental':
     True}, GitHub #499 and #673: restore Jason's Key Lento house once the story is finished - own property 0x85e736e9
     through the give machinery, switch the estate entry 0x4fdf20e8 on and have the game draw the house standing,
-    experimental, idempotent); 'lookPiercings' is lookrepair.apply_piercings's
+    experimental, idempotent; with 'undo': True take it and the other restored homes out again); 'lookPiercings' is lookrepair.apply_piercings's
     ({'experimental': True, 'lucia': True}, NPC swap's and Character looks' "Take the piercings out of every look record",
     1.62.0); 'mmChar' is mmchar.py's ({'experimental': True, 'lucia': {'add':
     [hex], 'drop': [hex]}, 'jason': {...}, 'model': hex}, the Wardrobe's Character glitches, expcodes' fork); 'fixInventory'
@@ -478,8 +516,9 @@ def apply(b, edits):
     one choice per Completion part, 'cheats' (challenges.apply_cheats: {'cheats': 'all' | [ids], 'story_flag': bool}, or
     the older {'trackers': ...}) among them; 'world' holds world.py's time, health
     and armour, player.py's 'lucia', 'jason' and 'relationship', levels.py's 'levels', growth.py's 'growth', fog.py's
-    'fog', radio.py's 'radio', phonecontacts.py's 'contacts', newsapp.py's 'news' and, while TELEPORT is on, teleport.py's 'teleport' (refused
-    as bad_request otherwise). A bad_request names
+    'fog', radio.py's 'radio', phonecontacts.py's 'contacts', newsapp.py's 'news', season.py's
+    'season', placed.py's 'builder' (after 'teleport', so a start on the build wins) and, while TELEPORT is on,
+    teleport.py's 'teleport' (refused as bad_request otherwise). A bad_request names
     the part and the field it was about (named).
     An edit may leave a character's inventory with as many Items entries as it had when the edit began, when that is
     more than money.item_cap's cap (money.edit_start), and the parts that take rows out (removeItems, removeClothing,
@@ -491,7 +530,7 @@ def apply(b, edits):
 
 def _apply(b, edits, items0):
     """apply's parts, in order, under its money.edit_start."""
-    fix_log = []
+    fix_log, before = [], b
     if edits.get('fixInventory'):                    # first: a character's inventory repaired (invrepair.py, experimental), so the
         import invrepair                             # parts below that refuse a damaged inventory can work on the repaired one
         b, fix_log = _step('fixInventory', invrepair.apply, b, edits['fixInventory'])
@@ -529,11 +568,20 @@ def _apply(b, edits, items0):
         log += rlog
     if edits.get('removeClothing'):                   # take owned garments back out of the wardrobe (removeclothes.py, #129, experimental)
         import removeclothes                          # (before the Wardrobe's adds: "all" no longer takes out a garment added now)
+        gunsout = isinstance(edits['removeClothing'], dict) and edits['removeClothing'].get('guns')
+        if gunsout and not edits.get('raw'):          # 1.70.0 (#858): stored weapons too; like gunGear, checked up to here,
+            guns.check_kept(held, guns.held_weapons(b), strict=False)
         b, rlog = _step('removeClothing', removeclothes.apply, b, edits['removeClothing'])
+        if gunsout:                                   # and the rest of the edit must keep what is left
+            held = guns.held_weapons(b)
         log += rlog
     if edits.get('slotsCleanup'):                     # rows the game never uses (invslots.py, 1.57.1, experimental)
         import invslots
         b, rlog = _step('slotsCleanup', invslots.apply, b, edits['slotsCleanup'])
+        log += rlog
+    if edits.get('trunkOutfits'):                     # the outfits in a car trunk (trunkoutfits.py, 1.70.0, #645, experimental)
+        import trunkoutfits
+        b, rlog = _step('trunkOutfits', trunkoutfits.apply, b, edits['trunkOutfits'])
         log += rlog
     if edits.get('garage'):                          # vehicles and properties, garage.py's choice ({'add': [...], 'properties':
         import garage                                # {'give': [...]}, 'remove': [...], 'replace': [...], 'experimental': bool}); before Completion
@@ -559,6 +607,10 @@ def _apply(b, edits, items0):
         import weaponunlocks                         # their unlock state to the owned one, 15 (PS5-confirmed by Necrul)
         b, vlog = _step('fixVariants', weaponunlocks.apply, b, edits['fixVariants'])
         log += vlog
+    if edits.get('buckMeEarly'):                     # BuckMe and RydeMe before the Buck Me mission (GitHub #774)
+        import buckmeearly
+        b, elog = _step('buckMeEarly', buckmeearly.apply, b, edits['buckMeEarly'])
+        log += elog
     if edits.get('giveTools'):
         import givetools
         b, tlog = _step('giveTools', givetools.apply, b, edits['giveTools'])
@@ -639,9 +691,15 @@ def _apply(b, edits, items0):
         import mmchar                                # any look kit in the look records, the player model; after the
         b, clog = _step('mmChar', mmchar.apply, b, edits['mmChar'])   # tattoos, so its picks are the last word
         log += clog
+    drawn = {w: x for w in ('lucia', 'jason') for x in [_draws(edits, w)] if x is not None}
+    if drawn:                                        # 1.70.0 (GitHub #822): the story characters' clothes in the saved
+        import outfitdrawing                         # outfits get their drawing data where the game's list has room; after
+        b, dlog = _step('outfitDrawing', outfitdrawing.apply, b, drawn, before,     # every part that writes an outfit or a look
+                        {w: _picked(edits, w) for w in drawn})
+        log += dlog
     comp = edits.get('completion') or {}
     if comp:
-        import compendium, discovery, challenges, gyms, activities, checklist, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, tasks, gangs, sidemissions, hideoutwatches, heistprep, shopintros, rangerewards, storyblock, encounters
+        import compendium, discovery, challenges, gyms, activities, checklist, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, tasks, gangs, sidemissions, hideoutwatches, heistprep, shopintros, rangerewards, storyblock, encounters, restock, racetrials, trackraces, stylescans
         import collectibles2 as collectibles
         steps = [('compendium', compendium.apply), ('discovery', discovery.apply), ('challenges', challenges.apply),
                  ('cheats', challenges.apply_cheats), ('awards', challenges.apply_awards), ('gyms', gyms.apply),
@@ -652,9 +710,13 @@ def _apply(b, edits, items0):
                  # taken there, so the hideout watch key repair leaves its key found, as the game pairs them
                  ('gangs', gangs.apply), ('collectibles', collectibles.apply), ('tasks', tasks.apply),
                  ('sidemissions', sidemissions.apply),
+                 ('raceTrials', racetrials.apply),         # after activities2: a trial set by hand keeps that value
+                 ('trackRaces', trackraces.apply),         # a track's races marked as won, after activities2
+                 ('styleScans', stylescans.apply),         # magazines and posters set by set, after collectibles
                  ('missedEvents', socialposts.apply), ('storyFixes', storyfixes.apply),
                  ('hideoutWatches', hideoutwatches.apply), ('heistPrep', heistprep.apply), ('shopIntros', shopintros.apply),
-                 ('storyBlock', storyblock.apply), ('encounters', encounters.apply)]
+                 ('storyBlock', storyblock.apply), ('encounters', encounters.apply),
+                 ('restock', restock.apply)]
         steps = [(k, fn, comp.get(k)) for k, fn in steps]
         if comp.get('stuntDiscovery'):         # the stunt categories in the map's Discovery section follow the stunts
             try:
@@ -670,7 +732,7 @@ def _apply(b, edits, items0):
             b, clog = checklist.apply(b, {'overall': 'recompute'})     # the 100% figure, as the game works it out
             log += [dict(x, what='completion', step=x.get('what'), label='100% completion') for x in clog]
     if edits.get('world'):
-        import world, player, levels, growth, fog, teleport, radio, phonecontacts, newsapp
+        import world, player, levels, growth, fog, teleport, radio, phonecontacts, newsapp, season, placed
         w = edits['world']
         if w.get('teleport') is not None and not TELEPORT:     # see TELEPORT
             raise named(SaveError(BAD), 'world.teleport')
@@ -687,8 +749,9 @@ def _apply(b, edits, items0):
         for part, mod, choice in (('world.' + '/'.join(pk), player, {k: w[k] for k in pk}), ('world.levels', levels, w.get('levels')),
                                   ('world.growth', growth, w.get('growth')), ('world.fog', fog, w.get('fog')),
                                   ('world.radio', radio, w.get('radio')), ('world.contacts', phonecontacts, w.get('contacts')),
-                                  ('world.news', newsapp, w.get('news')),
-                                  ('world.teleport', teleport, TELEPORT and w.get('teleport'))):
+                                  ('world.news', newsapp, w.get('news')), ('world.season', season, w.get('season')),
+                                  ('world.teleport', teleport, TELEPORT and w.get('teleport')),
+                                  ('world.builder', placed, w.get('builder'))):
             if choice:
                 b, plog = _step(part, mod.apply, b, choice)
                 log += plog
@@ -745,6 +808,9 @@ def _apply_core(b, edits):
         except (KeyError, ValueError, TypeError, IndexError) as e:
             raise _bad('money', e) from e
         mlog = [dict(x, what='money' if x.get('what') == 'inventory' else x.get('what')) for x in mlog]
+    gone = {(x['inv'], x['type']) for x in alog if x['to'] == 0}
+    if gone:
+        b, _ = _apply_section(b, money.SEC_INV, _drop_ammo, gone, 'ammo')
     if edits.get('stats'):
         b, slog = _apply_section(b, money.SEC_STAT, _apply_stats, edits['stats'], 'stats')
     return b, mlog + alog + slog
@@ -1013,6 +1079,17 @@ def featured(sec_txt):
     return out
 
 
+def time_played(sec_txt):
+    """The save's TIME PLAYED in ms, as the game counts it (its total row, else Lucia plus Jason), or None when the save
+    has none. What tells an older copy of a save from a newer one (1.70.0): edits leave it alone, playing raises it."""
+    got = next((f for f in featured(sec_txt) if f['id'] == 'time_played'), None)
+    if not got:
+        return None
+    by = {e['owner']: e['value'] for e in got['entries']}
+    ms = by.get(0) if 0 in by else sum(by.values())
+    return int(ms) if isinstance(ms, (int, float)) and ms > 0 else None
+
+
 def stats_table(sec_txt):
     """Every stat row (compact columns) with readable names, for the full stats browser."""
     groups, tables = stat_rows(sec_txt)
@@ -1053,7 +1130,7 @@ STUNT_GROUPS = (
 )
 STUNTS_FOR_100 = 300            # the 100% checklist asks for any 300 of the game's 397 stunts
 COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles', 'collectibles',
-                    'tasks', 'gangs', 'sidemissions')       # tasks and gangs: counter-only experiments (tasks.apply, gangs.apply);
+                    'tasks', 'gangs', 'sidemissions', 'raceTrials', 'trackRaces', 'styleScans')       # tasks and gangs: counter-only experiments (tasks.apply, gangs.apply);
 # gangs also takes {'clear_found': [ids] | 'all', 'experimental': True}: operations already found cleared in all three
 # places (gangs.py THE SAFE SUBSET, experimental, tested on a PS5 by NexusRisen); it runs before 'hideoutWatches', which
 # then has nothing to do at a hideout whose watch the clear took (issue #116), and since 1.55.0 before 'collectibles',
@@ -1075,8 +1152,10 @@ COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities
 # save hasn't finished still has to give or sell, for a mission stuck on them; it changes no 100% line either.
 # 'encounters' (encounters.py, 1.58.0, experimental, GitHub #193) puts a street encounter family's never-ending cooldown
 # records back to 0 so the game can start it again (the Dumpster Lawyer); it changes no 100% line either.
+# 'restock' (restock.py, 1.70.0, experimental, GitHub #662) makes recently robbed places count as robbed long ago, so the
+# game fills them again; it changes no 100% line either.
 COMPLETION_KEYS = COMPLETION_PARTS + ('stuntDiscovery', 'cheats', 'missedEvents', 'awards', 'storyFixes', 'hideoutWatches', 'heistPrep',
-                                      'shopIntros', 'rangeRewards', 'storyBlock', 'encounters')
+                                      'shopIntros', 'rangeRewards', 'storyBlock', 'encounters', 'restock')
 # Discovery section categories for each stunt type (their found bits mirror numfound.<type> in every game save)
 STUNT_DISCOVERY = {'jumps': 0x07b59c95, 'base': 0xec841e35, 'bridges': 0x0f25b442, 'knife': 0xc8c1866f}
 STUNT_DISCOVERY_IDS = {'jumps': ('jumps',), 'base': ('base',), 'bridges': ('bridges', 'knife')}

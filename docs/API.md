@@ -69,6 +69,7 @@ The whole app state, polled about once a second by the UI.
     "size": 1303232,                                  // the decrypted save's bytes (memory.dat or SARC000n)
     "sizeLimit": 2080000 | null,                      // the Autosave's limit (null for a manual save): see below
     "savedAt": "2026-11-27T14:02:34Z" | null,         // when the PS5 last wrote the save, in UTC: see below
+    "playedMs": 234861117 | null,                      // the game's own TIME PLAYED in ms, null when the save has none (1.70.0): tells an older copy of a save from a newer one
     "modified": false,
     "editedAt": "2026-12-06T05:50:21Z" | null,        // 1.52.0: the time an edited save now carries (Load Game lists it): see below
     "recovered": false,                               // holds a file from this computer (a recovery)
@@ -83,7 +84,7 @@ The whole app state, polled about once a second by the UI.
   "skipped": [{"file": "sdimg_SAVEDATASARC0003", "subtitle": "Mission name", "why": "damaged", "savedAt": "2026-11-23T16:50:01Z" | null}],   // story saves left out: "damaged", "decrypt", "layout" or "empty" (1.53.0)
   "users": [{"id": "1447854d", "name": "Name"}],   // the users of the PS5 the session came from (its transfer data)
   "fileCount": 11,                                    // saves of the downloaded account, all of which go back to the PS5
-  "version": "1.69.1",
+  "version": "1.70.0",
   "canQuit": false,                                   // true in the desktop builds
   "update": {"auto": true, "mode": "install", "why": null, "flavour": "windows", "status": "ready", "current": "1.30.0",
              "latest": "1.30.1", "error": null, "progress": null, "total": null, "checked": 1795651200, "installed": null,
@@ -97,6 +98,7 @@ The whole app state, polled about once a second by the UI.
                         "error": null, "http": null, "detail": null}},
   "garlicHealth": {"state": "busy", "kind": "keys", "seconds": 35, "minutes": 2} | {"state": "limited", "minutes": 58} | null,
   "backupService": {"available": true, "on": true},
+  "velocityService": {"available": true, "on": true},
   "ownPs5": {"on": true, "host": "192.168.1.50", "keyPort": 9022, "jobPort": 9023, "use": "first", "crypto": true,
              "alone": true, "last": {"ok": true, "jobs": true, "keys": true, "jobsWhy": null, "keysWhy": null, "ago": 12} | null},
   "pool": {"available": true, "keys": false, "crypt": false},
@@ -107,6 +109,12 @@ The whole app state, polled about once a second by the UI.
   "reachOut": {"available": false, "on": false, "after": 0}
 }
 ```
+
+`velocityService` (1.70.0) is Velocity (engine/velocity.py, `api.vty.dev`), a separate service that stands behind
+GarlicSaves for the save crypto, before the pool and the backup service, and never for an account known to have
+GarlicSaves Priority. `available` is `false` when the environment variable `SAVEGARAGE_VELOCITY` switches it off; `on`
+is the user's setting (`config.json` `"velocityService"`, on unless `false`; `/api/velocity/settings`). While `on` is
+`false` no save goes to it.
 
 `backupService` is Save Garage's backup service for the save crypto (engine/relayworker.py, `RelayCrypto`). When
 GarlicSaves cannot finish a decrypt, encrypt or re-sign job because of a rate limit, a 5xx, no answer, or a job timeout,
@@ -484,8 +492,8 @@ or a code it doesn't know, answers empty maps.
 
 `names` is per item hash the game's own name in that language (its text tables, "Name (Variant)" as in English), or,
 for a piece the game has no text for, Save Garage's own descriptive name translated. `types` translates
-`itemcatalog.TYPES`, the words for pieces with no other name. `gameText` is false for Dutch, Arabic, Turkish and
-Vietnamese, which the game doesn't ship: the page keeps the game's English names there, as the game shows them to those players.
+`itemcatalog.TYPES`, the words for pieces with no other name. `gameText` is false for Dutch, Arabic, Turkish,
+Vietnamese and Hungarian, which the game doesn't ship: the page keeps the game's English names there, as the game shows them to those players.
 
 ## GET /api/outfit-art
 
@@ -540,6 +548,12 @@ proxy `GET /api/models3d/file`, its setting and `POST /api/models3d/settings`):
  "looks": {"lucia": [{"outfit_id": "fe59f3f4", "hd": {"file": "hd/looks/lucia/217.glb", "bytes": 2500000,
                                                        "hair": {"file": "hd/looks/lucia/217_hair.glb"}}}]}}
 ```
+
+  The fork's Outfit Editor also understands an optional `wear_state` on a garment row. Use eight lowercase hex digits
+  and list the row in `garments_by_item` for the same character and item. Only a single matching, usable export of the
+  same kind and slot can identify the selected style. Stand-ins and ambiguous matches cannot. Each style can specify
+  its own model tiers, tint, layer, hide masks and drawable. The split catalogue preserves these in `variants`.
+  Libraries without this field keep the existing preview. The editor still gets wearable states from the game data.
 
   `<base>thumbs/manifest.json` (`{"format": "save-garage-thumbs/1", "size": 256, "items": {"lucia": [item ids], …}}`)
   lists the garments with a picture at `<base>thumbs/<character>/<item id>.webp`, rendered offline from the models by
@@ -723,6 +737,19 @@ of the other (they may be the same look), then any `custom` hashes, as if they w
 (`bad_request`) with that part among the `parts`, and for the own look, a look that is written whole and one without a
 head of its own.
 
+`charLooks` also lists `nails` (1.70.0, engine/customnails.py): `[kit, part, model, what it looks like or '', who wears
+it]` for the nails other characters wear that fit Lucia. They are written as `custom` hashes with the part `fingernails`
+or `toenails`, which only Lucia takes: one of each, in the place of the nail her look records hold (a record without one
+gets none) and into the outfit worn. A nail sent as a `piece` is written as its own part.
+
+## GET /api/charlooks/hairs
+
+No save needed, nothing written; the same for every save (1.70.0, engine/npchairs.py). The hairstyles the people of NPC swap
+wear, each style once, `{lucia: [...], jason: [...]}`, the ones most people wear first: `{kit, kind, texture, length, looks:
+[[look id, hair colour, streaks or null], ...]}`, with a fourth entry `1` for a look whose face picture shows no hair. `kind` is the style's type (`ponytail`, `bob`), `texture` `straight`,
+`wavy`, `curly`, `braided`, `twisted` or empty, `length` 1 (shaved) to 9 (very long), 0 when unknown. A style is picked as a
+look with the part `hair` (`charLooks`).
+
 ## GET /api/charlooks/presets
 
 No save needed, nothing written; the same for every save (1.58.0). The generated Character looks
@@ -807,7 +834,7 @@ the Money tab keeps in step (`protected`, their base indexes, found by name as t
 Everything the Completion tab shows, one key per part: `stunts`, `compendium`, `discovery`, `challenges`, `gyms`,
 `activities`, `checklist` (the game's 100% checklist: `lines` with `key`, `label`, `section`, `value`, `of`, `percent`,
 `weight`, `grade`, `module`, `done`, plus `overall`), `tasks`, `gangs`, `robberies`, `fencing`, `activities2`, `hoops`,
-`vehicles`, `collectibles`, `cheats`, `missedEvents`, `storyFixes`, `hideoutWatches`, `heistPrep`, `shopIntros`, `encounters` and, on a PS5
+`vehicles`, `collectibles`, `raceTrials`, `trackRaces`, `styleScans`, `cheats`, `missedEvents`, `storyFixes`, `hideoutWatches`, `heistPrep`, `shopIntros`, `encounters` and, on a PS5
 save, `sidemissions`. A part a save can't show yet (an early save lacks some records) is `null`, and
 `errors` says why, so the other parts still work.
 
@@ -960,7 +987,8 @@ category can be completed. In `collectibles`, the experimental `extras` category
 `compendium.counters.animals` and `.weapons` have `listedCounting` (listed entries known to count), `listed` and
 `consistent` (the counter is between the two: a complete save counts a few entries no table names). The two animal
 counters aren't always equal: a complete save has 255 and 232, and 232 (`animals.tabs`) is the total of the
-compendium's tabs, so adding animals stops the second counter there. In `vehicles`, `pageSumConsistent` is gone: the
+compendium's tabs, so adding animals stops the second counter there. The 15 pets in costume (`discoverable_name_*_poi_*`)
+count in the first only. In `vehicles`, `pageSumConsistent` is gone: the
 page counters' sum is studied.vehicles plus the tools only in older saves, so `pageSum` reports `pages`, `vehicles`,
 `tools` and `excess`, and `pagesConsistent` says whether every page counter equals its listed vehicles. In `gangs`, a
 location cleared in all three places with no successful hit counted is in step (`inSync`). In `fencing`, Tyrone is
@@ -1110,8 +1138,8 @@ and `errors` says why:
   (the record's weight brought into range), `pick` (the strength the repair keeps: the record's, at most the top, and
   from 1.57.0 one below the top where that keeps a weight above 0), `expected` (4 x `pick` + the weight written with
   it: `weight`, or 0 at the top strength), `problems` (`above_top`, `body_value`, `weight_range`, `weight_copies`,
-  `points`, and from 1.57.0 `top_weight`, the top strength with a weight above 0 or a body value past 4 x the top, a
-  body no game-written save holds: each way the copies differ from a game-written save) and `needsRepair`. From
+  `points`, and from 1.57.0 `top_weight`, Lucia's top strength with a weight above 0 or a body value past 4 x the top, a
+  body no game-written save holds (Jason can have it from 1.70.0, `weight.lockedAtTop` says whose top is locked): each way the copies differ from a game-written save) and `needsRepair`. From
   1.57.0 a `weight` choice, or the weight kept with a strength, is written as 0 beside the top strength.
 - `growth`: `characters`, one per character (`key`, `name` and `capacities`: `healthmax`, `staminamax`,
   `meleestaminamax` and `specialabilitymax`, each `{"value", "label", "max", "consistent"}`); `max` (100) and
@@ -1128,6 +1156,8 @@ and `errors` says why:
   `canUnlock`, `problem`) and `problem` (a refusal code).
 - `news` (experimental, 1.57.0, engine/newsapp.py): `articles` (the articles the story has published in this save),
   `unread`, `canMarkRead` and `problem`.
+- `season` (experimental, 1.70.0, engine/season.py): `now` (the id of the save's season, or null for a pair not seen
+  yet), `seasons` (each `id` and `label`) and `problem`.
 - `contacts` (experimental, engine/phonecontacts.py): `contacts` (rows in the phone's contact list), `onPhones`,
   `restore` (contacts the story took off the phones: `id`, `name`, `phones`), `add` (contacts this save has no row for)
   and `problem`.
@@ -1142,6 +1172,13 @@ and `errors` says why:
   `{"custom": {"x", "y", "z"}}` (x and y on walkable ground, 1.5 m added to z, which may be at most `belowM` m under the
   lowest walkable surface there). Refusals: `teleport_water`, `teleport_no_ground`, `teleport_below_ground`,
   `out_of_range`, `bad_request`.
+- `builder` (the Map builder tab, experimental, engine/placed.py): `items` (what this app placed: `k` a key of the
+  catalogue, `p` `[x, y, z]`, `r` `[tilt, lean, heading]` in degrees, turned round y, then x, then z, `f` fixed in
+  place, `g` the piece it belongs to, 0 for none), `others` (rows placed by the game or another tool), `catalogue`
+  (`groups`, `kinds`, `objects` and `vehicles` with their measured `box`, `[x0, y0, z0, x1, y1, z1]` in metres), `maxItems`, `maxVehicles`, `bounds`, `lift` and
+  `problem`. The edit is `{"world": {"builder": …}}` with any of `items` (the whole list, in place of what this app
+  placed before), `start` (`[x, y, z]`, the surface the player is loaded in on, 1.5 m added; it wins over `teleport`) and
+  `removeOthers` (`true`). Refusals: `builder_too_many`, `out_of_range`, `bad_request`, `layout_changed`.
 
 ## GET /api/teleport/ground?x=…&y=…[&level=street|lowest|upper]
 
@@ -1186,6 +1223,7 @@ World tab sets the levels in it).
 | `/api/freshrevision/settings` | `{"on": true \| false}` | "Renew the PS5's save details" (GitHub #319, Experimental, 1.69.0). On, kept as `"freshRevision": true` in `config.json`, a save edited, recovered or re-packed from then on gets a new save date, save count and revision in its param.sfo; off (the default) by leaving it out. Returns `freshRevision` |
 | `/api/line/skip` | `{}` | Leave the Save Garage line now ("Don't wait"): a send-back or download goes ahead at once, a save job goes to the fallback the player allows (`saveline.LineSkipped`). Offered only when `job.line.canSkip` |
 | `/api/queue/settings` | `{"minutes": 0 \| 1-1440 \| null}` | Waiting in GarlicSaves' queue (GitHub #253, see "Waiting in GarlicSaves' queue"): the most minutes to wait, `0` for off (the waits before 1.57.0), `null` for no limit (the default from 1.61.0, when `"queueWait"` isn't in `config.json`; 30 minutes before); every choice is kept in `config.json`, the default too; returns `queueWait` |
+| `/api/velocity/settings` | `{"on": true \| false}` | Lets Velocity step in when GarlicSaves can't decrypt or encrypt a save (`true`, the default; see `velocityService` above), or keeps every save off it (`false`, saved as `"velocityService": false` in `config.json`); returns `velocityService` |
 | `/api/backup/settings` | `{"on": true \| false}` | Lets Save Garage's backup service step in when GarlicSaves can't do a decrypt, encrypt or re-sign, or is slow to (`true`, the default; see `backupService` above), or keeps it out (`false`, saved as `"backupService": false` in `config.json`); returns `backupService` |
 | `/api/pool/settings` | `{"keys"?: bool, "crypt"?: bool}` | The two volunteer-pool consents, both off by default and separate from the backup switch (see `pool` above): `keys` routes transfer keys through a community console (no save sent), `crypt` routes the save crypto through one (the save and its PSN account ID). Saved under `"pool"` in `config.json` (only the `true` ones are kept); returns `pool` |
 | `/api/pair/forget` | none | Removes the saved pairing for the selected console and firmware and returns the updated state |
@@ -1219,6 +1257,7 @@ World tab sets the levels in it).
 | `/api/update/install` | none | The update prompt's Update and restart: gets the latest version ready (downloads it with every check a download always has, also with automatic updates off or the version skipped, or marks the one downloading or staged), then the page calls `/api/update/restart`. Answers `state.update`; refused with `not_installable` when this copy can't install it (`action` `download`) and `no_update` when no newer version is known |
 | `/api/update/restart` | none | Starts Save Garage again, so the staged update installs; answers `{"ok": true}` first. Refused with `busy` while a task runs and `no_update` when nothing is staged that may install (automatic updates on, or the version chosen with `/api/update/install`) |
 | `/api/signin` | none | Starts signing in to GarlicSaves, in the background, or goes on with the sign-in under way. Answers `state.garlic` |
+| `/api/signin/check` | none | Asks GarlicSaves about the signed-in account's name and Priority again, in the background (at most every 15 seconds; `state.garlic.checking` while it runs). Answers `state.garlic` |
 | `/api/signin/cancel` | none | Stops the sign-in under way; a key GarlicSaves gives after that isn't kept. Answers `state.garlic` |
 | `/api/signout` | none | This computer only (1.59.0). Signs out of GarlicSaves on this computer: forgets the sign-in's entry in `config.json` (the worker key, the installation ID GarlicSaves gave with it, the username) and what Save Garage learnt of the account (`state.garlic.priority`), so the next sign-in can be another account. Sends nothing: GarlicSaves documents no way to cancel a key. Save Garage's own install ID (`install-token.json`) stays. Refused with `busy` while a task or a background decrypt runs (`state.garlic.inUse`). Answers `state.garlic` |
 | `/api/xbox/…` | raw bytes or JSON | Xbox-format saves, experimental and not tested on an Xbox yet: see [Xbox saves](#xbox-saves-experimental-not-tested-on-an-xbox-yet) |
@@ -1653,6 +1692,7 @@ counts and reasons only: never the worker key, key material, the client or serve
              "meleestaminamax": 100, "specialabilitymax": 100}},
   "radio": {"unlock": "music", "vault": true},   // or "all": VCRR's talk episodes too; vault: The Vault Radio (experimental)
   "news": {"read": "all"},                  // every news article the save has marked read (experimental, 1.57.0)
+  "season": "ch3",                          // ch1, ch2, ch3, ch4, ch4late or ch5 (experimental, 1.70.0)
   "contacts": {"restore": ["d3d89735"], "add": ["0f450ed3"]}   // ids from GET /api/world's contacts (experimental)
 }
 ```
@@ -1665,6 +1705,8 @@ Every key may be left out, and every edit is checked against the save before any
   shapes game-written saves have; any other shape is refused with `layout_changed`.
 - `news` (1.57.0) sets every postFlags 0 in ScriptNewsApp's NewsArticleSaveData to 1 in place, the one-way change the
   game makes when an article is opened. No article is added, removed or moved.
+- `season` (1.70.0) sets WeatherTypeSeason and WeatherTypeCycle in SimpleVariables to one of the six pairs game-written
+  saves have. The clock, the date and the weather of the moment stay as they are.
 - `contacts` gives a contact the story took off the phones the phones game-written saves show it on (`restore`), or
   appends a contact row the save lacks with those phones and, when game-written saves give it one, its sorted row in
   section e576e2f2 (`add`). Refused: `unknown_contact`, `contact_not_offered` (detail: the id).
@@ -1695,8 +1737,13 @@ Every key may be left out, and every edit is checked against the save before any
   when the character has no vest in the wardrobe (`no_vest`) or the vest's state is `unknown` (`layout_changed`); a
   vest with armour already, worn or stored, is left as is. Tested on a PS5 after title update 930.087.001: with the vest
   put on at a wardrobe, the armour shows.
+- `strongVest` per character (1.70.0, experimental): 10000, 10000000 or 1099511627776 (no damage at all) sets the armour kept for the vest and its maximum,
+  150 puts the game's own back. Any other value is `out_of_range`; not together with `removeVest`.
 - `relationship` is refused while the story has it locked (`relationship_locked`) or switched off
   (`relationship_disabled`), and outside its caps (`out_of_range`). Its level isn't changed.
+- `levels` also takes `freeze` per character (1 or 0, 1.70.0): the times of the last meal and sleep and of the next loss
+  of strength and cardio go about ten years of game time ahead, or back to normal. `read` gives each character `freeze`
+  (`on`, `some`), or null where the save's list isn't as the game writes it (then refused, `levels_layout`).
 - `levels` sets strength (`muscle`, 0 to 4 for Lucia, 0 to 3 for Jason), `cardio` and `focus` (0 to 3), counted from 0
   as the save keeps them (the game shows them from 1). Jason's strength stops at 3 because a 4 written into the save
   was reported stuck in the game; a save already holding it is repaired by setting 3 (the `repair` choice `read` gives). Both copies are written: the character's record in ScriptCharacterPhysique, which the game
@@ -1949,6 +1996,19 @@ holding garments without a name), `not_offered` (not one of that character's out
 and the items' refusals for the garments it adds (`item_limit`, `items_layout`, `inventory_damaged`, `guid_overflow`).
 In the job's error they carry the `save_` prefix.
 
+### Outfits in the car trunk (Wardrobe and gear, experimental, 1.70.0, GitHub #645)
+
+```jsonc
+"trunkOutfits": {"experimental": true, "clear": ["lucia", "jason"]}
+```
+
+`trunkOutfits` in GET /api/items: `characters` per character with `places` (the five places, `[]` in a save that has none
+yet), `used`, `empty` (places that point at an outfit slot with no clothes in it, which the game doesn't show) and
+`canClear`; or `problem`. A place has `kind`: `free`, `saved` (`slot`, `number` as in the Outfit editor, `name`), `empty`
+(`slot`, `number`) or `game` (one of the game's own outfits, with a `name` when it has one), and `ref`, the outfit row's
+item hash. The edit sets the five references of each character named to 0 and changes nothing else: the saved outfits
+stay. Without `"experimental": true` it is refused with `experimental_off`.
+
 ### Hoops and extra collectibles (Completion tab)
 
 ```jsonc
@@ -1979,6 +2039,44 @@ true (`fix_not_applicable` otherwise, with the state as `detail`).
 in his yard, and the edit puts every one that is gone back (`engine/wymancars.py`). A car that is still registered only
 shows in the yard once it is sold and the save is loaded again. Tested by a player on a PS5 with two of the five cars.
 
+### Race trials one at a time (Completion tab, experimental)
+
+```jsonc
+"completion": {
+  "raceTrials": {"experimental": true, "trials": {"gellhornracewayambienttimetrial": {"time": 192798, "medal": "gold"}}}
+}
+```
+
+`raceTrials` in GET /api/completion lists the trials (`id`, `available`, medal and best time or score). The write sets the
+medal (`bronze`, `silver` or `gold`) and the `time` (milliseconds) or `score` of a trial finished at least once. No prize
+money or trophies are given. Refused with `unverified` without `"experimental": true`.
+
+
+### Races won, track by track (Completion tab, experimental)
+
+```jsonc
+"completion": {"trackRaces": {"experimental": true, "tracks": ["mudclub"], "times": {"longloopccw": 282463}}}
+```
+
+`trackRaces` in GET /api/completion lists the sets of races (`id`, `available`, `done` and the races with the place held, plus `last` when a race
+won before has another last result).
+`tracks` marks each set picked as won; `times` sets one of the two best times the save keeps (milliseconds). No prize money
+is written, but the game may add store unlocks afterwards. Refused with `unverified` without `"experimental": true`.
+
+
+### Magazine and poster scans (Completion tab, experimental)
+
+```jsonc
+"completion": {"styleScans": {"experimental": true, "sets": ["tattoo015", "beards"]}}
+```
+
+`styleScans` in GET /api/completion lists `sets`, each with `id`, `kind` (`style`, `tattoo` or `playlist`), `label`,
+`available`, `done`, `scanned`, `of`, `unlocked` and `items`. The ids are `tattoo001` to `tattoo017` (one tattoo magazine each),
+`hairjason`, `beards`, `hairlucia`, `makeup`, `playlist_sniper` and `playlist_vault`. The edit marks each set picked the way the game records the scans:
+the entries in the Unique table, the shop items in the unlock lists (for sale, not given) and the DISCOVERED STYLES line, or for
+the posters the UNIQUE PLAYLISTS line. A scan already there keeps its time. Refused with `unverified` without
+`"experimental": true`, and with `not_offered` where the save doesn't have an entry or item as expected.
+
 ### Heist prep (Completion tab, experimental)
 
 ```jsonc
@@ -2000,7 +2098,9 @@ writes right after The Missing Link's own `d27a069b` when Monty answers Raul's q
 before that. The Cartel Heist's lines about the cartel's lockboxes depend on it. `"intel": true` adds it the way the game
 writes it, one `{heists_bank, fa0ce8b8}` record right after `{heists_bank, d27a069b}`. Only while the bank heist is the
 active one, before its finale, with The Missing Link recorded: otherwise `intel_not_now` (detail: `heist_done`,
-`not_active`, `no_missing_link`, `out_of_step`). A save that has it already is left as it is. One player's
+`not_active`, `no_missing_link`, `out_of_step`). A save that has it already is left as it is. `early: true` (1.70.0) is a
+save without d27a069b that has the mission's last unlock 18b477ff (Monty died before any answer): the record goes right
+before that one. One player's
 PS5 gave 55 seconds in the vault with it, against 34 to 38 without.
 
 `crates` (`have`, `canAdd`, `why`) is the bank unlock `a36b473f`, which the game leaves out when crates are lost in
@@ -2022,6 +2122,21 @@ the game writes one, for each shop the list lacks, after the rows already there 
 No row is removed or changed. Without `"experimental": true` it is refused with `experimental_off`; a list in a shape
 the game doesn't write with `layout_changed`. Experimental, not tested on a PS5.
 
+### Vanessa's Growler (Completion tab, Missed events, experimental, 1.70.0, GitHub #531)
+
+```jsonc
+"completion": {"missedEvents": {"growlerKeypad": true}}
+```
+
+`growlerKeypad` in the `events` of `missedEvents` (GET /api/completion) is the keypad at the Del Rio Boulevard Garage,
+which only works after the laptop in Boobie's apartment is solved in Chapter 3. `state` is `not_reached`, `open` (Chapter
+3 isn't over), `missed`, `opened` (the keypad waits), `done`, `owned` (the garage is in the save another way) or
+`unknown`; `canReoffer` is true only for a missed one whose values are all as in a save without the laptop. The edit
+writes what the game writes when the laptop is solved, in four sections: the objectives `078b0066`, `3a53e4f1` and
+`4af76bca`, the story steps in ScriptFlow, the entry `f2e585ac` in `3a4cbf5d`, and four bools and one bit of `49fc2352`
+in ScriptContentPersistent. The car and the garage are not given. Refused with `event_not_missed` or `event_layout`.
+Made by hand on an Xbox by a player it worked; not tested on a PS5.
+
 ### Street encounters (Completion tab, experimental, 1.58.0, GitHub #193 and #412)
 
 ```jsonc
@@ -2035,10 +2150,14 @@ at the Key Lento house `8cb946ac`, `vrsexsession`, since 1.61.0; each listed eve
 `timed`, `free`, `canReset`, `rows` (`index`, `variation`, `category`, `expires`, `state`) and `engagement`
 (FamilyEngagement's `attract`, `engage`, `exhaust`, read only); `records`; `others` (`families`, `records`, `never`:
 every other encounter family, counted only, never named or offered) and `problem`. The edit sets ExpireTimes to 0 on
-every record of each family picked that holds 4294967295. No record is added or removed, a running cooldown keeps its
+every record of each family picked that holds 4294967295. Since 1.70.0 it also takes the Dumpster Lawyer's spawn points
+out of the used ones (Cooldowns `948aee30`) when the save has records of him: `spawns` lists those found
+(`03857c94ccabcd40`, `f67392587b6511a8`, `8786136c93fdf5c6`), and `canReset` is true with only those left. No record is
+added or removed, a running cooldown keeps its
 time, FamilyEngagement and everything else stay as they are. The log lists each record changed. Without
 `"experimental": true` it is refused with `experimental_off`, any other family with `not_offered`. Experimental:
-the Dumpster Lawyer was tested on an Xbox by a player (he came back), the VR guy on a PS5 by a player (he came back on
+the Dumpster Lawyer was tested on an Xbox by a player (he came back), and on a PS5 with the spawn points taken out by hand (he came back with
+the weapon scene, #193), the VR guy on a PS5 by a player (he came back on
 the second visit, #412).
 
 ### Robberies (Completion tab)
@@ -2197,13 +2316,16 @@ or `bad_spot` (an add, move or replace into that garage in the same edit). `GET 
 own beside `garage`, `engine/safehouse.py`) brings the Key Lento house back once the story is finished: it gives property
 `85e736e9`, switches the estate entry `4fdf20e8` on, takes the chapter 5 and "after the fire" content tags out and the tags
 of the house before the fire in, finishes the flow step `b1392fe7` that would put the chapter tag back, and unblocks
-Dolores. `GET /api/garage` has the state as `house`: `{owned, estateOn, house, restorable, alreadyRestored}`, with `house`
+Dolores. `GET /api/garage` has the state as `house`: `{owned, estateOn, house, restorable, alreadyRestored,
+enclosureMissing}`, with `house`
 `burnt` (it can come back), `standing`, `chapter1` (not burnt yet), `story` (the story isn't finished) or `unknown`.
 Refused with `experimental_only`, `safehouse_story_not_finished`, `safehouse_not_restorable` or `safehouse_layout`; the
 same edit twice changes nothing. Not tested on a console by us. There is no undo but the save from before it.
+Since 1.70.0 the tag `fa118c2a` comes out too, which brings Dolores' enclosure back; a house restored with 1.69 reads
+`burnt` with `enclosureMissing` true, and the same edit adds what is missing.
 `"homes": ["motel", "bayside", "yhotel"]` in the same object opens the Starlet Motel, the Bayside Apartment and the Y Hotel
 too: each one's property, estate entry, place in Discovery and content tags (`HOMES`). `house.homes` of `GET /api/garage`
-says `open`, `shut` or `unknown` for each. Reported working by one player on an Xbox, with Jason's house back.
+says `open`, `shut` or `unknown` for each. Reported working by players on a PS5 and an Xbox, with Jason's house back.
 
 **Models.** `model` is the 8-digit model hash (joaat of the model name) of one of the 334 models in
 `garagedata.MODELS` (the research catalogue). Each has a tag: `garage_seen` (172: its class, cars, SUVs, pickups, vans,
@@ -3099,6 +3221,9 @@ built-in key. `state.garlic` says where things are:
   was said), `unknown` (nothing said and nothing remembered: the cards then say "GarlicSaves is very busy right now",
   not that the free queue is closed, and don't claim Priority either), or `null` without a stored sign-in, with a
   development key or a refused key.
+- `keysAsked` (1.70.0): how many transfer keys this computer asked GarlicSaves for in the last 12 hours, or null without a
+  sign-in. The Send back step warns from 5 on when the account has no Priority. Only the times are kept, in
+  `garlic-keys.json` in the data folder; signing out clears them.
 - `accountCheck` (1.60.0): the last account check's line for the Sign in step's Show details: the HTTP status (or why
   there was none), which of the answer's fields were there and of what kind, and whether Priority was found. Never a
   value: no key, no username, no date. Also put in the job log when it comes, and once a job when a save job goes to
@@ -3442,7 +3567,9 @@ Nothing is written; the page stages the change through the route's own edit and 
   `dropped` counts what was left out (`trackerWords`,
   `trackerRows`, `marker`, `plateWords`, `cargoRows`, and since 1.58.0 `spec`: 1 for a record on a spec that is neither the
   model's base nor its police spec, which goes in on the base spec). A car whose record is on its model's police spec
-  carries `"spec": "police"` (1.58.0). `code` is SGV2 (1.57.0); `length` is its length, `tablesLength`
+  carries `"spec": "police"` (1.58.0). A car on another handling set (a changed drive) carries `"drive":
+  "<8 hex digits>"` (1.70.0); `dropped.drive` is 1 for a set the drive swap doesn't offer for the model, which goes in on
+  the model's own. `code` is SGV2 (1.57.0); `length` is its length, `tablesLength`
   the SGV2 code without a build to start from, `plainLength` every hash whole. Nothing is written. Since truckcode-160
   the body may carry `"garage"`, the page's Garage edit as Save sends it: each car is then exported as that edit leaves
   it (garage.apply, nothing kept), so a car changed in Save Garage (a Studio merge, a livery, a part) is shared with the
@@ -3469,6 +3596,13 @@ Nothing is written; the page stages the change through the route's own edit and 
   same, and the import's `shared` log step has `skipped: [{word, slot, why}]`. With `"target": {"spot": "<spot id>"}` or `{"replace": "<car>"}` (and
   optionally `"plate"` and `"name"`) and one car, `trial` is the whole Garage edit tried on the save, `{log}` or
   `{refused, detail}`; nothing is kept. The page then sends the car as a `shared` Garage edit (below).
+- `GET /api/my-outfits` (1.70.0, engine/myoutfits.py) returns `{"outfits": [...], "max": 300}`: the player's own library, kept
+  in `<data>/my-outfits.json` and in no save. An outfit is one of an outfit file with `"id"` and `"at"` added, newest first.
+  `POST /api/my-outfits` with `{"op": "add", "outfits": [...]}` (answers `"ids"` and `"again"`, how many were kept already),
+  `{"op": "rename", "id", "name"}` or `{"op": "delete", "id"}` answers the library as it is now, or `{"refused": code}`. Refused
+  in the hosted web editor, where the page keeps the list in the browser (`save-garage-my-outfits`).
+- `POST /api/outfit-editor/check` also answers `"room"` (1.70.0): `{character: {"left": [[piece, slot or null, small]]}}`, the
+  pieces of the saved outfits the game's list has no room to keep drawing data for (engine/outfitdrawing.py).
 - `POST /api/outfit-editor/import {"code": "SG2-L-..."}` (or an older `"SG1-L-..."`) or `{"file": "<the text of a .sgoutfit.json>"}` reads a share code or an outfit file (engine/outfitshare.py; the format is in [outfit-share.md](outfit-share.md)) and returns `{"outfits": [{character, label, flag, kits, name?, pieces?}]}` or `{refused, detail}` (`share_empty`, `share_too_long`, `share_not_code`, `share_version`, `share_checksum`, `share_bad_code`, `share_bad_file`, `share_too_big`). Nothing is checked against a save there: the page puts the outfit into a slot of the Outfit editor's draft, and `check` and the save job check it as any outfit. The older `{"data": <export>}` returns `{character, slot, target}` or `{refused}`. `POST /api/outfit-editor/check {"file", "edit"}` returns `{problems, preview, pieces}` or `{refused, detail, pieces}` (`detail`: the garment, for a garment's refusal; `pieces`: each garment's own codes, `{who: {slot: {garment: [codes]}}}`, for the page's status of each piece). Neither writes anything.
 - The change is the `outfitEditor` edit of the save job: `{"outfitEditor": {"lucia": {"slots": {"563e915a": {"kits": [["51a1206f", "44e21c90"]], "label": "cbe62f7c", "flag": 0}}, "acknowledgeUnverified": false}}}` (a slot set to `null` is emptied).
   `flag` is 0-999 in shape, and must be 0 on a record without garments. `acknowledgeUnverified` lets through only `unknown_state` (a known

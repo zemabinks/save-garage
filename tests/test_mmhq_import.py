@@ -79,17 +79,17 @@ class Import(unittest.TestCase):
         """Import src as the route does (data: the data folder is known, as it always is in the app) and wait for it."""
         mmhq.start(str(src), str(self.ui), self.data if data else None)
         for _ in range(1000):
-            st = mmhq.status(str(self.ui))
+            st = mmhq.status(str(self.ui), self.data if data else None)
             if st['state'] != 'running':
                 return st
             time.sleep(0.01)
         self.fail('the import did not end')
 
     def index(self):
-        return json.loads((self.ui / 'mm-hq' / 'index.json').read_text('utf-8'))
+        return json.loads((Path(mmhq.where(self.ui, self.data)) / 'index.json').read_text('utf-8'))
 
     def held(self):
-        d = self.ui / 'mm-hq'
+        d = Path(mmhq.where(self.ui, self.data))
         return sorted(p.name for p in d.iterdir()) if d.is_dir() else []
 
 
@@ -109,7 +109,7 @@ class Colours(Import):
         idx = self.index()
         self.assertEqual(idx['colours'], self.GOOD, 'the two real colours, in their order; every other one dropped')
         self.assertEqual(idx['paint'], {'growler': {'P': '101010', 'S': ''}}, 'a bad layer is left empty, a car with no real one left out')
-        text = (self.ui / 'mm-hq' / 'index.json').read_text('utf-8')
+        text = (car_models.store(self.data) / 'mm-hq' / 'index.json').read_text('utf-8')
         for bit in ('<a ', 'onerror', 'position:fixed', 'example.invalid'):
             self.assertNotIn(bit, text)
 
@@ -135,11 +135,27 @@ class Colours(Import):
     def test_an_earlier_imports_colours_are_checked_too(self):
         """A pack with no table keeps the colours of the import before it: the bad ones of an import made before this
         fix go at the next import."""
-        write(self.ui / 'mm-hq', {'index.json': json.dumps({'cars': {}, 'paint': {'growler': {'P': MARKUP}},
+        write(car_models.store(self.data) / 'mm-hq', {'index.json': json.dumps({'cars': {}, 'paint': {'growler': {'P': MARKUP}},
                                                            'colours': [{'id': 1, 'name': 'Bad', 'srgb': MARKUP}, self.GOOD[0]]}).encode()})
         st = self.run_import(write(self.tmp / 'pack', car_files()))
         self.assertEqual(st['state'], 'done', st)
         self.assertEqual((self.index()['colours'], self.index()['paint']), ([self.GOOD[0]], {}))
+
+    def test_migrating_earlier_colours_requires_a_complete_legacy_library(self):
+        files = car_files()
+        old = {'cars': {'%08x' % mmhq.joaat('growler'): 'growler'}, 'files': sorted(files),
+               'paint': {'growler': {'P': MARKUP, 'S': 'ABC123'}},
+               'colours': [{'id': 1, 'name': 'Bad', 'srgb': MARKUP}, self.GOOD[0]]}
+        legacy = write(self.ui / 'mm-hq', {'index.json': json.dumps(old).encode()})
+        self.assertFalse(mmhq.adopt(self.ui, self.data))
+        self.assertFalse((car_models.store(self.data) / 'mm-hq').exists())
+        write(legacy, files)
+        self.assertEqual(self.run_import(write(self.tmp / 'pack', car_files('second')))['state'], 'done')
+        index = self.index()
+        self.assertEqual(set(index['cars'].values()), {'growler', 'second'})
+        self.assertEqual(index['colours'], [self.GOOD[0]])
+        self.assertEqual(index['paint'], {'growler': {'P': '', 'S': 'ABC123'}})
+        self.assertEqual(json.loads((legacy / 'index.json').read_text()), old)
 
     def test_what_a_colour_is(self):
         for v in ('f4f4f0', 'F4F4F0', '000000', 'AbCdEf'):
@@ -216,12 +232,12 @@ class DataFolder(Import):
         self.assertEqual(st['result']['imported'], {'parts': 1, 'rims': 0, 'tyres': 0, 'plates': 0, 'textures': 1, 'cars': 1, 'files': 5})
         self.assertEqual(self.held(), ['.installation.json', 'growler.glb', 'growler.opts.json', 'growler_parts.opts.json', 'index.json', 'part_1.glb',
                                        'search.json', 'skin.webp'])
-        self.assertEqual((self.ui / 'mm-hq' / 'growler.glb').read_bytes(), glb())
-        again = self.run_import(self.ui / 'mm-hq')          # the web folder's own files, read again: nothing is copied
+        self.assertEqual((car_models.store(self.data) / 'mm-hq' / 'growler.glb').read_bytes(), glb())
+        again = self.run_import(pack)                       # the same files once more: nothing is copied
         # The transactional installer stages these files before switching libraries.
         self.assertEqual(again['state'], 'done', again)
         self.assertEqual(sum(again['result'][k] for k in ('kept', 'linked', 'copied')), 5)
-        self.assertTrue(mmhq.installed(self.ui, deep=True))
+        self.assertTrue(mmhq.installed(car_models.store(self.data), deep=True))
         st = self.run_import(pack, data=False)              # mmhq.start without a data folder, as before
         self.assertEqual(st['state'], 'done', st)
 
@@ -251,9 +267,122 @@ class DataFolder(Import):
                 time.sleep(0.01)
             self.assertEqual(car_models.status(self.data)['state'], 'done')
         self.assertTrue((car_models.store(self.data) / 'mm-hq' / 'growler.glb').is_file())
-        self.assertEqual(self.held(), [])
+        self.assertIn('growler.glb', self.held())
+        self.assertFalse((self.ui / 'mm-hq').exists())                # 1.70.0: nothing goes into the app's own folder
         # the page has words for it already (ST_IMP_ERR): no new text
         self.assertIn("cant_read: 'That folder can’t be read.'", APP_JS.read_text('utf-8'))
+
+
+class Place(Import):
+    """1.70.0 (Discord, a71g: OSError(30, 'Read-only file system')): the files are in the data folder, an earlier
+    version's come over, and the page's mm-hq/<file> is answered from there."""
+
+    def old(self, *parts):
+        d = self.tmp.joinpath(*parts) / 'mm-hq'
+        return write(d, {**car_files(), 'index.json': b'{"cars": {"growler": {}}, "files": ["growler.glb"]}'})
+
+    def test_an_app_folder_that_cannot_be_written(self):
+        self.ui.chmod(0o555)
+        self.addCleanup(self.ui.chmod, 0o755)
+        st = self.run_import(write(self.tmp / 'pack', car_files()))
+        self.assertEqual((st['state'], st['have']['cars']), ('done', 1))
+        self.assertTrue((car_models.store(self.data) / 'mm-hq' / 'growler.glb').is_file())
+
+    def test_the_files_of_an_earlier_version(self):
+        for parts in (('app', 'ui'), ('.update', 'previous', 'app', 'ui'), ('.app.previous', 'ui')):
+            with self.subTest(parts=parts):
+                d = self.old(*parts)
+                self.assertTrue(mmhq.adopt(self.ui, self.data))
+                self.assertTrue((car_models.store(self.data) / 'mm-hq' / 'growler.glb').is_file())
+                self.assertTrue((d / 'growler.glb').is_file())            # the old folder stays as it was
+                self.assertFalse(mmhq.adopt(self.ui, self.data))          # only once
+                shutil.rmtree(d)
+                shutil.rmtree(car_models.store(self.data) / 'mm-hq')
+        self.assertFalse(mmhq.adopt(self.ui, self.data))
+
+    def test_selected_or_unreadable_location_never_migrates_to_the_system_drive(self):
+        old = self.old('app', 'ui')
+        offline = self.tmp / 'unmounted' / car_models.LIBRARY
+        default = self.data / 'car-editor' / 'mm-hq'
+        location = self.data / 'model-location.json'
+        for record in (json.dumps({'folder': str(offline)}), '{', '{}'):
+            with self.subTest(record=record):
+                location.write_text(record, encoding='utf-8')
+                self.assertFalse(mmhq.adopt(self.ui, self.data))
+                self.assertNotEqual(mmhq.where(self.ui, self.data), old)
+                self.assertFalse(default.exists())
+                self.assertFalse(offline.exists())
+                self.assertEqual(location.read_text('utf-8'), record)
+
+    def test_incomplete_candidate_does_not_hide_the_previous_complete_library(self):
+        old = self.old('app', 'ui')
+        previous = self.old('.update', 'previous', 'app', 'ui')
+        (old / 'growler.glb').unlink()
+        (previous / 'growler.glb').write_bytes(b'complete previous')
+        self.assertTrue(mmhq.adopt(self.ui, self.data))
+        target = mmhq.where(self.ui, self.data)
+        self.assertEqual((target / 'growler.glb').read_bytes(), b'complete previous')
+        self.assertFalse((old / 'growler.glb').exists())
+
+    def test_invalid_or_linked_legacy_payload_is_never_promoted(self):
+        old = self.old('app', 'ui')
+        target = self.data / 'car-editor' / 'mm-hq'
+        (old / 'index.json').write_bytes(b'{')
+        self.assertFalse(mmhq.adopt(self.ui, self.data))
+        self.assertFalse(target.exists())
+        self.old('app', 'ui')
+        model = old / 'growler.glb'
+        model.unlink()
+        try:
+            model.symlink_to(self.data / 'config.json')
+        except OSError:
+            self.skipTest('links are unavailable')
+        self.assertFalse(mmhq.adopt(self.ui, self.data))
+        self.assertFalse(target.exists())
+
+    def test_interrupted_migration_leaves_the_source_and_no_partial_target(self):
+        old = self.old('app', 'ui')
+        with patch.object(mmhq, '_put', side_effect=OSError('out of space')):
+            self.assertFalse(mmhq.adopt(self.ui, self.data))
+        self.assertFalse((self.data / 'car-editor' / 'mm-hq').exists())
+        self.assertEqual(list((self.data / 'car-editor').glob('.models-adopt-*')), [])
+        self.assertEqual(mmhq.where(self.ui, self.data), old)
+        self.assertTrue(mmhq.adopt(self.ui, self.data))
+
+    def test_an_import_adds_to_them(self):
+        self.old('app', 'ui')
+        (self.ui / 'mm-hq' / 'part_old.glb').write_bytes(b'x')
+        self.run_import(write(self.tmp / 'pack', car_files()))
+        self.assertIn('part_old.glb', self.held())
+        self.assertEqual(Path(mmhq.where(self.ui, self.data)), car_models.store(self.data) / 'mm-hq')
+
+    def test_read_from_the_old_place_until_then(self):
+        d = self.old('app', 'ui')
+        self.assertEqual(Path(mmhq.where(self.ui, self.data)), d)
+
+    def test_the_page_gets_only_the_car_files(self):
+        self.run_import(write(self.tmp / 'pack', car_files()))
+        from http.server import ThreadingHTTPServer
+        import threading
+        import urllib.error
+        import urllib.request
+        with patch.object(app, 'UI', self.ui), patch.object(app, 'DATA', self.data):
+            srv = ThreadingHTTPServer(('127.0.0.1', 0), app.H)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            self.addCleanup(srv.server_close)
+            self.addCleanup(srv.shutdown)
+            base = 'http://127.0.0.1:%d/' % srv.server_address[1]
+
+            def status(p):
+                try:
+                    with urllib.request.urlopen(base + p, timeout=10) as r:
+                        return r.status
+                except urllib.error.HTTPError as e:
+                    return e.code
+            self.assertEqual(status('mm-hq/growler.glb'), 200)
+            self.assertEqual(status('mm-hq/index.json'), 200)
+            for p in ('mm-hq/../config.json', 'mm-hq/%2e%2e/config.json', 'mm-hq/..%2fconfig.json', 'mm-hq/x.txt', 'mm-hq/', 'config.json'):
+                self.assertEqual(status(p), 404, p)
 
 
 # The studio's own code, cut out of ui/app.js and run with the colours a pack could hold.
@@ -282,11 +411,12 @@ out.dots = [dot('aBc123'), ...BAD.map(v => dot(v))];
 // 4. a list of colours as the studio draws it (stLightList: rows with a dot, or the grid of swatches)
 const opts = [[1, 'Good', '00ff00'], ...BAD.filter(v => v).map((v, i) => [10 + i, 'Bad ' + i, v])];
 while (opts.length < 8) opts.push([50 + opts.length, 'More', '123456']);
-const stLightList = new Function('ST', 'ST_LIGHT', 'ST_PAINT_GRP', 'ST_DOOR_GRP', 'stLightNow', 'stLightFor', 'stLightSaved', 'stLightNone',
-  'stLightOpts', 'stDoorIs', 'T', 'esc', 'mmHex', 'ic', 'nf', 'pmWrites', 'stLamp',
+const stLightList = new Function('ST', 'ST_LIGHT', 'ST_PAINT_GRP', 'ST_RIM_GRP', 'ST_DOOR_GRP', 'stLightNow', 'stLightFor', 'stLightSaved', 'stLightNone',
+  'stLightOpts', 'stDoorIs', 'T', 'esc', 'mmHex', 'ic', 'nf', 'pmWrites',
+  'stOptT', 'stPaintHead', 'stLamp',
   take('function stLightList(s, car, M) {', '\n  // ') + '; return stLightList;');
-const draw = swList => stLightList({light: 'gA', swList}, [['Tints', 'A note.', [['gA', 'Glass tint']]]], ['', '', []], ['', '', []],
-  () => ({w: 1}), () => opts, () => [1], () => 'Not set', () => opts, () => false, T, esc, mmHex, n => `<i-${n}>`, new Intl.NumberFormat('en'), () => true, () => null)
+const draw = swList => stLightList({light: 'gA', swList}, [['Tints', 'A note.', [['gA', 'Glass tint']]]], ['', '', []], ['', '', []], ['', '', []],
+  () => ({w: 1}), () => opts, () => [1], () => 'Not set', () => opts, () => false, T, esc, mmHex, n => `<i-${n}>`, new Intl.NumberFormat('en'), () => true, T, r => r[1], () => null)
   ({file: 'f'}, {kind: 'car'}, {});
 out.grid = draw(false);
 out.rows = draw(true);
@@ -317,7 +447,7 @@ class Page(unittest.TestCase):
         self.assertEqual(re.findall(r'data-rgb="([^"]*)"', h), ['#f4f4f0', '#C00000'])
         self.assertEqual(re.findall(r'title="([^"]*)"', h), ['Alpine White', 'Red'], 'each colour under its own name')
         self.assertEqual(h.count('<button'), 2)
-        self.assertIn('st-swb is-on" data-act="ge-paint" data-rgb="#C00000"', h, 'the colour that is on is still marked')
+        self.assertIn('st-swb is-on" data-garage-i18n data-act="ge-paint" data-rgb="#C00000"', h, 'the colour that is on is still marked')
         self.assertEqual(self.clean(self.out['plain']), ['--sw:#112233'], 'the 3D models\' own swatches go through the same check')
 
     def test_a_swatch_dot(self):

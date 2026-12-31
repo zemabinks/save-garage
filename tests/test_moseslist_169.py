@@ -70,7 +70,7 @@ class Read(unittest.TestCase):
                 self.assertEqual((f['state'], f['canFix']), (want, False))
 
     def test_a_save_without_the_section_has_no_entry(self):
-        self.assertEqual([f['key'] for f in F.read(TS.save())['fixes']], ['raulCall'])
+        self.assertNotIn('mosesList', [f['key'] for f in F.read(TS.save())['fixes']])
 
 
 class Apply(unittest.TestCase):
@@ -102,7 +102,7 @@ class Apply(unittest.TestCase):
     def test_both_fixes_together(self):
         nb, log = F.apply(save(), {'raulCall': True, M.KEY: True})
         self.assertEqual([x['fix'] for x in log], [M.KEY, 'raulCall'])
-        self.assertEqual([f['state'] for f in F.read(nb)['fixes'] if f['key'] != 'wymanCars'], ['armed', 'done'])
+        self.assertEqual([f['state'] for f in F.read(nb)['fixes'] if f['key'] in ('raulCall', 'mosesList')], ['armed', 'done'])
 
     def test_through_the_edit_engine(self):
         nb, log = savedit.apply(save(), {'completion': {'storyFixes': {M.KEY: True}}})

@@ -39,7 +39,7 @@ body:has(.edit-nav) #find-pill { display: none; }
 .edit-nav .en-back:hover { color: var(--sg-text-1); }
 .edit-nav .en-t { font-size: 1.0625rem; }
 
-/* the tabs WRAP to as many rows as needed so every task is always visible. Console players on a TV
+/* When shown, tabs wrap to as many rows as needed. Console players on a TV
    cannot drag-scroll a hidden-scrollbar rail, so no horizontal scrolling and no cut-off tabs. */
 .edit-nav .sections {
   display: flex;
@@ -51,19 +51,25 @@ body:has(.edit-nav) #find-pill { display: none; }
   mask-image: none;
 }
 
-/* Use the available text width, including large print. Wider screens keep the
-   full wrapped task list. Compact screens expand it without horizontal scrolling. */
+/* On narrow or short screens let both headers scroll away, even with all the tabs visible. */
+body:has(.edit-nav:not([data-edit-nav="wide"])) .mast,
+.edit-nav:not([data-edit-nav="wide"]) { position: relative; }
+.edit-nav:not([data-edit-nav="wide"]) .btn { max-width: 100%; overflow-wrap: anywhere; }
+.edit-nav:not([data-edit-nav="wide"]) .sections, .edit-nav:not([data-edit-nav="wide"]) .round { min-width: 0; max-width: 100%; }
+.edit-nav:not([data-edit-nav="wide"]) .round .lbl { white-space: normal; overflow-wrap: anywhere; }
+#main .edit-nav:not([data-edit-nav="wide"]) button { scroll-margin-block: .5rem calc(var(--bar-h, 0px) + .5rem); }
+
+.en-switch { display: contents; }
+.en-switch > button { display: none; }
+[data-edit-nav="compact"] .en-switch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sg-space-2); min-width: 0; }
+[data-edit-nav="compact"] .en-switch > button { display: inline-flex; }
+.en-switch > [aria-expanded="true"] .icon { transform: rotate(180deg); }
+[data-edit-nav="compact"] .en-switch > [aria-expanded="false"] + .sections [aria-selected="false"] { display: none; }
+
+/* The zema grid uses the available width. Only fitSections decides which
+   tabs are visible so keyboard focus and the Sections button stay in sync. */
 .edit-nav { container: task-rail / inline-size; }
 .en-switch { min-width: 0; }
-.en-switch > [data-act="section-list"] { display: none; }
-@container task-rail (max-width: 40rem) {
-  .en-switch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sg-space-2); }
-  .en-switch > [data-act="section-list"] { display: inline-flex; }
-  .en-switch > [aria-expanded="true"] .icon { transform: rotate(180deg); }
-  .en-switch > [aria-expanded="false"] + .sections [aria-selected="false"] { display: none; }
-  .edit-nav .sections, .edit-nav .round { min-width: 0; max-width: 100%; }
-  .edit-nav .round .lbl { white-space: normal; overflow-wrap: anywhere; }
-}
 
 /* quiet pill chips, coral only on the active one, no dated glow */
 .edit-nav .round {

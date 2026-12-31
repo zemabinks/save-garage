@@ -306,6 +306,24 @@ def verify_macos_arch(app, target):
             raise ValueError(f'{binary.relative_to(app)} lacks {target} support (found {slices})')
 
 
+def trim_linux_debug(folder):
+    """Keep the update within older clients' limit without dropping runtime files."""
+    internal = folder / '_internal'
+    libraries = [p for p in internal.glob('libpython*.so.*') if not p.is_symlink() and p.is_file()]
+    if len(libraries) != 1:
+        raise ValueError(f'Expected one bundled Linux Python library, found {len(libraries)}')
+    library, = libraries
+    # Write a separate output so even a hard-linked staging file cannot change
+    # the build environment. Smoke and upgrade tests run against this exact copy.
+    with tempfile.TemporaryDirectory(dir=internal) as temp:
+        trimmed = Path(temp) / library.name
+        run('strip', '--strip-debug', '-o', trimmed, library)
+        if not 0 < trimmed.stat().st_size <= library.stat().st_size:
+            raise ValueError('Invalid stripped Linux Python library size')
+        shutil.copymode(library, trimmed)
+        trimmed.replace(library)
+
+
 def build(version, model_gui=False):
     def smoke(exe, form, entry):
         args = ['--gui', entry, '--evidence', form] if model_gui else []
@@ -376,6 +394,8 @@ def build(version, model_gui=False):
     else:
         folder=dist/NAME; exe=folder/(NAME+'.exe' if os.name=='nt' else NAME)
         shutil.copyfile(target/'START-HERE.txt',folder/'START-HERE.txt')
+        if sys.platform == 'linux':
+            trim_linux_debug(folder)
         smoke(exe, 'portable' if os.name == 'nt' else 'linux', 'main' if os.name == 'nt' else 'preview')
         if os.name == 'nt':
             # Keep the existing executable name as the GUI entry point; the engine remains available for browser mode.
@@ -404,6 +424,7 @@ def build(version, model_gui=False):
             with tarfile.open(OUT/(stem+'.tar.gz'),'w:gz') as archive:
                 archive.add(folder, arcname=NAME, filter=lambda item: None if
                             item.name == NAME + '/.garage-updates' else item)
+            print('Linux update archive bytes:', (OUT / (stem + '.tar.gz')).stat().st_size)
     print('PACKAGES:',*[p.name for p in sorted(OUT.iterdir())])
 
 

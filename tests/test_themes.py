@@ -480,6 +480,8 @@ class InTheBrowser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        # A newer live release can open a modal over the settings under test.
+        (Path(cls.tmp.name) / 'config.json').write_text('{"autoUpdate": false}', encoding='utf-8')
         port = AP._free_port()
         env = {**os.environ, 'SAVEGARAGE_DATA': cls.tmp.name, 'SAVEGARAGE_NO_BROWSER': '1'}
         env.pop('SAVEGARAGE_DESKTOP', None)

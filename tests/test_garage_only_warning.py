@@ -38,6 +38,32 @@ class GarageOnly(unittest.TestCase):
         parked = {v['model'] for v in r['vehicles'] if v.get('where') == 'exclusive' and v['model'] in only}
         self.assertEqual(parked, {'fe6d9e0b', '2bd3b846'})          # the page's gaOnlyCar matches on these fields
 
+    @unittest.skipUnless(SAVE.is_file(), 'the game-written save is not on this machine')
+    def test_an_edition_car_in_an_ordinary_garage_can_be_replaced(self):
+        # 1.70.0 (Discord, .gov_): the '55 Stanier of this save stands in Bonita Court Garage, the Dominator Buggy in the
+        # Paradise Garage. The first takes a normal spot, so another car can have it and its garage stays
+        b = SAVE.read_bytes()
+        r = garage.read(b)
+        cars = {v['model']: v for v in r['vehicles'] if v.get('where') == 'exclusive'}
+        stanier, buggy = cars['2bd3b846'], cars['fe6d9e0b']
+        self.assertEqual((stanier['property'], stanier['guest']), ('1d2920c4', True))
+        self.assertEqual((buggy['property'], buggy['guest']), ('3a65e599', False))
+        sultan = fl.hexid(fl.joaat('sultan'))
+        out = garage.apply(b, {'replace': [{'key': stanier['key'], 'model': sultan}]})
+        q = garage.read(out[0] if isinstance(out, tuple) else out)
+        self.assertEqual([v['model'] for v in q['vehicles'] if v['spotId'] == stanier['spotId']], [sultan])
+        self.assertNotIn(stanier['guid'], {v['guid'] for v in q['vehicles']})
+        self.assertIn(buggy['guid'], {v['guid'] for v in q['vehicles']})
+        self.assertEqual(len(r['vehicles']), len(q['vehicles']))
+        self.assertEqual([p.get('owned') for p in r['properties']], [p.get('owned') for p in q['properties']])
+        with self.assertRaises(fl.FeatureError) as e:                 # the edition's own garage: still refused
+            garage.apply(b, {'replace': [{'key': buggy['spotId'], 'model': sultan}]})
+        self.assertEqual(str(e.exception), 'bad_spot')
+
+    def test_page_says_the_garage_goes_only_for_the_editions_own(self):
+        self.assertIn("v.where === 'exclusive' && !v.guest && (S.garage", JS)
+        self.assertIn("const canReplace = v.where === 'garage' || !!v.guest;", JS)
+
 
 if __name__ == '__main__':
     unittest.main()

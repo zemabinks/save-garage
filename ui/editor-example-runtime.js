@@ -22,7 +22,7 @@
   for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, {value: memoryStorage(name === 'localStorage' ? viewPreferences : [])});
   const reads = new Set(['state', 'slot', 'stats', 'items', 'garage', 'world', 'completion', 'completion/reapply',
     'trophies', 'missions', 'savedata', 'outfit-editor', 'mymods/char', 'story-hair', 'tattoos', 'outfit-art', 'drafts']);
-  const shared = new Set(['items/catalog', 'garage/catalog', 'garage/mods', 'garage/partswap', 'garments', 'garment-names',
+  const shared = new Set(['items/catalog', 'garage/catalog', 'garage/mods', 'garage/partswap', 'garments', 'garment-names', 'garment-search',
     'models3d', 'modded-looks', 'charlooks/presets', 'charlooks/hash', 'barber/catalog', 'mymods/hq']);
   const originalFetch = window.fetch.bind(window);
   const refused = () => new Response(JSON.stringify({error: 'preview_read_only', detail: 'Editor preview. Nothing can be saved or sent.'}), {status: 403, headers: {'Content-Type': 'application/json'}});

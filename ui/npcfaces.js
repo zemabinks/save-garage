@@ -44,14 +44,20 @@
     }
     return out;
   }
-  const failed = new Set();                // pictures that didn't load in this page: not asked for again
+  // pictures that didn't load in this page, with when and how often: not asked for again for AGAIN ms, TRIES times at
+  // most (1.70.0, GitHub #577: one bad moment of the network left a face as its initial until the page was reloaded)
+  const failed = new Map(), AGAIN = 60000, TRIES = 3;
+  let shown = 0;                           // pictures that did load
+  const held = href => { const f = failed.get(href); return !!f && (f.n >= TRIES || Date.now() - f.at < AGAIN); };
+  // whether the pictures are kept from the page altogether: several failed and not one came
+  const blocked = () => !shown && failed.size >= 3;
   // the picture of a model, on the assets origin: '' when the list hasn't it (or it failed before)
   function url(model, set, base) {
     const k = key(model);
     if (!k || !set?.has?.(k) || !base) return '';
     try {
       const b = new URL(base), u = new URL(`thumbs/npc/${k}.webp`, b);
-      if (u.origin !== b.origin || !/^https?:$/.test(u.protocol) || failed.has(u.href)) return '';
+      if (u.origin !== b.origin || !/^https?:$/.test(u.protocol) || held(u.href)) return '';
       return u.href;
     } catch { return ''; }
   }
@@ -77,11 +83,11 @@
     const all = () => [...doc.querySelectorAll('[data-npcf]')];
     const shut = keep => { for (const b of all()) if (b !== keep && b.getAttribute('aria-expanded') === 'true') b.setAttribute('aria-expanded', 'false'); };
     const reset = b => { b.removeAttribute('data-npcf-hide'); b.setAttribute('aria-expanded', 'false'); };
-    doc.addEventListener('load', e => { const t = e.target; if (t?.matches?.('.npcf-img')) t.classList.add('is-in'); }, true);
+    doc.addEventListener('load', e => { const t = e.target; if (t?.matches?.('.npcf-img')) { t.classList.add('is-in'); shown++; } }, true);
     doc.addEventListener('error', e => {
       const t = e.target;
       if (!t?.matches?.('img[data-npcf-img]')) return;
-      if (t.src) failed.add(t.src);
+      if (t.src) failed.set(t.src, {at: Date.now(), n: (failed.get(t.src)?.n || 0) + 1});
       const b = t.closest('[data-npcf]'), fb = b?.firstElementChild;
       if (b && fb && fb !== t) {
         const had = doc.activeElement === b, row = b.parentElement;
@@ -110,7 +116,7 @@
     return true;
   }
 
-  const api = {joaat, key, faces, url, html, install, failed};
+  const api = {joaat, key, faces, url, html, install, failed, blocked};
   if (typeof window !== 'undefined') { window.SGNpcFaces = api; if (typeof document !== 'undefined') install(document); }
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

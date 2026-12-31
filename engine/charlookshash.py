@@ -13,7 +13,8 @@ WHAT IT IS
     haircolour  the hair colour the Barber counts as one (barber._kind 'colour'), in place of the one there
     brows       the brows (Lucia's 'brows'; Jason's 'brows' kits that aren't one of his beards)
     beard       Jason only: his beard (barber._kind 'beard')
-    overlay     a skin overlay or make-up decal, put in beside the ones there (a look has many)
+    overlay     a skin overlay or make-up decal, put in beside the ones there (a look has many; 1.70.0: a whole
+                make-up, makeups.KITS, in place of another one)
     skin        the complexion (skin tone, role 'complexion'), in place of the one there
     tattoo      a tattoo or body decal, put in beside the ones there
     piece       a garment in the outfit the character wears (charlooks.WORN 9d26590d), in place of the player's
@@ -27,7 +28,8 @@ WHAT IT IS
   charlookscache's built entries and the working saves' own) and both outfit pointers on the worn record, exactly as
   a preset's drawn piece. A hash without an entry is worn without one: the log and the page say it was written
   without the game's drawing data (as mmchar's hairstyles are, and the game wrote one for itself on a save on hand).
-  The skin tone and the hair colour stay in the look records only, as every preset writes them, and so does a kit of
+  The skin tone stays in the look records only, as every preset writes it (the hair colour too until 1.70.0, which puts
+  it into the outfit worn when that holds a hairstyle: charlooks.py A CHARACTER'S OWN HAIR COLOUR), and so does a kit of
   the player's own (no preset and no game-written save wears one there): in the worn record it only takes out what
   it replaces. Nothing else is written: not the barber's hairstyle row (so a barber row the save holds stays, and
   the game may draw its style over a custom hairstyle: a look's Hair part takes the row out), not a saved outfit,
@@ -77,19 +79,24 @@ import re
 import barber as BB
 import charlooks as L
 import charlooksdata as C
+import customnails as NA
 import featurelib as fl
 import garmentdata
 import items
+import hairkits
+import kitbodies
+import makeups
+import skintones
 import storyhair as SH
 
 M32 = 0xffffffff
 MAX = 32                                                   # custom hashes in one edit per character
-PARTS = ('head', 'hair', 'haircolour', 'brows', 'beard', 'overlay', 'skin', 'tattoo', 'piece')
+PARTS = ('head', 'hair', 'haircolour', 'brows', 'beard', 'overlay', 'skin', 'tattoo', 'piece') + NA.PARTS
 LOOK_PARTS = tuple(p for p in PARTS if p != 'piece')
 ADD_PARTS = frozenset({'overlay', 'tattoo'})              # put in beside the part's kits, never in place of one
 PART_GROUP = {'head': 'face', 'hair': 'hair', 'haircolour': 'hair', 'brows': 'face', 'beard': 'face', 'overlay': 'face',
               'skin': 'face', 'tattoo': 'body'}
-WHO_PARTS = {'lucia': tuple(p for p in PARTS if p != 'beard'), 'jason': PARTS}
+WHO_PARTS = {'lucia': tuple(p for p in PARTS if p != 'beard'), 'jason': tuple(p for p in PARTS if p not in NA.PARTS)}
 # the outfit slots a 'piece' can take (items.ITEMS 's' of the catalogue's clothes): {slot: the page's name}
 SLOTS = {'025dd593': 'Top', 'f3c4b861': 'Shirt', '022bd537': 'Jacket', '106d71ba': 'Sweater or hoodie',
          '7b3af719': 'Trousers, shorts or skirt', '85fc2386': 'Shoes', '74b680fb': 'Socks', 'a037e99f': 'Hat',
@@ -105,15 +112,23 @@ NAME = re.compile(r'^[a-z0-9_][a-z0-9_.\-/]{0,95}$')
 def parse(text):
     """(hash, how) for what the player typed: '0xABCDEF12' or 'abcdef12' (hex; 1 to 8 digits after 0x, exactly 8
     without: kit ids are written that way), a whole number (decimal, -2^31 to 2^32-1: a signed one is its 32-bit
-    value), or a name the game hashes (joaat of it in lower case, 'name'). None when it is none of these, or 0."""
+    value), or a name the game hashes (joaat of it in lower case, 'name'). 'typo': hex with o, i or l for 0 or 1. None
+    when it is none of these, or 0."""
     if not isinstance(text, str):
         return None
     t = text.strip()
     if not t or len(t) > 96:
         return None
     lo = t.lower()
+    # 1.70.0 (jonfrmdabity on Discord: 3doe7b63 "not working"): a hash copied off a picture, with the letters o, i or l for
+    # the digits 0 and 1. It was hashed as a name, so the piece came back unknown. Only after 0x or with a digit in front
+    # (a name the game hashes doesn't start with one), and the page says how it was read
+    typo = re.fullmatch(r'0x([0-9a-foil]{1,8})|(\d[0-9a-foil]{7})', lo)
+    fixed = (typo.group(1) or typo.group(2)).translate(str.maketrans('oil', '011')) if typo and re.search('[oil]', lo) else None
     m = re.fullmatch(r'0x([0-9a-f]{1,8})', lo)
-    if m:
+    if fixed:
+        h, how = int(fixed, 16), 'typo'
+    elif m:
         h, how = int(m.group(1), 16), 'hex'
     elif lo.startswith('0x'):                      # 0x and not up to 8 hex digits: a typo, never a name
         return None
@@ -138,6 +153,13 @@ def _who_codes(e):
 # Lucia's body piercings (bodypiercingsmulti_fr1_000, npcpiecedata.py), one kit with 21 versions: no look, shop or outfit
 # lists it, so until 1.69.0 it read as an unknown hash (GitHub #788: "can't find how to add body piercing")
 BODY_PIERCINGS = {'809a989f': 'Body piercings'}
+# The Final Chapter's vests by the rank on the patch (texcalibur37, Discord, 27 Dec 2026). Their model is Jason's body's
+# giletbiker; most are worn by no named NPC, so the code had no name at all. Several codes with one rank differ in the
+# other patches. Every one has the versions 44e21c90 (open) and 4733c770 (closed). Display only.
+VESTS = {k: 'Final Chapter vest, %s' % rank for rank, ks in (
+    ('President', '42450fce'), ('Vice President', '5b823180'), ('Sergeant at Arms', 'b709688d'),
+    ('Secretary', '04c394c8'), ('Treasurer', '9dc146c5 accc5413'), ('Road Captain', 'ddceb098 128b3057'),
+    ('Enforcer', '51801d7c 4c172372'), ('Prospect', '887a9c38 64bf54c2 b78c7a5b')) for k in ks.split()}
 _INDEX = None
 
 
@@ -174,6 +196,10 @@ def known(who, kit):
     characters whose body it is for (empty: either)}, or None when the repo doesn't know it."""
     if not HEX8.match(kit or ''):
         return None
+    if NA.for_lucia(kit):                      # 1.70.0: nails go in her old ones' place, not beside them as a piece
+        return {'parts': [NA.part_of(kit)], 'what': NA.part_of(kit), 'body': ['lucia']}
+    if kit in makeups.KITS:                    # 1.70.0: a whole make-up (a look can list one as a tattoo)
+        return {'parts': ['overlay'], 'what': 'overlay', 'body': ['lucia']}
     h = int(kit, 16)
     parts, what, body = set(), None, set()
     roles = set()
@@ -271,6 +297,8 @@ def name_of(who, kit):
         return None
     if kit in BODY_PIERCINGS:
         return BODY_PIERCINGS[kit]
+    if kit in VESTS:
+        return VESTS[kit]
     h = int(kit, 16)
     try:
         import mmchar
@@ -300,25 +328,32 @@ def name_of(who, kit):
         x = hashnames.lookup(h)
     except Exception:
         x = None
-    return x['text'] if x else None
+    return x['text'] if x else 'Skin tone' if kit in skintones.TONES else NA.model_of(kit)
 
 
 def verdict(who, part, kit):
     """'ok' (the repo knows it as this part, for this body), 'wrong_part', 'other_body' or 'unknown'; and known()."""
     k = known(who, kit)
     if k is None:
+        # 1.70.0 (ED014EA6 on Discord): a garment of the game's own wardrobe that no list names, made for this body
+        if part == 'piece' and kitbodies.body(kit) == who and (where_of(kit) or {}).get('part') == 'piece':
+            return 'ok', {'parts': ['piece'], 'what': 'piece', 'body': [who]}
         return 'unknown', None
     if part not in k['parts']:
         return 'wrong_part', k
     other = 'jason' if who == 'lucia' else 'lucia'
+    if part == 'skin' and kit in skintones.TONES:       # 1.70.0: a tone is a colour, made for no body
+        return 'ok', k
     if k['body'] == [other]:
         return 'other_body', k
+    if not k['body'] and hairkits.body(kit) == other:   # 1.70.0: an NPC's hair for the other body asks, as an unknown one did
+        return 'unknown', k
     return 'ok', k
 
 
 def worn_parts(who):
     """The parts that also go into the worn record (charlooks.worn_roles)."""
-    return ('head', 'hair', 'overlay', 'tattoo', 'piece') + (('brows', 'beard') if who == 'jason' else ())
+    return ('head', 'hair', 'overlay', 'tattoo', 'piece') + (('brows', 'beard') if who == 'jason' else NA.PARTS)
 
 
 def piece_slot(kit, slot):
@@ -375,7 +410,7 @@ _WHERE_SLOT = {'undies': '75eb6957', 'lingerie': '75eb6957', 'bras': '3edc3c10',
 _WHERE_PART = {'heads': 'head', 'hair': 'hair', 'haircolor': 'haircolour', 'brows': 'brows', 'beard': 'beard',
                'skintone': 'skin', 'makeuplipstick': 'overlay', 'makeupeyeshadow': 'overlay',
                'makeupeyeliner': 'overlay'}
-_NOT_CUSTOM = ('eyes', 'teeth', 'eyelashes', 'eyecaps', 'fingernails', 'hairstrands', 'browscolor', 'lashes',
+_NOT_CUSTOM = ('eyes', 'teeth', 'eyelashes', 'eyecaps', 'hairstrands', 'browscolor', 'lashes',
                'lashescolor', 'bodyuppers', 'bodylowers')
 
 
@@ -391,6 +426,8 @@ def where_of(kit):
     cat = v[2:].lower() if isinstance(v, str) and v.lower().startswith('0x') else ''
     if not HEX8.match(cat):
         return None
+    if cat in NA.CATEGORIES:                               # 1.70.0: nails, for Lucia's body
+        return {'category': cat, 'label': NA.CATEGORIES[cat], 'part': NA.CATEGORIES[cat] if NA.for_lucia(kit) else None, 'slot': None}
     label, raw = WHERE_LABELS.get(cat), WHERE_NAMES.get(cat)
     part = slot = None
     if label:
@@ -435,7 +472,8 @@ def check(who, part, text, slot=None):
     """What the page shows for a typed hash before it is added (GET /api/charlooks/hash): {'hash': 8 hex digits, 'how',
     'name' or None, 'verdict', 'what', 'parts', 'body', 'cache': the repo has its render-cache entry, 'worn': it goes
     into the outfit the character wears too, 'slot': the slot a piece takes, and Boyley1996 (local change) 'states': the
-    versions its drawing data lists, 'where': where the game puts it, 'lineState': the version a pasted line named},
+    versions its drawing data lists, 'where': where the game puts it, 'lineState': the version a pasted line named, and
+    1.70.0 'madeFor': whose body a piece of the game without a name is made for},
     or {'verdict': 'bad'}."""
     if who not in L.WHO or part not in WHO_PARTS[who]:
         raise fl.FeatureError('bad_request')
@@ -449,6 +487,10 @@ def check(who, part, text, slot=None):
            'parts': (k or {}).get('parts', []), 'body': (k or {}).get('body', []), 'cache': kit in L.CUSTOM_CACHE,
            'worn': part in worn_parts(who), 'states': states_of(kit), 'where': where_of(kit),
            'lineState': line[1] if line else None}
+    if known(who, kit) is None and kitbodies.body(kit):          # 1.70.0: the game's own, without a name
+        out['madeFor'] = kitbodies.body(kit)
+    if v == 'unknown' and k and hairkits.body(kit):              # an NPC's hair, made for the other body
+        out['madeFor'] = hairkits.body(kit)
     if v == 'unknown' and is_version(kit):
         out['version'] = True
     if part == 'piece':
@@ -488,6 +530,8 @@ def entries(who, xs):
         if not got:
             raise fl.FeatureError('hash_bad', str(x.get('hash'))[:40])
         part, kit = x['part'], '%08x' % got[0]
+        if part == 'piece' and who == 'lucia' and NA.for_lucia(kit):       # 1.70.0: a nail picked before it had a part
+            part = NA.part_of(kit)
         v, k = verdict(who, part, kit)
         if v == 'wrong_part':
             raise fl.FeatureError('hash_wrong_part', '%s:%s' % (kit, k['what']))
@@ -534,6 +578,8 @@ def fits(who, kit, part, hashes):
         return r in ('overlay', 'decal')
     if part == 'tattoo':
         return r in ('tattoo', 'bodydecal')
+    if part in NA.PARTS:
+        return NA.part_of(kit) == part
     return False
 
 
@@ -555,8 +601,10 @@ def _put(who, kits, e, hashes, worn=False):
     isn't worn (as no preset wears one, and no game-written save does): in the worn record it only takes out what it
     replaces."""
     part, kit = e['part'], e['kit']
+    if part == 'overlay' and kit in makeups.KITS:  # 1.70.0: the game draws one make-up, so it takes the other's place
+        kits = [x for x in kits if x[0] == kit or x[0] not in makeups.KITS]
     have = [k for k, _ in kits]
-    mine = worn and kit in C.OWN[who]
+    mine = worn and kit in C.OWN[who] and part != 'haircolour'
     if part in ADD_PARTS:
         if kit in have or mine:
             return _restate(kits, kit, e)
@@ -587,6 +635,8 @@ def _put(who, kits, e, hashes, worn=False):
         at = gone[0]
     elif worn:
         at = len(kits)
+    elif part in NA.PARTS:
+        return kits                                # 1.70.0: a look without a nail of this part gets none
     else:
         grp = [i for i, (k, _) in enumerate(kits) if _group(who, k, hashes) == PART_GROUP[part]]
         if not grp:
@@ -615,6 +665,9 @@ def worn(who, kits, custom, hashes, bare=False):
     for e in custom:
         if e['part'] in worn_parts(who):
             out = _put(who, out, e, hashes, worn=True)
+    colour = next((e for e in custom if e['part'] == 'haircolour'), None)      # 1.70.0 (npchair): with a character's
+    if colour and any(L.is_style_kit(who, k) for k, _ in out):                 # hair worn there, its colour too
+        out = _put(who, out, colour, hashes, worn=True)
     return out
 
 

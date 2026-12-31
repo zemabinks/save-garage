@@ -344,6 +344,9 @@
 .wdx-fnote { flex-basis: 100%; order: 5; margin: 0; font-size: var(--sg-text-small); color: var(--sg-sign-yellow-text); }
 .wdx-acts { display: flex; align-items: center; gap: var(--sg-space-2); margin-inline-start: auto; }
 .wdx-acts .btn.primary { padding-inline: 1.25rem 1.4rem; }
+/* 1.70.0: Save outfit, Copy code, Import code and Share…, with their words, before Write to save */
+.wdx-keep { display: flex; flex-wrap: wrap; gap: var(--sg-space-2); min-inline-size: 0; }
+.wdx-keep .btn { gap: .4rem; min-block-size: 2.5rem; justify-content: center; }
 .wdx-acts [aria-disabled="true"] { opacity: .55; }
 .wdx-acts .wdx-is-demo { border-style: dashed; }
 .wdx-tabs { display: none; }
@@ -378,9 +381,15 @@
 .wdx-wdiff.wdx-wdiff-off li { text-decoration: line-through; color: var(--sg-text-3); }
 .wdx-field { display: grid; gap: .35rem; font-weight: 600; font-size: var(--sg-text-small); }
 .wdx-field select { inline-size: 100%; }
+.wdx-dlg-box [data-wdx-slot-free] { justify-self: start; align-self: start; }
+.wdx-dlg-box [data-wdx-slot-free][hidden] { display: none; }
 .wdx-fine, .wdx-warn { display: flex; gap: .5rem; align-items: flex-start; font-size: var(--sg-text-small); }
 .wdx-fine .icon, .wdx-warn .icon { flex: none; inline-size: 1.05rem; block-size: 1.05rem; margin-block-start: .1rem; }
 .wdx-dlg .wdx-warn { color: var(--sg-sign-red-text); }
+/* a notice of several lines and a button: one under the other, its icon beside the first line */
+.wdx-dlg div.wdx-warn { display: grid; justify-items: start; }
+.wdx-dlg div.wdx-warn > p { margin: 0; }
+.wdx-dlg div.wdx-warn > p > .icon { vertical-align: -.2em; margin-inline-end: .4rem; }
 .wdx-keys-l { display: grid; gap: .35rem; margin: 0; }
 .wdx-keys-l > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: .3rem; border-block-end: 1px solid var(--sg-line-1); }
 .wdx-keys-l dt { display: flex; gap: .3rem; flex: none; }
@@ -403,6 +412,7 @@
 
 /* ---- tablet: the stage alone, the side panel a drawer over its end side; the dock under it */
 .wdx-shell[data-wdx-layout="tablet"] {
+  overflow-x: clip; /* a closed drawer moves past the stage without widening the page */
   grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "stage" "wear" "foot";
   --wdx-main-h: clamp(380px, calc(100dvh - 30rem), 1080px);
 }

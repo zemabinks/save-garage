@@ -28,7 +28,8 @@ CODE = cut(APP, '  const M3D_REASK = ', '  // ---- fetching the Save Garage asse
 # the engine (api) answers from `engine`, a list used in turn (the last one repeats); the site (m3dManifest) answers
 # 200 or the status in `site` for a base; m3dErrInfo is reduced to what m3dLoad keeps
 HARNESS = r"""
-const S = {state: {}, models3d: null, tab: 'wardrobe'};
+// A normal Wardrobe opens on Clothing. The loader also checks which view needs a retry message.
+const S = {state: {}, models3d: null, tab: 'wardrobe', wd: {sub: 'clothing'}};
 let M3X = null, now = 1000000;
 Date.now = () => now;
 const location = {href: 'http://127.0.0.1:7283/'};

@@ -172,7 +172,7 @@ export function create(ctx = {}) {
         fs: Array.isArray(x.fs) ? x.fs.filter(f => FAMILY_KEYS.includes(f)) : (FAMILY_KEYS.includes(x.f) ? [x.f] : []),
         fit: FIT_KEYS.includes(x.fit) ? x.fit : 'npc', w: x.w, h: x.h, hp: x.hp, tint: rgbHex(x.tint), ly: typeof x.ly === 'string' && HEX8.test(x.ly) ? x.ly : '',
         hi: Number.isInteger(x.hi) ? x.hi : null, hair: x.hair === 1, sim: x.sim === 1, r: Number(x.r) || 0, isNew: x.new === 1,
-        t: x.t, k: typeof x.k === 'string' ? x.k : '', lb: typeof x.lb === 'string' ? x.lb : ''});
+        variants: x.variants, t: x.t, k: typeof x.k === 'string' ? x.k : '', lb: typeof x.lb === 'string' ? x.lb : ''});
     }
     for (const mo of models) mo[1] = mo[1].filter(h => items.has(h));
     const sheets = (Array.isArray(doc.sheets) ? doc.sheets : []).map(s => {
@@ -197,7 +197,7 @@ export function create(ctx = {}) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(id);
       items.set(id, {id, n: null, c: cs[0], s: cs[1], sl: null, p: part, m: -1, cn: g.tag || '', rgb, f, fs: f ? [f] : [],
-        fit: 'own', src: g.src, tint: rgbCss(g.tint), ly: g.layer || '', hides: g.hides || [], hair: !!g.hair, sim: !!g.similar,
+        fit: 'own', src: g.src, variants: g.variants, tint: rgbCss(g.tint), ly: g.layer || '', hides: g.hides || [], hair: !!g.hair, sim: !!g.similar,
         r: 0, isNew: false, t: null, k: t, lb: ''});
     }
     const models = [...groups].sort((a, b) => CAT_KEYS.indexOf(items.get(a[1][0]).c) - CAT_KEYS.indexOf(items.get(b[1][0]).c) || (a[0] < b[0] ? -1 : 1));
@@ -295,13 +295,28 @@ export function create(ctx = {}) {
     const pg = C.page?.[x.id];
     // (1.61.0) the page's HD+ answer wins when it has one, null included: a printed garment has no HD+ file (its hd
     // file is the printed one), so an older split's HD+ file without the prints never stands in for it
-    if (pg?.src?.web) return {web: pg.src.web, hd: pg.src.hd || null, hdp: 'hdp' in pg.src ? pg.src.hdp || null : hdpOf(C, x), tint: pg.tint ? rgbCss(pg.tint) : null, layer: pg.layer || '', hides: pg.hides || [], hair: !!pg.hair};
-    if (x.src) return {web: x.src.web, hd: x.src.hd || null, hdp: x.src.hdp || null, tint: x.tint, layer: x.ly, hides: x.hides, hair: x.hair};
+    if (pg?.src?.web) return {web: pg.src.web, hd: pg.src.hd || null, hdp: 'hdp' in pg.src ? pg.src.hdp || null : hdpOf(C, x), tint: pg.tint ? rgbCss(pg.tint) : null, layer: pg.layer || '', hides: pg.hides || [], hair: !!pg.hair, variants: pg.variants};
+    if (x.src) return {web: x.src.web, hd: x.src.hd || null, hdp: x.src.hdp || null, tint: x.tint, layer: x.ly, hides: x.hides, hair: x.hair, variants: x.variants};
+    const model = splitModel(C, x);
+    if (model && x.variants && typeof x.variants === 'object' && !Array.isArray(x.variants)) {
+      model.variants = {};
+      for (const [state, raw] of Object.entries(x.variants)) {
+        if (!HEX8.test(state) || !raw || typeof raw !== 'object' || raw.sim) continue;
+        const variant = splitModel(C, raw);
+        if (variant) model.variants[state] = {...variant, drawable: typeof raw.drawable === 'string' && HEX8.test(raw.drawable) ? raw.drawable : ''};
+      }
+    }
+    return model;
+  }
+  function splitModel(C, x) {
     const w = Array.isArray(x.w) ? srcOf(C.base, x.w[0], x.w[1]) : null;
     if (!w) return null;
     const h = Array.isArray(x.h) ? srcOf(C.base, x.h[0], x.h[1]) : Number.isFinite(x.h) ? srcOf(C.base, 'hd/' + x.w[0], x.h) : null;
-    const hides = (Array.isArray(C.hides[x.hi]) ? C.hides[x.hi] : []).filter(v => Array.isArray(v) && HEX8.test(v[0]) && /^[0-9a-f]{1,64}$/.test(v[1])).slice(0, 64).map(v => [v[0], v[1]]);
-    return {web: w, hd: h, hdp: hdpOf(C, x), tint: x.tint, layer: x.ly, hides, hair: x.hair};
+    const masks = Number.isInteger(x.hi) && C.hides[x.hi];
+    const hides = (Array.isArray(masks) ? masks : []).filter(v => Array.isArray(v) && typeof v[0] === 'string' && HEX8.test(v[0])
+      && typeof v[1] === 'string' && /^[0-9a-f]{1,64}$/.test(v[1])).slice(0, 64).map(v => [v[0], v[1]]);
+    return {web: w, hd: h, hdp: hdpOf(C, x), tint: rgbHex(x.tint), layer: typeof x.ly === 'string' && HEX8.test(x.ly) ? x.ly : '', hides,
+      hair: x.hair === true || x.hair === 1};
   }
   const hdpOf = (C, x) => (Array.isArray(x.hp) ? srcOf(C.base, x.hp[0], x.hp[1]) : null);
   function thumbOf(C, who, x) {

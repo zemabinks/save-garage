@@ -48,7 +48,11 @@ const sectionExport = '[data-edit-nav] .en-actions ' + action;
     }
   }
   try {
-    await p.addInitScript(() => localStorage.setItem('sg-car-models-offered','1'));
+    // Exercise the original tab rail and overview shortcuts explicitly.
+    await p.addInitScript(() => {
+      localStorage.setItem('save-garage-design','default');
+      localStorage.setItem('sg-car-models-offered','1');
+    });
     await p.goto(url);
     await click('[data-act="slot"][data-file="'+manual+'"]');
     assert.deepEqual(await get('.save-export '+action, 'SARC0013'), original);

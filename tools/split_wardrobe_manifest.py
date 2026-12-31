@@ -31,7 +31,7 @@ What a character's file holds (short keys: it is downloaded on every first open 
   the web, hd and HD+ model [file, bytes], tint (a shared model drawn in this colour), ly layer, hi hides, hair (strand
   hair), sim (a similar model stands in), new (added in the newest assets pass), r that pass (153, 154, 157...), t the
   thumbnail [sheet, x, y] in its sheet (or 1: only the single picture thumbs/<who>/<id>.webp), k search words, lb the
-  catalogue's full English label;
+  catalogue's full English label. Optional variants maps a unique wear_state to the same file and material fields;
 - sheets [{file, w, h, cell}]: the thumbnail sprite sheets (WebP, cell x cell px pictures in a grid), made from the
   pictures tools/thumbs3d renders with the app's own viewer; per category, the models' first colours first;
 - looks [{id, name, group, chapter, label, flag, kits [[id, state]], outfit, hd [file, bytes, hair file, hair bytes]}]:
@@ -233,14 +233,14 @@ def families_of(name, looks, rgb, cat):
 def hexrgb(v):
     if isinstance(v, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', v):
         return v.lower()
-    if isinstance(v, (list, tuple)) and len(v) == 3 and all(isinstance(n, int) and 0 <= n < 256 for n in v):
+    if isinstance(v, (list, tuple)) and len(v) == 3 and all(type(n) is int and 0 <= n < 256 for n in v):
         return '#%02x%02x%02x' % tuple(v)
     return None
 
 
 def src(x):
     """[file, bytes] of a manifest file entry, as app.js m3dManifest src() reads it, or None."""
-    if not isinstance(x, dict) or not isinstance(x.get('file'), str) or not FILE.match(x['file']):
+    if not isinstance(x, dict) or not isinstance(x.get('file'), str) or not FILE.fullmatch(x['file']):
         return None
     n = x.get('size', x.get('bytes'))
     return [x['file'], n if isinstance(n, int) and n > 0 else 0]
@@ -258,17 +258,59 @@ def tiers(x):
     return web or hd, hd
 
 
+def model_fields(e, hdp_ok, hides, hides_at):
+    """The files, material and visibility masks of one export, independent of the catalogue label."""
+    web, hd = tiers(e)
+    it = {}
+    it['w'] = web
+    if hd:
+        it['h'] = hd[1] if hd[0] == 'hd/' + web[0] else hd       # bytes alone: the file is hd/ + the web one's
+    if hdp_ok and src(e.get('hdp')):
+        it['hp'] = src(e['hdp'])
+    if e.get('colours_baked') is False and hexrgb(e.get('preset_rgb')):
+        it['tint'] = hexrgb(e['preset_rgb'])
+    if isinstance(e.get('layer'), str) and HEX8.fullmatch(e['layer']):
+        it['ly'] = e['layer']
+    masks = e.get('hides')
+    hi = [[x[0], x[1]] for x in (masks if isinstance(masks, list) else []) if isinstance(x, list) and len(x) == 2
+          and isinstance(x[0], str) and HEX8.fullmatch(x[0]) and isinstance(x[1], str) and re.fullmatch(r'[0-9a-f]{1,64}', x[1])][:64]
+    if hi:
+        key = json.dumps(hi, separators=(',', ':'))
+        if key not in hides_at:
+            hides_at[key] = len(hides)
+            hides.append(hi)
+        it['hi'] = hides_at[key]                                 # an index into the file's hides table
+    if e.get('strand_hair') is True:
+        it['hair'] = 1
+    if e.get('stand_in') is True:
+        it['sim'] = 1
+    return it
+
+
+def entries(M, who, iid, idx):
+    """Usable model rows in the same order as the page's full reader."""
+    G = M['garments']
+    es = [G[i] for i in idx if type(i) is int and 0 <= i < len(G)]
+    es = [g for g in es if isinstance(g, dict) and g.get('character') == who and g.get('item_id') == iid and tiers(g)[0]]
+    if not es:
+        return []
+    slot = es[0].get('slot')
+    es = [g for g in es if g.get('slot') == slot]
+    if slot == 'hair':
+        def file_size(g):
+            try:
+                return int(g.get('bytes') or 0)
+            except (TypeError, ValueError, OverflowError):
+                return 0
+        es.sort(key=file_size, reverse=True)
+    return es
+
+
 def pick(M, who, iid, idx):
     """The manifest entry app.js uses for a character's item: the first that resolves (a hair kit the export has twice:
     the biggest file)."""
-    G = M['garments']
-    es = [G[i] for i in idx if isinstance(i, int) and 0 <= i < len(G)]
-    es = [g for g in es if g and g.get('character') == who and g.get('item_id') == iid and tiers(g)[0]]
-    if not es:
-        return None
-    if all(g.get('slot') == 'hair' for g in es):
-        es.sort(key=lambda g: -(g.get('bytes') or 0))
-    return es[0]
+    es = entries(M, who, iid, idx)
+    return es[0] if es else None
 
 
 def engine_tables():
@@ -298,7 +340,8 @@ PAREN = re.compile(r'^(.*?)\s*\(([^()]*)\)\s*$')
 def build(M, E, thumbs, stamp):
     """{who: the character's wardrobe document without sheets}, and the pictures it wants: {who: {id: path}}."""
     hdp_ok = (M.get('hdplus') or {}).get('format') == 'save-garage-hdplus/1'
-    origins = [int(m.group(1)) for g in M['garments'] for m in [re.search(r'(\d{3})$', str(g.get('origin') or ''))] if m]
+    origins = [int(m.group(1)) for g in M['garments'] if isinstance(g, dict)
+               for m in [re.search(r'(\d{3})$', str(g.get('origin') or ''))] if m]
     newest = max(origins) if origins else 0
     F = E['fam']
     story_ids = {w: set() for w in WHO}
@@ -317,14 +360,15 @@ def build(M, E, thumbs, stamp):
         items, groups, pic, hides, hides_at = {}, {}, {}, [], {}
         used = []
         for key, idx in M.get('garments_by_item', {}).items():
-            w, iid = key.split(':') if ':' in key else ('', '')
-            if w != who or not HEX8.match(iid) or not isinstance(idx, list):
+            w, _, iid = key.partition(':')
+            if w != who or not HEX8.fullmatch(iid) or not isinstance(idx, list):
                 continue
-            e = pick(M, who, iid, idx)
+            candidates = entries(M, who, iid, idx)
+            e = candidates[0] if candidates else None
             if not e or e.get('kind') == 'body':
                 continue
             used.append(e)
-            web, hd = tiers(e)
+            web, _ = tiers(e)
             v = F.VARIANTS.get(iid)
             fam = F.FAMILIES.get(v[0]) if v else None
             ce = E['items'].get(iid)
@@ -388,27 +432,27 @@ def build(M, E, thumbs, stamp):
             if len(fs) > 1:
                 it['fs'] = fs
             it['fit'] = fit
-            it['w'] = web
-            if hd:
-                it['h'] = hd[1] if hd[0] == 'hd/' + web[0] else hd       # bytes alone: the file is hd/ + the web one's
-            if hdp_ok and src(e.get('hdp')):
-                it['hp'] = src(e['hdp'])
-            if e.get('colours_baked') is False and hexrgb(e.get('preset_rgb')):
-                it['tint'] = hexrgb(e['preset_rgb'])
-            if isinstance(e.get('layer'), str) and HEX8.match(e['layer']):
-                it['ly'] = e['layer']
-            hi = [[x[0], x[1]] for x in (e.get('hides') or []) if isinstance(x, list) and len(x) == 2
-                  and isinstance(x[0], str) and HEX8.match(x[0]) and isinstance(x[1], str) and re.fullmatch(r'[0-9a-f]{1,64}', x[1])][:64]
-            if hi:
-                key = json.dumps(hi, separators=(',', ':'))
-                if key not in hides_at:
-                    hides_at[key] = len(hides)
-                    hides.append(hi)
-                it['hi'] = hides_at[key]                                 # an index into the file's hides table
-            if e.get('strand_hair') is True:
-                it['hair'] = 1
-            if e.get('stand_in') is True:
-                it['sim'] = 1
+            it.update(model_fields(e, hdp_ok, hides, hides_at))
+            # Match the full reader's choice. Legacy rows still supply one default per item.
+            seen = set()
+            for g in candidates:
+                state = g.get('wear_state')
+                if not isinstance(state, str) or not HEX8.fullmatch(state) or g.get('kind') != e.get('kind'):
+                    continue
+                variants = it.setdefault('variants', {})
+                if g is not e:
+                    used.append(g)
+                if g.get('stand_in') is True:
+                    continue
+                if state in seen:
+                    variants.pop(state, None)
+                    continue
+                seen.add(state)
+                fields = model_fields(g, hdp_ok, hides, hides_at)
+                drawable = g.get('drawable_hash')
+                if isinstance(drawable, str) and HEX8.fullmatch(drawable):
+                    fields['drawable'] = drawable
+                variants[state] = fields
             mo = re.search(r'(\d{3})$', str(e.get('origin') or ''))
             r = int(mo.group(1)) if mo else 150
             it['r'] = r

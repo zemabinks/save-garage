@@ -65,6 +65,7 @@ from pathlib import Path
 
 import charlooks as L
 import featurelib as fl
+import npckitkinds
 
 MAX = 64                                                   # added looks kept (1.69.0; 16 for one session before)
 KEPT = 'added-looks.json'                                  # in the data folder (Kept)
@@ -87,6 +88,9 @@ ROLE_GROUP = {'head': 'face', 'eyes': 'face', 'eyecaps': 'face', 'teeth': 'face'
 # Custom hash if wanted; the player keeps their own make-up. Every other face kit (head, eyes, brows, lashes, the skin
 # tone / complexion) and every body kit (including tattoos) is written as usual.
 SKIN_NOT_WRITTEN = frozenset({'overlay', 'decal'})
+# 1.70.0 (toshibro, psykokwak1313, Discord): why a kit no table of ours has a role for was left out, by what the game's ped
+# data says it is (npckitkinds). Only the words: such a kit is still never written
+NAMED = {'tattoo': 'tattoo', 'skin': 'skin', 'mark': 'mark', 'cloth': 'cloth'}
 
 
 def _hex8(v):
@@ -275,14 +279,15 @@ def _default_name(entry):
 
 def build_entry(who, entry, name=None):
     """(preset, dropped) for one parsed entry ({'model', 'look', 'items', 'name'}): a charlooks look dict ready for the
-    'preset' path, and the kits left out ([{'kit', 'reason'}]: 'unknown' role, 'outfit' clothing, 'skin' make-up, or 'tattoo' one the parlour sells).
+    'preset' path, and the kits left out ([{'kit', 'reason'}]: 'unknown' role, 'outfit' clothing, 'skin' make-up,
+    'tattoo', 'mark' a tattoo or make-up, 'cloth' clothing no table has).
     Refused: bad_request (who), no_kits (nothing landed in face/hair/body)."""
     if who not in L.WHO:
         raise fl.FeatureError('bad_request')
     groups, unknown, outfit, skin, tattoo = classify(who, entry['items'])
     if not any(groups[g] for g in L.GROUPS):
         raise fl.FeatureError('no_kits')
-    dropped = ([{'kit': k, 'reason': 'unknown'} for k in unknown]
+    dropped = ([{'kit': k, 'reason': NAMED.get(npckitkinds.kind(k), 'unknown')} for k in unknown]
                + [{'kit': k, 'reason': 'outfit'} for k, _ in outfit]
                + [{'kit': k, 'reason': 'skin'} for k, _ in skin]
                + [{'kit': k, 'reason': 'tattoo'} for k, _ in tattoo])

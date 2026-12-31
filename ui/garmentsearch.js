@@ -26,6 +26,7 @@
   const SAME = [['trouser', 'pant', 'slack', 'jean'], ['sneaker', 'trainer'], ['sweater', 'jumper', 'pullover'], ['grey', 'gray'],
     ['colour', 'color'], ['glass', 'spec', 'shade', 'sunglass'], ['tee', 'tshirt', 't shirt'], ['hoodie', 'hoody', 'hooded'],
     ['vest', 'gilet', 'waistcoat'], ['jewellery', 'jewelry'], ['armour', 'armor'], ['beanie', 'toque'], ['purse', 'handbag'],
+    ['swat', 'stf'],                                     // 1.70.0 (upfundsss, Discord: the STF vest the players talk about)
     ['underwear', 'undie', 'brief', 'boxer', 'knicker'], ['swimsuit', 'swimwear', 'bikini'], ['legging', 'tight'],
     ['smile', 'smiley', 'smiling', 'grin'], ['pink', 'rose', 'magenta', 'fuchsia'], ['covid', 'surgical'],
     ['furry', 'mascot'], ['goggle', 'goggles'], ['balaclava', 'skimask'], ['respirator', 'gasmask'], ['nude', 'naked'],
@@ -36,7 +37,7 @@
   // phrases a name may say another way: a garment whose texts hold one of them has the others' words too
   const PHRASES = [['ski mask', 'balaclava', 'skimask'], ['gas mask', 'respirator', 'gasmask'], ['flip flop', 'flipflop'],
     ['covid mask', 'face mask', 'surgical mask'], ['tank top', 'tanktop', 'tank'], ['t shirt', 'tshirt'],
-    ['hoodie', 'hooded sweatshirt', 'hooded top']];
+    ['hoodie', 'hooded sweatshirt', 'hooded top'], ['body armor', 'body armour', 'bulletproof vest', 'plate carrier']];
   const STOP = new Set(['a', 'an', 'the', 'with', 'and', 'of', 'for', 'in', 'on', 'to', 'my', 'outfit', 'outfits', 'some', 'that', 'this']);
 
   // lower case, no accents, letters and digits only (others become spaces), one space between words. Every combining
@@ -63,19 +64,38 @@
   }
   const words = s => fold(s).split(' ').filter(Boolean);
 
+  // Thousands of garments repeat the same colour, category and name. Keep a
+  // bounded vocabulary for preparing catalogue text, separate from queries
+  // and from the mutable arrays returned by the public stems() helper.
+  const vocabulary = new Map();
+  function catalogueForms(w) {
+    let forms = vocabulary.get(w);
+    if (forms) return forms;
+    forms = stems(w);
+    if (w.length <= 48 && !/^[0-9a-f]{8}$/.test(w)) {
+      if (vocabulary.size >= 4096) vocabulary.clear();
+      vocabulary.set(w, forms);
+    }
+    return forms;
+  }
+  const phrases = PHRASES.map(group => ({
+    matches: group.map(p => ` ${p} `), add: group.join(' ').split(' ')
+  }));
+
   // how many letters two words differ by (insert, delete, change), stopping past max
   function near(a, b, max) {
     if (Math.abs(a.length - b.length) > max) return false;
-    let prev = Array.from({length: b.length + 1}, (_, i) => i);
+    let prev = [], cur = [];
+    for (let j = 0; j <= b.length; j++) prev[j] = j;
     for (let i = 1; i <= a.length; i++) {
-      const cur = [i];
+      cur[0] = i;
       let low = i;
       for (let j = 1; j <= b.length; j++) {
         cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
         low = Math.min(low, cur[j]);
       }
       if (low > max) return false;
-      prev = cur;
+      const swap = prev; prev = cur; cur = swap;
     }
     return prev[b.length] <= max;
   }
@@ -97,11 +117,14 @@
   }
   // a garment's texts made ready to search (kept with the garment, so a search doesn't fold them again)
   function prep(texts) {
-    let all = fold((Array.isArray(texts) ? texts : [texts]).filter(Boolean).join(' '));
-    const extra = [];
-    for (const g of PHRASES) if (g.some(p => ` ${all} `.includes(` ${p} `))) extra.push(...g);
-    const ws = all.split(' ').filter(Boolean), more = extra.join(' ').split(' ').filter(Boolean);
-    return {words: [...ws, ...more], stems: new Set([...ws, ...more].flatMap(stems)), squash: all.replace(/ /g, ''), all, prepped: true};
+    const all = fold((Array.isArray(texts) ? texts : [texts]).filter(Boolean).join(' '));
+    const ws = all ? all.split(' ') : [], padded = ` ${all} `;
+    for (const group of phrases) if (group.matches.some(p => padded.includes(p))) ws.push(...group.add);
+    const variants = new Set();
+    for (const w of ws) {
+      for (const form of catalogueForms(w)) variants.add(form);
+    }
+    return {words: ws, stems: variants, squash: all.replace(/ /g, ''), all, prepped: true};
   }
   function compile(query, opts = {}) {
     const raw = words(String(query ?? '').replace(/^\s*0x/i, ''));

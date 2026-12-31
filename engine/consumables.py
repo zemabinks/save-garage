@@ -123,6 +123,8 @@ EXPERIMENTAL = (_c('trauma_kit', 'consumable_pocket_trauma_kit_001', 10),
 ALL = CONSUMABLES + EXPERIMENTAL
 ORDER = [h for _, h, _ in CONSUMABLES]                           # 'all'
 EXP = frozenset(h for _, h, _ in EXPERIMENTAL)
+# GitHub #617: StackTheFennec added these on a PS5. The game kept them and cut them to the most, but lists them nowhere
+UNSEEN = frozenset(h for k, h, _ in EXPERIMENTAL if k != 'pet_snacks')
 MOST = {h: most for _, h, most in ALL}
 # the game's names: its text keyed by the item id (itemnames.ITEM_LABELS, and idb_consumable's for those it lacks)
 GAME_TEXT = {0x86c4f67d: 'Coke Baggie', 0x5d2bdb2e: 'Trauma Kit', 0xd2801c3f: 'First Aid Kit', 0x71368dcf: 'Energy Bar',
@@ -181,7 +183,7 @@ def read(b):
             v = st.value(h)
             state = 'add' if h not in st.rows else 'raise' if v < most else 'full' if v == most else 'over'
             c['consumables'].append({'id': fl.hexid(h), 'key': key, 'name': NAMES.get(h), 'label': LABEL[h], 'value': v, 'max': most,
-                                     'state': state, 'experimental': h in EXP})
+                                     'state': state, 'experimental': h in EXP, 'unseen': h in UNSEEN})
         chars.append(c)
     return {'feature': FEATURE, 'characters': chars, 'itemLimit': ITEM_LIMIT, 'itemMax': ITEM_MAX, 'itemSeen': money.ITEM_SEEN,
             'itemHeadroom': ITEM_HEADROOM, 'risk': 'experimental'}

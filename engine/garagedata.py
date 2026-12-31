@@ -1318,6 +1318,11 @@ EDITION_CARS = {
 # bought one, with Lucia's earlier car parked in it; 6a1e2fa5 by the 1010 quest (his saves before and after it). So
 # they are "given by the story" and get no Vice City Real Estate purchase in the ledger when given, like 82398b06,
 # 72254fb4 and the stockyard (dev_scratch/gen_garagedata.py STORY_GIVEN needs the two added for a rerun).
+# 1.70.0 (GitHub #848, #529, #743): 242f09fb, Diablo Roofing, is the game's own reward for all 112 Ahol street art scans,
+# and a save owns it with none of the other two "mega" garages, so its layout is "game" too. 3bb3ec12 and 1d285cdb were
+# only found in saves that own every garage at once.
+# 5f5294a6 is Scuttlebutt Drive Garage (theofficialrhett, #848): the game gives it in Cal's fishing story, after the
+# ft_ganado mission, whose script names its map key f4b14cd5, so its layout is "game" too. 3bb3ec12 has no real estate entry, so no name or place.
 # 1.62.0 (Discord, biggestcomet41; the oceanbeach-162 notes in engine/garage.py NOT_IN_GAME): 72254fb4 is
 # property_ocean_beach_garage_int_lok_4 by its hash, the first garage, given by the story (Company Cars, chapter 4, a
 # garage_02 of 2 spots). Ocean Beach has three garages in the game's text (Thompson Court 05ed16a9, Shore Court db6118b4,
@@ -1341,12 +1346,12 @@ PROPERTIES = (
     (0x1d285cdb, 'garage', 'property_ocean_beach_garage', 'Ocean Beach garage', 0xbad2e902, ((0x1323e58b, 0x8d67a626, 1, 0x87d55cde, 2),), 'mega', 0x6df5d2cf, 15, True, True, False),
     (0x3bb3ec12, 'garage', '', '', 0xbad2e902, ((0xac1c7a46, 0x8d67a626, 1, 0xb614395b, 2),), 'mega', 0x7f587594, 15, True, True, False),
     (0x6a1e2fa5, 'garage', '', 'Southside Storage', 0xbad2e902, ((0x7af61c90, 0x8d67a626, 1, 0xb614395b, 2),), 'game', 0x6df5d2cf, 15, True, False, True),
-    (0x242f09fb, 'garage', '', '', 0xbad2e902, ((0xf8639559, 0x8d67a626, 1, 0xb614395b, 2),), 'mega', 0x6df5d2cf, 15, True, True, False),
+    (0x242f09fb, 'garage', '', '', 0xbad2e902, ((0xf8639559, 0x8d67a626, 1, 0xb614395b, 2),), 'game', 0x6df5d2cf, 15, True, True, False),
     (0xa5e222d4, 'edition', '', 'Crosstown Garage (GTA+: "Caledonia Boulevard Garage")', 0xbad2e902, ((0x66070d76, 0x8d67a626, 1, 0xb614395b, 2),), 'game', 0x6df5d2cf, 6, True, False, False),
     (0x3a65e599, 'edition', '', 'Paradise Garage (Ultimate Edition, likely)', 0xbad2e902, ((0xbd18c60d, 0x8d67a626, 1, 0xb614395b, 2), (0xbd18c60d, 0xbbaa729f, 3, 0xb614395b, 4)), 'game', 0x7f587594, 15, True, False, False),
     (0x6b73f22b, 'edition', '', 'Port Gellhorn Station Garage', 0xbad2e902, ((0xfb720888, 0x8d67a626, 1, 0xb614395b, 2),), 'game', None, None, True, False, False),
     (0x54b80379, 'unavailable', '', '', 0xbad2e902, ((0x1c1b96ff, 0x8d67a626, 1, 0xb614395b, 2),), 'mega', 0x6df5d2cf, 0, True, False, False),
-    (0x5f5294a6, 'unavailable', '', '', 0xbad2e902, ((0x2b19af29, 0x8d67a626, 1, 0xb614395b, 2),), 'mega', 0x7f587594, 0, True, False, False),
+    (0x5f5294a6, 'unavailable', '', 'Scuttlebutt Drive Garage', 0xbad2e902, ((0x2b19af29, 0x8d67a626, 1, 0xb614395b, 2),), 'game', 0x7f587594, 0, True, False, False),
     (0x85e736e9, 'safehouse', 'property_jason_safehouse', "Jason's safehouse", 0xbad2e902, ((0x29a5f3a0, 0xbbaa729f, 1, 0xb614395b, 2),), 'game', None, None, False, False, False),
     (0x2bfc1c7d, 'safehouse', 'property_motel_portgellhorn', 'Port Gellhorn motel', 0xbad2e902, ((0x29a5f3a0, 0xbbaa729f, 1, 0x87d55cde, 2),), 'game', None, None, False, False, False),
     (0x3bbf01dd, 'safehouse', 'property_apartment_bayside', 'Bayside Apartment', 0xbad2e902, ((0x29a5f3a0, 0xbbaa729f, 1, 0x87d55cde, 2),), 'game', None, None, False, False, False),

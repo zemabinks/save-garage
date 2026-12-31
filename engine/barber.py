@@ -49,7 +49,7 @@ REFUSED (FeatureError, nothing written)
   bad_request; not_offered (an id this version doesn't offer, or another character's: "That hairstyle is Jason's");
   barber_layout (the character's look entry can't be read, or every look with hair had to be skipped; detail as
   storyhair's REASONS); barber_no_hair (no look record of theirs holds hair, so there is nothing to put it on);
-  barber_look_hair, barber_look_face (1.61.0: the hair is another character's look's, HAIR FROM A CHARACTER LOOK);
+  barber_look_face (1.61.0: another character's face and no hair, HAIR FROM A CHARACTER LOOK);
   several_rows (more than one inventory row at that slot, which
   only an edited save has: Tools & hair's Remove button clears them); items_layout, item_limit, guid_overflow;
   verify_failed. A single look that can't be read safely (an odd kit, two brows or lashes, a beard colour this version
@@ -136,13 +136,8 @@ HAIR FROM A CHARACTER LOOK (1.61.0, GitHub #400: with Vicki's look on Lucia the 
      Mandy, Sexyy Red and Valentina saves (charlooks.py WHAT A WORKING SAVE HOLDS, PS5 and Xbox) hold the look's hair
      with the barber's Light Blonde 18661102, and the pick swaps that kit for the new one in place, the shape those
      saves already have, with the colour row as for any colour;
-   * a look whose hair holds no such kit (most looks made from the game's data: their hair colour is the character's
-     own colour kits, which no barber sells) is skipped for a colour, because which colour the game would wear with a
-     barber colour beside them isn't known (the outfit she wears, 9d26590d, holds the look's hair and no colour in
-     the working saves: it is skipped too and keeps that shape); with every look skipped the pick is refused as
-     barber_look_hair, whose
-     words say why (put the character's own look back, or pick a Barber hairstyle first). read()'s 'lookHair' says
-     so ahead ({'recolour': false}), and the page says it in the colour section;
+   * a look whose hair holds no such kit was refused until 1.70.0 (barber_look_hair), and the outfit she wears was left
+     without the colour: both are over, HAIR COLOURS ONLY OTHER CHARACTERS WEAR below;
    * a hairstyle replaces the look's hair kit in place, as it replaces any style; a colour picked with it then goes on
      as on a barber style;
    * a character whose looks hold another character's face and no hair the Barber knows is barber_look_face, not
@@ -153,6 +148,16 @@ HAIR FROM A CHARACTER LOOK (1.61.0, GitHub #400: with Vicki's look on Lucia the 
   writes that entry with 255; a hair colour picked here for a character whose cache still holds the old entry (a look
   written before 1.62.0, the working Vicki save itself) gives it 255 too (charlooks.hair_tints: those three numbers of
   that entry, nothing else in the cache), and the log lists it ('hairTint'). Not tested on a console yet.
+  1.70.0: no hair is on that list any more; the colour not showing had another cause, below.
+
+HAIR COLOURS ONLY OTHER CHARACTERS WEAR (1.70.0, npchair; charlooks.py, A CHARACTER'S OWN HAIR COLOUR has the evidence)
+  Lucia's and Jason's hair colours also list the 175 that people in the game wear and no barber sells
+  (npchaircolours.COLOURS, source 'npc'): Vicki's magenta streaks, Roxy's blonde ones. Such a colour is worn as a story
+  kit is, no row, and needs its drawing data in the render cache, which goes in with the pick and comes out with the
+  next one (_draw_colour). Every hair colour, the barber's too, now also goes into the outfit worn when that holds a
+  hairstyle, which only a look of NPC swap or another tool puts there: the hair is drawn from that outfit, and players'
+  saves whose colour shows have it in there. So a colour goes on any look's hair, and nothing is refused for it.
+  Jason's looks take part too: a colour of the head counts as his hair colour, no longer as an unknown beard colour.
 """
 import copy
 import json
@@ -164,8 +169,10 @@ import charlooksnpc as CLN
 import featurelib as fl
 import guns
 import hairdata
+import hairkits
 import items
 import money
+import npchaircolours as NHC
 import outfitdata as D
 import player as P
 import storyhair as SH
@@ -215,7 +222,7 @@ def _i(x):
 
 
 BEARD_KITS = (EXPLORER_BEARDS | {_i(i) for i, _, _, _ in SH.BEARDS} | {_i(k) for k in BEARD_WORN.values()}
-              | {_i(i) for i in BD.ALL_BEARDS})
+              | {_i(i) for i in BD.ALL_BEARDS} | hairkits.BEARDS)   # 1.70.0: and the beards of the game's own characters
 BC_ITEMS = {_i(w): tuple(_i(x) for x in subs) for w, subs in BEARD_COLOUR_WORN.values()}
 BC_SUBS = {_i(s): _i(w) for w, subs in BEARD_COLOUR_WORN.values() for s in subs}
 BROW_IDS = {_i(i) for i, _, _, _ in SH.BROWS}
@@ -225,7 +232,7 @@ ALL_COLOURS = {_i(i) for i in BD.ALL_COLOURS}
 # 1.61.0 (GitHub #400, HAIR FROM A CHARACTER LOOK): the hair kits Character looks puts on (Vicki's bun 49ac91c5 among
 # them), never a kit storyhair rules out as hair
 LOOK_HAIR = frozenset(h for h in ({_i(k) for k, r in CLD.ROLES.items() if r == 'hair'}
-                                  | {_i(k) for k in CLN.ROLES.get('hair', '').split()})
+                                  | {_i(k) for k in CLN.ROLES.get('hair', '').split()} | {0xb2d1cedf})   # Roxy's braid (1.70.0)
                       if not SH._never_hair(h, SH.STYLE_SLOT))
 # another character's face (Character looks): a look with one and no hair known here is barber_look_face, not no_hair
 _HEADS = {k for k, r in CLD.ROLES.items() if r == 'head'} | set(CLN.ROLES.get('head', '').split())
@@ -236,6 +243,10 @@ def _look_hair(h):
     """Whether a style kit is a Character looks hair kit the Barber doesn't otherwise know (no barber, story or game
     hairstyle)."""
     return h in LOOK_HAIR and not (SH.is_style(h) or h in ALL_STYLES)
+# 1.70.0 (npchair): Vicki, Roxy, Baelux and Raina have a hair colour the game made for them alone; Vicki's is the one
+# players' saves show working on a PS5 (charlooks.py, A CHARACTER'S OWN HAIR COLOUR)
+COLOUR_FIRST = ('2ad6cf0d', '44cdc064', '7d779edb', '33b76c1a')
+COLOUR_SEEN = frozenset({'2ad6cf0d'})
 NAMES = {**BD.NAMES, **{i: n for i, n, _, _ in SH.STYLES + SH.JASON_STYLES + SH.BEARDS + SH.BROWS + SH.LASHES + SH.NPC_STYLES},
          '%08x' % STORY_COLOUR: 'Story dark'}
 for _shop, (_worn, _) in BEARD_COLOUR_WORN.items():                # the worn beard colour reads as the barber's name
@@ -247,10 +258,20 @@ for _shop, _worn in BEARD_WORN.items():
 def name(h):
     """A kit or item's readable name: the game's (barberdata), a story kit's own, else hairdata's, else None."""
     x = h if isinstance(h, str) else '%08x' % h
-    return NAMES.get(x) or hairdata.NAMES.get(x)
+    return NAMES.get(x) or hairdata.NAMES.get(x) or hairkits.name(x) or (NHC.COLOURS[x][1] if x in NHC.COLOURS else None)
 
 
 # ---------------------------------------------------------------- what is on offer
+def _npc_colours():
+    """1.70.0 (npchair): the hair colours only other characters wear (npchaircolours.COLOURS), for either player: the ones
+    made for one character first, then those with streaks, then the rest by name."""
+    out = [{'id': k, 'name': n, 'source': 'npc', 'row': False, 'model': None, 'wears': k, 'worn': list(worn),
+            'family': fam, 'streaks': bool(sw and sw[1]), 'tested': k in COLOUR_SEEN}
+           for k, (fam, n, worn, sw) in NHC.COLOURS.items()]
+    first = {k: i for i, k in enumerate(COLOUR_FIRST)}
+    return sorted(out, key=lambda x: (first.get(x['id'], 99), not x['streaks'], x['name'].lower()))
+
+
 def _offer():
     """{who: {kind: [{'id', 'name', 'source': 'barber'|'story'|'npc', 'row', 'model', 'wears'}]}}: a barber item first in
     the catalogue's order, then the story kits, then (Lucia's styles, 1.57.0) other characters' hair with 'worn', who wears
@@ -272,6 +293,7 @@ def _offer():
                                        'tested': False, 'worn': list(worn), 'drawable': m})
         for i, n in BD.COLOURS[who]:
             o['colour'].append({'id': i, 'name': n, 'source': 'barber', 'row': True, 'model': None, 'wears': i})
+        o['colour'] += _npc_colours()
         if who == 'lucia':
             o['colour'].append({'id': '%08x' % STORY_COLOUR, 'name': 'Story dark', 'source': 'story', 'row': False, 'model': None,
                                 'wears': '%08x' % STORY_COLOUR, 'tested': True})
@@ -324,6 +346,8 @@ def swatch(h):
         or (hairdata.NAMES.get(BEARD_COLOUR_WORN[shop][0]) if shop else None)
     if x == '%08x' % STORY_COLOUR:
         return '#2a1d16', None
+    if x in NHC.COLOURS and NHC.COLOURS[x][3]:         # 1.70.0: the game's own shades of these
+        return tuple(NHC.COLOURS[x][3])
     for k, (a, b) in NAME_TONES.items():
         if gname.startswith(k) or gname == k:
             return '#' + a, '#' + b
@@ -374,7 +398,7 @@ def _entry(t, who):
 def _kind(who, h):
     """What a look kit of this character is to the Barber: 'style', 'colour', 'beard', 'beardColour' (an item kit),
     'shade' (one of a beard colour's four), 'brows', 'lashes', 'otherColour' (a hair-colour-like kit of Jason's that is
-    no known beard colour: a look holding one is skipped for a beard colour), or None."""
+    no known beard colour: a look holding one is skipped for a beard colour; Lucia's: the colour of brows or lashes), or None."""
     if who == 'jason':
         if h in BC_ITEMS:
             return 'beardColour'
@@ -389,9 +413,13 @@ def _kind(who, h):
             return 'lashes'
     if SH.is_style(h) or h in ALL_STYLES or h in LOOK_HAIR:      # 1.61.0: a Character looks hair kit too
         return 'style'
-    if h in ALL_COLOURS or h == STORY_COLOUR or (who == 'lucia' and SH.is_colour(h)):
+    # 1.70.0 (npchair): every colour of the hair on the head, for Jason too, whose NPC looks bring some no barber sells
+    # (and none of the kits that colour brows, lashes or the hair of the body: a look with one beside its hair colour
+    # was refused for holding two)
+    if h in ALL_COLOURS or h == STORY_COLOUR or '%08x' % h in NHC.HEAD or (who == 'lucia' and SH.is_colour(h)
+                                                                          and '%08x' % h not in NHC.OTHER):
         return 'colour'
-    if who == 'jason' and (h in hairdata.COLOURS or '%08x' % h in BD.ALL_BEARD_COLOURS):
+    if (who == 'jason' or '%08x' % h in NHC.OTHER) and (h in hairdata.COLOURS or '%08x' % h in BD.ALL_BEARD_COLOURS):
         return 'otherColour'
     return None
 
@@ -438,14 +466,7 @@ def _has_hair(r):
     return bool(r['by'].get('style'))
 
 
-def _look_hair_only(r):
-    """1.61.0 (HAIR FROM A CHARACTER LOOK): whether a look's hair is a Character looks hair kit with no hair colour kit
-    the Barber writes, so a hair colour can't go on safely."""
-    st = [r['kits'][i][0] for i in r['by'].get('style') or [] if r['kits'][i]]
-    return bool(st) and all(_look_hair(h) for h in st) and not r['by'].get('colour')
-
-
-def _look_hair_error(who, recs, code='barber_look_hair'):
+def _look_hair_error(who, recs, code='barber_look_face'):
     sl = next((r['slot'] for r in recs if r['slot'] is not None and (_has_hair(r) or r['by'].get('lookHead'))), None)
     return fl.FeatureError(code, "%s's hair comes with another character's look (record %s)"
                            % (P.NAME[who], '%08x' % sl if sl is not None else '?'))
@@ -518,12 +539,9 @@ def read(b):
                 h = BC_SUBS.get(sub) if sub is not None else None
             if h is not None:
                 c['current'][kind] = {'id': '%08x' % h, 'name': name(h)}
-        # 1.61.0 (HAIR FROM A CHARACTER LOOK): another character's hair, and whether a hair colour can go on it
+        # 1.61.0 (HAIR FROM A CHARACTER LOOK): another character's hair
         look = [r for r in hair if any(_look_hair(r['kits'][i][0]) for i in r['by'].get('style') or [] if r['kits'][i])]
         if look:
-            # the outfit she wears holds the look's hair without a colour in the working saves: it is skipped, the
-            # looks that hold the colour change
-            c['lookHair'] = {'recolour': any(not _look_hair_only(r) for r in hair)}
             if 'style' in c['current'] and _look_hair(_i(c['current']['style']['id'])):
                 c['current']['style']['look'] = True
         if not hair:
@@ -648,8 +666,6 @@ def _plan_record(who, r, picks):
                 swaps.append((r['kits'][i][3], kits[i][0], new))
                 exp[i] = (new, kits[i][1])
             drops += ix[1:]                                # 1.58.0: two colours (or styles) in one look: one is left
-        elif kind == 'colour' and _look_hair_only(r) and not any(k == 'style' for k, _ in picks):
-            raise ValueError('look_hair')                  # 1.61.0: a look's own hair colour; HAIR FROM A CHARACTER LOOK
         elif kind in ('colour', 'beard'):
             anchor = (by.get('style') or [-1])[-1] if kind == 'colour' else after_hair
             inserts.append((anchor, [new]))
@@ -709,8 +725,6 @@ def _plan_looks(t, who, picks):
             plan['changed'].append(r['slot'])
     if not plan['changed'] and plan['skipped'] and len(plan['skipped']) == len(hair):
         sl, why = plan['skipped'][0]                   # every look with hair skipped: nothing can be changed safely
-        if any(w == 'look_hair' for _, w in plan['skipped']):
-            raise _look_hair_error(who, [r for r in hair if r['slot'] == sl] or hair)
         raise fl.FeatureError('barber_layout', '%s (record %s)' % (why, '%08x' % sl if sl is not None else '?'))
     return plan
 
@@ -984,6 +998,25 @@ def apply(b, edit):
     return out, log
 
 
+def _draw_colour(CL, t, who):
+    """1.70.0 (npchair): the looks section with the drawing data of the hair colour just picked (charlooks.colour_drawn),
+    checked: nothing but the render cache differs, and a second pass changes nothing. -> (section, why not or None)."""
+    try:
+        more, info = CL.colour_drawn(t, who)
+    except fl.FeatureError:                            # an entry charlooks can't read: the looks are still written
+        return t, 'layout'
+    t2 = t
+    for x, y, nb in sorted(more, key=lambda c: -c[0]):
+        t2 = t2[:x] + nb + t2[y:]
+    if more:
+        a, z = json.loads(t), json.loads(t2)
+        for j in (a, z):
+            next(x for x in j[fl.CODE][fl.key(LOOKS)][K_OUTFITS] if x.get('$key') == '0x%08x' % P.OUTFIT_KEY[who]).pop(CL.K_CACHE)
+        if a != z or CL.colour_drawn(t2, who)[0]:
+            raise fl.FeatureError('verify_failed')
+    return t2, info.get('cacheSkipped')
+
+
 def _apply_picks(b, picks):
     """apply() for the picks (_norm), on the save after a beard reset."""
     s = fl.Save(b)
@@ -1003,12 +1036,15 @@ def _apply_picks(b, picks):
     # its own magenta/black two-tone at tint 0; forcing 255 showed the wrong Light Blonde), so hair_tints returns no
     # change and this step is inert - kept as generic machinery should another hair ever need it.
     import charlooks as CL                            # here: charlooks imports this module
-    tint = {}
+    tint, undrawn = {}, {}
     for who, ps in by_who.items():
         if any(kind == 'colour' for kind, _ in ps):
             lt, fixed = CL.hair_tints(lt, who)
             if fixed:
                 tint[who] = fixed
+            lt, why = _draw_colour(CL, lt, who)
+            if why:
+                undrawn[who] = why
     # 2. the inventory rows of the barber items
     rows = {}
     for who, ps in by_who.items():
@@ -1072,6 +1108,10 @@ def _apply_picks(b, picks):
                                                                   ', '.join(name(h) or '%08x' % h for h in hs))
                                    for sl, k, hs in p.get('merged', []) if k == kind],
                         'experimental': True})
+            if kind == 'colour' and who in undrawn and o['source'] == 'npc':
+                log[-1]['cacheSkipped'] = undrawn[who]
+                log[-1]['note'] = ('%s: written without its drawing data, because %s. The game may show another colour.'
+                                   % (log[-1]['label'], CL.CACHE_SKIP[undrawn[who]]))
             if kind == 'colour' and who in tint:            # 1.62.0 (vickihair-162): the look's hair entry given 255
                 log[-1]['hairTint'] = tint[who]
             if kind == 'style' and who in cut:              # her barber hairstyle row (1.60.0)

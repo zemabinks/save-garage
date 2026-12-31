@@ -201,7 +201,7 @@ class Page(unittest.TestCase):
         self.assertIn('folderButton(k.id)', card)
         handler = body("if (a === 'open-kept')", 'return;\n    }')
         self.assertIn("api('/api/open-history', {session: b.dataset.id})", handler)
-        self.assertIn("S.manualView = returnFile ? 'edit' : 'send'", handler)
+        self.assertIn("S.manualView = returnFile || b.dataset.to === 'edit' ? 'edit' : 'send'", handler)
         unchanged = body("if (a === 'send-unchanged')", 'return;\n    }')
         self.assertIn("act('/api/restore', {selectionId: S.state.selectionId})", unchanged)
 
@@ -220,7 +220,7 @@ class Page(unittest.TestCase):
         self.assertIn("['edit', 'send', 'download'].includes(view) ? JSON.stringify(st.keptSend || null) : ''", JS)
 
     def test_every_new_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for text in NEW:
             self.assertIn(text, JS)
             for code, d in LANGS.items():

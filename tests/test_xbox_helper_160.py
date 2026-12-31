@@ -220,7 +220,7 @@ class Texts(unittest.TestCase):
         keys = {k for k in re.findall(r"'([^']+)'", block) if ' ' in k}
         table = XE.ui_errors()
         keys |= {table['xbox_helper_failed'], table['xbox_app_missing'], PCT_NOTE.replace('(71%)', '({0})')}
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for code, d in LANGS.items():
             for k in keys:
                 self.assertTrue(d.get(k), (code, k[:60]))
@@ -235,7 +235,11 @@ class Percentage(unittest.TestCase):
         self.assertIn("const PCT_NOTE = '%s';" % PCT_NOTE, XB)
         guide = JS[JS.index('  function loadGuide(st) {'):JS.index('  // turning IPv6 on')]
         self.assertIn('${PCT_NOTE}', guide)
-        sent = XB[XB.index("t?.status==='verified'"):XB.index("t?.status==='error'")]
+        # Match the actual success branch. The error branch now precedes it so a
+        # rejected draft cannot fall through to a previously verified upload.
+        start = XB.index(': verified ?', XB.index('  function sendPage() {'))
+        sent = XB[start:XB.index('Nothing sent yet.', start)]
+        self.assertIn('Sent and checked:', sent)
         self.assertIn('${esc(PCT_NOTE)}', sent)
         self.assertNotIn('\u2014', PCT_NOTE)
 

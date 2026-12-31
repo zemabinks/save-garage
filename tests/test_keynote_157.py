@@ -72,11 +72,14 @@ class Page(unittest.TestCase):
             'backup': key_line('backup', 1.2), 'pool': key_line('pool', 2.4), 'own': key_line('own', 0.4, first=True),
             'garlic': key_line(None, 1.8), 'late': key_line(None, 31.0, late=30),
             'noWorker': key_line(None, 30.0, answered=None),
+            # 1.70.0: as savagehulk's and victorfromtheblueteam's Show details have them (Discord, 1.69.1)
+            'asked': "Key service: GarlicSaves' request failed, so the Save Garage relay is asked too",
+            'limit': 'Key service: rate limited by GarlicSaves (no retry time given)',
         }
         self.assertTrue(lines['backup'].startswith("Key service: Save Garage's backup key service answered in 1.2 s"), lines['backup'])
         self.assertTrue(lines['late'].startswith('Key service: answered too late'), lines['late'])
         script = r'''
-const S = {}; const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); const ic = n => `<i data-ic="${n}"></i>`;
+const S = {}; const RATE_LIMITED = 'YOUR LIMIT'; const RATE_LIMITED_AGAIN = 'A FEW HOURS'; const gsReset = () => ''; const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); const ic = n => `<i data-ic="${n}"></i>`;
 const AFTER_DELETE = 'after delete'; const PS5_TRANSFER = 'transfer path'; const DELETED_ALREADY = [];
 const helpLink = () => '<a>More help</a>'; const guideLink = () => '';
 const L = JSON.parse(process.argv[1]);
@@ -95,6 +98,11 @@ j = up({log: log('garlic'), keyBusy: false}); out.garlic = sendKeyNotes(j, null)
 // GarlicSaves' late answer is no answer; a newer try that hasn't got keys brings the note back
 j = up({log: log('late')}); out.late = sendKeyNotes(j, null); out.lateKeys = sendKeys(j);
 j = up({log: log('backup', 'Later line', 'noWorker')}); out.again = sendKeyNotes(j, null);
+// 1.70.0: turned down at the sign-in's own limit, that is what it says, not "pick Save Garage again"
+j = up({log: log('asked', 'limit')}); out.limited = sendKeyNotes(j, null);
+j = up({log: log('asked', 'limit', 'Later line', 'asked')}); out.limitedAgain = sendKeyNotes(j, null);
+j = up({log: log('asked', 'limit', 'backup')}); out.limitedBackup = sendKeyNotes(j, null);
+j = up({log: log('limit', 'noWorker', 'noWorker')}); out.limitedBefore = sendKeyNotes(j, null);
 // later stages never show it, nor while a refusal is the problem
 out.transferring = sendKeyNotes(up({stage: 'transferring', progress: {files: 0, total: 8}}), null);
 out.receipts = sendKeyNotes(up({stage: 'waiting_receipts'}), null);
@@ -167,6 +175,12 @@ console.log(JSON.stringify(out));
         self.assertIn(SLOW, o['late'])
         self.assertEqual(o['lateKeys'], {'by': None})
         self.assertIn(SLOW, o['again'])
+        for k in ('limited', 'limitedAgain'):                                   # 1.70.0
+            self.assertIn('YOUR LIMIT', o[k])
+            self.assertIn('A FEW HOURS', o[k])
+            self.assertNotIn(SLOW, o[k])
+        self.assertNotIn('YOUR LIMIT', o['limitedBackup'])                       # the backup gave the keys
+        self.assertIn(SLOW, o['limitedBefore'])                                 # an older try's limit doesn't count
         for k in ('transferring', 'receipts', 'underRefusal'):
             self.assertEqual(o[k].strip(), '', k)
         self.assertIn('other key sources first', o['download'])
@@ -209,7 +223,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(UI.count(SLOW), 1)
 
     def test_words_in_every_language(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         for w in WORDS:
             self.assertIn(w, UI)
             for code, d in LANGS.items():

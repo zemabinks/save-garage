@@ -35,8 +35,8 @@ WHO IS OFFERED (classify())
     no other look uses (so the page can tell which look is on; the ambient models share their faces, so they are
     shared out by a matching, share_faces(), and as many models as can get a face of their own), the hairstyle most of
     its outfits wear with the brows and lashes of the first outfit that wears it; face and hair only: a model of many
-    people has several skin sets and nothing in the data says which skin goes with which face, so the player's own
-    body and skin stay.
+    people has several skin sets, and this input doesn't say which skin goes with which face. The wardrobe files do:
+    tools/gen_npcbodydata.py adds the body and skin (1.70.0, engine/npcbodydata.py).
   A story character with no hairstyle in its data (bald) is left out, but for those of BALD (1.61.0: Bones, Freddie,
   Big Mike, Dardan, Jermaine Dukes), whose look keeps the player's own hair and takes the brows and body decals
   (Bones' tattoos) of its outfit.
@@ -97,6 +97,12 @@ FILL = {'lucia': {'brows': ['2e50b2e8'], 'lashes': ['5305781b']}, 'jason': {'bro
 # have two head sets (read as models of many people, where bald() doesn't apply: face and hair only); Dirtycop 01, Kent
 # Andrews, Mangrove Hunter, the Hitman and the Papa assistants wear a hat or helmet in their outfits (their hair is
 # hidden, not missing); Jasir and Papa Assistant 01 have a hairstyle.
+# 1.70.0 (GitHub #828, molyy2034's mapping of all 23 outfits): pieces _look() leaves out. Bae-Luxe wears a second build
+# preset in every outfit (its own set, included beside the first one's), and a make-up (makeups.py) in 12 of the 23,
+# her usual clothes among them.
+# 1.70.0: a whole make-up is drawn on the body's layer like a tattoo, but it goes with the face
+G.MAKEUPS = frozenset(re.findall(r'\b[0-9a-f]{8}\b', (G.ROOT / 'engine' / 'makeups.py').read_text('utf-8').split('KITS = ')[1]))
+MORE = {'cs_nastydimez_baelux': {'body': ('f63c6e35',), 'face': ('521ed5d2',)}}
 BALD = frozenset({'cs_bones', 'cs_big_mike', 'cs_freddie', 'cs_dardan', 'cs_jermaine_dukes'})
 # 1.62.0 (gangpeds; Discord: "can you add more ptt youngins and sanfo variants (i need them for they hair)").
 # EXTRA: ped models of the game the menu's list lacks, offered like its models. The PTT Youngin$ gang (gangs.py 'ptty')
@@ -112,15 +118,21 @@ EXTRA = (('g_f_y_pttyoungins_00', 'PTT Youngin$ (F)'), ('g_f_y_pttyoungins_01', 
 # its 40 outfits, San4San (M) 16 over 61). For these models every other hair model their outfits wear is a look too:
 # the same face, that hairstyle with the colour, brows and lashes of the first outfit wearing it, and that outfit.
 # Two hair kits of one hair model (they differ only in a length tag) are one hairstyle: the one more outfits wear.
-# San4San (F), (M), boss, guard, Cooks (M) and the four PTT Youngin$ models.
+# San4San (F), (M), boss, guard, Cooks (M), the four PTT Youngin$ models and the tattoo studios' artists.
 HAIR_VARIANTS = frozenset({'0cc5bc74', '107e164b', 'aca5cb57', '01e08696', 'eb7fb689',
-                           '140e3a05', '2293570f', '9afc7788', 'a40289a0'})
+                           '140e3a05', '2293570f', '9afc7788', 'a40289a0',
+                           # 1.70.0 (#824): the artists of the tattoo studios, women and men of each part of the map;
+                           # a studio has several hairstyles behind the counter
+                           'c7844e1d', '2a0675b5', '7dbf1ca9', '8c2fce63', '7f22a59c', '4f9272ef', '0036febb',
+                           '9f75ab9a', 'e042b5c7', 'f80fe78c', 'd5cd49bd', 'c9124e8b', '08850bb7', 'cef235b2',
+                           '5351367f', '2d087147', 'bbe363bc'})
 # Hairstyle names for a variant look, from the hair model's name (hairafropuff_fr1_000_curly_l07_...): its texture
 # word and its type.
 HAIR_TYPES = {'afro': 'afro', 'afropuff': 'afro puffs', 'bob': 'bob', 'boxbraid': 'box braids', 'bun': 'bun',
               'buzzcut': 'buzz cut', 'cornrows': 'cornrows', 'dreadlocks': 'locs', 'fingerwave': 'finger waves',
               'fohawk': 'faux hawk', 'halfbun': 'half bun', 'knot': 'knot', 'lob': 'lob', 'mullet': 'mullet',
-              'ponytail': 'ponytail', 'quiff': 'quiff'}
+              'ponytail': 'ponytail', 'quiff': 'quiff', 'frenchbraid': 'French braids', 'flattop': 'flat top',
+              'eartuck': 'hair behind the ears'}
 HAIR_MODEL = re.compile(r'hair([a-z]+)_[a-z]{2}\d_\d{3}_([a-z]+)_')
 # 1.63.0 (s4shair): hair_name() reads a hairstyle's name off the game's internal hair-model name (its type and texture
 # word), which for the San4San (gang 's4s') and PTT Youngin$ gangs is misleading, so a community member (Sanfos) went
@@ -295,10 +307,29 @@ def model_names(menu, index, names_tsv):
     return out
 
 
+# 1.70.0: names the menu had cut in the wrong place (#824: nobody found "Tattoo Par Lour Casual")
+NAMES = (('Tattoo Par Lour Casual', 'Tattoo Artist'),
+         ('Gen Mechanic', 'General Mechanic'),
+         ('Air Line Attendant', 'Airline Attendant'),
+         ('Clothing Sho Plow', 'Clothing Shop Low'),
+         ('Shop Electronic Slow', 'Shop Electronics Low'),
+         ('Carr Ental Staff', 'Car Rental Staff'),
+         ('Flush Ers', 'Flushers'),
+         ('Cellerica Tend Ers', 'Cellerica Tenders'),
+         ('Criminal Scam Mer', 'Criminal Scammer'),
+         ('Shopkeeper Sea Food Vendor', 'Shopkeeper Seafood Vendor'),
+         ('Shopkeeper Car Sale Slow', 'Shopkeeper Car Sales Low'),
+         ('Air Boat Driver', 'Airboat Driver'),
+         ('Gen Mech', 'Garage Mechanic'),
+         ('Sarasunisexsalon', "Sara’s Unisex Salon"))
+
+
 def tidy(display):
     """The menu's display name for the page: "Bar Aviator1" -> "Bar Aviator 1", "the Hitman" -> "The Hitman"."""
     s = re.sub(r'(?<=[a-z]{3})(\d+)\b', r' \1', display.strip())
     s = re.sub(r'\s+', ' ', s)
+    for bad, good in NAMES:
+        s = s.replace(bad, good)
     return s[:1].upper() + s[1:]
 
 
@@ -386,9 +417,13 @@ def _finish(vs, kinds, who, look, many, shop):
         look[g] = [k for k in look[g] if k[0] not in shop]
     # one hair colour: an outfit of a few models wears two of the Barber's colours (Bank Teller Mid (F), Yoga Sport (F),
     # Gym Staff High YH (F)); a look writes its hair group into every look record, and two colours there make the
-    # Barber's colour refuse the record (save_barber_layout two_colours). The first stays.
+    # Barber's colour refuse the record (save_barber_layout two_colours). The first stays. 1.70.0 (npchair): the first
+    # that an outfit wears together with the look's hairstyle (Kat, Bret Vogel and Cameron had another one before it).
     cols = [k for k, _ in look['hair'] if BB._kind(who, int(k, 16)) == 'colour']
-    look['hair'] = [k for k in look['hair'] if k[0] not in cols[1:]]
+    if len(cols) > 1:
+        style = next((k for k, _ in look['hair'] if kinds[k][0] == 'hair'), None)
+        both = [c for c in cols if any({style, c} <= {it['item'] for it in v['items']} for v in vs)]
+        look['hair'] = [k for k in look['hair'] if k[0] not in cols or k[0] == (both or cols)[0]]
     have = {kinds[i][0] for i, _ in look['face']}
     for r, ks in FILL[who].items():
         if r not in have:
@@ -485,6 +520,8 @@ def classify(e, model, vs, own_heads, used_heads, shop, pick=None):
     look = G._look([v for v in vs if v['id'] not in others], kinds)
     if model in BALD:
         look, kinds = bald(vs, kinds, who, look)
+    for g, ks in MORE.get(model, {}).items():
+        look[g] += [[k, kinds[k][1]] for k in ks if k not in {i for i, _ in look[g]}]
     got = _finish(vs, kinds, who, look, False, shop)
     if got[0] is None:
         return got
@@ -817,12 +854,12 @@ def render(presets, roles):
              'ped data; do not edit. engine/charlooks.py has the research and the write, tools/gen_charlooksnpc.py the rules.',
              '',
              'LOOKS: (id, model, who, kind, name, outfits, face, hair, body, outfit); kind \'cast\' (one face: the story cast and',
-             '  cameos) or \'people\' (a model of many people: one face of it, face and hair only). Kit lists are space-separated',
+             '  cameos) or \'people\' (a model of many people: one face of it; its body is in npcbodydata.py). Kit lists are space-separated',
              '  item ids, ".state" after one whose StateName isn\'t 44e21c90 (base).',
              'ROLES: role -> the look kits of that role (as charlooksdata.ROLES).',
              'HAIR (1.62.0): look id -> the look it is a hairstyle of (the same face, another hairstyle of that model\'s outfits;',
              '  tools/gen_charlooksnpc.py HAIR_VARIANTS).',
-             'FACE (1.62.0): look id -> the look it is another face of (another club dancer of that model, face and hair only;',
+             'FACE (1.62.0): look id -> the look it is another face of (another club dancer of that model;',
              '  tools/gen_charlooksnpc.py FACE_VARIANTS). Each has its own head, so charlooks.now() tells them apart by it.',
              'SHARED (1.62.0): the looks whose head another look has too (HAIR, and models the menu lacks whose every face is',
              '  another look\'s: EXTRA); charlooks.now() tells them apart by the share of their kits the records hold.',

@@ -28,6 +28,7 @@ import re
 import shutil
 import stat
 import string
+import struct
 import threading
 import time
 import zipfile
@@ -272,6 +273,91 @@ def _put(src, out):
         return 'copy'
 
 
+def _older(ui):
+    """The mm-hq folders an earlier version may have left: in the app's folder, and in the version the update kept
+    (engine/bootstrap.py: <install>/.update/previous or backup; Linux: .<name>.previous or backup next to the folder)."""
+    ui = Path(os.path.abspath(str(ui)))
+    out = [ui / 'mm-hq']
+    for up in list(ui.parents)[:5]:
+        rel = ui.relative_to(up)
+        for kept in ('previous', 'backup'):
+            out += [up / '.update' / kept / rel / 'mm-hq', up.parent / ('.%s.%s' % (up.name, kept)) / rel / 'mm-hq']
+    return [p for p in out if not p.is_symlink() and (p / 'index.json').is_file() and not (p / 'index.json').is_symlink()]
+
+
+def _unmanaged(data):
+    # A missing preference on first launch is different from a temporarily
+    # unreadable one. Never populate the system drive in the latter case.
+    try:
+        (Path(data) / 'model-location.json').lstat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def where(ui, data=None):
+    """Only fall back to the old app location before a managed library is selected."""
+    if not data:
+        return Path(ui) / 'mm-hq'
+    import car_models
+    root = car_models.store(data, active=True)
+    own, old = root / 'mm-hq', Path(ui) / 'mm-hq'
+    if (root == Path(data) / 'car-editor' and _unmanaged(data) and not own.exists() and not old.is_symlink()
+            and not (old / 'index.json').is_symlink() and (old / 'index.json').is_file()
+            and not _inside(old, data)):
+        return old
+    return own
+
+
+def adopt(ui, data):
+    """Migrate old app-folder models once, without changing a selected or offline drive.
+
+    The same lock as the download and import jobs protects the target. Build
+    beside it, so interrupted copies are never visible to the viewer.
+    """
+    if not data:
+        return False
+    import car_models
+    root = Path(data) / 'car-editor'
+    own = root / 'mm-hq'
+    if not _unmanaged(data) or root.is_symlink() or own.exists() or own.is_symlink():
+        return False
+    previous = _older(ui)
+    if not previous:
+        return False
+    try:
+        lock = car_models._acquire(data)
+    except ImportError_:
+        return False
+    with lock:
+        if (lock.target != root or not _unmanaged(data) or own.exists() or own.is_symlink()
+                or (root / '.model-install.json').exists()):
+            return False
+        for old in previous:
+            # Legacy indices do not all have the modern manifest. Check the
+            # named payload before copying and again on the staged library.
+            if _inside(old, data) or not library_counts(old.parent)['cars']:
+                continue
+            try:
+                with tempfile.TemporaryDirectory(dir=root, prefix='.models-adopt-') as tmp:
+                    staged = Path(tmp) / 'mm-hq'
+                    staged.mkdir()
+                    for entry in os.scandir(old):
+                        if (entry.name != 'index.json' and NAME.fullmatch(entry.name)
+                                and entry.is_file(follow_symlinks=False)):
+                            _put(entry.path, str(staged / entry.name))
+                    _put(str(old / 'index.json'), str(staged / 'index.json'))
+                    if not library_counts(staged.parent)['cars']:
+                        continue
+                    staged.rename(own)
+                return True
+            except OSError:
+                continue
+    return False
+
+
 def _load(path):
     if os.path.getsize(path) > MAX_JSON:
         raise ValueError('JSON model metadata is too large')
@@ -310,6 +396,53 @@ def _inspection(folder):
         return digest.hexdigest() == INSPECTION_SHA
     except OSError:
         return False
+
+
+# A preview-only rim supplied for specific bodies must not silently enable a shared
+# option on unrelated vehicles. These restrictions affect the preview only. They never
+# authorize a pack or change option IDs, factory choices or saved records.
+RIM_PREVIEW_HOSTS = {
+    '3934431976': ((897828, '84f22d88ba7410f2b8dbcc16e5e7a5399522361fe57b9f25ca847560ed562b20'), {
+        'trailerboats4': {
+            'trailerboats4.glb': (6954328, '58e184f3eaf739f2bd00caf31e9f5fa1bc2a1564b386425cdbd24e79beff42ef'),
+            'trailerboats4.opts.json': (7115, 'fa4e04ed00e6cf44db878fe0512d4c5a66d989cf708bc9047f4f18650023324a'),
+            'trailerboats4_parts.opts.json': (37361, '99f7489dba258fbdb611c54ea46bb3aa54333563245d13c8d2a4dda471d595b7'),
+        },
+        'trailerboats5': {
+            'trailerboats5.glb': (7297808, 'be7f2a4b2d93b05ec19ad44fc4b873959f70fe622dc3e5ce646d883ebff48006'),
+            'trailerboats5.opts.json': (7115, '794cf3b1df192b85bca33ea0a5632e32231099a167640583fd5efff30d10f9f6'),
+            'trailerboats5_parts.opts.json': (37361, '30f5ce7ff58f41d42b840758e7fbfa901fc0aed558394e09b261b074d4fa0d52'),
+        },
+    }),
+}
+
+
+def _preview_file(folder, name, proof):
+    size, expected = proof
+    path = Path(folder) / name
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
+            return False
+        with path.open('rb') as src:
+            return hashlib.sha256(src.read(size + 1)).hexdigest() == expected
+    except OSError:
+        return False
+
+
+def _rim_hosts(folder, names):
+    # A missing entry means ordinary shared availability. An empty list means no
+    # matching body. Derive this locally on every import, never trust a seed index.
+    scoped = {}
+    if 'sgpreview_map.json' in names:
+        for word, (rim, hosts) in RIM_PREVIEW_HOSTS.items():
+            f = 'rim_' + word + '.glb'
+            if f not in names:
+                continue
+            scoped[word] = []
+            if _preview_file(folder, f, rim):
+                scoped[word] = [a for a, files in hosts.items()
+                                if all(n in names and _preview_file(folder, n, proof) for n, proof in files.items())]
+    return scoped
 
 
 def build_index(dst, table=None, seed=None, tick=None, output=None):
@@ -362,6 +495,7 @@ def build_index(dst, table=None, seed=None, tick=None, output=None):
     # (the kind's donor when it does), its category, its kind, its name]
     labelRegions, fitment, handling, fitOwners, kitRide = {}, {}, {}, {}, {}
     sx = _search_new()
+    sx['rimHosts'] = _rim_hosts(dst, names)
     hashOf = {a: h for h, a in cars.items()}
     order = sorted(cars.values())
     for i, a in enumerate(order):
@@ -424,6 +558,8 @@ def build_index(dst, table=None, seed=None, tick=None, output=None):
     index = {'studioIndex': 2, 'cars': cars, 'files': files, 'paint': paint, 'colours': colours, 'rimZones': rimZones, 'labelRegions': labelRegions,
              'fitment': fitment, 'handling': handling, 'fitWords': fitWords,
              'kitRide': {w: [by[k] for k in ('h_susp', 'h_susp_f', 'h_susp_r') if k in by] for w, by in kitRide.items()}}
+    if sx['rimHosts']:
+        index['rimHosts'] = sx['rimHosts']
     if INSPECTION in names and _inspection(dst):
         index['inspection'] = INSPECTION_SHA
     tmp = os.path.join(output, 'index.json.part')
@@ -507,11 +643,18 @@ def _search_car(sx, model, O, P, names):
             if t.startswith(clab + ' · '):
                 t = t[len(clab) + 3:]
             e = geo.get(str(w)) or {}
+            hosts = sx.get('rimHosts', {}).get(str(w)) if cid == RIM_CAT else None
+            rim = cid == RIM_CAT and 'rim_%s.glb' % w in names
+            if hosts is not None:
+                asset = O.get('model')
+                rim = rim and asset in hosts and P.get('asset') == asset and model == '%08x' % joaat(asset)
             # a kit (Suspension Kits: Dropped Stance) draws nothing itself but sets other lists: tyres, rim size, camber
             look = bool(e.get('pieces') or e.get('hide') or e.get('parts') or any((e.get('effects') or {}).values())
-                        or (cid == RIM_CAT and 'rim_%s.glb' % w in names)
+                        or rim
                         or (fit and any(float(n) for n in re.findall(r'[-+]?\d+(?:\.\d+)?', t)[:1])))
-            key = (int(w), ci, t)
+            # Keep identical labels searchable together without OR-ing a scoped
+            # 3D hint into a different vehicle. The on-disk word format is unchanged.
+            key = (int(w), ci, t, look if hosts is not None else None)
             at = sx['words'].get(key)
             if at is None:
                 at = sx['words'][key] = [len(sx['words']), 0]
@@ -528,7 +671,7 @@ def _search_write(dst, sx):
     cats, words, lists = [None] * len(sx['cats']), [None] * len(sx['words']), [None] * len(sx['lists'])
     for (cid, lab, group), i in sx['cats'].items():
         cats[i] = [cid, lab, group]
-    for (w, ci, t), (i, look) in sx['words'].items():
+    for (w, ci, t, _), (i, look) in sx['words'].items():
         words[i] = [w, ci, t, look]
     for ws, i in sx['lists'].items():
         lists[i] = list(ws)
@@ -548,6 +691,7 @@ def build_search(dst):
     """Write <dst>/search.json alone, from the files in dst (build_index writes it too). Returns a summary."""
     names = set(_named(dst))
     sx = _search_new()
+    sx['rimHosts'] = _rim_hosts(dst, names)
     for a in _cars_of(names):
         try:
             O, P = _load(os.path.join(dst, a + '.opts.json')), _load(os.path.join(dst, a + '_parts.opts.json'))
@@ -646,7 +790,7 @@ def _json_of(z, where):
         return None
 
 
-def _inventory(folder, deep=False, progress=None, *, recorded=None):
+def _inventory(folder, deep=False, progress=None, *, recorded=None, incoming=()):
     folder = Path(folder)
     index = _load(str(folder / 'index.json'))
     if not isinstance(index, dict):
@@ -682,6 +826,18 @@ def _inventory(folder, deep=False, progress=None, *, recorded=None):
                 raise ImportError_('cancelled')
             digest = hashlib.sha256()
             with path.open('rb') as f:
+                # A valid ZIP checksum can still cover a truncated model. Check the
+                # GLB envelope while hashing new files, before replacing the library.
+                # Retained models from older imports are not part of this update.
+                if name.endswith('.glb') and name in incoming:
+                    header = f.read(20)
+                    if len(header) != 20:
+                        raise ImportError_('incomplete')
+                    magic, version, size, length, kind = struct.unpack('<4sIII4s', header)
+                    if (magic != b'glTF' or version != 2 or size != info.st_size or
+                            kind != b'JSON' or length % 4 or not 0 < length <= size - 20):
+                        raise ImportError_('incomplete')
+                    digest.update(header)
                 while chunk := f.read(1 << 20):
                     if CANCEL.is_set():
                         raise ImportError_('cancelled')
@@ -812,7 +968,7 @@ def _run(folder, ui, expected=None, known_pack=None, *, data=None, require_pin=F
         out = build_index(str(dst), table, seed, tick)
         with LOCK:
             JOB.update(stage='check', done=0, total=out['files'])
-        index, inventory = _inventory(dst, deep=True, progress=tick)
+        index, inventory = _inventory(dst, deep=True, progress=tick, incoming=got['files'])
         for asset in index['cars'].values():
             if not isinstance(_load(str(dst / (asset + '.opts.json'))), dict) or not isinstance(_load(str(dst / (asset + '_parts.opts.json'))), dict):
                 raise ImportError_('incomplete')
@@ -884,8 +1040,17 @@ def start(folder, ui, data=None):
         CANCEL.clear()
         JOB.update(state='running', stage='scan', done=0, total=0, error='', source=folder, result=None, started=time.time())
         JOB.pop('detail', None)
-    threading.Thread(target=_run, args=(folder, ui), kwargs={'data': data}, name='mmhq-import', daemon=True).start()
-    return status(ui)
+    def run():
+        if data:
+            import car_models
+            adopt(ui, data)
+            target = car_models.store(data)
+        else:
+            target = ui
+        _run(folder, target, data=data)
+
+    threading.Thread(target=run, name='mmhq-import', daemon=True).start()
+    return status(ui, data)
 
 
 def job_status():
@@ -913,10 +1078,10 @@ def library_counts(ui):
     return {'cars': 0, 'files': 0}
 
 
-def status(ui):
-    """The import now (state idle / running / done / error) and what <ui>/mm-hq holds."""
+def status(ui, data=None):
+    """The import now (state idle / running / done / error) and what the active library holds."""
     out = job_status()
-    out['have'] = library_counts(ui) if out['state'] != 'running' else {'cars': 0, 'files': 0}
+    out['have'] = library_counts(where(ui, data).parent) if out['state'] != 'running' else {'cars': 0, 'files': 0}
     return out
 
 

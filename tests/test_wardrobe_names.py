@@ -123,7 +123,7 @@ class Complete(unittest.TestCase):
         rows = [e for e in IC.ITEMS if 'itemdb' in e['tg']]
         self.assertGreater(len(rows), 500)
         for e in rows:
-            self.assertEqual(e['tg'], ['itemdb'])
+            self.assertEqual([t for t in e['tg'] if t != 'watch'], ['itemdb'])     # four Novak watches (1.70.0, #604)
             self.assertIn(e['c'], ('L', 'J'))
             self.assertEqual(GN.parts(e['id'])[4], 'game', e['id'])           # every one has the game's name
         for who in ('lucia', 'jason'):

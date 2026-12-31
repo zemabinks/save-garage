@@ -30,6 +30,8 @@ MARSHALL = 0x49863e9c
 PULSEBIKE = 0x0535315e
 RIOT = 0xb822a1aa
 SOVEREIGN = 0x0aaa8b43
+YOUGAXL = 0x1779bdf3         # GitHub #903
+ALEUTIAN = 0xfdaebf27        # GitHub #903: its police version
 ALLANDER = 0xe8ee6ce3        # an ordinary garage car: unaffected
 BISON1800 = 0x17b17bf8       # has a police spec, but is NOT reported crash-prone (PS5-tested, #155)
 BUZZARD = 0x2f03547b
@@ -48,8 +50,8 @@ def _read():
 class Table(unittest.TestCase):
     def test_tables_hold_exactly_the_curated_entries(self):
         # one clearly-named place, easy to extend as reports are confirmed or cleared
-        self.assertEqual(g.CRASH_WARN_MODELS, frozenset({MARSHALL, PULSEBIKE, RIOT}))
-        self.assertEqual(g.CRASH_WARN_POLICE_SPEC, frozenset({SOVEREIGN, RIOT}))
+        self.assertEqual(g.CRASH_WARN_MODELS, frozenset({MARSHALL, PULSEBIKE, RIOT, YOUGAXL}))
+        self.assertEqual(g.CRASH_WARN_POLICE_SPEC, frozenset({SOVEREIGN, RIOT, ALEUTIAN}))
 
     def test_warning_text_is_calm_and_keeps_a_backup_line(self):
         self.assertIn('crash', g.CRASH_WARN_TEXT.lower())
@@ -69,11 +71,11 @@ class Payload(unittest.TestCase):
         self.assertEqual(self.out['crashWarnText'], g.CRASH_WARN_TEXT)
 
     def test_spawn_crash_models_flagged(self):
-        for mh in (MARSHALL, PULSEBIKE, RIOT):
+        for mh in (MARSHALL, PULSEBIKE, RIOT, YOUGAXL):
             self.assertTrue(self.entry(mh)['crashWarn'], hex(mh))
 
     def test_police_spec_crash_models_flagged(self):
-        for mh in (SOVEREIGN, RIOT):
+        for mh in (SOVEREIGN, RIOT, ALEUTIAN):
             self.assertTrue(self.entry(mh)['crashWarnSpec'], hex(mh))
         # Police Riot's police spec carries the warning only through crashWarnSpec, its plain add through crashWarn
         self.assertTrue(self.entry(RIOT)['crashWarn'] and self.entry(RIOT)['crashWarnSpec'])
@@ -112,7 +114,7 @@ class Wiring(unittest.TestCase):
 
 class Strings(unittest.TestCase):
     def test_new_string_in_all_thirteen_languages(self):
-        self.assertEqual(len(sorted(I18N.glob('*.json'))), 15)
+        self.assertEqual(len(sorted(I18N.glob('*.json'))), 16)
         for code in LANGS:
             d = json.loads((I18N / (code + '.json')).read_text(encoding='utf-8'))
             self.assertIn(g.CRASH_WARN_TEXT, d, code)

@@ -1,0 +1,129 @@
+# Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
+"""The body and skin of the game's crowd people (1.70.0): writes engine/npcbodydata.py.
+
+    python3 -I tools/gen_npcbodydata.py --index <work/index> --vars <dir> [--vars <dir> ...] --links <file> [--check]
+
+--index, --vars: as tools/gen_charlooksnpc.py.
+--links  a pickle {resource hex: {variation id: [(kit, state), ...]}}: every a9d57751 record of the wardrobe files (its
+         KitName and IncludedKits), from `sixng meta --dump --instances -o <dir> packs`.
+
+Until 1.69 a look of a model of many people was face and hair only, as `ped-variations` alone doesn't say which skin goes
+with which face. The wardrobe files do: an outfit includes its garments and, by their ids, one head set, one skin set (hands
+and feet) and mostly one body shape. So the body of a look is that of an outfit with the look's head.
+
+WHICH OUTFIT
+  1. one that includes a head set with the look's own head kit; else one whose head is the same head model (the ped's data
+     keeps a head as two kits, and the look may hold the other one);
+  2. of these, one that wears the look's hairstyle; else the skin most of them have.
+Checked on the salon stylist players photographed (#797): her outfit, head and hair are look 8's, as the links say.
+Left out: a look with no such outfit, and an outfit without hands and feet of its own."""
+import argparse
+import collections
+import json
+import pickle
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'engine' / 'npcbodydata.py'
+sys.path.insert(0, str(ROOT / 'tools'))
+sys.path.insert(0, str(ROOT / 'engine'))
+import gen_charlooks as G  # noqa: E402
+import gen_charlooksnpc as N  # noqa: E402
+
+WANT = ('hands', 'feet', 'build', 'shape')
+# details of a naked body that the data lists on the hands' and feet's layers: not a pair of hands or feet
+NOT_HANDS = {'42d6759a', '768f20fb', 'c13281a0', '2dd24e78', 'cda1a082'}
+
+
+def body(vs, links, look_face, look_hair):
+    """([[kit, state, role]], why) of one look."""
+    kinds, byid = G.classify(vs, {}), {v['id']: v for v in vs}
+    role = lambda k: kinds.get(k, ('',))[0]                                                     # noqa: E731
+    head = next((k for k in look_face if role(k) == 'head'), None)
+    name = next((G.head_name(it) for v in vs for it in v['items'] if it['item'] == head), '')
+    if not head:
+        return None, 'no_head'
+    got = {1: [], 2: []}
+    for v in vs:
+        if not v.get('listed'):
+            continue
+        kits = [k for k, _ in links.get(v['id'], [])]
+        full = [(it['item'], it.get('state') or N.BASE, it) for i in kits if i in byid for it in byid[i]['items']]
+        full += [(it['item'], it.get('state') or N.BASE, it) for it in v['items']]
+        heads = [(k, G.head_name(it)) for k, _, it in full if role(k) == 'head']
+        lvl = 1 if any(k == head for k, _ in heads) else 2 if name and any(n == name for _, n in heads) else 0
+        b, seen = [], set()
+        for k, s, _ in full:
+            if role(k) in WANT and k not in seen and k not in NOT_HANDS:
+                seen.add(k)
+                b.append((k, s, role(k)))
+        if lvl and {'hands', 'feet'} <= {r for _, _, r in b}:
+            got[lvl].append((tuple(sorted(b, key=lambda x: WANT.index(x[2]))), any(k in look_hair for k, _, _ in full)))
+    rows = got[1] or got[2]
+    if not rows:
+        return None, 'no_outfit'
+    rows = [r for r in rows if r[1]] or rows
+    return collections.Counter(r[0] for r in rows).most_common(1)[0][0], 'same_head' if got[1] else 'same_model'
+
+
+def build(a):
+    import charlooksnpc as D
+    import charlooksdata as C
+    data, links = N.load_vars(a.vars), pickle.loads(Path(a.links).read_bytes())
+    by_model = json.loads((Path(a.index) / 'ped_models.json').read_text())['by_model']
+    rows, roles, why = [], {}, collections.Counter()
+    known = {k for ks in D.ROLES.values() for k in ks.split()} | set(C.ROLES)
+    for pid, model, who, kind, _, _, face, hair, own, _ in D.LOOKS:
+        if kind != 'people' or own:
+            continue
+        j = int(model, 16) if model.startswith('0x') else N.joaat(model)
+        res = '%x' % by_model[str(j)]['resource']
+        b, w = body(data[res], links.get(res, {}), [x[:8] for x in face.split()],
+                    {k for k in (x[:8] for x in hair.split())} - {'72c83830', '776b20b8'})
+        why[w] += 1
+        if not b:
+            continue
+        for k, _, r in b:
+            if k not in known and k not in C.OWN[who]:
+                roles[k] = r
+        rows.append((pid, ' '.join(k + ('' if s == N.BASE else '.' + s) for k, s, _ in b)))
+    by_role = {r: ' '.join(sorted(k for k, x in roles.items() if x == r)) for r in WANT}
+    text = '''# Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
+"""The body and skin of the game's crowd people (1.70.0), from the game's wardrobe files. Generated by
+tools/gen_npcbodydata.py (its rules are there); do not edit. engine/charlooks.py adds them to the looks of charlooksnpc.py.
+
+BODY: look id -> its hands, feet, build and body shape kits, ".state" after one that isn't at base. %d looks.
+ROLES: role -> the kits of it the other data files don't know. Not tested on a console."""
+BODY = {
+%s
+}
+ROLES = {
+%s
+}
+''' % (len(rows), '\n'.join('    %r: %r,' % r for r in rows),
+            '\n'.join('    %r: (\n%s),' % (r, '\n'.join("        '%s '" % ' '.join(x) for x in
+                                                         (v.split()[i:i + 12] for i in range(0, len(v.split()), 12))) or "        ''")
+                      for r, v in by_role.items()))
+    return text, why, {r: len(v.split()) for r, v in by_role.items()}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--index', required=True)
+    ap.add_argument('--vars', action='append', required=True)
+    ap.add_argument('--links', required=True)
+    ap.add_argument('--check', action='store_true')
+    a = ap.parse_args()
+    text, why, n = build(a)
+    if a.check:
+        same = OUT.exists() and OUT.read_text(encoding='utf-8') == text
+        print('same' if same else 'differs')
+        return 0 if same else 1
+    OUT.write_text(text, encoding='utf-8')
+    print('wrote', OUT, dict(why), 'new kits', n)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -125,6 +125,7 @@
 /* ---- clothes made for a character (1.69.0): one row an outfit ---- */
 .ns-page .ns-wear-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .ns-page .ns-wear-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sg-space-2) var(--sg-space-4); padding: var(--sg-space-3) 0; border-block-start: 1px solid var(--sg-line-1); }
+.ns-page .ns-wear-more { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--sg-space-2); }
 .ns-page .ns-wear-row.is-on strong { color: var(--sg-text-accent); }
 .ns-page .ns-wear-txt { flex: 1 1 14rem; min-width: 0; display: grid; gap: .15rem; overflow-wrap: anywhere; }
 .ns-page :is(.ns-wear-what, .ns-wear-miss, .ns-wear-by) { font-size: var(--sg-text-label); color: var(--sg-text-2); }

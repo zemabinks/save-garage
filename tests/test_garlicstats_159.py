@@ -309,10 +309,12 @@ class PageAsks(unittest.TestCase):
             gsWant(true); await later(() => 0);
             console.log(JSON.stringify({limited: gsLine(undefined, true), queued: gsLine()}));
           })();""" % json.dumps({**STATS, 'closed': False, 'cooldown': False, 'freeQueued': 0}))
-        said = 'That count is the queue, and you aren’t in it'
-        self.assertIn('<span>0 waiting</span>', out['limited'])
-        self.assertIn(said, out['limited'])
-        self.assertNotIn(said, out['queued'])
+        # 1.70.0: seven more on 24 Dec read the count and not the sentence under it, so there is no count at the limit
+        self.assertNotIn('waiting</span>', out['limited'])
+        self.assertIn('So you aren’t waiting in a queue', out['limited'])
+        self.assertIn('https://garlicsaves.com/account', out['limited'])          # 1.70.0: where it says when it resets
+        self.assertNotIn('garlicsaves.com', out['queued'])
+        self.assertIn('<span>0 waiting</span>', out['queued'])
         self.assertIn("gsLine(undefined, q.status === 'limited')", JS)
         self.assertIn("q.status === 'limited' ? 'Waiting for GarlicSaves’ limit to pass'", JS)
 
@@ -351,7 +353,7 @@ class Load(unittest.TestCase):
         # ... and the five waiting lines: GarlicSaves' queue, a save job queued 20 s or more, the Save Garage line, the
         # keys card of the Send back step (not for the user's own PS5), a save decrypting in the background (decinfo-159),
         # and a send-back waiting for GarlicSaves before its PS5 step (1.60.0, sendkeys-160)
-        uses = [m.start() for m in re.finditer(r"gsLine\((?:\)|'gs-live'\)|undefined, )", JS)]
+        uses = [m.start() for m in re.finditer(r"gsLine\((?:\)|'gs-live', |undefined, )", JS)]
         self.assertEqual(len(uses), 6)
         where = [max(n for n in (JS.rfind(a, 0, u) for a in ('const queueBox = job =>', 'function cryptoLines(job)',
                                                               'const lineBox = job =>', 'function keyBusyCard(',
@@ -359,7 +361,7 @@ class Load(unittest.TestCase):
                  for u in uses]
         self.assertEqual(len(set(where)), 6)
         self.assertIn("const note = long ? `<div class=\"detail queue-note\">", JS)
-        self.assertIn("${k.why === 'worker' ? '' : gsLine('gs-live')}", JS)
+        self.assertIn("${k.why === 'worker' ? '' : gsLine('gs-live', k.why === 'limited')}", JS)
         # a view drawn once (the Sign in step's card, the Send back step's keys card) is drawn again when the line changes
         render = JS[JS.index('  function renderMain() {'):JS.index('    if (key === S.mainKey) return;')]
         self.assertIn("['signin', 'pair', 'download', 'send'].includes(view) ? gsParts(gsNow()).join('/') : ''", render)
@@ -395,7 +397,9 @@ class NoPriority(unittest.TestCase):
     def test_never_named(self):
         # 1.60.0 (GitHub #344): only in the words for an account GarlicSaves says has Priority (gsPrio), never an offer
         self.assertNotIn('riorit', but_for_holders(GS_BLOCK).lower())
-        self.assertNotIn('http', GS_BLOCK)                               # no link anywhere
+        # no link but the player's own account page, which says when the limit resets (1.70.0)
+        self.assertEqual(GS_BLOCK.count('https://garlicsaves.com/account'), 1)
+        self.assertNotIn('http', GS_BLOCK.replace('https://garlicsaves.com/account', ''))
         eng = (ROOT / 'engine' / 'garlicstats.py').read_text('utf-8')
         code = '\n'.join(l for l in eng.splitlines() if not l.lstrip().startswith('#'))
         self.assertNotIn("'priority", code)                              # only the docstring says it is left out
@@ -409,11 +413,13 @@ class NoPriority(unittest.TestCase):
 TEXTS = ['GarlicSaves right now:', 'free queue closed', 'free queue paused', 'free queue open', '{0} waiting',
          '{0} workers online', '{0} worker online', 'no workers online', 'reopens in under a minute', 'reopens in about {0} min']
 TEXTS += re.findall(r"(?:title|why): '([^']+)'", GS_BLOCK) + re.findall(r"steps: \['([^']+)'", GS_BLOCK)
+# a step of two sentences is looked up one sentence at a time when it has no translation of its own (ui/i18n.js)
+TEXTS = [t for x in TEXTS for t in ([x] if all(x in d for d in LANGS.values()) else re.split(r'(?<=[.!?]) +', x))]
 
 
 class Languages(unittest.TestCase):
     def test_every_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 15)
+        self.assertEqual(len(LANGS), 16)
         self.assertGreaterEqual(len(TEXTS), 17)
         for code, d in LANGS.items():
             for t in TEXTS:

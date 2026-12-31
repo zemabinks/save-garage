@@ -24,6 +24,7 @@ export const EVENTS = Object.freeze({
   'camera:change': 'viewer',      // {preset}
   'light:change': 'lighting',     // {mood, backdrop}
   'photo:open': 'lighting',       // {}
+  'makeup:change': 'lighting',    // {kit} (1.70.0: the make-up shown on Lucia's face, '' none)
   'photo:close': 'lighting',      // {}
   'quality:change': 'index',      // {quality, hdplus}: hdplus true when High uses the HD+ tier (ctx.prefs 'hdplus')
   'look:wear': 'looks',           // {look, source}: load a whole look as a new draft (builder applies 'load')
@@ -31,6 +32,7 @@ export const EVENTS = Object.freeze({
   'write:request': 'index',       // {who}: Write to save pressed (builder stages it)
   'write:done': 'builder',        // {who, ok, code}
   'share:open': 'index',          // {}
+  'hairs:open': 'browse',         // {} (1.70.0): the Hairstyles panel, on the 3D view (lighting opens it)
   'toast': 'any',                 // {text, kind, undo}: a short message (text in English, translated by the page)
   'announce': 'any',              // {text}: read by screen readers (the live region)
   'error': 'any',                 // {module, code, detail}

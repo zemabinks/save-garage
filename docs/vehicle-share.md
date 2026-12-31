@@ -20,6 +20,7 @@ car is the part of those that makes it *that* car:
 |--------|---------|
 | model  | The record's model, 8 hex digits (`16186345` is the Chavos XS). The spec is `joaat(<model>_base_spec)`, unless `spec` says otherwise. |
 | spec   | Optional (1.58.0): `"police"` when the record is on the model's police spec (`<model>_police_spec`, one of the 24 models Save Garage has one for). Left out for the base spec, so every older code and file is a base-spec car. |
+| drive  | Optional (1.70.0): 8 hex digits, the handling set the record is on (bytes 20 to 23, `engine/garagedrive.py`) when it isn't the model's own: a changed drive (Experimental). It must be a set the drive swap offers for that model, and never comes together with `spec`. Left out for a car on its own set, so every older code and file stays as it was. |
 | preset | `OriginalPresets`, the configuration preset the car was built from; `00000000` for none. |
 | name   | The phone app's name (Scooter Bros, Rename): `NameOptions1` and `NameOptions2`, a word each from the game's 56 + 63 words (`VEH_NAME_n`, `VEH_LAST_NAME_n`; [vehiclenames.py](../engine/vehiclenames.py)), as the word's label hash, `00000000` for none. Either column can hold a word of either list ("Dragway Turbo" is two first words). |
 | plate  | The record's plate, 8 characters as they are laid out (`A-Z`, `0-9`, spaces; `"GT3  RSS"`), or the game's placeholder `"BOB  RU "` / `"BOB  RU\u0000"`: the record holds no plate and the game picks one. |
@@ -58,7 +59,8 @@ digits only, nothing a chat's markdown changes, and its length exact (no padding
 | | item: where the car has part words whose mod-shop item goes at this slot (`ROWITEMS`, the Mod shop's item of a part word in a slot), `0` and its place among them (one bit when there is one); else where it is the item of any of the car's part words, `10` (or `0` when the first choice had nothing) and its place among those; else `11` and a ref against SGV1's `ITEMS` followed by the set's. A choice with nothing in it isn't written |
 | 1 | equipped |
 | 1 (+γ) | 0 for a quantity of 1, or 1 and γ(quantity − 2) |
-| (1) | since 1.58.0, only for a car on its police spec: one `1` bit after the rows. A code without it (every code before 1.58.0) is a base-spec car; nothing else may follow. Save Garage 1.57.0 refuses a code with it (`share_bad_code`, bits left over) |
+| (1) | since 1.58.0, only for a car on its police spec: one `1` bit after the rows. A code without it (every code before 1.58.0) is a base-spec car; only the changed drive below may stand here instead. Save Garage 1.57.0 refuses a code with it (`share_bad_code`, bits left over) |
+| (1 + 32) | since 1.70.0, only for a car on another handling set: one `0` bit and the set's 32 bits. A code without it is a car on its own set; nothing else may follow. Save Garage 1.69.1 and older refuse a code with it (`share_bad_code`, bits left over) |
 
 A **ref** is the value's place in the table, as far as the code's table set goes (`n` entries), in as many bits as `n`
 has; the place `n` itself is the escape, followed by the value's 32 bits. The tables are in

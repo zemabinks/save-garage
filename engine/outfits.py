@@ -218,18 +218,19 @@ KEY_LEN = len(b'{"$key":"0x00000000"')                          # a record's tex
 # when the outfit is worn from a car trunk instead (the game's own text: "add them to your trunk from your wardrobe",
 # up to five a character). A player (Discord, 6 Dec 2026) found a mascot costume's head came off even from the trunk,
 # so full-head costume pieces get no trunk tip (TRUNK_COSTUME below).
-# WHERE THE GAME KEEPS A TRUNK OUTFIT IS NOT KNOWN: no game-written save on hand (72, the owner's console backups from
-# 2 to 6 Dec included) holds one. Every save has the ten character_player_outfit_saved_001..010 rows in each
-# character's wardrobe (slotid_loadout_0_kit_looks, never anywhere else, the same columns in every save), nothing
-# references their GUIDs, no other section holds outfit kits and no list of up to five appears anywhere. So Save
-# Garage can't put an outfit in a trunk: it says which pieces need one, and the player adds it in the game.
+# WHERE THE GAME KEEPS A TRUNK OUTFIT (GitHub #645, jaymoneyz23): five references a character in section e20d2759, to the
+# character_player_outfit_saved_001..010 rows of its wardrobe or to one of the game's own outfits (trunkoutfits.py, 1.70.0,
+# which shows and empties them). Save Garage doesn't put an outfit in a trunk: it says which pieces need one, and the
+# player adds it in the game.
 TRUNK_SLOT = 0x31ef8d0c                                         # slotid_wardrobe_headwear_03: masks and face covers
 TRUNK_KINDS = re.compile(r'masks[a-z]*|wrapbalaclava|wrapneckgaiter|wrapbandana|backpacktank')   # internal name kinds
 # costume pieces with no internal name known: the black surgical mask (PS5: taken off) and the two Cartel Heist neck
 # gaiters (Lucia's is the "skull bandana" a trunk kept on, 3 Dec 2026). Never by the readable names table, which is
 # for display only; a mascot costume's head (b6f2da7a, which a trunk didn't keep) has no name and stays out. 1.54.0: the
 # try-on pieces' masks (tryonpieces.TRUNK: animal, face, gas and dust masks; not the mascot heads, which came off anyway)
-TRUNK_COSTUME = frozenset({0x6fa0a94b, 0x796bab68, 0xcbab7572}) | tryonpieces.TRUNK
+# 1.70.0: the black surgical mask and the scuba ski mask players bring in from other tools (display names in itemnames.py):
+# several on Discord (24 to 26 Dec 2026) say they are gone when the outfit is put on
+TRUNK_COSTUME = frozenset({0x6fa0a94b, 0x796bab68, 0xcbab7572, 0xb1b4c74d, 0xfb2eb321}) | tryonpieces.TRUNK
 # 1.55.0 (MASK TIP): a garment with no internal name known but a garment family (the catalogue view's families,
 # items.FAMILIES_PAGE: the story looks' own balaclavas, diving masks, tactical mask, gaiter and bandana, drawn from their
 # models) goes by its family's model kind too, except the models of the try-on pieces without the tip (the mascot heads:

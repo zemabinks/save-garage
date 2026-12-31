@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
@@ -43,6 +44,8 @@ SAMPLE = {
             '5': {'colour_rgb': '#5b5a5c', 'parts': ['aaaa0000', '11111111', '44444444'], 'implied': ['dddd0000'],
                   'pieces': ['p_bf0', 'w@lf_lr'], 'body_hidden': [], 'emergency': True, 'exact': True,
                   'hd': {'file': 'hd/garage/%s/5.glb' % H, 'bytes': 3000}}}}}}
+
+ASSETS = Path('/home/helm/srv/assets3d/manifest.json')
 
 
 @unittest.skipUnless(shutil.which('node'), 'Node.js is not installed')
@@ -130,6 +133,7 @@ assert.equal(check(), true);
         words = app[start:app.index('\n  }', start) + 4]
         script = app[app.index('  const stBuildOf ='):app.index('  function gaBuild(')] + words + """
 const assert = require('node:assert/strict');
+const S = {garage:{}};
 const cat = 0x39d5e253, old = 0x3459b82d, next = 0xe095674f;
 const car = {kind: 'car', v: {mods: {words: ['00000001', '3459b82d', '00000002']}}};
 const d = {opts: {}, catGroup: new Map([[cat, 'wheels.fitment.rim_size']]),
@@ -159,7 +163,8 @@ assert.deepEqual(read(), [1, old, 2]);
 
     def test_rear_rim_reports_the_resolved_mesh_without_changing_the_selection(self):
         app = (ROOT / 'ui/app.js').read_text('utf-8')
-        helper = next(line for line in app.splitlines() if 'const mmHqRimFile = ' in line)
+        begin = app.index('  function mmHqHasRim(')
+        helper = app[begin:app.index('\n  };', app.index('  const mmHqRimFile =', begin)) + 5]
         start = app.index('      const fac = d.opts.factory || {};', app.index('a rear rim list of its own'))
         block = app[start:app.index('\n    }', start)]
         script = """
@@ -168,7 +173,7 @@ const MM_RIMR = 3443262952;
 const selected = 0x16119131, mesh = 0x4f1a00a6;
 const MMHQ = {game: {rimr: {[selected]: mesh}}, files: new Set()};
 """ + helper + """
-function check(rimR, factory = 0, rim = null) {
+function check(rimR, factory = 0, rim = null, a = 'local') {
   const d = {opts: {factory: {[MM_RIMR]: factory}}};
   const look = {rim, rimR}, pieces = [], missing = [];
 """ + block + """
@@ -189,6 +194,14 @@ assert.deepEqual(check(selected), [rear, []]);
 assert.deepEqual(check(mesh), [rear, []]);
 assert.deepEqual(check(selected, selected, mesh), [front, []]);
 assert.deepEqual(check(null, 0, mesh), [[...front, ...rear], []]);
+MMHQ.rimHosts = {[mesh]: ['local']};
+assert.deepEqual(check(selected), [rear, []]);
+assert.equal(mmHqRimFile(selected, true, 'elsewhere'), null);
+assert.deepEqual(check(selected, 0, null, 'elsewhere'), [[], [url.slice(6)]]);
+assert.deepEqual(check(null, 0, mesh, 'elsewhere'), [[], [url.slice(6), url.slice(6)]]);
+MMHQ.rimHosts = {[mesh]: 'local'};
+assert.equal(mmHqRimFile(selected, true, 'local'), null);
+MMHQ.rimHosts = {};
 MMHQ.files.delete(url.slice(6));
 assert.deepEqual(check(selected), [[], [url.slice(6)]]);
 """
@@ -399,6 +412,56 @@ result.push(run([]), run([a]), run([b]), run([a, b]), run([]));
 console.log(JSON.stringify(result));""")
         self.assertEqual(cases[:6], [[1, 0], [1, 0], [1, 0], [0, 1], [0, 1], [1, 0]])
         self.assertEqual(cases[6:], [[2, 0], [1, 1], [1, 1], [0, 2], [2, 0]])
+
+    def test_an_empty_slot_draws_nothing(self):
+        # 1.70.0 (Discord: "why did it add a spoiler?"): 'off' takes the configuration's own part of that slot off
+        out = self.node("""const on = p => urls(G.assemble(V, 3, 'web', {mods: p}));
+console.log(JSON.stringify({own: on({}), nul: on({e7a4b1f5: null}), off: on({e7a4b1f5: 'off'}), liv: on({'805d8f10': 'off'}),
+  whole: urls(G.assemble(V, 0, 'hd', {mods: {e7a4b1f5: 'off'}})), none: on({'11112222': 'off'})}));""")
+        bumper, livery = ['garage/%s/p_bf0.glb' % H, 'part'], ['garage/%s/decal_bbbb0001.glb' % H, 'decal']
+        self.assertIn(bumper, out['own'])
+        self.assertEqual(out['nul'], out['own'])
+        self.assertEqual(out['off'], [x for x in out['own'] if x != bumper])
+        self.assertEqual(out['liv'], [x for x in out['own'] if x != livery])
+        self.assertNotIn(['hd/garage/%s/0.glb' % H, 'body'], out['whole'])   # not the whole-car file, which has the part
+        self.assertEqual(out['none'], out['own'])
+
+    def test_a_livery_without_stickers_here_isnt_drawn_as_another(self):
+        # 1.70.0 (al3ssandr0__o1's Charred Toros): picking a livery the 3D data has no stickers for showed the livery of the
+        # configuration on the car. An unknown bumper leaves the car its own one, as a car without a bumper isn't whole
+        out = self.node("""const at = p => G.assemble(V, 3, 'web', {mods: p}), a = at({'805d8f10': '23c81d59'}), b = at({e7a4b1f5: '23c81d59'});
+console.log(JSON.stringify({own: urls(at({})), liv: urls(a), miss: a.missing, bump: urls(b)}));""")
+        livery = ['garage/%s/decal_bbbb0001.glb' % H, 'decal']
+        self.assertIn(livery, out['own'])
+        self.assertEqual(out['liv'], [x for x in out['own'] if x != livery])
+        self.assertEqual(out['miss'], ['23c81d59'])
+        self.assertEqual(out['bump'], out['own'])
+
+    def test_a_configuration_with_a_livery_of_its_own_gets_no_other(self):
+        # the Toros' configurations 1 and 2 (OWN_LIVERY) name a shared shop livery and the export guessed one of the model's
+        out = self.node("""const at = (h, n) => { const m = structuredClone(M); m.vehicles = {[h]: m.vehicles['%s']};
+  const c = m.vehicles[h].configurations; c[n] = {...c[5], emergency: false, slots: {'805d8f10': 'dddd0000'}}; const v = G.readGarage(m, base)[h];
+  return [v.configs[n].slots['805d8f10'] ?? null, urls(G.assemble(v, n, 'web')).filter(f => f[1] === 'decal').length]; };
+console.log(JSON.stringify({charred: at('ba5334ac', 2), four: at('ba5334ac', 4), other: at('ba5334ad', 2)}));""" % H)
+        self.assertEqual(out['charred'], [None, 0])
+        self.assertEqual(out['four'], ['dddd0000', 1])
+        self.assertEqual(out['other'], ['dddd0000', 1])
+
+    @unittest.skipUnless(ASSETS.exists(), "the 3D assets aren't on this machine")
+    def test_the_list_of_those_configurations_is_the_assets(self):
+        sys.path.insert(0, str(ROOT / 'engine'))
+        import garagemods as gm
+        want = {}
+        for h, v in json.loads(ASSETS.read_text())['vehicles'].items():
+            for n, c in v['configurations'].items():
+                s = (c.get('slots') or {}).get('805d8f10')
+                if s and not c['emergency'] and s not in c['parts'] and s in (c.get('implied') or []) \
+                        and any(gm.LOOSE_SLOT.get(int(p, 16)) == 'livery' for p in c['parts']):
+                    want.setdefault(h, []).append(int(n))
+        src = (ROOT / 'ui' / 'garage3d.js').read_text('utf-8')
+        table = src[src.index('const OWN_LIVERY = {'):].split('};')[0]
+        got = {h: [int(x) for x in ns.split()] for h, ns in re.findall(r"'([0-9a-f]{8})': '([0-9 ]+)'", table)}
+        self.assertEqual(got, {h: sorted(ns) for h, ns in want.items()})
 
     def test_livery_decals(self):
         out = self.node("""console.log(JSON.stringify({police: urls(G.assemble(V, 3, 'web')), on0: urls(G.assemble(V, 0, 'web', {mods: {'805d8f10': 'bbbb0001'}})),

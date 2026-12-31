@@ -41,18 +41,58 @@
     var control = document.getElementById('cv-opt-zema');
     if (control) control.checked = on;
   }
-  function readDesign() {
-    try { setDesign(designStore && designStore.getItem(DESIGN_KEY) === 'zema'); } catch (e) { /* private window */ }
+  // The old switch removed the key when returning to the original layout.
+  // Read the existing first-visit marker before app.js creates it. An upgrade
+  // with no layout on record gets one invitation and keeps its current view.
+  var welcomePending = false;
+  function storedDesign() {
+    var value = designStore.getItem(DESIGN_KEY);
+    return ['zema', 'default', 'classic', 'zema-first'].indexOf(value) >= 0 ? value : null;
+  }
+  function readDesign(initial) {
+    var saved = null, returning = false;
+    try {
+      saved = storedDesign();
+      welcomePending = initial && (saved == null || saved === 'zema-first');
+      if (initial && saved == null) {
+        returning = !!JSON.parse(designStore.getItem('save-garage-support') || '{}').since;
+      }
+    } catch (e) { /* private window or damaged preferences */ }
+    setDesign(saved === 'zema' || saved === 'zema-first' || (saved == null && !returning));
+  }
+  function rememberDesignStart() {
+    // A window can restore a save before it ever visits Connect. Keep the
+    // pending layout through reloads without marking the welcome as seen.
+    if (!welcomePending || root.getAttribute('data-design') !== 'zema') return;
+    try { if (storedDesign() == null) designStore.setItem(DESIGN_KEY, 'zema-first'); }
+    catch (e) { /* session only */ }
+  }
+  function keepDesign(on) {
+    // An explicit choice of the original layout must survive the next start.
+    try { designStore.setItem(DESIGN_KEY, on ? 'zema' : 'default'); return true; }
+    catch (e) { return false; }
+  }
+  function claimDesignWelcome() {
+    if (!welcomePending) return false;
+    welcomePending = false;
+    // A second tab may have made its choice since our first paint.
+    try {
+      var value = storedDesign();
+      if (value != null && value !== 'zema-first') return false;
+    }
+    catch (e) { return false; }
+    return keepDesign(root.getAttribute('data-design') === 'zema');
   }
   function chooseDesign(on) {
-    try {
-      if (on) designStore.setItem(DESIGN_KEY, 'zema'); else designStore.removeItem(DESIGN_KEY);
-    } catch (e) { /* still switch in this window */ }
+    welcomePending = false;
+    keepDesign(on);
     setDesign(!!on);
   }
-  readDesign();
+  readDesign(true);
   window.addEventListener('storage', function (e) {
-    if (e.key === DESIGN_KEY || e.key === null) readDesign();
+    if (e.key === DESIGN_KEY || e.key === null) {
+      readDesign(e.newValue === 'zema-first');
+    }
   });
   var memory = null;          // the choice when this browser keeps nothing (private windows, storage turned off)
   var storageOk = true;
@@ -132,7 +172,7 @@
     var design = window.SGZema ? '<label class="cv-opt z-choice" for="cv-opt-zema">' +
       '<input type="checkbox" role="switch" id="cv-opt-zema" aria-describedby="cv-zema-desc"' +
       (root.getAttribute('data-design') === 'zema' ? ' checked' : '') + '>' +
-      '<span class="cv-opt-name" data-no-i18n>Zema Design</span><span class="z-sample" aria-hidden="true"></span>' +
+      '<span class="cv-opt-name" data-no-i18n>zema design</span><span class="z-sample" aria-hidden="true"></span>' +
       '<span class="cv-opt-desc" id="cv-zema-desc">Picture menu and split editor. Keeps your colour vision settings.</span></label>' : '';
     return '<div class="dialog-box">' +
       '<h2 id="cv-title" tabindex="-1">Colours</h2>' +
@@ -254,6 +294,8 @@
     current: current,
     choose: choose,
     chooseDesign: chooseDesign,
+    rememberDesignStart: rememberDesignStart,
+    claimDesignWelcome: claimDesignWelcome,
     reset: reset,
     open: open,
     close: close

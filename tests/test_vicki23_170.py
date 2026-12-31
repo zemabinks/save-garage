@@ -1,0 +1,125 @@
+# Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
+"""vicki23-170 (GitHub #488, #820; many players on Discord: "Vicki loads without her tattoos and make-up"). The game keeps
+23 entries of the wardrobe's drawing data. Save Garage wrote up to 40, the game dropped the ones past the 23rd when it saved,
+and then took the kits it had no entry for out of the look: Vicki's tattoos, body marks, skin overlays, make-up and face
+decals. What a look needs an entry for now goes inside the 23 (charlooks._fit), and Put back gives the save back."""
+import json
+import pathlib
+import sys
+import unittest
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+import synth  # noqa: F401  (puts engine on sys.path)
+import charlooks as L
+import featurelib as fl
+import test_mandysave_157 as MS
+
+DROPPED = {'c05b9e31', '85de0416', '9349b1d7', '56c8472f', 'ce4dee0e', 'b6eb5ca8', 'c4f3abea', 'd7ecebfc', 'a18db6f1', '4ddc4266'}
+SHAPES = ('shape', 'build')
+PARTS = ['face', 'hair', 'body']
+
+
+def entries(b, who='lucia'):
+    return L.worn_state(fl.Save(b).text(L.LOOKS), who)['cache'][1]
+
+
+def ids(b, who='lucia'):
+    return [L._kitid(e) for e in entries(b, who)]
+
+
+def game_saves(b, who='lucia'):
+    """The save as the game writes it again: the first 23 entries, nothing past them."""
+    s = fl.Save(b)
+    t = s.text(L.LOOKS)
+    span, got = L.worn_state(t, who)['cache']
+    s.set_text(L.LOOKS, bytes(t[:span[0]]) + b'[' + b','.join(got[:L.CACHE_N]) + b']' + bytes(t[span[1]:]))
+    return s.build()
+
+
+def go(b, who='lucia', **c):
+    return L.apply(b, {'experimental': True, who: c})[0]
+
+
+class InTheTwentyThree(unittest.TestCase):
+    def test_vicki_keeps_what_the_game_dropped(self):
+        out = go(MS.save(), preset='vicki', parts=PARTS)
+        self.assertLessEqual(DROPPED | {'103632d5', '3f39c350'}, set(ids(out)[:L.CACHE_N]))
+        out = go(MS.save(), preset='vicki')                          # with her clothes and her hair colour: all but the
+        self.assertLessEqual(DROPPED | {'2ad6cf0d'}, set(ids(out)[:L.CACHE_N]))         # two the game knows without one
+
+    def test_every_look_of_ours(self):
+        """The proven looks and a sample of the others: none leaves a kit the game would drop past entry 22 while there is an empty place in front of it."""
+        b, n = MS.save(), 0
+        for i, ((who, pid), p) in enumerate(L.PRESETS.items()):
+            if pid == 'own' or p.get('community') or L.recipe_of(p) or not (p.get('confirmed') or i % 12 == 0):
+                continue
+            with self.subTest(who=who, look=pid):
+                got = ids(go(b, who, preset=pid), who)
+                late = {k for k in got[L.CACHE_N:] if k in L.ALL_CACHE and L.ROLES.get(k) not in SHAPES} - set(got[:L.CACHE_N])
+                self.assertTrue(not late or '00000000' not in got[:L.CACHE_A + L.CACHE_B], late)
+                n += 1
+        self.assertGreater(n, 5)
+
+    def test_the_games_own_entries_stay(self):
+        b = MS.save()
+        own = [e for e in entries(b)[:L.CACHE_A] if e != L.EMPTY_ENTRY]
+        self.assertTrue(own)
+        self.assertEqual(entries(go(b, preset='vicki'))[:len(own)], own)
+
+    def test_a_full_first_zone_is_not_written_over(self):
+        c = MS.cache()
+        for i in range(L.CACHE_A):
+            c[i] = MS.entry_json(0x31000000 + i)
+        b = MS.save(cache_entries=c)
+        out = go(b, preset='vicki', parts=PARTS)
+        self.assertEqual(entries(out)[:L.CACHE_A], entries(b)[:L.CACHE_A])
+        self.assertIn('4ddc4266', ids(out)[:L.CACHE_N])                         # in place of a body control
+        self.assertEqual(go(out, preset='vicki', parts=PARTS), out)
+
+
+class BackAgain(unittest.TestCase):
+    def test_put_back_is_exact(self):
+        b = MS.save()
+        own = json.loads(json.dumps(L.read(b)['characters']['lucia']['own']))
+        for pid in ('vicki', 'mandy', 'valentina', 'tal_sr'):
+            with self.subTest(look=pid):
+                out = go(b, preset=pid)
+                self.assertEqual(go(out, restore=own), b)
+                self.assertEqual(go(out, preset=pid), out)                      # the same edit again
+
+    def test_after_the_game_saved_it(self):
+        b = MS.save()
+        out = go(b, preset='vicki', parts=PARTS)
+        cut = game_saves(out)
+        self.assertEqual(len(entries(cut)), L.CACHE_N)
+        self.assertEqual(entries(go(cut, preset='vicki', parts=PARTS)), entries(out))
+        self.assertFalse(DROPPED & set(ids(go(cut, preset='own', parts=PARTS))))
+
+    def test_another_look_over_it(self):
+        b = MS.save()
+        two = go(go(b, preset='vicki'), preset='mandy')
+        self.assertEqual(ids(two), ids(go(b, preset='mandy')))
+
+    def test_a_hash_beside_it_keeps_them(self):
+        out = go(MS.save(), preset='vicki')
+        more = go(out, custom=[{'hash': '1060aa2d', 'part': 'piece'}])
+        # one place short with her hair colour in: the mark on her arm that Mandy's look left there (BODY_DECALS)
+        self.assertLessEqual(DROPPED - {'d7ecebfc'} | {'2ad6cf0d', '1060aa2d'}, set(ids(more)[:L.CACHE_N]))
+
+    def test_a_first_zone_the_game_drew_is_left_alone(self):
+        shape = next(k for k in ids(go(MS.save(), preset='vicki')) if L.ROLES.get(k) == 'shape')
+        fz = [MS.entry_json(0x31000000), json.loads(L.ALL_CACHE[shape]), json.loads(L.ALL_CACHE['103632d5'])]
+        c = MS.cache()
+        c[:3] = fz
+        got = [json.dumps(x, separators=(',', ':')).encode() for x in c]
+        got[1], got[2] = L.ALL_CACHE[shape], L.ALL_CACHE['103632d5']
+        self.assertIs(L._fit_clear(got, L.ALL_CACHE), got)
+
+
+class Offered(unittest.TestCase):
+    def test_the_old_redraw_box_is_gone(self):
+        self.assertFalse([p['id'] for p in L.read(MS.save())['presets']['lucia'] if p.get('redraw')])
+
+
+if __name__ == '__main__':
+    unittest.main()

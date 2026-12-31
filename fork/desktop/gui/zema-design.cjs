@@ -12,6 +12,14 @@ async function checkDraftLayout(page) {
   const previous = page.viewportSize();
   await page.setViewportSize({width: 520, height: 392});
   await page.waitForSelector('html[data-z-tiny]');
+  // The earlier 200% phone checks can leave the pending edits folded.
+  // Reopen them with the keyboard before measuring the expanded actions.
+  const folded = page.locator('#pending > .pending-fold[aria-expanded="false"]');
+  if (await folded.isVisible()) {
+    await folded.press('Enter');
+    await page.waitForSelector('#pending .pending-fold[aria-expanded="true"]:focus');
+  }
+  else await page.waitForSelector('#pending .pending-fold[aria-expanded="true"]');
   const result = await page.evaluate(async () => {
     const errors = [], heights = [];
     const onError = e => errors.push(e.message);
@@ -48,9 +56,155 @@ async function checkDraftLayout(page) {
   // actions fit on one row here. Longer translations may wrap as needed.
   assert(restored[0] <= result.limit, 'Keep at least two thirds of the minimum window above the draft');
   assert(result.buttons.length >= 3 && result.buttons.every(b =>
-    b.height >= 44 && b.inside && Math.abs(b.top - result.buttons[0].top) <= 1));
+    b.height >= 44 && b.inside && Math.abs(b.top - result.buttons[0].top) <= 1),
+    'Check the expanded actions at 520px: ' + JSON.stringify(result));
   await page.setViewportSize(previous);
   await page.waitForSelector('html:not([data-z-tiny])');
+}
+
+async function checkCompactFind(page) {
+  const previous = page.viewportSize();
+  const size = await page.getAttribute('html', 'data-text-size');
+  try {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.waitForSelector('html[data-z-small] .z-find');
+    assert(await page.locator('.z-find, .z-foot .z-menu').evaluateAll(nodes =>
+      nodes.length === 2 && nodes.every(n => n.offsetWidth >= 44 && n.offsetHeight >= 44)));
+    await page.setViewportSize({width: 320, height: 488});
+    await page.evaluate(() => document.documentElement.dataset.textSize = '200');
+    await page.locator('.z-find').press('Enter');
+    await page.waitForSelector('#find-q:focus');
+    const guide = page.locator('#find-dialog .find-guide');
+    await guide.waitFor();
+    await page.locator('#find-dialog').evaluate(dialog =>
+      Promise.allSettled(dialog.getAnimations().map(anim => anim.finished)));
+    assert(await page.evaluate(() => {
+      const rect = q => document.querySelector(q).getBoundingClientRect();
+      const input = rect('#find-q'), close = rect('.find-x'), list = rect('#find-list');
+      return input.width >= innerWidth * .7 && close.top >= input.bottom && list.height >= 100 &&
+        list.bottom <= innerHeight + 1;
+    }), 'Large text leaves the search field and results visible');
+    await guide.press('Enter');
+    await page.waitForSelector('#find-hint');
+    await page.keyboard.press('Tab');
+    await page.waitForSelector('.find-x:focus');
+    await page.keyboard.press('Tab');
+    await page.waitForSelector('#find-hint:focus');
+    await guide.press('Space');
+    await page.locator('#find-hint').waitFor({state: 'hidden'});
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.z-find:focus');
+  } finally {
+    await page.evaluate(v => {
+      if (v === null) document.documentElement.removeAttribute('data-text-size');
+      else document.documentElement.dataset.textSize = v;
+    }, size);
+    await page.setViewportSize(previous);
+  }
+}
+
+async function checkPlayAs(page) {
+  await page.locator('#z-home-crew').press('Enter');
+  assert.match(await page.locator('#z-tab-body').textContent(), /Body shape/i);
+  await page.locator('#z-tab-body').press('Enter');
+  const enabled = page.locator('.bs-view input[data-wd-exp]');
+  const initiallyOn = await enabled.isChecked();
+  if (!initiallyOn) await enabled.press('Space');
+  const range = page.locator('.bs-view [data-cl-slider]:enabled').first();
+  const id = await range.getAttribute('id');
+  const saved = await range.inputValue();
+  await range.press(saved === '0' ? 'ArrowRight' : 'ArrowLeft');
+  const undo = page.locator('.bs-view .cl-sl.is-on .cl-sl-x:enabled').first();
+  await undo.focus();
+  assert(await undo.evaluate(n => {
+    const row = n.closest('.cl-sl'), r = n.getBoundingClientRect();
+    return getComputedStyle(n).color === getComputedStyle(row).color && r.width >= 44 && r.height >= 44;
+  }), 'Body Undo needs dark ink on the highlighted row and a full touch target');
+  await undo.press('Enter');
+  assert.equal(await range.inputValue(), saved);
+  await page.waitForFunction(id => {
+    const el = document.activeElement;
+    if (el.id !== id) return false;
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }, id);
+  if (!initiallyOn) await enabled.press('Space');
+  await page.locator('#z-tab-npcswap').press('Enter');
+  await page.waitForSelector('.ns-pick [data-ns-q]');
+  const lucia = page.locator('.ns-who [data-who=lucia]');
+  if (await lucia.getAttribute('aria-pressed') !== 'true') await lucia.press('Enter');
+  const field = page.locator('.ns-pick [data-ns-q]');
+  const input = await field.elementHandle();
+  const selected = page.locator('.ns-grid [data-nsid=mandy]');
+  await selected.waitFor();
+  const first = await page.locator('.ns-card').count();
+  const info = page.locator('.ns-grid .z-ns-note').first();
+  const details = info.locator('summary');
+  await details.press('Enter');
+  await info.locator('.ns-card-note').waitFor();
+  assert(await details.evaluate(n => n.querySelector('svg').clientHeight <= parseFloat(getComputedStyle(n).fontSize) * 2),
+    'The character note icon stretched the whole row');
+  assert(await info.locator('.ns-card-note').evaluate(n => n.clientWidth > 8 && n.clientHeight > 8));
+  await details.press('Enter');
+  const trigger = page.locator('.z-ns-parts summary');
+  await trigger.press('Enter');
+  await page.waitForSelector('.z-ns-parts .cl-parts');
+  await trigger.press('Enter');
+  await field.fill('zzzz-missing-character-9999');
+  await page.waitForSelector('.z-ns-results .ns-card', {state:'detached'});
+  assert(await input.evaluate(n => n === document.activeElement), 'Filtering replaced the search field');
+  await field.fill('Mandy');
+  await selected.waitFor();
+  assert(await input.evaluate(n => n === document.activeElement));
+  assert(await page.locator('.ns-card').count() < first);
+  const proven = page.locator('.ns-filters [data-f=proven]');
+  await proven.press('Enter');
+  assert.equal(await proven.getAttribute('aria-pressed'), 'true');
+  assert(await proven.evaluate(n => n === document.activeElement));
+  assert(await selected.isVisible());
+  await page.locator('.ns-filters [data-f=all]').press('Enter');
+  await field.fill('');
+  await page.waitForFunction(count => document.querySelectorAll('.ns-card').length === count, first);
+  assert(await input.evaluate(n => n === document.activeElement));
+  await input.dispose();
+  await page.click('.z-back');
+  await page.waitForSelector('.z-deck');
+}
+
+// The built-in example has both characters but no skill records. Keep
+// its real empty state and supply scores only in an isolated test page.
+async function checkCrewScores(context, local) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.route(url => url.origin === local.origin && url.pathname === '/api/editor-example/world', async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const response = await route.fetch({maxRedirects: 0});
+      const data = await response.json();
+      const levels = data.levels;
+      levels.problem = null;
+      for (const person of levels.characters) {
+        const [muscle, cardio, focus] = person.key === 'lucia' ? [4, 0, 1] : [2, 1, 3];
+        for (const [skill, value] of Object.entries({muscle, cardio, focus})) {
+          person.levels[skill] = {value, stat: value, max: levels.charMax[person.key][skill]};
+        }
+      }
+      await route.fulfill({response, json: data});
+    });
+    await page.goto(new URL('?editor-example=1', local).href, {waitUntil: 'domcontentloaded'});
+    const crew = page.locator('#z-home-crew');
+    await crew.focus();
+    await crew.locator('.z-levels').waitFor();
+    assert.match(await crew.getAttribute('aria-label'),
+      /Lucia .*Strength 5\/5, Cardio 1\/4, Focus 2\/4.*Jason .*Strength 3\/4, Cardio 2\/4, Focus 4\/4/);
+    const cells = crew.locator('.z-levels > *');
+    assert.deepEqual(await cells.allTextContents(), ['', 'Strength', 'Cardio', 'Focus',
+      'Lucia', '5/5', '1/4', '2/4', 'Jason', '3/4', '2/4', '4/4']);
+    assert(await cells.evaluateAll(ns => ns.every(n => n.scrollWidth <= n.clientWidth + 1)),
+      'Skill names and both scores fit the tile');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
 }
 
 async function run(base) {
@@ -79,6 +233,8 @@ async function run(base) {
       }
       return route.continue();
     });
+    progress('First visit and upgrades');
+    await require('./first-design.cjs')(browser, local);
     progress('Switch downloads');
     await require('./switch-downloads.cjs')(browser, local);
     progress('Plate previews');
@@ -103,10 +259,14 @@ async function run(base) {
     };
     progress('Menu and controls');
     await load();
+    assert.equal(await mode(), 'zema');
+    assert.equal(await page.locator('#z-welcome').count(), 0);
+    await toggle(false);
     assert.equal(await mode(), null);
     assert.equal(await page.locator('.z-deck').count(), 0);
     await toggle(true);
     assert.equal(await on(), 'overview');
+    await checkCompactFind(page);
     // Help and the connection pages keep the live mast. Its drawer must
     // also work outside the editor and release focus on a design switch.
     await page.click('.z-foot .z-menu');
@@ -138,6 +298,22 @@ async function run(base) {
       ['world', 'wardrobe', 'garage', 'ammo', 'money', 'completion', 'teleport', 'fix']);
     // Sample an actual visible picture. A wider DOM rect extends behind its
     // neighbour and cannot serve as a reliable pointer target.
+    await require('./zema-closet.cjs')(page);
+    await checkPlayAs(page);
+    const crew = page.locator('#z-home-crew');
+    await crew.focus();
+    assert.equal(await crew.locator('.z-levels').count(), 0);
+    assert.equal(await crew.locator('.z-brief').textContent(), 'Lucia and Jason');
+    assert.equal(await crew.locator('.z-sub').textContent(), 'Body sliders');
+    await checkCrewScores(context, local);
+    const face = page.locator('#z-home-garage .z-face');
+    assert(await face.evaluate(n => getComputedStyle(n).pointerEvents === 'none' &&
+      parseFloat(getComputedStyle(n).transitionDuration) > 0));
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.locator('#z-home-garage').focus();
+    assert(await face.evaluate(n => n.parentElement.matches('.is-picked:focus') &&
+      !n.getAnimations({subtree: true}).length), 'Reduced motion switches the whole panel immediately');
+    await page.emulateMedia({reducedMotion: 'no-preference'});
     for (const key of ['extras', 'crew', 'progress', 'garage']) {
       const point = await page.waitForFunction(key => {
         const y = Math.floor(document.querySelector('.z-deck').getBoundingClientRect().bottom / 2);
@@ -166,6 +342,21 @@ async function run(base) {
         assert.equal(await chosen(), 'trophies');
         await page.keyboard.press('Escape');
         await page.waitForSelector(picked + '[data-z-key=progress]:focus');
+        await page.keyboard.press('Enter');
+        await page.click(cards + '[data-tab=missions]');
+        const search = await page.waitForSelector('[data-ms-q]');
+        await search.fill('no matching mission zz');
+        await page.waitForSelector('.ms-empty');
+        assert(await search.evaluate(el => el === document.activeElement),
+          'Filtering a chapter should keep the original input and keyboard focus');
+        await page.click('[data-ms-act=clear]');
+        await page.waitForSelector('.ms-grid');
+        const band = await page.locator('.ms-band').first().boundingBox();
+        assert(band && band.height >= band.width * .55,
+          'Mission artwork must have room before any optional pictures arrive');
+        assert(await search.evaluate(el => el === document.activeElement && !el.value));
+        await page.click('.z-back');
+        await page.waitForSelector(picked + '[data-z-key=progress]');
       }
     }
     await page.click('.z-this');
@@ -233,7 +424,16 @@ async function run(base) {
     });
     assert(contrast >= 4.5, 'Light menu contrast after closing Display: ' + contrast);
     await page.click('#ap-pill');
-    await page.click('#ap-reset');
+    await page.locator('#ap-palette-ocean').press('Space');
+    await page.waitForSelector('[data-zsg-active] #ap-palette-ocean:checked');
+    await page.locator('#ap-reset').press('Enter');
+    await page.waitForSelector('[data-zsg-active] #ap-palette-original:checked');
+    assert(await page.locator('#ap-reset').evaluate(b => b === document.activeElement));
+    await page.locator('#ap-palette-custom').press('Space');
+    await page.waitForSelector('#ap-custom');
+    await page.locator('#ap-reset').press('Enter');
+    await page.waitForSelector('#ap-custom', {state:'hidden'});
+    await page.waitForSelector('[data-zsg-active] #ap-palette-original:checked');
     await page.click('#ap-close');
     await page.keyboard.press('Escape');
     await page.click('.z-find');
@@ -264,6 +464,7 @@ async function run(base) {
     assert.equal(await experimental.isChecked(), optedIn, 'Find changed the experimental switch');
     assert.equal(await page.locator('.z-tab').count(), await page.locator('.ga-subtabs .ga-tab').count());
     assert.equal(await page.locator('#pending:not([hidden])').count(), 1);
+    await require('./zema-vehicles.cjs')(page);
     progress('Compact draft layout');
     await checkDraftLayout(page);
     await page.click('.z-back');

@@ -253,7 +253,7 @@ class SpecialAmmo(unittest.TestCase):
         for a in savedit.ammo(fl.Save(out).text(M.SEC_INV)):
             held[a['inv']][a['type']] = (a['value'], a['full'], a['max'])
         for t, n in ammo.SPECIAL.items():
-            self.assertEqual(held[0][t], (n, None, savedit.AMMO_MAX))           # editable as before, full load unknown
+            self.assertEqual(held[0][t], (n, n, n))           # the most the game keeps (GitHub #617)
         self.assertEqual(held[1]['launched_rpg'][0], 2)                           # carried already: left alone
         self.assertEqual(ammo.read(out)['characters'][0]['missing'], [x for x in ammo.read(b)['characters'][0]['missing'] if not x['special']])
         again, log2 = ammo.apply(out, {'lucia': want, 'jason': 'all'})

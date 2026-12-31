@@ -368,6 +368,8 @@ class Languages(unittest.TestCase):
              'No download of this account on this PC yet. Choose Download saves: every download stays here.',
              'No Xbox download on this PC yet.', 'Show older backups',
              'Every download stays on this PC, and so does the backup Save Garage makes of your cloud saves before each send. Tick the saves to put back, in place of the saves in the same slots on your Xbox. Newest first.',
+             # 1.70.0: a player put his untouched download back each time and looked for his edits in the game
+             'This list is only for going back: a save from it goes to your Xbox as it was then. Edits you haven’t sent aren’t in it. To put your edits on your Xbox, choose Open editor on the Edit step, save your edits, then choose Send to Xbox on the Send back step.',
              'To put a save back, sign in first: Check Xbox account, then Use this account (step {0}).',
              'Downloads of your other Xbox accounts stay on this PC too: sign in with that account to see them.',
              'These saves go back on your Xbox, in place of the saves in the same slots there:',
@@ -384,7 +386,7 @@ class Languages(unittest.TestCase):
 
     def test_every_language(self):
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 15)
+        self.assertEqual(len(files), 16)
         for f in files:
             d = json.loads(f.read_text('utf-8'))
             for k in self.TEXTS:

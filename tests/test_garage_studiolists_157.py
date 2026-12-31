@@ -97,7 +97,7 @@ const MM_CATS = [], PM_PRESETS = [], MM_CAT_OF = {}, pmPresetOn = () => false, M
 // 1.57.0 STUDIO PARITY: the Garage's Experimental switch (mmX) and its note; the list picks saved as words go to pmStore
 const mmX = () => EXP, MM_X_OFF = 'Turn on Experimental at the top of the Garage tab to put these on.', pmGlPresets = () => [], mmGlPresets = () => [], pmPresetById = () => null;
 const pmOwnWords = () => new Set(), mmSaved = () => [];
-const mmKeep = () => {}, pmPreset = () => {};
+const mmKeep = () => {}, mmKept = () => ({}), pmPreset = () => {};
 const pmWrites = (f, c) => c.kind === 'car' && !!c.v?.modEdit;      // as the page's own
 const pmDropEmpty = (f, c) => { if (c.kind === 'car' && draft.mm[c.v.key] && !Object.keys(draft.mm[c.v.key]).length) delete draft.mm[c.v.key]; };
 const GE_GROUPS = [['wheels', 'Wheels', ['rims', 'wheel_rim_size']], ['front', 'Front and back', ['bumper_f']],
@@ -156,6 +156,16 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   h = stEditor(s, {}); assert.match(h, /data-act="st-chpick" data-slot="doors" data-p="0000000d" >/);
   stAct({dataset: {act: 'st-undo'}});
   assert.deepEqual(draft.mm, {});
+  // 1.70.0: a list of add-ons (rim lights) offers None, which takes the saved part out again; the doors list doesn't
+  assert.doesNotMatch(h, /data-act="st-chpick" data-slot="doors" data-p=""/);
+  SD.d.cars.aabbccdd.o.lights_rims = ['000000e1']; const kept = [...car.v.mods.words]; car.v.mods.words.push('000000e1');
+  ST.slot = 'lights_rims'; h = stEditor(s, {});
+  assert.match(h, /aria-selected="false" data-act="st-chpick" data-slot="lights_rims" data-p="" >[\\s\\S]*?None/);
+  stAct({dataset: {act: 'st-chpick', slot: 'lights_rims', p: ''}, querySelector: () => ({textContent: 'None'})});
+  assert.deepEqual(draft.mm['00000001']['ch:lights_rims'], {clean: true, x: true, from: '', ch: 'lights_rims', put: [], drop: ['000000e1']});
+  h = stEditor(s, {}); assert.match(h, /aria-selected="true" data-act="st-chpick" data-slot="lights_rims" data-p="" >/);
+  stAct({dataset: {act: 'st-undo'}}); assert.deepEqual(draft.mm, {});
+  car.v.mods.words = kept; delete SD.d.cars.aabbccdd.o.lights_rims; ST.slot = 'doors'; h = stEditor(s, {});
   EXP = false;
   assert.match(h, /title="Also on: Comet"/);
   // the sizing list (Mod shop slot) is number-sorted
@@ -258,7 +268,7 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   assert.deepEqual(stPreRead(code.slice(0, -3)), {err: 'bad'});
   INPUTS.code = vehicle; stAct({dataset: {act: 'st-pre-import'}});
   assert.equal(ST.preErr, 'vehicle'); assert.equal(stPreAll().length, 1);
-  h = stEditor(s, {}); assert.match(h, /role="alert">That is a vehicle code. Preset codes start with SGP./);
+  h = stEditor(s, {}); assert.match(h, /role="alert">That is the code of a whole car. Paste it in the Garage tab, under Import a shared car./);
   INPUTS.code = code; stAct({dataset: {act: 'st-pre-import'}});
   assert.equal(ST.preErr, ''); assert.equal(stPreAll().length, 2); assert.equal(stPreAll()[0].shared, true);
   // applied to the Elegy: its bumper list has the part, it has no mirror finish (left out); one Undo step

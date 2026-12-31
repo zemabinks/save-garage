@@ -47,6 +47,38 @@ class ExampleModels(unittest.TestCase):
                 self.assertTrue(character['own']['records'])
         self.assertTrue({'mandy', 'vicki'} <= {p['id'] for p in looks['presets']['lucia']})
 
+    def test_preview_world_uses_real_builder_season_and_news_readers(self):
+        import newsapp, placed, season
+
+        data = E.example_bytes()
+        original = bytes(data)
+        world = E.response(app, 'world', {})
+        for reader in (placed, season, newsapp):
+            with self.subTest(feature=reader.FEATURE):
+                result = world.get(reader.FEATURE)
+                self.assertEqual(result, reader.read(data))
+                self.assertIsNone(result.get('problem'))
+        self.assertEqual(world['builder']['items'], [])
+        self.assertTrue(world['builder']['catalogue'])
+        self.assertIn(world['season']['now'], season.SEASONS)
+        self.assertGreater(world['news']['unread'], 0)
+        self.assertEqual(data, original)
+
+    def test_preview_builder_follows_the_selected_copy_even_if_its_list_is_missing(self):
+        import placed
+
+        source = E.example_bytes()
+        item = {'k': 'container_long', 'p': [-2264, -1300, 4.1], 'r': [18, 0, 0]}
+        changed, _ = placed.apply(source, {'items': [item]})
+        for copy, available in [(changed, True), (E.container([(k, v) for k, v in E.sections(source).items() if k != placed.SEC]), False)]:
+            with self.subTest(available=available), patch.object(E, '_private_slot', return_value={'_example_bytes': copy}):
+                world = E.response(app, 'world', {}, private_root=Path('unused'))
+                self.assertEqual(world['builder'], placed.read(copy))
+                self.assertEqual(bool(world['builder']['problem']), not available)
+                if available:
+                    self.assertEqual(world['builder']['items'][0]['k'], item['k'])
+        self.assertEqual(E.response(app, 'world', {})['builder']['items'], [])
+
     def test_every_editor_read_model_is_available_without_layout_errors(self):
         for path in ('slot', 'items', 'garage', 'stats', 'world', 'completion', 'trophies', 'missions', 'outfit-editor', 'mymods/char'):
             with self.subTest(path=path):
@@ -183,6 +215,31 @@ assert.equal(creationButton(),'');
 """
         subprocess.run([shutil.which('node')], input=script, text=True, timeout=30, check=True)
 
+    def test_example_does_not_read_or_update_my_outfits(self):
+        js = (ROOT / 'ui/app.js').read_text('utf-8')
+        core = js[js.index('  async function myoLoad('):js.index('\n  }', js.index('  async function myoDo(')) + 4]
+        script = core + """
+const assert = require('node:assert/strict');
+const S = {tab:'wardrobe'}, MYO = {}, window = {SG_EDITOR_EXAMPLE:true};
+const calls = [], notices = [], T = x => x, toast = t => notices.push(t);
+const myoHere = () => false, wdRender = () => {}, myoSays = x => x;
+const api = async (path, body) => { calls.push([path, body]); return {outfits:[{name:'Private'}]}; };
+(async () => {
+ await myoLoad();
+ assert.deepEqual(MYO.list, []);
+ assert(!MYO.failed);
+ assert.equal(await myoDo({op:'add'}), null);
+ assert.equal(notices.length, 1);
+ assert.deepEqual(calls, []);
+ window.SG_EDITOR_EXAMPLE = false;
+ await myoLoad();
+ assert.equal(MYO.list[0].name, 'Private');
+ assert.deepEqual(calls, [['/api/my-outfits', undefined]]);
+})().catch(err => {console.error(err); process.exitCode = 1;});
+"""
+        p = subprocess.run([shutil.which('node')], input=script, text=True, capture_output=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
     def test_only_a_loaded_example_stops_polling(self):
         js = (ROOT / 'ui/app.js').read_text('utf-8')
         start = js.index('  async function poll()')
@@ -278,6 +335,14 @@ assert.equal(calls[5],check);
 assert.equal((await window.fetch(check,{method:'POST'})).status,403);
 assert.equal((await window.fetch('/api/charlooks/hash/extra')).status,403);
 assert.equal(calls.length,6);
+// Search terms are built from the static NPC catalogue. The outfit library belongs to the owner.
+assert.equal((await window.fetch('/api/garment-search')).status,200);
+assert.equal(calls[6],'/api/garment-search');
+for (const url of ['/api/garment-search/other','/api/my-outfits','/api/my-outfits?file=private'])
+ assert.equal((await window.fetch(url)).status,403);
+for (const url of ['/api/garment-search','/api/my-outfits'])
+ assert.equal((await window.fetch(url,{method:'POST',body:'{}'})).status,403);
+assert.equal(calls.length,7);
 window.localStorage.setItem('sentinel','example');assert.equal(originalStorage.sentinel,'personal');
 assert.equal(window.localStorage.getItem('sentinel'),'example');
 })().catch(e=>{console.error(e);process.exitCode=1});

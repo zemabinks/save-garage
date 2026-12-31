@@ -51,7 +51,7 @@ fire(root, 'click', q('.wdx-chars-b')); await sleep(10);
 out.npcInDialog = !!q('[data-wdx-npc]')?.closest('[data-wdx-chars-dlg]');
 q('[data-wdx-chars-dlg]').close();
 // the dock: Share and Write to save at the strip's end; one primary action
-out.acts = q('.wdx-acts').children.map(b => b.dataset.wdxShare !== undefined ? 'share' : b.dataset.wdxWrite !== undefined ? 'write' : '?');
+out.acts = q('.wdx-acts').querySelectorAll('button').map(b => b.dataset.wdxKeep || (b.dataset.wdxShare !== undefined ? 'share' : b.dataset.wdxWrite !== undefined ? 'write' : '?'));
 out.sumEmpty = q('[data-wdx-sum]').dataset.wdxEmpty;
 // the More menu opens, Esc closes it again with focus back on its button
 fire(root, 'click', q('[data-wdx-more]'));
@@ -78,7 +78,7 @@ out.quick = [more.hidden, sh.dataset.wdxQuick, root.querySelectorAll('button[dat
         self.assertEqual(out['skipBrowse'], 'browse', 'Skip to Browse opens its tab')
         self.assertFalse(out['card'])
         self.assertTrue(out['npcInDialog'], 'the model picker is in the Characters sheet')
-        self.assertEqual(out['acts'], ['share', 'write'])
+        self.assertEqual(out['acts'], ['save', 'code', 'import', 'share', 'write'], 'saving and codes are in view (1.70.0)')
         self.assertEqual(out['sumEmpty'], 'true')
         self.assertEqual(out['opened'], [False, 'true'])
         self.assertEqual(out['closed'], [True, 'false', True])
@@ -110,9 +110,9 @@ class Css(unittest.TestCase):
         # Lighting and Photo mode: two buttons, the moods, backdrops and lights as tabs in one panel
         self.assertIn('data-wdx-lt-main', LIGHTING)
         self.assertIn('role="tablist"', LIGHTING)
-        self.assertEqual(len(re.findall(r'class="wdx-lt-btn', LIGHTING)), 2)
+        self.assertEqual(len(re.findall(r'class="wdx-lt-btn', LIGHTING)), 5)      # 1.70.0: and HD textures, Make-up, Hairstyles
         self.assertIn('backdrop-filter', VCSS)
-        self.assertIn('@container wdx-booth (max-width: 520px)', LCSS)
+        self.assertIn('@container wdx-booth (max-width: 700px)', LCSS)
 
     def test_stage_is_night_on_light(self):
         # the booth stays dark on the light theme, in every colour-vision set (the page's list of night places)

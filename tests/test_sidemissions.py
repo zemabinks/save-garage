@@ -26,7 +26,7 @@ import sidemissionsdata as SMD  # noqa: E402
 import tasks  # noqa: E402
 
 OBJ = 0x02905077          # an objective task with a map entry (type 2)
-OBJ2 = 0x03254783         # another objective task
+OBJ2 = 0x05e84bf3         # another objective task
 OBJ_NOMAP = 0x03e164e7    # an objective task, its map entry left out of the save to see one added
 MISSION = 0x028f9e1c      # Brother to Brother: a side mission (no objective), map pin
 DUAL = 0x03cdad54         # Thrillbillies: type 3
@@ -125,6 +125,26 @@ class Refusals(unittest.TestCase):
             with self.assertRaises(fl.FeatureError) as e:
                 SM.apply(sample(), {'experimental': True, 'tasks': ['0x%08x' % h]})
             self.assertEqual(str(e.exception), code, hex(h))
+
+    def test_labs_are_never_recorded(self):
+        """Issue #832: the story counts the labs the player destroys, so a recorded lab closes Spin on This for good."""
+        lab, lab2, first, spin = 0x03254783, 0x480b310b, 0x0ff67528, 0x11609837
+        b = build(records=[(lab2, 2)], objectives=[(OBJ, 2, 0), (lab, 2, 0), (lab2, 3, 65), (first, 2, 0)],
+                  active=[OBJ, lab, first], pins=[(lab, 0x40), (first, 0x40), (spin, 0x40)], medal_rows=[spin])
+        st = states(b)
+        self.assertEqual([st[h] for h in (lab, first, spin)], ['play_only'] * 3)
+        self.assertEqual(st[lab2], 'done')                   # one the player destroyed
+        out, log = SM.apply(b, {'experimental': True, 'tasks': 'offered'})
+        self.assertEqual(log[0]['ids'], [fl.hexid(OBJ)])
+        self.assertEqual([states(out)[h] for h in (lab, first, spin)], ['play_only'] * 3)
+        for h in (lab, first, spin):
+            with self.assertRaises(fl.FeatureError) as e:
+                SM.apply(b, {'experimental': True, 'tasks': ['0x%08x' % h]})
+            self.assertEqual(str(e.exception), 'task_play_only', hex(h))
+
+    def test_all_labs_are_in_the_catalog(self):
+        self.assertEqual(len(SM.PLAY_ONLY), 22)
+        self.assertLessEqual(SM.PLAY_ONLY, set(SMD.TASKS))
 
     def test_bad_requests(self):
         for v in (None, 'all', [], ['zz'], [True], ['0x%08x' % OBJ] * (SM.MAX_PICK + 1), {'a': 1}):

@@ -129,7 +129,8 @@ jobs:
     name: Source (macos-x64)
     if: github.repository == 'zemabinks/save-garage' && (inputs.platform == 'all' || inputs.platform == 'macos-x64')
     runs-on: ${{ inputs.intel_runner == 'macos-26-intel' && 'macos-26-intel' || 'macos-15-intel' }}
-    timeout-minutes: 100
+    # Full source tests alone have taken over 100 minutes on hosted Intel Macs.
+    timeout-minutes: 180
     env:
       TARGET: macos-x64
       PYTHONUTF8: '1'
