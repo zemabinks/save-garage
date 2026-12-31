@@ -82,9 +82,22 @@ class PrioritySilence(fw.gd.Folder):
         gs, backup = Silent(every=3), IdleBackup(frees=0)       # two cut connections, then a 503, and so on
         r = self.prio(gs, backup, 0.15, wait=1.0)
         r.primary.DOWN_WAITS = (0.05,)
-        for _ in range(3):
-            with self.assertRaises(garlic.GarlicError):
-                self.run_encrypt(r)
+        # Advance by the requested backoff only. A stalled worker can otherwise
+        # turn two 50 ms retries into a real 150 ms silence before the 503.
+        with patch.object(garlic, 'time', wraps=time) as clock:
+            clock.monotonic.return_value = time.monotonic()
+
+            def pause(seconds, stop=None):
+                r.primary._stopped(stop)
+                clock.monotonic.return_value += seconds
+
+            with patch.object(r.primary, '_pause', pause):
+                for _ in range(3):
+                    before = len(gs.posts)
+                    with self.assertRaises(garlic.GarlicError):
+                        self.run_encrypt(r)
+                    self.assertGreaterEqual(len(gs.posts) - before, 6)
+                    self.assertIsNone(r._silent)
         self.assertEqual(backup.calls, [])
 
     def test_a_limit_never_brings_the_backup_in(self):

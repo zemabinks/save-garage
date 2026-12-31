@@ -57,7 +57,9 @@ class PairingPorts(unittest.TestCase):
                     socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp, \
                     socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp:
                 for s in (udp, tcp):
-                    s.bind(('127.0.0.1', 0))
+                    # Match the helper's wildcard listener. Windows can bind the
+                    # wildcard and a single interface to the same port.
+                    s.bind(('0.0.0.0', 0))
                 tcp.listen(1)
                 u, c = udp.getsockname()[1], tcp.getsockname()[1]
                 if kind == socket.SOCK_STREAM:

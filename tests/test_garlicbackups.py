@@ -35,11 +35,13 @@ class Store:
         if kw.get('signed_url'):
             assert kw['key'] is False
             assert not any('https://' in x for x in args)
+            # curl_file can give curl a relative name and a working directory on Windows.
+            file = Path(kw['cwd'] or '.') / args[-1]
             if '--upload-file' in args:
                 assert kw['signed_url'] == self.urls.pop(0)
-                self.data.extend(Path(args[-1]).read_bytes())
+                self.data.extend(file.read_bytes())
             else:
-                Path(args[-1]).write_bytes(self.data)
+                file.write_bytes(self.data)
             return 200, {}, b''
         action = args[-1].split('/')[-1]
         self.requests.append(action)

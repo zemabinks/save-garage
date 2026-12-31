@@ -219,9 +219,11 @@ class SavedEditsReachTheDownload(Base):
         # every save and its original again after each edit, with the app's lock held.
         slot, save = self.open()
         reads, real = [], Path.read_bytes
+        # safe_file resolves the download path, including any short Windows temp alias.
+        batch = self.c.batch.resolve()
 
         def spy(path):
-            if path.is_relative_to(self.c.batch):
+            if path.resolve().is_relative_to(batch):
                 reads.append(path.name)
             return real(path)
         with patch.object(Path, 'read_bytes', spy):
